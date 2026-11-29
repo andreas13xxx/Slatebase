@@ -46,10 +46,31 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
   it('does not throw for genuine Node/Electron builtins', () => {
     const req = loadRequireShim({})
-    for (const id of ['child_process', 'net', 'electron', 'os', 'crypto']) {
+    for (const id of ['child_process', 'net', 'electron']) {
       const mod = req(id) as Record<string, () => unknown>
       expect(() => mod.someMethod()).not.toThrow()
     }
+  })
+
+  it('gives os, crypto and zlib real members, and zlib fails loudly instead of returning undefined', () => {
+    const req = loadRequireShim({ crypto: globalThis.crypto })
+    const os = req('node:os') as { platform: () => string; EOL: string }
+    expect(os.platform()).toBe('linux')
+    expect(os.EOL).toBe('\n')
+    const crypto = req('node:crypto') as { randomUUID: () => string; createHash: () => unknown }
+    expect(crypto.randomUUID()).toMatch(/^[0-9a-f-]{36}$/)
+    expect(() => crypto.createHash()).toThrow()
+    const zlib = req('node:zlib') as { brotliDecompressSync: () => unknown }
+    expect(() => zlib.brotliDecompressSync()).toThrow(/not available/)
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('zlib.brotliDecompressSync uses the lazily loaded decoder when it is present', () => {
+    const decompress = vi.fn(() => new Uint8Array([104, 105]))
+    const req = loadRequireShim({ __slatebaseBrotli: { decompress } })
+    const zlib = req('node:zlib') as { brotliDecompressSync: (b: Uint8Array) => Uint8Array }
+    expect(Array.from(zlib.brotliDecompressSync(new Uint8Array([1])))).toEqual([104, 105])
+    expect(decompress).toHaveBeenCalledOnce()
   })
 
   it('warns once per module id, not once per member access', () => {
