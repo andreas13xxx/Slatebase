@@ -115,7 +115,8 @@ export function verifyPkceS256(verifier: string, challenge: string): boolean {
 // ─── Request bodies ──────────────────────────────────────────────────────────
 
 export const registerBodySchema = z.object({
-  client_name: z.string().trim().min(1).max(100),
+  // Optional in RFC 7591; an unnamed app is shown as "MCP client" on the consent page.
+  client_name: z.string().trim().min(1).max(100).default('MCP client'),
   redirect_uris: z.array(z.string().max(MAX_REDIRECT_URI_LENGTH)).min(1).max(MAX_REDIRECT_URIS),
   token_endpoint_auth_method: z.string().max(64).optional(),
   grant_types: z.array(z.string().max(64)).max(10).optional(),

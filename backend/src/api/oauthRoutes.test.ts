@@ -167,6 +167,12 @@ describe('OAuth routes', () => {
     expect(await register()).toBe(body['client_id'])
   })
 
+  it('registers an app that sends no client_name under a neutral name', async () => {
+    const res = await app.request('/api/v1/oauth/register', json({ redirect_uris: [REDIRECT] }))
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ client_name: 'MCP client' })
+  })
+
   it('rejects bad registrations with an OAuth error body', async () => {
     const bad = await app.request('/api/v1/oauth/register', json({ client_name: 'X', redirect_uris: ['http://evil.example.com/cb'] }))
     expect(bad.status).toBe(400)
