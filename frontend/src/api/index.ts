@@ -782,6 +782,10 @@ export interface IApiClient {
   getPagePreviewConfig(vaultId: string): Promise<Record<string, unknown>>
   /** Sets (boolean) or removes (`null`) single hover sources of the vault's page-preview.json. */
   patchPagePreviewConfig(vaultId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  /** The file explorer's sort order from the vault's `.obsidian/workspace.json` (`{ sortOrder }`, empty if none is stored). */
+  getExplorerSortConfig(vaultId: string): Promise<Record<string, unknown>>
+  /** Stores the file explorer's sort order in the vault's `.obsidian/workspace.json`. */
+  patchExplorerSortConfig(vaultId: string, patch: { sortOrder: string }): Promise<Record<string, unknown>>
   /** The vault's `.obsidian/workspaces.json` (`{ workspaces: { name: layout }, active }`). */
   getWorkspacesConfig(vaultId: string): Promise<Record<string, unknown>>
   /** Sets (layout) or deletes (`null`) single layouts of the vault's workspaces.json and sets `active`. */
@@ -1536,6 +1540,18 @@ export class ApiClient implements IApiClient {
 
   async patchPagePreviewConfig(vaultId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
     const result = await this.request<{ config: Record<string, unknown> }>('PATCH', `/api/v1/vaults/${vaultId}/page-preview-config`, patch)
+    return result.config
+  }
+
+  // --- File explorer sort order (workspace.json) ---
+
+  async getExplorerSortConfig(vaultId: string): Promise<Record<string, unknown>> {
+    const result = await this.request<{ config: Record<string, unknown> }>('GET', `/api/v1/vaults/${vaultId}/explorer-sort-config`)
+    return result.config
+  }
+
+  async patchExplorerSortConfig(vaultId: string, patch: { sortOrder: string }): Promise<Record<string, unknown>> {
+    const result = await this.request<{ config: Record<string, unknown> }>('PATCH', `/api/v1/vaults/${vaultId}/explorer-sort-config`, patch)
     return result.config
   }
 

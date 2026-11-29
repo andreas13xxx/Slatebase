@@ -27,6 +27,13 @@ import {
   refreshPagePreviewConfig,
   setActiveVault as setActivePagePreviewVault,
 } from '../state/pagePreviewConfigStore'
+import {
+  EXPLORER_SORT_CONFIG_PATH,
+  disconnect as disconnectExplorerSort,
+  initialize as initializeExplorerSort,
+  refreshExplorerSort,
+  setActiveVault as setActiveExplorerSortVault,
+} from '../state/explorerSortStore'
 
 export function AppConfigLifecycle(): null {
   const { state, apiClient } = useAppContext()
@@ -35,6 +42,7 @@ export function AppConfigLifecycle(): null {
   useEffect(() => () => {
     disconnectAppConfig()
     disconnectPagePreviewConfig()
+    disconnectExplorerSort()
     disconnectVaultSecretStorages()
   }, [])
 
@@ -42,6 +50,7 @@ export function AppConfigLifecycle(): null {
     if (apiClient) {
       initializeAppConfig(apiClient)
       initializePagePreviewConfig(apiClient)
+      initializeExplorerSort(apiClient)
     }
   }, [apiClient])
 
@@ -49,11 +58,13 @@ export function AppConfigLifecycle(): null {
     if (!apiClient) return
     void setActiveAppConfigVault(vaultId)
     void setActivePagePreviewVault(vaultId)
+    void setActiveExplorerSortVault(vaultId)
     if (!vaultId) return
     return onRealtimeVaultChange((event) => {
       if (event.vaultId !== vaultId) return
       if (event.path === APP_CONFIG_PATH) void refreshAppConfig(vaultId)
       if (event.path === PAGE_PREVIEW_CONFIG_PATH) void refreshPagePreviewConfig(vaultId)
+      if (event.path === EXPLORER_SORT_CONFIG_PATH) void refreshExplorerSort(vaultId)
     })
   }, [apiClient, vaultId])
 

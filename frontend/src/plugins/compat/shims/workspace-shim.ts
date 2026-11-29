@@ -26,6 +26,8 @@ import { getFoldVault } from '../../../editor/foldPersistence';
 import { getActiveVaultShimRef } from './vault-shim';
 import { getRecent as getRecentFiles } from '../../../state/recentFilesStore';
 import { flush as flushWorkspaceState } from '../../../state/workspaceStore';
+import { isExplorerSortOrder } from '@slatebase/shared-contracts';
+import { getExplorerSortOrder, resortExplorer, setExplorerSortOrder } from '../../../state/explorerSortStore';
 import type { PaneTree, SplitDirection } from '../../../state/paneTreeState';
 
 /**
@@ -116,8 +118,9 @@ function createMarkdownSourceViewPlaceholder(): HTMLElement {
 /**
  * Shape of the synthetic `view` object attached to the file-explorer leaf
  * (`getLeavesOfType('file-explorer')[0].view`). Only `fileItems` and
- * `containerEl` are real; everything else a plugin might reach for
- * (`sortOrder`, `createFolderDom`, `requestSort`, …) falls through the
+ * `containerEl` are real, plus the sort order (`sortOrder`, `setSortOrder()`, `sort()`,
+ * `requestSort()`, backed by `state/explorerSortStore.ts`); everything else a plugin might
+ * reach for (`createFolderDom`, `getSortedFolderItems`, …) falls through the
  * Proxy in `wrapFileExplorerView()` to the standard no-op-with-warning gap
  * mechanism, same as `WorkspaceLeaf.wrapWithProxy`.
  */
@@ -131,6 +134,10 @@ interface FileExplorerLeafView {
   setEphemeralState: () => void;
   readonly containerEl: HTMLElement;
   readonly fileItems: Record<string, FileExplorerFileItem | undefined>;
+  readonly sortOrder: string;
+  setSortOrder: (order: string) => void;
+  sort: () => void;
+  requestSort: () => void;
 }
 
 let fileExplorerContainerElFallback: HTMLElement | null = null;
@@ -153,6 +160,7 @@ function getFileExplorerContainerEl(): HTMLElement {
 const fileExplorerEmulatedProperties = new Set<string | symbol>([
   'getViewType', 'getDisplayText', 'getIcon', 'getState', 'setState',
   'getEphemeralState', 'setEphemeralState', 'containerEl', 'fileItems',
+  'sortOrder', 'setSortOrder', 'sort', 'requestSort',
 ]);
 
 function wrapFileExplorerView(view: FileExplorerLeafView): FileExplorerLeafView {
@@ -216,18 +224,37 @@ function syntheticViewSetEphemeralState(state?: unknown): void {
   }
 }
 
+/** `view.setSortOrder()`: stores the order in the vault's workspace.json; an order Slatebase does not know is refused loudly. */
+function setFileExplorerSortOrder(order: string): void {
+  if (!isExplorerSortOrder(order)) {
+    warnOnce(
+      'FileExplorerView.setSortOrder',
+      `[FileExplorerView] setSortOrder("${String(order)}") is not one of Slatebase's sort orders (alphabetical, alphabeticalReverse, byModifiedTime, byModifiedTimeReverse, byCreatedTime, byCreatedTimeReverse) and was ignored.`,
+    );
+    return;
+  }
+  setExplorerSortOrder(order).catch((error: unknown) => {
+    warnOnce('FileExplorerView.setSortOrder.failed', '[FileExplorerView] setSortOrder() could not be stored in the vault.', error);
+  });
+}
+
 /** Builds the (Proxy-wrapped) synthetic file-explorer view. */
 function createFileExplorerView(): FileExplorerLeafView {
   return wrapFileExplorerView({
     getViewType: () => 'file-explorer',
     getDisplayText: () => 'Files',
     getIcon: () => 'folder',
-    getState: () => ({}),
+    getState: () => ({ sortOrder: getExplorerSortOrder() }),
     setState: syntheticViewSetState,
     getEphemeralState: () => ({}),
     setEphemeralState: syntheticViewSetEphemeralState,
     get containerEl() { return getFileExplorerContainerEl(); },
     get fileItems() { return createFileItemsProxy(); },
+    get sortOrder() { return getExplorerSortOrder(); },
+    setSortOrder: setFileExplorerSortOrder,
+    // The explorer sorts while it renders, so asking for a sort just renders it again.
+    sort: resortExplorer,
+    requestSort: resortExplorer,
   });
 }
 

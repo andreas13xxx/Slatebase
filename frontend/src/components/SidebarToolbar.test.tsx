@@ -41,9 +41,6 @@ function renderToolbar(props: Partial<React.ComponentProps<typeof SidebarToolbar
     <SidebarToolbar
       vaultId="vault-1"
       vaultPermission="owner"
-      onCreateVault={vi.fn()}
-      onCreateFile={vi.fn()}
-      onCreateCanvas={vi.fn()}
       onImportFile={vi.fn()}
       onImportFolder={vi.fn()}
       onExportVault={vi.fn()}

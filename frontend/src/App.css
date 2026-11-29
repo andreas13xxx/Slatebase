@@ -977,6 +977,39 @@
   min-height: 0;
 }
 
+.file-explorer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--sidebar-border);
+}
+
+.file-explorer-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-subtle);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.file-explorer-action-btn:hover:not([aria-disabled='true']) {
+  background: var(--sidebar-hover);
+  color: var(--text-primary);
+}
+
+.file-explorer-action-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .file-explorer-toolbar {
   display: flex;
   gap: 4px;

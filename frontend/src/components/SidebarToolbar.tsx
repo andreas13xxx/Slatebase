@@ -2,8 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from '../i18n'
 import {
   Upload, FolderOpen, Download, Settings,
-  FileText, FilePlus, MessageCircle, ScrollText,
-  Plus, Share2, CalendarDays, Trash2, LayoutDashboard,
+  FileText, MessageCircle, ScrollText,
+  Share2, CalendarDays, Trash2,
   Command, FileSearch, Shuffle, FileInput, Mic,
   History,
 } from 'lucide-react'
@@ -52,9 +52,6 @@ interface ToolbarItem {
 interface SidebarToolbarProps {
   vaultId: string | null
   vaultPermission?: string | null
-  onCreateVault: () => void
-  onCreateFile: () => void
-  onCreateCanvas: () => void
   onImportFile: () => void
   onImportFolder: () => void
   onExportVault: () => void
@@ -94,7 +91,7 @@ interface SidebarToolbarProps {
  * it as "Werkzeugleiste toolbar" which is accurate. No change needed.
  */
 export function SidebarToolbar({
-  vaultId, vaultPermission, onCreateVault, onCreateFile, onCreateCanvas,
+  vaultId, vaultPermission,
   onImportFile, onImportFolder, onExportVault, onNavigate, onOpenGraph,
   onOpenTrash, onDailyNote, onOpenSettings, onOpenCommandPalette,
   onOpenQuickSwitcher, onOpenRandomNote, onInsertTemplate, onToggleDictation,
@@ -113,9 +110,6 @@ export function SidebarToolbar({
   const [menu, setMenu] = useState<{ x: number; y: number; entryId: string | null } | null>(null)
 
   const builtinItems: ToolbarItem[] = [
-    { id: 'create-vault', icon: <Plus size={ICON_SIZE} />, label: t('commonUi.c_newVault'), action: onCreateVault },
-    { id: 'create-file', icon: <FilePlus size={ICON_SIZE} />, label: t('commonUi.c_newFile'), action: onCreateFile, requiresVault: true, requiresWrite: true },
-    { id: 'create-canvas', icon: <LayoutDashboard size={ICON_SIZE} />, label: t('commonUi.c_newCanvas'), action: onCreateCanvas, requiresVault: true, requiresWrite: true },
     { id: 'daily-note', icon: <CalendarDays size={ICON_SIZE} />, label: t('commonUi.c_dailyNote'), action: () => onDailyNote?.(), requiresVault: true, requiresWrite: true },
     { id: 'insert-template', icon: <FileInput size={ICON_SIZE} />, label: t('commonUi.c_insertTemplate'), action: () => onInsertTemplate?.(), requiresVault: true, requiresWrite: true },
     { id: 'dictation', icon: <Mic size={ICON_SIZE} />, label: t('commonUi.c_toggleDictation'), action: () => onToggleDictation?.(), requiresVault: true, requiresWrite: true, feature: 'voice-transcription' },
