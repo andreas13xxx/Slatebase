@@ -325,7 +325,7 @@ export class WorkspaceShim implements IWorkspaceShim {
    * The currently active editor, or null if no markdown file is being edited.
    * Plugins access this via `app.workspace.activeEditor?.editor`.
    */
-  get activeEditor(): { editor: IEditor; file: TFile | null } | null {
+  get activeEditor(): { editor: IEditor; file: TFile | null; contentEl?: HTMLElement; containerEl?: HTMLElement } | null {
     const claim = this.activeEditorOverride;
     if (claim) {
       // A modal that is closed without a blur never clears its claim. Its editor's DOM is gone with it, so a
@@ -334,8 +334,20 @@ export class WorkspaceShim implements IWorkspaceShim {
       this.activeEditorOverride = null;
     }
     if (!this.activeFile) return null;
-    return { editor: this.editorShim, file: this.activeFile };
+    // Obsidian's active editor is the MarkdownFileInfo (the view): plugins also read its `contentEl`
+    // and `containerEl` (make-md queries `.cm-sizer` inside `contentEl`). Both are the live editor
+    // container, a detached placeholder only while no editor is mounted.
+    const liveEl = (): HTMLElement =>
+      getActiveEditorContainerEl() ?? (this.activeEditorElFallback ??= createMarkdownSourceViewPlaceholder());
+    return {
+      editor: this.editorShim,
+      file: this.activeFile,
+      get contentEl() { return liveEl(); },
+      get containerEl() { return liveEl(); },
+    };
   }
+
+  private activeEditorElFallback: HTMLElement | null = null;
 
   /**
    * Obsidian lets an embedded editor claim the active-editor slot (`workspace.activeEditor = owner` on focus,
@@ -1161,6 +1173,20 @@ export class WorkspaceShim implements IWorkspaceShim {
     flushWorkspaceState();
   }
 
+  /**
+   * Obsidian's "apply this layout tree" entry point. Slatebase cannot apply a foreign layout
+   * from here (the pane tree lives in React state, behind the workspaces store), so the layout
+   * is NOT applied. Resolves like the original so wrappers (make-md patches it only to set a
+   * flag around the call) keep working.
+   */
+  changeLayout(_layout?: unknown): Promise<void> {
+    warnOnce(
+      'WorkspaceShim.changeLayout',
+      '[WorkspaceShim] changeLayout is not supported — the layout was not applied.',
+    );
+    return Promise.resolve();
+  }
+
   /** Re-measure the layout: Obsidian's way to tell views the pane sizes changed. Maps to a window `resize`. */
   requestResize(): void {
     window.dispatchEvent(new Event('resize'));
@@ -1436,6 +1462,7 @@ export class WorkspaceShim implements IWorkspaceShim {
       'layoutReady',
       'requestSaveLayout',
       'requestResize',
+      'changeLayout',
       'registerHoverLinkSource',
       'unregisterHoverLinkSource',
       'hoverLinkSources',
