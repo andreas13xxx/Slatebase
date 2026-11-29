@@ -117,4 +117,17 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
     expect(fs.anything).toBeTypeOf('function')
   })
+
+  it('gives node:url working file-URL helpers', () => {
+    const req = loadRequireShim({ URL, URLSearchParams })
+    const url = req('node:url') as { pathToFileURL: (p: string) => URL; fileURLToPath: (u: string | URL) => string }
+    const href = url.pathToFileURL('/a b/main.js').href
+    expect(href).toBe('file:///a%20b/main.js')
+    expect(url.fileURLToPath(href)).toBe('/a b/main.js')
+  })
+
+  it('gives the process shim an execPath so path.parse(process.execPath) works', () => {
+    const wrapped = renderWrappedBundle('')
+    expect(wrapped).toContain("execPath: '/usr/bin/node'")
+  })
 })
