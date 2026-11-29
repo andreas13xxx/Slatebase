@@ -1221,6 +1221,14 @@ export function installObsidianGlobals(): void {
     ;(window as unknown as { app: Record<string, unknown> }).app = {
       internalPlugins: {
         ...internalPluginEvents,
+        // Obsidian's id -> enabled map of the core plugins (make-md reads `config.sync`).
+        // Slatebase has no Obsidian Sync, so it stays off; the rest mirrors `plugins` below.
+        get config(): Record<string, boolean> {
+          const plugins = (this as unknown as { plugins: Record<string, { enabled: boolean }> }).plugins
+          const map: Record<string, boolean> = { sync: false }
+          for (const [id, p] of Object.entries(plugins)) map[id] = p.enabled
+          return map
+        },
         plugins: {
           'daily-notes': { enabled: true, instance: { options: { format: 'YYYY-MM-DD', folder: '', template: '' } } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },

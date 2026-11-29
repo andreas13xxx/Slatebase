@@ -1147,6 +1147,9 @@ export class WorkspaceLeaf extends WorkspaceItem {
       'activeTime',
       'pinned',
       'isVisible',
+      // Not Obsidian API: a flag make-md sets on the leaves it creates and reads on every
+      // leaf. Unset it must read `undefined`; a truthy no-op sends make-md down the flow-block path.
+      'isFlowBlock',
     ]);
 
     return new Proxy(instance, {
@@ -1181,6 +1184,13 @@ export class WorkspaceLeaf extends WorkspaceItem {
         if (isObjectPrototypeMember(prop)) {
           const value = Reflect.get(target, prop, target);
           return typeof value === 'function' && prop !== 'constructor' ? value.bind(target) : value;
+        }
+
+        // Properties a plugin attached to the leaf itself (make-md's `isFlowBlock`) are real
+        // values, not gaps: an unset one reads as `undefined`, a set one as what was assigned.
+        // Only a name nothing ever stored is a missing Obsidian API.
+        if (prop in target) {
+          return Reflect.get(target, prop, target);
         }
 
         if (recordGapRead('WorkspaceLeaf', prop)) {

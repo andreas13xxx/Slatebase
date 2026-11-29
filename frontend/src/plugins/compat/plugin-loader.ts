@@ -531,7 +531,16 @@ if (typeof process === 'undefined') {
   // calls down to empty stubs at plugin-build time — and crash on the undefined result
   // (e.g. "Cannot read properties of undefined (reading 'from')") instead of falling
   // back to their universal/browser-safe implementation.
-  var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', cwd: function() { return '/'; } };
+  var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], cwd: function() { return '/'; } };
+}
+// Emscripten output (sql.js in make-md) takes its Node branch because process.versions.node
+// is set, and then reads __dirname and process.argv.length at module load. Plugins that
+// embed their wasm (wasmBinary) never touch fs, so inert values are enough.
+if (typeof __dirname === 'undefined') {
+  var __dirname = '/';
+}
+if (typeof __filename === 'undefined') {
+  var __filename = '/main.js';
 }
 if (typeof global === 'undefined') {
   var global = window;
