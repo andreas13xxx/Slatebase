@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.99.0](https://github.com/andreas13xxx/Slatebase/compare/v0.98.1...v0.99.0) (2026-11-29)
+
+
+### Features
+
+* **explorer:** sortable file explorer stored in workspace.json ([#481](https://github.com/andreas13xxx/Slatebase/issues/481)) ([45e71e9](https://github.com/andreas13xxx/Slatebase/commit/45e71e9371eab47c95a0ba134b2df6f8704c57f6))
+
+
+### Bugfixes
+
+* **activity:** show statistics in the sidebar view, drop default tab ([#476](https://github.com/andreas13xxx/Slatebase/issues/476)) ([72192d2](https://github.com/andreas13xxx/Slatebase/commit/72192d2dd6fef6fdd16531d181f67ed765206b8f))
+* plugin icon rendering, vault name, heading folds, update list ([#474](https://github.com/andreas13xxx/Slatebase/issues/474)) ([f6f13c1](https://github.com/andreas13xxx/Slatebase/commit/f6f13c1db858614fc76c36c1bfff7fd4a7b89963))
+* **plugin-compat:** EOL escape, node:url shim, process.execPath ([#479](https://github.com/andreas13xxx/Slatebase/issues/479)) ([61e7a4a](https://github.com/andreas13xxx/Slatebase/commit/61e7a4a343e45aa0fbbc509ad5e93d2dcc000aa6))
+* **plugin-compat:** fs stub reads fail with ENOENT ([#480](https://github.com/andreas13xxx/Slatebase/issues/480)) ([adb0b39](https://github.com/andreas13xxx/Slatebase/commit/adb0b39ec331f3d29431892aa6231d4e44fc73a9))
+* **plugin-compat:** make-md startup (__dirname, changeLayout, activeEditor, config) ([#477](https://github.com/andreas13xxx/Slatebase/issues/477)) ([ae82216](https://github.com/andreas13xxx/Slatebase/commit/ae82216661c9e710bca34f84b47d7b96e95b9548))
+* **plugin-compat:** node:os/crypto/zlib shims, lazy Brotli decoder, 6 MB CSS limit ([#478](https://github.com/andreas13xxx/Slatebase/issues/478)) ([f96aecd](https://github.com/andreas13xxx/Slatebase/commit/f96aecd247af9633d11d69b85dbeadc1af7fe4a5))
+* preserve safe SVG icon style colors ([#473](https://github.com/andreas13xxx/Slatebase/issues/473)) ([214c3d3](https://github.com/andreas13xxx/Slatebase/commit/214c3d3c3f9f8f9d474655bb716146523884cc2e))
+
 ## [0.98.1](https://github.com/andreas13xxx/Slatebase/compare/v0.98.0...v0.98.1) (2026-11-28)
 
 
