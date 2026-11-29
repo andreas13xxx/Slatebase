@@ -733,6 +733,47 @@ function __unknownModuleStub(id) {
     }
   });
 }
+// A browser has no filesystem. Returning undefined from a read makes plugins crash in their
+// own parsing (JSON.parse(undefined)) before their "if (e.code !== 'ENOENT') throw e" can
+// help. Reads fail like a missing file does in Node, so existing fallbacks run.
+function __fsStub(id) {
+  function enoent(name, args) {
+    var p = args && args.length > 0 ? String(args[0]) : '';
+    var key = id + '::' + name;
+    if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — browsers have no filesystem, so it reports "file not found". Plugin features depending on local files will not work.'); }
+    var err = new Error("ENOENT: no such file or directory, " + name + " '" + p + "'");
+    err.code = 'ENOENT';
+    err.errno = -2;
+    err.syscall = name;
+    err.path = p;
+    return err;
+  }
+  var stub = {};
+  ['readFile', 'readdir', 'stat', 'lstat', 'realpath', 'readlink', 'access', 'open', 'lstat', 'opendir', 'copyFile', 'rename', 'unlink', 'rm', 'rmdir', 'mkdir', 'writeFile', 'appendFile'].forEach(function(name) {
+    stub[name + 'Sync'] = function() { throw enoent(name, arguments); };
+    stub[name] = function() {
+      var args = arguments;
+      var err = enoent(name, args);
+      var cb = args.length > 0 ? args[args.length - 1] : undefined;
+      if (typeof cb === 'function') { setTimeout(function() { cb(err); }, 0); return undefined; }
+      return Promise.reject(err);
+    };
+  });
+  stub.existsSync = function() { return false; };
+  stub.exists = function(p, cb) { if (typeof cb === 'function') setTimeout(function() { cb(false); }, 0); };
+  stub.promises = {};
+  Object.keys(stub).forEach(function(k) {
+    if (k.slice(-4) !== 'Sync' && k !== 'exists' && k !== 'promises' && k !== 'existsSync') {
+      stub.promises[k] = function() { return Promise.reject(enoent(k, arguments)); };
+    }
+  });
+  return new Proxy(stub, {
+    get: function(target, prop) {
+      if (typeof prop === 'symbol' || prop === 'then' || prop in target) return target[prop];
+      return __unknownModuleStub(id)[prop];
+    }
+  });
+}
 function __netStub(id) {
   function warnOnce(what) {
     var key = id + '::' + what;
@@ -858,6 +899,7 @@ function require(id) {
   if (id === 'zlib' || id === 'node:zlib') return __zlibStub(id);
   if (id === 'os' || id === 'node:os') return __osStub();
   if (id === 'url' || id === 'node:url') return __urlStub();
+  if (id === 'fs' || id === 'node:fs' || id === 'fs/promises' || id === 'node:fs/promises') return id.endsWith('promises') ? __fsStub(id).promises : __fsStub(id);
   if (id === 'crypto' || id === 'node:crypto') return __cryptoStub(id);
   // A browser cannot listen on a port. esbuild's __toESM copies OWN keys only, so the
   // Proxy stub below would leave \`http.createServer\` undefined (Omnisearch's API server).
