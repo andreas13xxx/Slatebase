@@ -124,6 +124,8 @@ import { WorkspacesConfigService } from './obsidian-config/workspaces-config.js'
 import { HotkeysConfigService } from './obsidian-config/hotkeys-config.js'
 import { createPagePreviewConfigRoutes } from './api/pagePreviewConfigRoutes.js'
 import { PagePreviewConfigService } from './obsidian-config/page-preview-config.js'
+import { createExplorerSortConfigRoutes } from './api/explorerSortConfigRoutes.js'
+import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-config.js'
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
@@ -845,6 +847,8 @@ const hotkeysConfigService = new HotkeysConfigService(appConfigDeviationReporter
 app.route('/api/v1/vaults/:vaultId/hotkeys-config', createHotkeysConfigRoutes({ hotkeysConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 const pagePreviewConfigService = new PagePreviewConfigService()
 app.route('/api/v1/vaults/:vaultId/page-preview-config', createPagePreviewConfigRoutes({ pagePreviewConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
+const explorerSortConfigService = new ExplorerSortConfigService()
+app.route('/api/v1/vaults/:vaultId/explorer-sort-config', createExplorerSortConfigRoutes({ explorerSortConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 const workspacesConfigService = new WorkspacesConfigService(appConfigDeviationReporter)
 app.route('/api/v1/vaults/:vaultId/workspaces-config', createWorkspacesConfigRoutes({ workspacesConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 

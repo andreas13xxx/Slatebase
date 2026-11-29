@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type Dispatch } from 'react'
+import { EXPLORER_SORT_ORDERS } from '@slatebase/shared-contracts'
+import { changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
 import { CommandPalette } from './CommandPalette'
 import { usePluginContext } from '../plugins/compat/plugin-context'
 import { setSidedockController } from '../plugins/compat/sidedock-bridge'
@@ -874,6 +876,16 @@ export function CommandPaletteContainer({
         callback: openRandomNote,
         pluginId: 'slatebase',
       })
+
+      const sortLabels = getExplorerSortLabels(t)
+      for (const order of EXPLORER_SORT_ORDERS) {
+        commands.push({
+          id: `slatebase:sort-explorer-${order}`,
+          name: `${t('commonUi.c_es_title')}: ${sortLabels[order]}`,
+          callback: () => changeExplorerSortOrder(t, order),
+          pluginId: 'slatebase',
+        })
+      }
     }
 
     commands.push({

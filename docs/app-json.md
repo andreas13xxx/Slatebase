@@ -214,6 +214,24 @@ be bound through the file. The aliases are from docs and the command palette, no
 - The default shortcuts are Slatebase's (Ctrl+Shift+]/[ for tabs, Alt+Left/Right for history), not Obsidian's
   everywhere; the Obsidian default applies only if the file says so.
 
+## workspace.json (Explorer-Sortierung)
+
+Slatebase liest und schreibt aus dem Fensterlayout nur ein Feld: `sortOrder` des Blatts mit
+`state.type = "file-explorer"` (`left → … → leaf → state.state.sortOrder`). Werte: `alphabetical`,
+`alphabeticalReverse`, `byModifiedTime`, `byModifiedTimeReverse`, `byCreatedTime`,
+`byCreatedTimeReverse` (nur `alphabetical` ist an einer echten Datei gesehen, die übrigen sind Obsidians
+dokumentierte Namen). Ordner stehen immer oben und bleiben nach Namen sortiert; Zeiten gelten für Dateien,
+eine fehlende Zeit zählt als älteste. Ein unbekannter Wert (z. B. von einem Plugin) wird als `alphabetical`
+angezeigt und nicht überschrieben. Alles andere in der Datei bleibt unverändert; eine Datei, die kein
+JSON-Objekt ist, wird nie überschrieben (409 `WORKSPACE_LAYOUT_INVALID`). Gibt es kein Explorer-Blatt (ein
+Vault ohne Obsidian hat gar keine `workspace.json`), legt der erste Speichervorgang eines an; das dabei
+geschriebene Minimal-Layout (nur `left`) ist **nicht gegen Obsidian geprüft**. Gilt für alle, die den Vault
+öffnen, Ändern braucht Schreibrecht. Die Datei steht nicht im Git-Sync (siehe oben), die Wahl reist also
+nicht mit. API: `GET/PATCH /api/v1/vaults/:vaultId/explorer-sort-config`. Store: `state/explorerSortStore`.
+UI: Werkzeugleisten-Button „Dateien sortieren“, Untermenü im Kontextmenü von Ordner, Vault und leerer Explorer-Fläche, Palette-Befehle `slatebase:sort-explorer-<Reihenfolge>` (Helfer in `components/file-explorer/explorer-sort-menu.ts`). Sortierung selbst: `sortExplorerEntries()` in
+`shared-contracts/src/explorer-sort.ts`, angewendet in `TreeNode` und `FileExplorer`. Plugins: `view.sortOrder`,
+`setSortOrder()`, `sort()`, `requestSort()` am Datei-Explorer-Blatt.
+
 ## workspaces.json
 
 API: `GET/PATCH /api/v1/vaults/:vaultId/workspaces-config`. Store: `state/workspacesStore`. UI: the palette commands

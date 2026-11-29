@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { ChevronRight, ChevronDown, Folder, FolderOpen, Link2, Star } from 'lucide-react'
 import { getFileIcon, getFileIconClass, getDisplayName } from '../../utils/fileIcons'
 import { InlineInput } from '../InlineInput'
@@ -8,6 +8,8 @@ import type { DragState, ExternalDropState, InlineInputState } from './types'
 import { registerFileExplorerRow, unregisterFileExplorerRow } from '../../plugins/compat/file-explorer-dom-registry'
 import { isOpenInSplitModifier, requestOpenInSplit } from '../../state/openInSplitBridge'
 import { useLongPress } from '../../hooks/useLongPress'
+import { sortExplorerEntries } from '@slatebase/shared-contracts'
+import { useExplorerSortOrder } from '../../state/explorerSortStore'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 
 /**
@@ -93,6 +95,12 @@ export function TreeNode({
       unregisterFileExplorerRow(node.path)
     }
   }, [node.path, node.name, node.type])
+
+  const sortOrder = useExplorerSortOrder()
+  const sortedChildren = useMemo(
+    () => (node.children ? sortExplorerEntries(node.children, sortOrder) : []),
+    [node.children, sortOrder],
+  )
 
   const longPress = useLongPress({ suppressNativeDrag: true })
 
@@ -207,7 +215,7 @@ export function TreeNode({
         </button>
         {isExpanded && node.children && node.children.length > 0 && (
           <div className="tree-node-children tree-item-children nav-folder-children" role="group">
-            {node.children.map((child) => (
+            {sortedChildren.map((child) => (
               <TreeNode
                 key={child.path}
                 node={child}

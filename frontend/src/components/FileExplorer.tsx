@@ -5,7 +5,7 @@ import { useTranslation, translateNow } from '../i18n'
 import { openTab } from '../state/tabActions'
 import type { DirectoryTree, VaultInfo } from '../types'
 import { extractErrorMessage } from '../utils/error'
-import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2 } from 'lucide-react'
+import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table } from 'lucide-react'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
@@ -16,6 +16,9 @@ import { ConfirmModal } from './ConfirmModal'
 import { RenameVaultModal } from './RenameVaultModal'
 import { validateFileName, normalizeFileName } from '../utils/fileValidation'
 import { showToast } from './ToastNotification'
+import { sortExplorerEntries } from '@slatebase/shared-contracts'
+import { useExplorerSortOrder } from '../state/explorerSortStore'
+import { buildExplorerSortMenuItems, changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
 import { favoritesStore } from '../state/favoritesStore'
 import { TemplateSelector } from './TemplateSelector'
 import { getCachedStatistics, fetchVaultStatistics, invalidateStatisticsCache, formatStatisticsTooltip } from '../state/vaultStatisticsCache'
@@ -76,6 +79,9 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const vaultLongPress = useLongPress()
   // Empty-area menu: a press that starts on a row belongs to that row's own menu, so don't arm a second timer for it.
   const emptyAreaLongPress = useLongPress()
+  const createFileTriggerRef = useRef<(() => void) | null>(null)
+  const createFolderTriggerRef = useRef<(() => void) | null>(null)
+  const [sortMenuAnchor, setSortMenuAnchor] = useState<{ x: number; y: number } | null>(null)
   const emptyAreaPointerDown = (e: React.PointerEvent<Element>): void => {
     // Text fields keep the native selection/paste menu.
     if (e.target instanceof Element && e.target.closest('.tree-node-row, input, textarea, [contenteditable="true"]')) return
@@ -84,6 +90,8 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const { state, dispatch, apiClient } = useAppContext()
   const { tabState, tabDispatch } = useTabContext()
   const { t } = useTranslation()
+  const explorerSortOrder = useExplorerSortOrder()
+  const selectedVaultPermission = state.vaults.find((v) => v.id === state.selectedVaultId)?.permission
   // app.json showUnsupportedFiles: hide files Slatebase cannot open from the tree only when the key is
   // EXPLICITLY false. Slatebase has always shown every file, so an absent key (and `true`) keeps that —
   // we do not adopt Obsidian's hide-by-default here, or existing vaults would suddenly lose every
@@ -236,67 +244,67 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const selectedFilePath = activeTab?.filePath ?? null
   const selectedFileVaultId = activeTab?.vaultId ?? null
 
-  // Register the create file trigger for the toolbar button
+  // Register the create file trigger for the header button and the command palette
   useEffect(() => {
-    if (onRegisterCreateFile) {
-      onRegisterCreateFile(() => {
-        const vaultId = state.selectedVaultId
-        if (!vaultId) return
-        // app.json `newFileLocation` / `newFileFolderPath`: the vault root, the open note's folder or a fixed folder
-        const parentPath = resolveNewNoteFolder(
-          getAppConfigValue('newFileLocation'),
-          getAppConfigValue('newFileFolderPath'),
-          selectedFileVaultId === vaultId ? selectedFilePath : null,
-          state.vaultTrees[vaultId],
-        )
-        setInlineInputState({
-          visible: true,
-          mode: 'newFile',
-          parentPath,
-          node: null,
-          vaultId,
-        })
-        // Ensure the vault, and the folder the note goes into, are expanded
-        setExpandedVaults((prev) => {
+    const trigger = () => {
+      const vaultId = state.selectedVaultId
+      if (!vaultId) return
+      // app.json `newFileLocation` / `newFileFolderPath`: the vault root, the open note's folder or a fixed folder
+      const parentPath = resolveNewNoteFolder(
+        getAppConfigValue('newFileLocation'),
+        getAppConfigValue('newFileFolderPath'),
+        selectedFileVaultId === vaultId ? selectedFilePath : null,
+        state.vaultTrees[vaultId],
+      )
+      setInlineInputState({
+        visible: true,
+        mode: 'newFile',
+        parentPath,
+        node: null,
+        vaultId,
+      })
+      // Ensure the vault, and the folder the note goes into, are expanded
+      setExpandedVaults((prev) => {
+        const next = new Set(prev)
+        next.add(vaultId)
+        return next
+      })
+      if (parentPath !== '') {
+        setExpandedPaths((prev) => {
           const next = new Set(prev)
-          next.add(vaultId)
+          let acc = ''
+          for (const segment of parentPath.split('/')) {
+            acc = acc ? `${acc}/${segment}` : segment
+            next.add(`${vaultId}::${acc}`)
+          }
           return next
         })
-        if (parentPath !== '') {
-          setExpandedPaths((prev) => {
-            const next = new Set(prev)
-            let acc = ''
-            for (const segment of parentPath.split('/')) {
-              acc = acc ? `${acc}/${segment}` : segment
-              next.add(`${vaultId}::${acc}`)
-            }
-            return next
-          })
-        }
-      })
+      }
     }
+    createFileTriggerRef.current = trigger
+    onRegisterCreateFile?.(trigger)
   }, [onRegisterCreateFile, state.selectedVaultId, state.vaultTrees, selectedFilePath, selectedFileVaultId])
 
   // Register the create folder trigger for core commands (file-explorer:new-folder)
   useEffect(() => {
-    if (onRegisterCreateFolder) {
-      onRegisterCreateFolder(() => {
-        const vaultId = state.selectedVaultId
-        if (!vaultId) return
-        setInlineInputState({
-          visible: true,
-          mode: 'newFolder',
-          parentPath: '',
-          node: null,
-          vaultId,
-        })
-        setExpandedVaults((prev) => {
-          const next = new Set(prev)
-          next.add(vaultId)
-          return next
-        })
+    const trigger = () => {
+      const vaultId = state.selectedVaultId
+      if (!vaultId) return
+      setInlineInputState({
+        visible: true,
+        mode: 'newFolder',
+        parentPath: '',
+        node: null,
+        vaultId,
+      })
+      setExpandedVaults((prev) => {
+        const next = new Set(prev)
+        next.add(vaultId)
+        return next
       })
     }
+    createFolderTriggerRef.current = trigger
+    onRegisterCreateFolder?.(trigger)
   }, [onRegisterCreateFolder, state.selectedVaultId])
 
   // Reveal a specific file or folder in the tree (file-explorer:reveal-active-file
@@ -1431,6 +1439,32 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         </div>
       )}
 
+      <div className="file-explorer-actions" role="toolbar" aria-label={t('commonUi.c_fe_explorer')}>
+        {([
+          { id: 'newVault', icon: <Database size={15} />, label: t('commonUi.c_newVault'), needsVault: false, action: () => setShowCreateVaultForm(true) },
+          { id: 'newFile', icon: <FilePlus size={15} />, label: t('commonUi.c_newFile'), needsVault: true, action: () => createFileTriggerRef.current?.() },
+          { id: 'newFolder', icon: <FolderPlus size={15} />, label: t('contextMenu.newFolder'), needsVault: true, action: () => createFolderTriggerRef.current?.() },
+          { id: 'newCanvas', icon: <LayoutDashboard size={15} />, label: t('commonUi.c_newCanvas'), needsVault: true, action: () => { if (state.selectedVaultId) void createCanvasFile(state.selectedVaultId, '') } },
+          ...(basesEnabled ? [{ id: 'newBase', icon: <Table size={15} />, label: t('commonUi.c_newBase'), needsVault: true, action: () => { if (state.selectedVaultId) void createBaseFile(state.selectedVaultId, '') } }] : []),
+          { id: 'sort', icon: <ArrowUpDown size={15} />, label: t('commonUi.c_es_title'), needsVault: true, action: (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setSortMenuAnchor({ x: r.left, y: r.bottom }) } },
+        ] as Array<{ id: string; icon: React.ReactNode; label: string; needsVault: boolean; action: (e: React.MouseEvent) => void }>).map((item) => {
+          const disabled = item.needsVault && (!state.selectedVaultId || selectedVaultPermission === 'read')
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className="file-explorer-action-btn"
+              title={item.label}
+              aria-label={item.label}
+              aria-disabled={disabled || undefined}
+              onClick={disabled ? undefined : item.action}
+            >
+              {item.icon}
+            </button>
+          )
+        })}
+      </div>
+
       {/* Vault list as tree */}
       {state.vaults.length === 0 ? (
         <p className="file-explorer-empty">{t('vault.noVaults')}</p>
@@ -1507,9 +1541,10 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
                         </div>
                       )}
                       {!isLoading && tree?.children && tree.children.length > 0 && (
-                        tree.children
-                          .filter((child: DirectoryTree) => child.name !== '.trash' && child.name !== '.versions')
-                          .map((child) => (
+                        sortExplorerEntries(
+                          tree.children.filter((child: DirectoryTree) => child.name !== '.trash' && child.name !== '.versions'),
+                          explorerSortOrder,
+                        ).map((child) => (
                           <TreeNode
                             key={child.path}
                             node={child}
@@ -1675,6 +1710,20 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
           ]
         }
 
+        // Sorting applies to the whole explorer, so every folder-level menu offers it (not files, not read-only).
+        if (!isReadOnly && !isFile && contextMenuState.vaultId) {
+          menuItems = [
+            ...menuItems,
+            { id: 'separator-sort', label: '', separator: true },
+            {
+              id: 'explorerSort',
+              label: t('commonUi.c_es_title'),
+              icon: <ArrowUpDown size={14} />,
+              submenu: buildExplorerSortMenuItems(getExplorerSortLabels(t), explorerSortOrder, (order) => changeExplorerSortOrder(t, order)),
+            },
+          ]
+        }
+
         return (
           <ContextMenu
             x={contextMenuState.x}
@@ -1685,6 +1734,16 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
           />
         )
       })()}
+
+      {sortMenuAnchor && (
+        <ContextMenu
+          x={sortMenuAnchor.x}
+          y={sortMenuAnchor.y}
+          items={buildExplorerSortMenuItems(getExplorerSortLabels(t), explorerSortOrder, (order) => changeExplorerSortOrder(t, order))}
+          onClose={() => setSortMenuAnchor(null)}
+          onSelect={() => setSortMenuAnchor(null)}
+        />
+      )}
 
       {renameVaultDialog && (
         <RenameVaultModal

@@ -1055,8 +1055,28 @@ describe('WorkspaceShim', () => {
       it('falls back to a safe no-op for non-emulated view properties instead of crashing', () => {
         const leaf = workspace.getLeavesOfType('file-explorer')[0];
         const view = leaf.view as unknown as Record<string, unknown>;
-        expect(() => (view.requestSort as () => void)()).not.toThrow();
-        expect(typeof view.sortOrder).toBe('function');
+        expect(() => (view.createFolderDom as () => void)()).not.toThrow();
+        expect(typeof view.getSortedFolderItems).toBe('function');
+      });
+
+      it('emulates the sort order: reads it, re-sorts on request and stores a valid new one', async () => {
+        const store = await import('../../../state/explorerSortStore');
+        const setOrder = vi.spyOn(store, 'setExplorerSortOrder').mockResolvedValue();
+        const view = workspace.getLeavesOfType('file-explorer')[0]!.view as unknown as {
+          sortOrder: string; setSortOrder: (o: string) => void; sort: () => void; requestSort: () => void;
+          getState: () => Record<string, unknown>;
+        };
+        expect(view.sortOrder).toBe('alphabetical');
+        expect(view.getState()).toEqual({ sortOrder: 'alphabetical' });
+        expect(() => { view.sort(); view.requestSort(); }).not.toThrow();
+
+        view.setSortOrder('byModifiedTime');
+        expect(setOrder).toHaveBeenCalledWith('byModifiedTime');
+
+        setOrder.mockClear();
+        view.setSortOrder('custom');
+        expect(setOrder).not.toHaveBeenCalled();
+        setOrder.mockRestore();
       });
     });
 

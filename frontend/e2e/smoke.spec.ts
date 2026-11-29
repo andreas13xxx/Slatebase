@@ -62,13 +62,13 @@ test('login, edit a file, save, reload, content persists', async ({ page }) => {
   await loginAsAdmin(page)
 
   // --- Create + select a vault (fresh backend has none yet) ---
-  await page.locator('.toolbar-btn[title="Neuer Vault"]').click()
+  await page.locator('.file-explorer-action-btn[title="Neuer Vault"]').click()
   await page.locator('.file-explorer-create-vault-input').fill(vaultName)
   await page.locator('.file-explorer-create-vault-submit').click()
   await expect(page.locator('.file-explorer-create-vault-input')).toHaveCount(0)
 
   // --- Create a file (auto-opens as a tab) ---
-  await page.locator('.toolbar-btn[title="Neue Datei"]').click()
+  await page.locator('.file-explorer-action-btn[title="Neue Datei"]').click()
   const inlineInput = page.locator('.inline-input')
   await inlineInput.fill(fileName)
   await inlineInput.press('Enter')

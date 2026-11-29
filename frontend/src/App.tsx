@@ -1164,9 +1164,6 @@ function AppContent() {
     <SidebarToolbar
       vaultId={state.selectedVaultId}
       vaultPermission={selectedVault?.permission}
-      onCreateVault={handleCreateVault}
-      onCreateFile={handleCreateFile}
-      onCreateCanvas={handleCreateCanvas}
       onImportFile={handleImportFile}
       onImportFolder={handleImportFolder}
       onExportVault={handleExportVault}
