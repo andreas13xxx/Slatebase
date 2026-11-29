@@ -1439,36 +1439,37 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         </div>
       )}
 
+      <div className="file-explorer-actions" role="toolbar" aria-label={t('commonUi.c_fe_explorer')}>
+        {([
+          { id: 'newVault', icon: <Database size={15} />, label: t('commonUi.c_newVault'), needsVault: false, action: () => setShowCreateVaultForm(true) },
+          { id: 'newFile', icon: <FilePlus size={15} />, label: t('commonUi.c_newFile'), needsVault: true, action: () => createFileTriggerRef.current?.() },
+          { id: 'newFolder', icon: <FolderPlus size={15} />, label: t('contextMenu.newFolder'), needsVault: true, action: () => createFolderTriggerRef.current?.() },
+          { id: 'newCanvas', icon: <LayoutDashboard size={15} />, label: t('commonUi.c_newCanvas'), needsVault: true, action: () => { if (state.selectedVaultId) void createCanvasFile(state.selectedVaultId, '') } },
+          ...(basesEnabled ? [{ id: 'newBase', icon: <Table size={15} />, label: t('commonUi.c_newBase'), needsVault: true, action: () => { if (state.selectedVaultId) void createBaseFile(state.selectedVaultId, '') } }] : []),
+          { id: 'sort', icon: <ArrowUpDown size={15} />, label: t('commonUi.c_es_title'), needsVault: true, action: (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setSortMenuAnchor({ x: r.left, y: r.bottom }) } },
+        ] as Array<{ id: string; icon: React.ReactNode; label: string; needsVault: boolean; action: (e: React.MouseEvent) => void }>).map((item) => {
+          const disabled = item.needsVault && (!state.selectedVaultId || selectedVaultPermission === 'read')
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className="file-explorer-action-btn"
+              title={item.label}
+              aria-label={item.label}
+              aria-disabled={disabled || undefined}
+              onClick={disabled ? undefined : item.action}
+            >
+              {item.icon}
+            </button>
+          )
+        })}
+      </div>
+
       {/* Vault list as tree */}
       {state.vaults.length === 0 ? (
         <p className="file-explorer-empty">{t('vault.noVaults')}</p>
       ) : (
         <>
-          <div className="file-explorer-actions" role="toolbar" aria-label={t('commonUi.c_fe_explorer')}>
-            {([
-              { id: 'newVault', icon: <Database size={15} />, label: t('commonUi.c_newVault'), needsVault: false, action: () => setShowCreateVaultForm(true) },
-              { id: 'newFile', icon: <FilePlus size={15} />, label: t('commonUi.c_newFile'), needsVault: true, action: () => createFileTriggerRef.current?.() },
-              { id: 'newFolder', icon: <FolderPlus size={15} />, label: t('contextMenu.newFolder'), needsVault: true, action: () => createFolderTriggerRef.current?.() },
-              { id: 'newCanvas', icon: <LayoutDashboard size={15} />, label: t('commonUi.c_newCanvas'), needsVault: true, action: () => { if (state.selectedVaultId) void createCanvasFile(state.selectedVaultId, '') } },
-              ...(basesEnabled ? [{ id: 'newBase', icon: <Table size={15} />, label: t('commonUi.c_newBase'), needsVault: true, action: () => { if (state.selectedVaultId) void createBaseFile(state.selectedVaultId, '') } }] : []),
-              { id: 'sort', icon: <ArrowUpDown size={15} />, label: t('commonUi.c_es_title'), needsVault: true, action: (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setSortMenuAnchor({ x: r.left, y: r.bottom }) } },
-            ] as Array<{ id: string; icon: React.ReactNode; label: string; needsVault: boolean; action: (e: React.MouseEvent) => void }>).map((item) => {
-              const disabled = item.needsVault && (!state.selectedVaultId || selectedVaultPermission === 'read')
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="file-explorer-action-btn"
-                  title={item.label}
-                  aria-label={item.label}
-                  aria-disabled={disabled || undefined}
-                  onClick={disabled ? undefined : item.action}
-                >
-                  {item.icon}
-                </button>
-              )
-            })}
-          </div>
           <nav className="file-explorer" aria-label={t('commonUi.c_fe_explorer')}>
           {/* nav-files-container: real Obsidian has one vault, so this class
               wraps its whole tree, and its top-level folders/files sit
