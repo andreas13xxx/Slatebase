@@ -36,6 +36,7 @@ import { installObsidianGlobals } from './install-globals';
 import { withPluginContextAsync, getScopedCmView } from './plugin-execution-context';
 import { containAsyncUnload, takePendingUnload } from './async-lifecycle';
 import { createBrowserPathShim } from './browser-path-shim';
+import { bundleUsesBrotli, loadBrotliDecoder } from './brotli-decoder';
 import { preloadAllBuiltInIcons } from './lucide-icons';
 // Node's Buffer — plugins that bundle git/crypto tooling (e.g. obsidian-git's
 // isomorphic-git dependency) reference it directly at module top level, not
@@ -515,6 +516,10 @@ export class PluginLoader implements IPluginLoader {
       return this.deps.bundleEvaluator(bundle);
     }
 
+    // A bundle that calls brotliDecompressSync needs the WASM decoder ready before it runs,
+    // because that call is synchronous. Other plugins never load it.
+    if (bundleUsesBrotli(bundle)) await loadBrotliDecoder();
+
     // Default: browser-based evaluation via Blob URL + dynamic import()
     // Obsidian plugin bundles are CJS format (esbuild output) with require('obsidian').
     // We wrap the bundle in a CJS-to-ESM adapter that provides require() and module.exports.
@@ -757,6 +762,74 @@ function __netStub(id) {
     METHODS: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
   };
 }
+function __zlibStub(id) {
+  function unsupported(name) {
+    return function() {
+      var key = id + '::' + name;
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — compression is not available synchronously in the browser. This plugin feature will NOT work.'); }
+      throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
+    };
+  }
+  var names = ['brotliCompressSync', 'gzipSync', 'gunzipSync', 'deflateSync', 'inflateSync', 'inflateRawSync', 'deflateRawSync', 'unzipSync', 'brotliCompress', 'gzip', 'gunzip', 'deflate', 'inflate', 'unzip'];
+  var out = {};
+  names.forEach(function(n) { out[n] = unsupported(n); });
+  // Brotli decompression works when the lazy WASM decoder was loaded before evaluation.
+  function brotliSync(input) {
+    var d = window.__slatebaseBrotli;
+    if (!d) return unsupported('brotliDecompressSync')();
+    var u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
+    var res = d.decompress(u8);
+    return window.Buffer ? window.Buffer.from(res) : res;
+  }
+  out.brotliDecompressSync = brotliSync;
+  out.brotliDecompress = function(input, opts, cb) {
+    if (typeof opts === 'function') cb = opts;
+    try { var r = brotliSync(input); setTimeout(function() { cb(null, r); }, 0); }
+    catch (e) { setTimeout(function() { cb(e); }, 0); }
+  };
+  return out;
+}
+function __osStub() {
+  return {
+    EOL: '\n',
+    platform: function() { return 'linux'; },
+    type: function() { return 'Linux'; },
+    arch: function() { return 'x64'; },
+    release: function() { return ''; },
+    homedir: function() { return '/'; },
+    tmpdir: function() { return '/tmp'; },
+    hostname: function() { return 'localhost'; },
+    cpus: function() { return []; },
+    totalmem: function() { return 0; },
+    freemem: function() { return 0; },
+    endianness: function() { return 'LE'; }
+  };
+}
+function __cryptoStub(id) {
+  var wc = window.crypto;
+  function bytes(n) { var a = new Uint8Array(n); wc.getRandomValues(a); return window.Buffer ? window.Buffer.from(a) : a; }
+  function unsupported(name) {
+    return function() {
+      var key = id + '::' + name;
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — only randomBytes, randomUUID, randomInt and getRandomValues exist in the browser. This plugin feature will NOT work.'); }
+      throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
+    };
+  }
+  return {
+    webcrypto: wc,
+    subtle: wc.subtle,
+    getRandomValues: function(a) { return wc.getRandomValues(a); },
+    randomBytes: bytes,
+    randomUUID: function() { return wc.randomUUID(); },
+    randomInt: function(min, max) { if (max === undefined) { max = min; min = 0; } return min + Math.floor(wc.getRandomValues(new Uint32Array(1))[0] / 4294967296 * (max - min)); },
+    createHash: unsupported('createHash'),
+    createHmac: unsupported('createHmac'),
+    createCipheriv: unsupported('createCipheriv'),
+    createDecipheriv: unsupported('createDecipheriv'),
+    pbkdf2Sync: unsupported('pbkdf2Sync'),
+    scryptSync: unsupported('scryptSync')
+  };
+}
 function require(id) {
   if (id === 'obsidian') {
     // The namespace is fully populated by the compat layer before any plugin
@@ -767,6 +840,9 @@ function require(id) {
   if (id === 'moment') return window.moment;
   if (id === 'path' || id === 'node:path') return window.__slatebasePath || {};
   if (id === 'buffer' || id === 'node:buffer') return { Buffer: window.Buffer };
+  if (id === 'zlib' || id === 'node:zlib') return __zlibStub(id);
+  if (id === 'os' || id === 'node:os') return __osStub();
+  if (id === 'crypto' || id === 'node:crypto') return __cryptoStub(id);
   // A browser cannot listen on a port. esbuild's __toESM copies OWN keys only, so the
   // Proxy stub below would leave \`http.createServer\` undefined (Omnisearch's API server).
   // Real own keys, inert server, and a warning so the gap is never silent.
