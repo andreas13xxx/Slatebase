@@ -58,10 +58,35 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
   it('does not throw when a method is called on an unrecognized module', () => {
     const req = loadRequireShim({})
-    const fs = req('fs') as { readFileSync: (p: string) => unknown }
+    const mod = req('child_process') as { exec: (p: string) => unknown }
 
-    expect(() => fs.readFileSync('/x')).not.toThrow()
-    expect(fs.readFileSync('/x')).toBeUndefined()
+    expect(() => mod.exec('/x')).not.toThrow()
+    expect(mod.exec('/x')).toBeUndefined()
+  })
+
+  it('makes fs reads fail like a missing file, so plugin ENOENT fallbacks run', async () => {
+    const req = loadRequireShim({})
+    for (const id of ['fs', 'node:fs']) {
+      const fs = req(id) as {
+        readFileSync: (p: string) => unknown
+        existsSync: (p: string) => boolean
+        readFile: (p: string) => Promise<unknown>
+      }
+      expect(() => fs.readFileSync('/x')).toThrowError(expect.objectContaining({ code: 'ENOENT' }))
+      expect(fs.existsSync('/x')).toBe(false)
+      await expect(fs.readFile('/x')).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    const promises = req('fs/promises') as { readFile: (p: string) => Promise<unknown> }
+    await expect(promises.readFile('/x')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('keeps writes harmless: they warn and return undefined instead of throwing', () => {
+    const req = loadRequireShim({})
+    const fs = req('fs') as { writeFileSync: (p: string, d: string) => unknown; mkdirSync: (p: string) => unknown }
+    expect(() => fs.writeFileSync('/x', 'y')).not.toThrow()
+    expect(fs.mkdirSync('/x')).toBeUndefined()
+    const promises = req('fs/promises') as { writeFile: (p: string, d: string) => unknown }
+    expect(() => promises.writeFile('/x', 'y')).not.toThrow()
   })
 
   it('does not throw for genuine Node/Electron builtins', () => {
@@ -95,12 +120,12 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
   it('warns once per module id, not once per member access', () => {
     const req = loadRequireShim({})
-    const fs = req('fs') as Record<string, unknown>
+    const mod = req('readline') as Record<string, unknown>
 
-    void fs.readFileSync
-    void fs.writeFileSync
+    void mod.createInterface
+    void mod.clearLine
 
-    const moduleNotFoundWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('Unknown module "fs"'))
+    const moduleNotFoundWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('Unknown module "readline"'))
     expect(moduleNotFoundWarnings).toHaveLength(1)
   })
 
