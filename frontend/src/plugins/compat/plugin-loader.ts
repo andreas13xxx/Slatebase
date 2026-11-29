@@ -791,7 +791,7 @@ function __zlibStub(id) {
 }
 function __osStub() {
   return {
-    EOL: '\n',
+    EOL: '\\n',
     platform: function() { return 'linux'; },
     type: function() { return 'Linux'; },
     arch: function() { return 'x64'; },

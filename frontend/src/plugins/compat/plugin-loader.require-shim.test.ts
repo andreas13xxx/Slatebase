@@ -13,9 +13,22 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-function loadRequireShim(win: Record<string, unknown>): (id: string) => unknown {
+/**
+ * Renders the wrapper template of evaluateBundle() exactly as the browser receives it
+ * (template-literal escapes resolved), with a harmless stand-in for the plugin bundle.
+ */
+function renderWrappedBundle(bundle = ''): string {
   const filePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'plugin-loader.ts')
   const source = readFileSync(filePath, 'utf-8')
+  const tpl = source.match(/const wrappedBundle = `([\s\S]*?)`;\r?\n\s*const blob/)
+  if (!tpl) {
+    throw new Error('wrappedBundle template not found in plugin-loader.ts — extraction pattern is stale')
+  }
+  return new Function('pluginId', 'bundle', `return \`${tpl[1]}\`;`)('test-plugin', bundle) as string
+}
+
+function loadRequireShim(win: Record<string, unknown>): (id: string) => unknown {
+  const source = renderWrappedBundle()
   const match = source.match(/const __requireWarnedModules[\s\S]*?return __unknownModuleStub\(id\);\r?\n\}/)
   if (!match) {
     throw new Error('require() shim source not found in plugin-loader.ts — extraction pattern is stale')
@@ -24,6 +37,13 @@ function loadRequireShim(win: Record<string, unknown>): (id: string) => unknown 
   const factory = new Function('window', 'console', `${match[0]}\nreturn require;`)
   return factory(win, console) as (id: string) => unknown
 }
+
+describe('plugin bundle wrapper', () => {
+  it('is syntactically valid JavaScript once the template is rendered', () => {
+    const wrapped = renderWrappedBundle('').replace(/^export default .*$/m, '')
+    expect(() => new Function(wrapped)).not.toThrow()
+  })
+})
 
 describe('plugin sandbox require() shim — unknown module safety', () => {
   let warn: ReturnType<typeof vi.spyOn>
