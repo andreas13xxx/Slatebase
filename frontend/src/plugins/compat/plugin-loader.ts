@@ -536,7 +536,7 @@ if (typeof process === 'undefined') {
   // calls down to empty stubs at plugin-build time — and crash on the undefined result
   // (e.g. "Cannot read properties of undefined (reading 'from')") instead of falling
   // back to their universal/browser-safe implementation.
-  var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], cwd: function() { return '/'; } };
+  var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], execPath: '/usr/bin/node', cwd: function() { return '/'; } };
 }
 // Emscripten output (sql.js in make-md) takes its Node branch because process.versions.node
 // is set, and then reads __dirname and process.argv.length at module load. Plugins that
@@ -789,9 +789,24 @@ function __zlibStub(id) {
   };
   return out;
 }
+function __urlStub() {
+  return {
+    URL: window.URL,
+    URLSearchParams: window.URLSearchParams,
+    fileURLToPath: function(u) {
+      var href = typeof u === 'string' ? u : String(u && u.href !== undefined ? u.href : u);
+      if (href.indexOf('file://') !== 0) throw new TypeError('The URL must be of scheme file');
+      return decodeURIComponent(new URL(href).pathname);
+    },
+    pathToFileURL: function(p) {
+      var abs = String(p).charAt(0) === '/' ? String(p) : '/' + String(p);
+      return new URL('file://' + abs.split('/').map(encodeURIComponent).join('/'));
+    }
+  };
+}
 function __osStub() {
   return {
-    EOL: '\n',
+    EOL: '\\n',
     platform: function() { return 'linux'; },
     type: function() { return 'Linux'; },
     arch: function() { return 'x64'; },
@@ -842,6 +857,7 @@ function require(id) {
   if (id === 'buffer' || id === 'node:buffer') return { Buffer: window.Buffer };
   if (id === 'zlib' || id === 'node:zlib') return __zlibStub(id);
   if (id === 'os' || id === 'node:os') return __osStub();
+  if (id === 'url' || id === 'node:url') return __urlStub();
   if (id === 'crypto' || id === 'node:crypto') return __cryptoStub(id);
   // A browser cannot listen on a port. esbuild's __toESM copies OWN keys only, so the
   // Proxy stub below would leave \`http.createServer\` undefined (Omnisearch's API server).
