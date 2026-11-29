@@ -191,3 +191,17 @@ erscheint nur bei erfüllter Voraussetzung.
 ## Offene Fragen
 
 1. Tut claude.ai mit rotierenden Refresh-Tokens zuverlässig? Vor dem Bau gegen einen echten Client prüfen (Phase 0.2).
+
+## Abweichungen bei der Umsetzung
+
+- **Pfade der Verbundene-Apps-Liste:** `GET /api/v1/oauth/grants` und `DELETE /api/v1/oauth/grants/:grantId` (Teil von `oauthRoutes.ts`),
+  nicht `/users/me/mcp-grants` in einer eigenen Datei. Die Antwort trägt `available`, damit die Seite den Abschnitt nur zeigt, solange OAuth
+  nutzbar ist oder noch Freigaben bestehen.
+- **Kein `pending-request.ts`:** Die Anfrage wartet im Frontend (`oauth/pendingConnect.ts`, `sessionStorage`, 10 Minuten) und wird beim
+  Entscheiden vom Server komplett neu geprüft. Das braucht keinen Serverzustand.
+- **`.well-known/mcp.json` unverändert:** Clients finden OAuth über `oauth-protected-resource`, nicht über `mcp.json`.
+- **Gnadenfrist bei Refresh-Wiederverwendung:** Ein rotiertes Refresh-Token binnen 10 s liefert `invalid_grant`, widerruft aber nicht
+  (Client-Wiederholung). Neues Feld `lastRotatedAt` an der Freigabe.
+- **Antwort mit `iss` (RFC 9207):** Weiterleitungen tragen `iss`, die Metadaten melden `authorization_response_iss_parameter_supported`.
+- **`onToggled`-Hook** an `createAdminFeatureRoutes` (der Feature-Toggle-Dienst hat keine Listener-API): `mcp-oauth` aus → `revokeAll()`.
+- **`createServer(ctx)`** bindet Nutzer und Scope pro Sitzung und behebt nebenbei den prozessweiten `currentUserId`.

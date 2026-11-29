@@ -234,7 +234,7 @@ describe('OAuth routes', () => {
 
     const grants = await app.request('/api/v1/oauth/grants')
     expect(grants.status).toBe(200)
-    expect(await grants.json()).toMatchObject({ grants: [] }) // the replayed code revoked the grant
+    expect(await grants.json()).toMatchObject({ grants: [], available: true }) // the replayed code revoked the grant
   })
 
   it('refreshes and revokes through the form endpoints', async () => {

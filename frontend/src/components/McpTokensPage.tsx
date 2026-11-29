@@ -6,6 +6,7 @@ import { Key, Plus, Trash2, Copy, AlertTriangle } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
 import { extractErrorMessage } from '../utils/error'
 import { Button } from './settings/ui'
+import { ConnectedApps } from '../oauth/ConnectedApps'
 
 /** Props for the McpTokensPage component. */
 export interface McpTokensPageProps {
@@ -206,6 +207,9 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
           </Button>
         </div>
       )}
+
+      {/* Apps connected through OAuth (hidden while OAuth is unavailable and nothing is connected) */}
+      <ConnectedApps getCsrfToken={() => apiClient.getCsrfToken()} />
 
       {/* Token List */}
       <div className="admin-config-card">

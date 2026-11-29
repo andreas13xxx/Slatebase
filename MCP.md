@@ -4,7 +4,7 @@ Slatebase includes a built-in [MCP](https://modelcontextprotocol.io/) server tha
 
 ## How it works
 
-1. **Create an API token** via the Slatebase web UI (Profile → MCP Tokens) or the API
+1. **Connect with OAuth** (claude.ai and other clients that support it — no token to copy) or **create an API token** via the Slatebase web UI (Profile → MCP Tokens) or the API
 2. **Configure your MCP client** to connect to your Slatebase instance
 3. **AI assistants can now** list vaults, read files, search content, browse structures, and create/edit/delete/move files
 
@@ -56,6 +56,27 @@ Use the Streamable HTTP transport with `http://your-server:3000/api/v1/mcp` and 
 ```
 GET http://your-server:3000/.well-known/mcp.json
 ```
+
+### Connect with OAuth (claude.ai and other remote MCP clients)
+
+Clients that speak the MCP authorization flow connect without a copied token: you give them the server address, a browser tab opens, you approve, done.
+
+**One-time setup by the admin** (Admin → Server configuration → Sign-in and recovery): set **Public address for MCP OAuth** to the HTTPS address the server is reachable at from the internet (it must be in the list of allowed origins). Without it OAuth stays off and nothing changes for existing tokens. The server must be reachable by the client — a purely local network address will not work for claude.ai.
+
+**Connecting:** add a custom connector in Claude with the address `https://<your-server>/api/v1/mcp`. Claude registers itself, opens the Slatebase consent page, you sign in (password or passkey) and choose the rights:
+
+- **Read** (always): list vaults, read, search, query bases
+- **Write** (off by default, only offered when the app asked for it): write, create folders, move, rename, delete
+
+The right applies to *you*: the app sees the vaults you can access, never more. A read-only vault share stays read-only even with the write right.
+
+**Managing connections:** Profile → MCP Tokens → *Connected apps* lists every app with its rights and last use; *Disconnect* ends the access immediately. The app's name is its own claim and not verified, so the consent page also shows the address it redirects to.
+
+**Lifetimes:** access token 1 hour, refresh token 30 days (rotated on every use). Claude renews silently. A connection that is not used for 30 days has to be approved again.
+
+**What switches connections off:** disconnecting the app, switching the `mcp-oauth` feature off, changing or clearing the public address, deleting or suspending the user. Approving the same app again replaces its earlier connection.
+
+Manual API tokens keep working exactly as before.
 
 ## Available Tools
 
@@ -118,7 +139,8 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 |----------|---------|-------------|
 | `SLATEBASE_FEATURE_MCP` | `true` | Enable/disable the MCP server (overrides the `mcp` feature toggle) |
 | `SLATEBASE_MCP_MAX_FILE_SIZE` | `16777216` | Max file size for MCP reads and writes (16 MB) — overrides `mcp.maxFileSize` in the config file |
-| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max requests per minute per token — overrides `mcp.rateLimit` |
+| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max requests per minute per token — overrides `mcp.rateLimit` (an OAuth connection counts as one token) |
+| `SLATEBASE_FEATURE_MCP_OAUTH` | `true` | Enable/disable OAuth for MCP (`mcp-oauth` toggle, hot). Needs the public address set by the admin |
 
 Both limits can also be set in the config file without environment variables:
 
@@ -141,6 +163,7 @@ MCP is controlled by the `mcp` feature toggle, a `cold` toggle (requires a serve
 - All MCP access is logged in the **audit trail**
 - Path traversal protection on all file operations
 - Write tools check `checkWriteAccess()` — read-only shares cannot write via MCP
+- OAuth connections: authorization code with **PKCE (S256, mandatory)**, exact redirect-URI matching (`https`, or `http` on loopback only), single-use codes (60 s), access and refresh tokens stored only as SHA-256 hashes, refresh-token rotation with replay detection (a reused old token ends the connection), `mcp:write` enforced in addition to the vault permission
 
 ## API Endpoints
 
@@ -151,3 +174,11 @@ MCP is controlled by the `mcp` feature toggle, a `cold` toggle (requires a serve
 | POST | `/api/v1/mcp/tokens` | Session + CSRF | Create new API token |
 | DELETE | `/api/v1/mcp/tokens/:tokenId` | Session + CSRF | Revoke a token |
 | GET | `/.well-known/mcp.json` | None | MCP discovery metadata |
+| GET | `/.well-known/oauth-protected-resource` | None | OAuth resource metadata (RFC 9728); 404 while OAuth is unavailable |
+| GET | `/.well-known/oauth-authorization-server` | None | OAuth server metadata (RFC 8414) |
+| POST | `/api/v1/oauth/register` | None (rate-limited) | Dynamic client registration (RFC 7591, JSON) |
+| POST | `/api/v1/oauth/token` | None (PKCE / refresh token) | Token endpoint (form-encoded) |
+| POST | `/api/v1/oauth/revoke` | None | Token revocation (RFC 7009) |
+| GET | `/api/v1/oauth/authorize/request` | Session | Validate a request for the consent page |
+| POST | `/api/v1/oauth/authorize/decision` | Session + CSRF | Approve or deny |
+| GET / DELETE | `/api/v1/oauth/grants[/:grantId]` | Session (+ CSRF) | List / disconnect connected apps |

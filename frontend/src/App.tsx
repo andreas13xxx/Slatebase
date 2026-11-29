@@ -128,6 +128,8 @@ import { useStatusBar } from './hooks/useStatusBar'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { useWorkspaceRestore, LAST_VAULT_KEY, getInitialPaneTree } from './hooks/useWorkspaceRestore'
 import { captureDeepLinkFromLocation } from './deep-link/captureDeepLink'
+import { captureConnectFromLocation, readPendingConnect } from './oauth/pendingConnect'
+import { ConnectPage } from './oauth/ConnectPage'
 import { useDeepLink } from './deep-link/useDeepLink'
 import { captureProtocolActionFromLocation } from './deep-link/protocolAction'
 import { useProtocolAction } from './deep-link/useProtocolAction'
@@ -152,6 +154,8 @@ const dailyNoteService = createDailyNoteService(apiClient)
 initializeWorkspace()
 // A deep link (`/open?vault=…&file=…`) is read before the first render, while the address still holds it.
 captureDeepLinkFromLocation()
+// An MCP client's OAuth request (`/connect?client_id=…`) waits across the login for the user's decision.
+captureConnectFromLocation()
 // Likewise an `obsidian://` call (`/obsidian?action=…`); it runs a plugin handler only after the user confirms.
 captureProtocolActionFromLocation()
 
@@ -1706,6 +1710,8 @@ const SESSION_PROBE_STEADY_RETRY_MS = SESSION_PROBE_RETRY_MS * SESSION_PROBE_ATT
  */
 function AuthGuard() {
   const { authState, authDispatch } = useAuthContext()
+  // An OAuth consent request an MCP client started (captured from `/connect` before the first render).
+  const [connectRequest, setConnectRequest] = useState(() => readPendingConnect())
 
   useEffect(() => {
     apiClient.setOnSessionExpired(() => {
@@ -1781,6 +1787,16 @@ function AuthGuard() {
 
   if (authState.mustChangePassword) {
     return <ChangePasswordPage apiClient={apiClient} />
+  }
+
+  if (connectRequest !== null) {
+    return (
+      <ConnectPage
+        getCsrfToken={() => apiClient.getCsrfToken()}
+        params={connectRequest}
+        onClose={() => setConnectRequest(null)}
+      />
+    )
   }
 
   return (

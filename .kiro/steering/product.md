@@ -57,6 +57,7 @@ Obsidian-compatible vaults — no database, no sync service, no desktop app requ
 
 ### Sync & Integration
 - MCP Context Server (AI read+write via Model Context Protocol, incl. binary files and link-index-consistent writes)
+- MCP OAuth (toggle `mcp-oauth`, hot/default-on, usable once the admin sets a public address): remote MCP clients such as claude.ai connect without a copied token -- discovery metadata (RFC 9728/8414), dynamic client registration, authorization code + PKCE S256, consent page `/connect` (read always, write opt-in), 1 h access / 30 d rotating refresh tokens, a "Connected apps" list with disconnect. Scope is the user (all their vaults); `mcp:write` is enforced on top of the vault permission. Switching the feature off or changing the address revokes every connection. Manual tokens are unchanged
 - Git-Sync (per-vault git remotes with HTTPS-token or SSH-key auth, vault-level branch, per-remote interval, manual sync, conflict reporting; a pull behaves like a normal edit: files it deletes go to the trash, files it changes get a version of their pre-sync content, every touched file is an activity event and is re-indexed; credentials encrypted at rest)
 - Mail-Import (IMAP polling per vault, unread mails written as Markdown notes into a target folder, mailbox tree browser, per-config interval and status)
 - Vault sync via the Obsidian LiveSync plugin (CouchDB, bidirectional, running natively in the plugin compat layer with server-side CORS proxy)

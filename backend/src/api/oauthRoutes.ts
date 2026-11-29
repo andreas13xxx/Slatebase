@@ -228,10 +228,12 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
 
   // ─── Connected apps (session) ──────────────────────────────────────────────
 
-  app.get('/oauth/grants', (c) => {
+  app.get('/oauth/grants', async (c) => {
     const session = requireSession(c)
     if (session instanceof Response) return session
-    return c.json({ grants: service.listGrantsForUser(session.userId) }, 200)
+    // `available` lets the settings page show the section only while OAuth is usable
+    // (or while there still are grants to disconnect).
+    return c.json({ grants: service.listGrantsForUser(session.userId), available: await isAvailable() }, 200)
   })
 
   app.delete('/oauth/grants/:grantId', async (c) => {

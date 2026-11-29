@@ -48,8 +48,12 @@ export interface AccountSettingsView {
   smtp: SmtpSettings
   mailBaseUrl: string
   passkeyRpId: string
+  /** Public origin of the MCP OAuth server; empty = OAuth is not usable. */
+  oauthIssuerUrl: string
   smtpPasswordSet: boolean
   resolvedMailBaseUrl: string | null
+  /** The issuer as the server resolves it (null while the setting is empty or not allowed). */
+  resolvedOAuthIssuer: string | null
   allowedOrigins: string[]
 }
 
@@ -57,6 +61,8 @@ export interface AccountSettingsUpdate {
   smtp: SmtpSettings
   mailBaseUrl: string
   passkeyRpId: string
+  /** undefined = keep; changing or clearing it disconnects every OAuth app. */
+  oauthIssuerUrl?: string
   /** undefined = keep, '' = remove */
   smtpPassword?: string
 }
