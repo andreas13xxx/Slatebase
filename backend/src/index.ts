@@ -49,6 +49,12 @@ import { McpServerFactory } from './mcp/server-factory.js'
 import { createMcpHttpHandler } from './api/mcpRoutes.js'
 import { createMcpTokenRoutes } from './api/mcpTokenRoutes.js'
 import { createMcpWellKnownHandler } from './api/mcpWellKnownRoute.js'
+import { createOAuthMetadataRoutes } from './api/oauthMetadataRoutes.js'
+import { createOAuthRoutes } from './api/oauthRoutes.js'
+import { AuthorizationCodeStore } from './oauth/code-store.js'
+import { createOAuthAvailability } from './oauth/issuer.js'
+import { OAuthService } from './oauth/oauth-service.js'
+import { OAuthStore } from './oauth/oauth-store.js'
 import { LinkIndexCache, LinkMigrationService } from './link-index/index.js'
 import type { ILinkIndex } from './link-index/index.js'
 import { createGraphRoutes } from './api/graphRoutes.js'
@@ -152,6 +158,7 @@ featureRegistry.register({ name: 'obsidian-plugin-compat', description: 'Obsidia
 featureRegistry.register({ name: 'obsidian-theme-store', description: 'Community-Store für Obsidian-Themes (Katalog, Installation, Updates; lädt von GitHub)', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'chat', description: 'Echtzeit-Chat zwischen Benutzern', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mcp', description: 'AI Context Server (MCP Integration)', defaultEnabled: true, type: 'cold' })
+featureRegistry.register({ name: 'mcp-oauth', description: 'OAuth-Anmeldung für MCP-Clients (z. B. claude.ai) statt manueller Tokens (benötigt MCP und eine Issuer-URL)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'git-sync', description: 'Git-Synchronisation von Vaults mit externen Remotes', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'mail-import', description: 'IMAP-Mail-Import als Markdown-Notizen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'voice-transcription', description: 'Diktieren / Spracherkennung via self-hosted Whisper (rechenintensiv, GPU empfohlen)', defaultEnabled: false, type: 'cold' })
@@ -335,10 +342,23 @@ let mcpTokenService: McpTokenService | undefined
 let mcpTokenRoutes: ReturnType<typeof createMcpTokenRoutes> | undefined
 let mcpHttpHandler: ReturnType<typeof createMcpHttpHandler> = null
 let mcpRateLimiter: McpRateLimiter | undefined
+let oauthService: OAuthService | undefined
 
 if (featureToggleService.isEnabled('mcp')) {
   const tokenStore = new TokenStore(serverConfig.dataDir, logger)
   await tokenStore.loadIndex()
+
+  // MCP OAuth (authorization server for the MCP endpoint). `getOAuthUrls` is defined further
+  // down next to the account settings it reads; it is only called per request, after start-up.
+  const oauthStore = new OAuthStore(serverConfig.dataDir, logger)
+  await oauthStore.load()
+  oauthService = new OAuthService({
+    store: oauthStore,
+    codes: new AuthorizationCodeStore(),
+    logger,
+    auditService,
+    getUrls: () => getOAuthUrls(),
+  })
 
   mcpTokenService = new McpTokenService(tokenStore, mcpConfig, logger, auditService)
   mcpRateLimiter = new McpRateLimiter(mcpConfig.rateLimit)
@@ -429,12 +449,15 @@ if (featureToggleService.isEnabled('mcp')) {
     logger,
     allowedOrigins: serverConfig.allowedOrigins,
     onAuthenticated: (userId: string) => { currentUserId = userId },
+    validateOAuthToken: (rawToken: string) => oauthService!.validateAccessToken(rawToken),
+    getResourceMetadataUrl: async () => (await getOAuthUrls())?.protectedResourceMetadata ?? null,
   })
   mcpTokenRoutes = createMcpTokenRoutes({ tokenService: mcpTokenService, logger, tokenCreationRateLimiter: mcpTokenCreationRateLimiter })
 
   // Wire the MCP token invalidation hook
   mcpTokenInvalidator = async (userId: string) => {
     await mcpTokenService!.invalidateAllForUser(userId)
+    await oauthService!.revokeAllForUser(userId)
   }
 
   logger.info('MCP server initialized', { rateLimit: mcpConfig.rateLimit, maxTokensPerUser: mcpConfig.maxTokensPerUser })
@@ -588,6 +611,8 @@ const accountRecoveryService = new AccountRecoveryService({
   logger,
   auditService,
 })
+// MCP OAuth: resolves the issuer-derived URLs while the feature is on and an issuer is configured.
+const getOAuthUrls = createOAuthAvailability({ featureToggleService, settings: accountSettingsStore, getAllowedOrigins })
 const passkeyService = new PasskeyService({ userRepository, authService, logger, auditService })
 await passkeyService.loadIndex()
 const resolvePasskeyRelyingParty = async (originHeader: string | undefined) => {
@@ -665,7 +690,7 @@ app.use(
   '*',
   cors({
     origin: (origin, c) => {
-      if (c.req.path === '/.well-known/mcp.json') return origin || '*'
+      if (c.req.path === '/.well-known/mcp.json' || c.req.path.startsWith('/.well-known/oauth-')) return origin || '*'
       // Read the live config per request (not the start-up `serverConfig`
       // snapshot) so an admin's allowedOrigins change via PUT /admin/config
       // applies without a server restart — same per-request pattern the proxy
@@ -802,10 +827,34 @@ app.route('/api/v1', createPasskeyRoutes({
   cookieConfig: { trustedProxies: serverConfig.trustedProxies, cookieSecureMode: serverConfig.cookieSecure, sessionMaxLifetimeDays: serverConfig.sessionMaxLifetimeDays },
   resolveRelyingParty: resolvePasskeyRelyingParty,
 }))
-app.route('/api/v1', createAccountSettingsRoutes({ settings: accountSettingsStore, mailService, getAllowedOrigins, logger, auditService }))
+app.route('/api/v1', createAccountSettingsRoutes({
+  settings: accountSettingsStore,
+  mailService,
+  getAllowedOrigins,
+  logger,
+  auditService,
+  // Grants were issued for the old issuer/resource: end them all when it changes.
+  onOAuthIssuerChanged: async () => (oauthService === undefined ? 0 : oauthService.revokeAll()),
+}))
 
 // Feature toggle routes (admin + public)
-const adminFeatureApp = createAdminFeatureRoutes({ featureToggleService, auditService })
+const adminFeatureApp = createAdminFeatureRoutes({
+  featureToggleService,
+  auditService,
+  // Switching MCP OAuth off ends every grant it handed out (they stay gone when switched back on).
+  onToggled: async (featureName, enabled, userId) => {
+    if (featureName !== 'mcp-oauth' || enabled || oauthService === undefined) return
+    const revoked = await oauthService.revokeAll()
+    await auditService.log({
+      userId,
+      action: 'CONFIG_CHANGED',
+      target: 'mcp-oauth',
+      ipAddress: '0.0.0.0',
+      success: true,
+      details: JSON.stringify({ operation: 'oauth_switched_off', revokedGrants: revoked }),
+    })
+  },
+})
 app.route('/api/v1/admin', adminFeatureApp)
 
 const publicFeatureApp = createPublicFeatureRoutes({ featureToggleService })
@@ -819,6 +868,17 @@ if (featureToggleService.isEnabled('mcp') && mcpTokenService !== undefined && mc
   app.route('/api/v1/mcp/tokens', mcpTokenRoutes)
 }
 app.get('/.well-known/mcp.json', createMcpWellKnownHandler(featureToggleService))
+if (oauthService !== undefined) {
+  // OAuth for the MCP endpoint: public metadata at the root, API under /api/v1/oauth/*
+  // (register/token/revoke bypass session auth, see `isPublicAuthPath`).
+  app.route('/api/v1', createOAuthRoutes({
+    service: oauthService,
+    logger,
+    isAvailable: async () => (await getOAuthUrls()) !== null,
+    getAllowedOrigins,
+  }))
+  app.route('', createOAuthMetadataRoutes({ getUrls: getOAuthUrls }))
+}
 app.route('', versionRoutes)
 app.route('', createHealthRoutes({ isReady }))
 
@@ -1210,6 +1270,7 @@ const cleanupJob = new CleanupJob(
   logger,
   activityEnabled ? activityStore : undefined,
   activityEnabled ? vaultConfigStore : undefined,
+  oauthService === undefined ? undefined : () => oauthService!.cleanup(),
 )
 
 // SSE route registration (realtime events endpoint)

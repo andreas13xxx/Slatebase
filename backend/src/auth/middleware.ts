@@ -57,6 +57,12 @@ const PUBLIC_AUTH_POST_PATHS = new Set([
   '/api/v1/auth/password-reset/request',
   '/api/v1/auth/password-reset/confirm',
   '/api/v1/auth/email/verify',
+  // MCP OAuth: called by the MCP client itself (Claude), never by a browser session.
+  // Each route has its own rate limit; the credentials are the PKCE code, the refresh token
+  // or nothing at all (registration).
+  '/api/v1/oauth/register',
+  '/api/v1/oauth/token',
+  '/api/v1/oauth/revoke',
 ])
 
 export function isPublicAuthPath(method: string, path: string): boolean {

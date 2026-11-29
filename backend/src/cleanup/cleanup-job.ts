@@ -30,6 +30,8 @@ export class CleanupJob implements ICleanupJob {
     /** Optional — when both are set, expired activity-timeline events are pruned too. */
     private readonly activityService?: IActivityService,
     private readonly vaultConfigService?: IVaultConfigService,
+    /** Optional — removes unused OAuth clients and long-dead grants; returns how many it dropped. */
+    private readonly oauthCleanup?: () => Promise<{ clients: number; grants: number }>,
   ) {}
 
   /**
@@ -144,6 +146,18 @@ export class CleanupJob implements ICleanupJob {
               error: String(err),
             })
           }
+        }
+      }
+
+      // --- MCP OAuth: never-approved clients and long-dead grants (not per vault) ---
+      if (this.oauthCleanup) {
+        try {
+          const removed = await this.oauthCleanup()
+          if (removed.clients > 0 || removed.grants > 0) {
+            this.logger.info('OAuth records purged', removed)
+          }
+        } catch (err) {
+          this.logger.error('OAuth cleanup failed', { error: String(err) })
         }
       }
 

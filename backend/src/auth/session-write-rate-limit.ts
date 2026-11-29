@@ -167,6 +167,20 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 15 * MINUTE,
   },
   {
+    name: 'oauth-decision',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/oauth\/authorize\/decision$/,
+    limit: 30,
+    windowMs: 60 * MINUTE,
+  },
+  {
+    name: 'oauth-grant-revoke',
+    methods: ['DELETE'],
+    pattern: /^\/api\/v1\/oauth\/grants\/[^/]+$/,
+    limit: 20,
+    windowMs: 10 * MINUTE,
+  },
+  {
     name: 'public-share-regenerate',
     methods: ['POST'],
     pattern: new RegExp(`^${V}/public-shares/[^/]+/regenerate$`),
@@ -192,6 +206,8 @@ const EXEMPT_PATTERNS: readonly RegExp[] = [
   /^\/api\/v1\/users\/me\/password$/,
   /^\/api\/v1\/mcp$/,
   /^\/api\/v1\/mcp\/tokens$/,
+  // MCP OAuth endpoints called by the MCP client: own per-IP limits in `oauthRoutes.ts`.
+  /^\/api\/v1\/oauth\/(?:register|token|revoke)$/,
   /^\/api\/v1\/chat\/conversations\/[^/]+\/messages$/,
   /^\/api\/v1\/proxy$/,
   /^\/api\/v1\/vaults\/[^/]+\/transcribe$/,
