@@ -80,6 +80,15 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     await expect(promises.readFile('/x')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
+  it('keeps writes harmless: they warn and return undefined instead of throwing', () => {
+    const req = loadRequireShim({})
+    const fs = req('fs') as { writeFileSync: (p: string, d: string) => unknown; mkdirSync: (p: string) => unknown }
+    expect(() => fs.writeFileSync('/x', 'y')).not.toThrow()
+    expect(fs.mkdirSync('/x')).toBeUndefined()
+    const promises = req('fs/promises') as { writeFile: (p: string, d: string) => unknown }
+    expect(() => promises.writeFile('/x', 'y')).not.toThrow()
+  })
+
   it('does not throw for genuine Node/Electron builtins', () => {
     const req = loadRequireShim({})
     for (const id of ['child_process', 'net', 'electron']) {

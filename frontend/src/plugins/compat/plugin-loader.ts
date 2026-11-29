@@ -735,7 +735,9 @@ function __unknownModuleStub(id) {
 }
 // A browser has no filesystem. Returning undefined from a read makes plugins crash in their
 // own parsing (JSON.parse(undefined)) before their "if (e.code !== 'ENOENT') throw e" can
-// help. Reads fail like a missing file does in Node, so existing fallbacks run.
+// help. Reads fail like a missing file does in Node, so existing fallbacks run. Writes and other
+// changes are not listed here: they keep the generic stub (warning, returns undefined), so a
+// plugin that writes a cache file at startup does not start to throw.
 function __fsStub(id) {
   function enoent(name, args) {
     var p = args && args.length > 0 ? String(args[0]) : '';
@@ -749,7 +751,7 @@ function __fsStub(id) {
     return err;
   }
   var stub = {};
-  ['readFile', 'readdir', 'stat', 'lstat', 'realpath', 'readlink', 'access', 'open', 'lstat', 'opendir', 'copyFile', 'rename', 'unlink', 'rm', 'rmdir', 'mkdir', 'writeFile', 'appendFile'].forEach(function(name) {
+  ['readFile', 'readdir', 'stat', 'lstat', 'realpath', 'readlink', 'access', 'open', 'opendir'].forEach(function(name) {
     stub[name + 'Sync'] = function() { throw enoent(name, arguments); };
     stub[name] = function() {
       var args = arguments;
@@ -767,12 +769,16 @@ function __fsStub(id) {
       stub.promises[k] = function() { return Promise.reject(enoent(k, arguments)); };
     }
   });
-  return new Proxy(stub, {
-    get: function(target, prop) {
-      if (typeof prop === 'symbol' || prop === 'then' || prop in target) return target[prop];
-      return __unknownModuleStub(id)[prop];
-    }
-  });
+  function withFallback(target) {
+    return new Proxy(target, {
+      get: function(t, prop) {
+        if (typeof prop === 'symbol' || prop === 'then' || prop in t) return t[prop];
+        return __unknownModuleStub(id)[prop];
+      }
+    });
+  }
+  stub.promises = withFallback(stub.promises);
+  return withFallback(stub);
 }
 function __netStub(id) {
   function warnOnce(what) {
