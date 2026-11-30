@@ -125,12 +125,18 @@ export function createAccountSettingsRoutes(deps: AccountSettingsRoutesDeps): Ho
       }
     }
 
+    // Revoke BEFORE saving: if revoking fails, nothing was saved and the admin can simply retry; the
+    // other order would leave the old grants alive under a new issuer with no second chance, because
+    // a retry sees an unchanged value. Ending grants too early is the safe failure.
+    let revoked: number | null = null
+    if (oauthIssuerUrl !== previous.oauthIssuerUrl && deps.onOAuthIssuerChanged !== undefined) {
+      revoked = await deps.onOAuthIssuerChanged()
+    }
     await settings.update(
       { smtp, mailBaseUrl, passkeyRpId: parsed.data.passkeyRpId.trim().toLowerCase(), oauthIssuerUrl },
       smtpPassword,
     )
-    if (oauthIssuerUrl !== previous.oauthIssuerUrl && deps.onOAuthIssuerChanged !== undefined) {
-      const revoked = await deps.onOAuthIssuerChanged()
+    if (revoked !== null) {
       await deps.auditService?.log({
         userId: session.userId,
         action: 'CONFIG_CHANGED',

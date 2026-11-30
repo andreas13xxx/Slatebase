@@ -182,11 +182,24 @@ describe('OAuth routes', () => {
     expect(await missing.json()).toMatchObject({ error: 'invalid_request' })
   })
 
-  it('rate-limits registration per IP', async () => {
-    for (let i = 0; i < 3; i++) await register()
-    const res = await app.request('/api/v1/oauth/register', json({ client_name: 'Claude', redirect_uris: [REDIRECT] }))
-    expect(res.status).toBe(429)
+  it('rate-limits registration per IP, counting only registrations that store a new client', async () => {
+    // The same registration over and over returns the existing client and never uses up the allowance.
+    for (let i = 0; i < 6; i++) expect((await app.request('/api/v1/oauth/register', json({ client_name: 'Claude', redirect_uris: [REDIRECT] }))).status).toBe(201)
+    for (const name of ['A', 'B']) await app.request('/api/v1/oauth/register', json({ client_name: name, redirect_uris: [REDIRECT] }))
+    const res = await app.request('/api/v1/oauth/register', json({ client_name: 'C', redirect_uris: [REDIRECT] }))
+    expect(res.status).toBe(429) // 'Claude', 'A', 'B' = 3 stored
     expect(res.headers.get('Retry-After')).toBeTruthy()
+  })
+
+  it('answers 400 invalid_request, not 503, for a malformed JSON body at the token endpoint', async () => {
+    const res = await app.request('/api/v1/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: 'invalid_request' })
+  })
+
+  it('limits the token endpoint per IP, whatever client_id is claimed', async () => {
+    for (let i = 0; i < 5; i++) await app.request('/api/v1/oauth/token', form({ grant_type: 'refresh_token', refresh_token: 'slr_x', client_id: `c${i}` }))
+    expect((await app.request('/api/v1/oauth/token', form({ grant_type: 'refresh_token', refresh_token: 'slr_x', client_id: 'brand-new' }))).status).toBe(429)
   })
 
   it('rejects an oversized body', async () => {

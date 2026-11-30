@@ -70,15 +70,17 @@ export interface OAuthServiceDeps {
 }
 
 export interface IOAuthService {
-  registerClient(input: { name: string; redirectUris: string[] }): Promise<OAuthClient>
+  /** `created` is false when an identical registration already existed (nothing new was stored). */
+  registerClient(input: { name: string; redirectUris: string[] }, ip?: string): Promise<OAuthClient & { created: boolean }>
   describeAuthorization(params: AuthorizeParams): Promise<AuthorizationCheck>
-  decide(userId: string, body: DecisionBody): Promise<{ redirectTo: string }>
-  exchangeCode(body: TokenBody): Promise<OAuthTokenResponse>
-  refresh(body: TokenBody): Promise<OAuthTokenResponse>
+  /** `ip` is the caller's address for the audit log. */
+  decide(userId: string, body: DecisionBody, ip?: string): Promise<{ redirectTo: string }>
+  exchangeCode(body: TokenBody, ip?: string): Promise<OAuthTokenResponse>
+  refresh(body: TokenBody, ip?: string): Promise<OAuthTokenResponse>
   revokeToken(rawToken: string, clientId?: string): Promise<void>
   validateAccessToken(rawToken: string): Promise<McpTokenContext>
   listGrantsForUser(userId: string): OAuthGrantInfo[]
-  revokeGrantForUser(userId: string, grantId: string): Promise<boolean>
+  revokeGrantForUser(userId: string, grantId: string, ip?: string): Promise<boolean>
   revokeAllForUser(userId: string): Promise<number>
   revokeAll(): Promise<number>
   cleanup(): Promise<{ clients: number; grants: number }>
@@ -94,6 +96,7 @@ export class OAuthService implements IOAuthService {
   private readonly getUrls: () => Promise<OAuthUrls | null>
   private readonly now: () => number
   private readonly grantLocks = new KeyedMutex()
+  private readonly codeLocks = new KeyedMutex()
   private readonly lastUsedWritten = new Map<string, number>()
 
   constructor(deps: OAuthServiceDeps) {
@@ -111,7 +114,7 @@ export class OAuthService implements IOAuthService {
    * Registers a public client (RFC 7591). The same name + redirect URIs return the existing
    * client: Claude registers anew on every connection, which would otherwise fill the cap.
    */
-  async registerClient(input: { name: string; redirectUris: string[] }): Promise<OAuthClient> {
+  async registerClient(input: { name: string; redirectUris: string[] }, ip?: string): Promise<OAuthClient & { created: boolean }> {
     const uris = [...new Set(input.redirectUris)]
     for (const uri of uris) {
       if (!isAllowedRedirectUri(uri)) {
@@ -119,7 +122,7 @@ export class OAuthService implements IOAuthService {
       }
     }
     const existing = this.store.findClient(input.name, uris)
-    if (existing !== undefined) return existing
+    if (existing !== undefined) return { ...existing, created: false }
     if (this.store.listClients().length >= MAX_CLIENTS) {
       throw new OAuthError('temporarily_unavailable', 'Too many registered clients', 503)
     }
@@ -131,8 +134,8 @@ export class OAuthService implements IOAuthService {
       lastGrantAt: null,
     }
     await this.store.saveClient(client)
-    await this.audit('system', 'OAUTH_CLIENT_REGISTERED', client.clientId, { clientName: client.name })
-    return client
+    await this.audit('system', 'OAUTH_CLIENT_REGISTERED', client.clientId, { clientName: client.name }, ip)
+    return { ...client, created: true }
   }
 
   // ─── Authorization ─────────────────────────────────────────────────────────
@@ -168,7 +171,8 @@ export class OAuthService implements IOAuthService {
     if (params.code_challenge_method !== 'S256' || !isValidCodeChallenge(params.code_challenge)) {
       return fail('invalid_request', 'PKCE with code_challenge_method=S256 is required')
     }
-    if (params.resource !== undefined && params.resource !== urls.resource) {
+    // A trailing slash names the same endpoint; clients derive the resource from the URL they were given.
+    if (params.resource !== undefined && params.resource.replace(/\/+$/, '') !== urls.resource) {
       return fail('invalid_target', 'resource must be the MCP endpoint of this server')
     }
     const scope = parseRequestedScope(params.scope)
@@ -187,7 +191,7 @@ export class OAuthService implements IOAuthService {
   }
 
   /** Applies the user's decision and returns the URL to send the browser to. */
-  async decide(userId: string, body: DecisionBody): Promise<{ redirectTo: string }> {
+  async decide(userId: string, body: DecisionBody, ip?: string): Promise<{ redirectTo: string }> {
     const check = await this.describeAuthorization(body)
     if (!check.ok) {
       if (check.redirectTo !== null) return { redirectTo: check.redirectTo }
@@ -202,7 +206,7 @@ export class OAuthService implements IOAuthService {
     })
 
     if (!body.approve) {
-      await this.audit(userId, 'OAUTH_GRANT_DENIED', request.clientId, {})
+      await this.audit(userId, 'OAUTH_GRANT_DENIED', request.clientId, {}, ip)
       return respond({ error: 'access_denied', error_description: 'The user denied the request' })
     }
 
@@ -224,24 +228,38 @@ export class OAuthService implements IOAuthService {
       codeChallenge: request.codeChallenge,
     })
     if (code === null) return respond({ error: 'temporarily_unavailable', error_description: 'Try again shortly' })
-    await this.audit(userId, 'OAUTH_GRANT_APPROVED', request.clientId, { scope: scope.join(' ') })
+    await this.audit(userId, 'OAUTH_GRANT_APPROVED', request.clientId, { scope: scope.join(' ') }, ip)
     return respond({ code })
   }
 
   // ─── Tokens ────────────────────────────────────────────────────────────────
 
-  async exchangeCode(body: TokenBody): Promise<OAuthTokenResponse> {
+  async exchangeCode(body: TokenBody, ip?: string): Promise<OAuthTokenResponse> {
     const { code, redirect_uri: redirectUri, code_verifier: verifier, client_id: clientId } = body
     if (code === undefined || redirectUri === undefined || verifier === undefined || clientId === undefined) {
       throw new OAuthError('invalid_request', 'code, redirect_uri, code_verifier and client_id are required')
     }
+    // One redemption per code at a time: a replay that arrives while the first is still creating
+    // its grant waits here, then finds the grant attached and revokes it.
+    return this.codeLocks.runExclusive(hashToken(code), () => this.exchangeCodeLocked(body, code, redirectUri, verifier, clientId, ip))
+  }
+
+  private async exchangeCodeLocked(
+    body: TokenBody,
+    code: string,
+    redirectUri: string,
+    verifier: string,
+    clientId: string,
+    ip?: string,
+  ): Promise<OAuthTokenResponse> {
+    void body
     const redeemed = this.codes.redeem(code)
     if (redeemed.status === 'unknown') throw new OAuthError('invalid_grant', 'Invalid or expired code')
     if (redeemed.status === 'used') {
       if (redeemed.grantId !== null) {
         const grant = this.store.getGrant(redeemed.grantId)
-        if (grant !== undefined) await this.revokeGrant(grant.grantId, 'authorization code reused')
-        await this.audit(grant?.userId ?? 'system', 'OAUTH_REFRESH_REUSE_DETECTED', redeemed.grantId, { reason: 'code reuse' })
+        if (grant !== undefined) await this.revokeGrant(grant.grantId, 'authorization code reused', ip)
+        await this.audit(grant?.userId ?? 'system', 'OAUTH_REFRESH_REUSE_DETECTED', redeemed.grantId, { reason: 'code reuse' }, ip)
       }
       throw new OAuthError('invalid_grant', 'Authorization code already used')
     }
@@ -254,7 +272,7 @@ export class OAuthService implements IOAuthService {
 
     // Authorizing the same app again replaces its earlier approval.
     for (const old of this.store.listGrantsForUser(data.userId)) {
-      if (old.clientId === clientId && this.isActive(old)) await this.revokeGrant(old.grantId, 'replaced by a new approval')
+      if (old.clientId === clientId && this.isActive(old)) await this.revokeGrant(old.grantId, 'replaced by a new approval', ip)
     }
 
     const nowMs = this.now()
@@ -280,7 +298,7 @@ export class OAuthService implements IOAuthService {
     return this.tokenResponse(tokens, grant.scope)
   }
 
-  async refresh(body: TokenBody): Promise<OAuthTokenResponse> {
+  async refresh(body: TokenBody, ip?: string): Promise<OAuthTokenResponse> {
     const presented = body.refresh_token
     if (presented === undefined) throw new OAuthError('invalid_request', 'refresh_token is required')
     const hash = hashToken(presented)
@@ -301,10 +319,13 @@ export class OAuthService implements IOAuthService {
         const rotatedAt = grant.lastRotatedAt === null ? 0 : Date.parse(grant.lastRotatedAt)
         if (nowMs - rotatedAt > REUSE_GRACE_MS) {
           // An old token is back after the client moved on: assume it leaked, end the grant.
-          await this.revokeGrantLocked(grant, 'refresh token reused')
-          await this.audit(grant.userId, 'OAUTH_REFRESH_REUSE_DETECTED', grant.grantId, { clientId: grant.clientId })
+          await this.revokeGrantLocked(grant, 'refresh token reused', ip)
+          await this.audit(grant.userId, 'OAUTH_REFRESH_REUSE_DETECTED', grant.grantId, { clientId: grant.clientId }, ip)
+          throw new OAuthError('invalid_grant', 'Invalid refresh token')
         }
-        throw new OAuthError('invalid_grant', 'Invalid refresh token')
+        // Within the grace window this is a client retry (the answer to the first refresh was lost,
+        // or two calls refreshed at once). The raw tokens of the first answer are not kept, so the
+        // retry gets a fresh pair; the pair the client never saw is simply replaced.
       }
       if (Date.parse(grant.refreshExpiresAt) <= nowMs) throw new OAuthError('invalid_grant', 'Refresh token expired')
 
@@ -366,10 +387,10 @@ export class OAuthService implements IOAuthService {
       })
   }
 
-  async revokeGrantForUser(userId: string, grantId: string): Promise<boolean> {
+  async revokeGrantForUser(userId: string, grantId: string, ip?: string): Promise<boolean> {
     const grant = this.store.getGrant(grantId)
     if (grant === undefined || grant.userId !== userId || grant.revokedAt !== null) return false
-    await this.revokeGrant(grantId, 'revoked by user')
+    await this.revokeGrant(grantId, 'revoked by user', ip)
     return true
   }
 
@@ -410,7 +431,9 @@ export class OAuthService implements IOAuthService {
     const referenced = new Set(this.store.listGrants().map((g) => g.clientId))
     let clients = 0
     for (const client of this.store.listClients()) {
-      if (client.lastGrantAt === null && !referenced.has(client.clientId) && Date.parse(client.createdAt) < nowMs - UNUSED_CLIENT_TTL_MS) {
+      // Never approved, or approved once but every grant is gone since: either way it frees its slot.
+      const lastActivity = Date.parse(client.lastGrantAt ?? client.createdAt)
+      if (!referenced.has(client.clientId) && lastActivity < nowMs - UNUSED_CLIENT_TTL_MS) {
         await this.store.deleteClient(client.clientId)
         clients++
       }
@@ -451,18 +474,18 @@ export class OAuthService implements IOAuthService {
     return url.toString()
   }
 
-  private async revokeGrant(grantId: string, reason: string): Promise<void> {
+  private async revokeGrant(grantId: string, reason: string, ip?: string): Promise<void> {
     await this.grantLocks.runExclusive(grantId, async () => {
       const grant = this.store.getGrant(grantId)
-      if (grant !== undefined) await this.revokeGrantLocked(grant, reason)
+      if (grant !== undefined) await this.revokeGrantLocked(grant, reason, ip)
     })
   }
 
   /** Caller must hold the grant's lock. */
-  private async revokeGrantLocked(grant: OAuthGrant, reason: string): Promise<void> {
+  private async revokeGrantLocked(grant: OAuthGrant, reason: string, ip?: string): Promise<void> {
     if (grant.revokedAt !== null) return
     await this.store.saveGrant({ ...grant, revokedAt: new Date(this.now()).toISOString() })
-    await this.audit(grant.userId, 'OAUTH_GRANT_REVOKED', grant.grantId, { reason })
+    await this.audit(grant.userId, 'OAUTH_GRANT_REVOKED', grant.grantId, { reason }, ip)
   }
 
   /** Persists "last used" at most once a minute, under the grant lock and against the fresh grant. */
@@ -479,13 +502,13 @@ export class OAuthService implements IOAuthService {
       .catch((err: unknown) => this.logger.warn('Failed to update OAuth grant lastUsedAt', { grantId, error: String(err) }))
   }
 
-  private async audit(userId: string, action: AuditAction, target: string, details: Record<string, string>): Promise<void> {
+  private async audit(userId: string, action: AuditAction, target: string, details: Record<string, string>, ip?: string): Promise<void> {
     try {
       await this.auditService?.log({
         userId,
         action,
         target,
-        ipAddress: '0.0.0.0',
+        ipAddress: ip ?? '0.0.0.0',
         success: true,
         details: JSON.stringify(details),
       })

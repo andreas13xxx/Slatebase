@@ -149,6 +149,7 @@ describe('OAuthService', () => {
       const { challenge } = pkce()
       expect(await service.describeAuthorization(authParams(clientId, challenge, { resource: 'https://other.example/mcp' }))).toMatchObject({ ok: false, error: 'invalid_target' })
       expect((await service.describeAuthorization(authParams(clientId, challenge, { resource: urls.resource }))).ok).toBe(true)
+      expect((await service.describeAuthorization(authParams(clientId, challenge, { resource: `${urls.resource}/` }))).ok).toBe(true)
     })
 
     it('is unavailable without OAuth', async () => {
@@ -222,6 +223,20 @@ describe('OAuthService', () => {
       await expect(service.validateAccessToken(tokens.access_token)).rejects.toBeInstanceOf(McpAuthenticationError)
     })
 
+    it('revokes the grant even when the replay arrives while the first redemption is still running', async () => {
+      const clientId = await registerClient()
+      const { verifier, challenge } = pkce()
+      const { redirectTo } = await service.decide('u1', { ...authParams(clientId, challenge), approve: true })
+      const code = new URL(redirectTo).searchParams.get('code')!
+      const body: TokenBody = { grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier, client_id: clientId }
+      const [first, second] = await Promise.allSettled([service.exchangeCode(body), service.exchangeCode(body)])
+      expect(first.status).toBe('fulfilled')
+      expect(second.status).toBe('rejected')
+      if (first.status === 'fulfilled') {
+        await expect(service.validateAccessToken(first.value.access_token)).rejects.toMatchObject({ code: 'TOKEN_REVOKED' })
+      }
+    })
+
     it('replaces an earlier approval of the same app', async () => {
       const first = await connect('u1')
       const { verifier, challenge } = pkce()
@@ -262,12 +277,24 @@ describe('OAuthService', () => {
       await expect(service.validateAccessToken(next.access_token)).resolves.toBeDefined()
     })
 
-    it('answers invalid_grant without revoking for a retry inside the grace window', async () => {
+    it('lets a retry inside the grace window succeed with a fresh pair instead of ending the grant', async () => {
       const { tokens } = await connect()
-      const next = await service.refresh({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
+      const lost = await service.refresh({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
       nowMs += 2_000
-      await expect(service.refresh({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })).rejects.toMatchObject({ code: 'invalid_grant' })
-      await expect(service.validateAccessToken(next.access_token)).resolves.toBeDefined()
+      const retry = await service.refresh({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
+      expect(retry.refresh_token).not.toBe(lost.refresh_token)
+      await expect(service.validateAccessToken(retry.access_token)).resolves.toBeDefined()
+      // The pair the client never received is replaced, not left usable.
+      await expect(service.validateAccessToken(lost.access_token)).rejects.toBeInstanceOf(McpAuthenticationError)
+    })
+
+    it('handles two parallel refreshes with the same token without ending the grant', async () => {
+      const { tokens } = await connect()
+      const body = { grant_type: 'refresh_token', refresh_token: tokens.refresh_token }
+      const [a, b] = await Promise.all([service.refresh(body), service.refresh(body)])
+      const winner = (await service.validateAccessToken(a.access_token).then(() => a).catch(() => b))
+      await expect(service.validateAccessToken(winner.access_token)).resolves.toBeDefined()
+      expect(service.listGrantsForUser('u1')).toHaveLength(1)
     })
 
     it('revokes the grant when an old refresh token comes back later', async () => {
@@ -333,6 +360,21 @@ describe('OAuthService', () => {
       await reloaded.load()
       const restarted = new OAuthService({ store: reloaded, codes: new AuthorizationCodeStore(), logger: createMockLogger(), getUrls: async () => urls, now: () => nowMs })
       await expect(restarted.validateAccessToken(tokens.access_token)).resolves.toMatchObject({ userId: 'u1' })
+    })
+
+    it('frees the slot of a client that was approved once but has no grant left', async () => {
+      const { tokens } = await connect('u1')
+      await service.revokeToken(tokens.access_token)
+      nowMs += 31 * 24 * 3600 * 1000
+      const removed = await service.cleanup()
+      expect(removed).toEqual({ clients: 1, grants: 1 })
+      expect(store.listClients()).toHaveLength(0)
+    })
+
+    it('passes the caller address to the audit log', async () => {
+      const clientId = await registerClient()
+      await service.decide('u1', { ...authParams(clientId, pkce().challenge), approve: false }, '203.0.113.9')
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'OAUTH_GRANT_DENIED', ipAddress: '203.0.113.9' }))
     })
 
     it('removes never-approved clients after a week and dead grants after a month', async () => {

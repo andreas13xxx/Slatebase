@@ -53,7 +53,7 @@ function apiError(code: string, message: string): { code: string; message: strin
 export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
   const { service, logger, isAvailable, getAllowedOrigins } = deps
   const registerLimiter = deps.registerLimiter ?? new SlidingWindowRateLimiter(10, 60 * 60_000)
-  const tokenLimiter = deps.tokenLimiter ?? new SlidingWindowRateLimiter(60, 60_000)
+  const tokenLimiter = deps.tokenLimiter ?? new SlidingWindowRateLimiter(300, 60_000)
   const revokeLimiter = deps.revokeLimiter ?? new SlidingWindowRateLimiter(60, 60_000)
   const app = new Hono()
 
@@ -69,14 +69,15 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
   const tooLarge = (c: Context): Response => oauthError(c, new OAuthError('invalid_request', 'Request body too large', 413 as 400))
   const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge })
 
-  function limited(c: Context, limiter: SlidingWindowRateLimiter, key: string): Response | null {
+  /** Answers 429 when over the limit. `record: false` only checks; the caller records what really counts. */
+  function limited(c: Context, limiter: SlidingWindowRateLimiter, key: string, record = true): Response | null {
     const { allowed, retryAfter } = limiter.checkLimit(key)
     if (!allowed) {
       c.header('Retry-After', String(retryAfter))
       c.header('Cache-Control', 'no-store')
       return c.json({ error: 'temporarily_unavailable', error_description: 'Rate limit exceeded' }, 429)
     }
-    limiter.recordRequest(key)
+    if (record) limiter.recordRequest(key)
     return null
   }
 
@@ -84,7 +85,12 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
   async function readForm(c: Context): Promise<Record<string, string>> {
     const type = c.req.header('Content-Type') ?? ''
     if (type.includes('application/json')) {
-      const body = (await c.req.json()) as unknown
+      let body: unknown
+      try {
+        body = await c.req.json()
+      } catch {
+        throw new OAuthError('invalid_request', 'Body is not valid JSON')
+      }
       const out: Record<string, string> = {}
       if (typeof body === 'object' && body !== null) {
         for (const [k, v] of Object.entries(body)) if (typeof v === 'string') out[k] = v
@@ -104,7 +110,9 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
 
   app.post('/oauth/register', limitBody, async (c) => {
     if (!(await isAvailable())) return c.json(apiError('NOT_FOUND', 'Not found'), 404)
-    const blocked = limited(c, registerLimiter, clientIp(c))
+    // Only a registration that stores something counts: Claude registers anew on every connection and
+    // gets the existing client back, which must not use up the hourly allowance of shared egress IPs.
+    const blocked = limited(c, registerLimiter, clientIp(c), false)
     if (blocked !== null) return blocked
     let body: unknown
     try {
@@ -117,7 +125,11 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
       return oauthError(c, new OAuthError('invalid_request', 'client_name and 1-5 redirect_uris are required'))
     }
     try {
-      const client = await service.registerClient({ name: parsed.data.client_name, redirectUris: parsed.data.redirect_uris })
+      const client = await service.registerClient(
+        { name: parsed.data.client_name, redirectUris: parsed.data.redirect_uris },
+        clientIp(c),
+      )
+      if (client.created) registerLimiter.recordRequest(clientIp(c))
       c.header('Cache-Control', 'no-store')
       return c.json(
         {
@@ -143,14 +155,16 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
     if (!(await isAvailable())) return c.json(apiError('NOT_FOUND', 'Not found'), 404)
     try {
       const form = await readForm(c)
-      const blocked = limited(c, tokenLimiter, `${clientIp(c)}:${form['client_id'] ?? ''}`)
+      // Keyed by IP only: a key that includes the caller-supplied client_id lets one address dodge the
+      // limit by inventing ids, and grows the limiter's map without bound.
+      const blocked = limited(c, tokenLimiter, clientIp(c))
       if (blocked !== null) return blocked
       const parsed = tokenBodySchema.safeParse(form)
       if (!parsed.success) throw new OAuthError('invalid_request', 'Malformed token request')
       const body = parsed.data
       let tokens
-      if (body.grant_type === 'authorization_code') tokens = await service.exchangeCode(body)
-      else if (body.grant_type === 'refresh_token') tokens = await service.refresh(body)
+      if (body.grant_type === 'authorization_code') tokens = await service.exchangeCode(body, clientIp(c))
+      else if (body.grant_type === 'refresh_token') tokens = await service.refresh(body, clientIp(c))
       else throw new OAuthError('unsupported_grant_type', 'Only authorization_code and refresh_token are supported')
       c.header('Cache-Control', 'no-store')
       c.header('Pragma', 'no-cache')
@@ -217,7 +231,7 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
     const parsed = decisionBodySchema.safeParse(body)
     if (!parsed.success) return c.json(apiError('VALIDATION_ERROR', 'Missing or malformed parameters'), 400)
     try {
-      return c.json(await service.decide(session.userId, parsed.data), 200)
+      return c.json(await service.decide(session.userId, parsed.data, clientIp(c)), 200)
     } catch (err) {
       if (err instanceof OAuthError) {
         return c.json({ error: err.code, error_description: err.message, redirectTo: null }, err.status as 400 | 401 | 503)
@@ -239,7 +253,7 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
   app.delete('/oauth/grants/:grantId', async (c) => {
     const session = requireSession(c)
     if (session instanceof Response) return session
-    const revoked = await service.revokeGrantForUser(session.userId, c.req.param('grantId'))
+    const revoked = await service.revokeGrantForUser(session.userId, c.req.param('grantId'), clientIp(c))
     if (!revoked) return c.json(apiError('NOT_FOUND', 'Grant not found'), 404)
     return c.body(null, 204)
   })

@@ -426,8 +426,8 @@ Remaining gap: no per-user rate limit on the proxy (open item 1).
 | SSE rate limiter (`realtime/`) | Per-userId, per-event-type | Event publish | 10 / s / type |
 | Inline | Per-userId | `POST /welcome-vault` | 3 / 60 min |
 | `SseTicketStore` | Per-userId cap | `POST /auth/sse-ticket` | Max 5 pending tickets (oldest evicted) |
-| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/register` | 10 / 60 min (+ max 200 clients) |
-| `SlidingWindowRateLimiter` | Per-IP + client | `POST /oauth/token` | 60 / 60 s |
+| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/register` | 10 new clients / 60 min (a repeated identical registration is free; max 200 clients) |
+| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/token` | 300 / 60 s (keyed by IP only; a client-supplied id would dodge it) |
 | `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/revoke` | 60 / 60 s |
 | `EXPENSIVE_ROUTE_RULES` | Per-userId | `POST /oauth/authorize/decision` | 30 / 60 min |
 

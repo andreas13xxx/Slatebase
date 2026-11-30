@@ -42,6 +42,7 @@ import { createAdminFeatureRoutes, createPublicFeatureRoutes } from './api/featu
 import { loadMcpConfig } from './mcp/config.js'
 import { TokenStore } from './mcp/token-store.js'
 import { McpTokenService } from './mcp/token-service.js'
+import { McpAuthenticationError } from './mcp/errors.js'
 import { McpRateLimiter } from './mcp/rate-limiter.js'
 import { SlidingWindowRateLimiter } from './shared/sliding-window-rate-limiter.js'
 import { McpHandlers } from './mcp/handlers.js'
@@ -449,7 +450,12 @@ if (featureToggleService.isEnabled('mcp')) {
     logger,
     allowedOrigins: serverConfig.allowedOrigins,
     onAuthenticated: (userId: string) => { currentUserId = userId },
-    validateOAuthToken: (rawToken: string) => oauthService!.validateAccessToken(rawToken),
+    // Grants only count while OAuth is usable: with the feature off or no valid issuer an access
+    // token is refused at once, even if revoking the grants failed or is still running.
+    validateOAuthToken: async (rawToken: string) => {
+      if ((await getOAuthUrls()) === null) throw new McpAuthenticationError('INVALID_TOKEN')
+      return oauthService!.validateAccessToken(rawToken)
+    },
     getResourceMetadataUrl: async () => (await getOAuthUrls())?.protectedResourceMetadata ?? null,
   })
   mcpTokenRoutes = createMcpTokenRoutes({ tokenService: mcpTokenService, logger, tokenCreationRateLimiter: mcpTokenCreationRateLimiter })
@@ -844,15 +850,21 @@ const adminFeatureApp = createAdminFeatureRoutes({
   // Switching MCP OAuth off ends every grant it handed out (they stay gone when switched back on).
   onToggled: async (featureName, enabled, userId) => {
     if (featureName !== 'mcp-oauth' || enabled || oauthService === undefined) return
-    const revoked = await oauthService.revokeAll()
-    await auditService.log({
-      userId,
-      action: 'CONFIG_CHANGED',
-      target: 'mcp-oauth',
-      ipAddress: '0.0.0.0',
-      success: true,
-      details: JSON.stringify({ operation: 'oauth_switched_off', revokedGrants: revoked }),
-    })
+    try {
+      const revoked = await oauthService.revokeAll()
+      await auditService.log({
+        userId,
+        action: 'CONFIG_CHANGED',
+        target: 'mcp-oauth',
+        ipAddress: '0.0.0.0',
+        success: true,
+        details: JSON.stringify({ operation: 'oauth_switched_off', revokedGrants: revoked }),
+      })
+    } catch (err) {
+      // The route swallows hook errors; log here. Access tokens are refused anyway while the
+      // feature is off (see `validateOAuthToken`), so a failed revoke does not leave access open.
+      logger.error('Revoking MCP OAuth grants after switching the feature off failed', { error: String(err) })
+    }
   },
 })
 app.route('/api/v1/admin', adminFeatureApp)
