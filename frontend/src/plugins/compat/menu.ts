@@ -430,6 +430,9 @@ export class Menu {
     })
   }
 
+  /** HistoryHandler (1.14): back gesture/button; default closes the menu. */
+  onHistoryBack(): void { this.close() }
+
   close(): void {
     this._closeSubmenu()
     Menu.openMenus.delete(this)

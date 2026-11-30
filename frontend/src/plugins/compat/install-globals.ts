@@ -1191,6 +1191,8 @@ export function installObsidianGlobals(): void {
       renderSuggestion(_value: T, _el: HTMLElement): void {}
       /** Handle the user choosing a suggestion. Plugins override this. */
       selectSuggestion(_value: T, _evt: MouseEvent | KeyboardEvent): void {}
+      /** HistoryHandler (1.14): back gesture/button; default closes the popover. */
+      onHistoryBack(): void { this.close() }
     } as unknown as Record<string, unknown>
   }
 
@@ -2007,6 +2009,16 @@ export function installObsidianGlobals(): void {
     } as unknown as Record<string, unknown>
   }
 
+  // TExternalFile (1.14) — a file outside the vault. Slatebase never produces
+  // one; the class exists so `instanceof` checks and subclassing work.
+  // shortcut: getRealPath() returns the vault-relative path, no OS path is known here.
+  if (!window.obsidian.TExternalFile) {
+    const TFileBase = window.obsidian.TFile as unknown as { new (): { path: string } }
+    window.obsidian.TExternalFile = class TExternalFile extends TFileBase {
+      getRealPath(): string { return this.path }
+    } as unknown as Record<string, unknown>
+  }
+
   // TFolder class stub — some plugins use `instanceof obsidian.TFolder`
   if (!window.obsidian.TFolder) {
     window.obsidian.TFolder = class TFolder extends TAbstractFileClass {
@@ -2685,6 +2697,8 @@ export function installObsidianGlobals(): void {
       }
       onOpen() {}
       onClose() {}
+      /** HistoryHandler (1.14): back gesture/button; default closes like Escape. */
+      onHistoryBack(): void { this.close() }
     } as unknown as Record<string, unknown>
   }
 

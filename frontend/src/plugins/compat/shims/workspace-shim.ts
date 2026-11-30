@@ -3,7 +3,7 @@ import { debugOnce, warnOnce } from '../log';
 import { goToLine } from '../../../hooks/useCursorPosition';
 import { resolveWikilinkTarget } from '../../link-resolver';
 import type { DirectoryTree } from '../../../types';
-import type { EventRef, IWorkspaceShim, TFile } from '../types';
+import type { EventRef, IWorkspaceShim, TFile, Side } from '../types';
 import { registerMainWindowContainer, ViewRegistry, WorkspaceLeaf, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock } from '../view-registry';
 import { buildLayoutJson, mirrorPaneTree, paneLayoutSignature, VIEW_TAB_PREFIX } from '../pane-layout';
 import type { TabEntry } from '../../../state/tabState';
@@ -708,17 +708,18 @@ export class WorkspaceShim implements IWorkspaceShim {
    */
   async ensureSideLeaf(
     viewType: string,
-    side: 'left' | 'right',
+    side: Side,
     options?: { active?: boolean; reveal?: boolean; split?: boolean; state?: Record<string, unknown> },
   ): Promise<WorkspaceLeaf> {
-    const location = side === 'left' ? 'left-sidebar' : 'right-sidebar';
+    const isLeft = side === 'left' || side === 'primary';
+    const location = isLeft ? 'left-sidebar' : 'right-sidebar';
     const existing = this.getLeavesOfType(viewType).find(l => l.location === location);
     if (existing) {
       if (options?.reveal !== false) this.revealLeaf(existing);
       return existing;
     }
 
-    const leaf = side === 'left' ? this.getLeftLeaf(options?.split) : this.getRightLeaf(options?.split);
+    const leaf = isLeft ? this.getLeftLeaf(options?.split) : this.getRightLeaf(options?.split);
     await leaf.setViewState({ type: viewType, active: options?.active, state: options?.state });
     if (options?.reveal !== false) this.revealLeaf(leaf);
     return leaf;
