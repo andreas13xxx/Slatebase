@@ -5,6 +5,7 @@ import type { McpHandlers } from './handlers.js'
 import type { ToolHandlerDeps } from './tool-handlers.js'
 import { registerToolHandlers } from './tool-handlers.js'
 import type { ILogger } from '../logger/index.js'
+import type { McpTokenContext } from './types.js'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -22,8 +23,13 @@ const SERVER_VERSION = '1.0.0'
  * A new server is created per session/connection (stateless HTTP transport pattern).
  */
 export interface IMcpServerFactory {
-  /** Create a configured McpServer instance with all handlers registered. */
-  createServer(): McpServer
+  /**
+   * Create a configured McpServer instance with all handlers registered.
+   * With a `context`, the tools act as that session's user and respect its OAuth scope. The
+   * identity is held per server, so concurrent sessions of different users cannot see each
+   * other's.
+   */
+  createServer(context?: McpTokenContext): McpServer
 }
 
 // ─── Dependencies ────────────────────────────────────────────────────────────
@@ -70,7 +76,7 @@ export class McpServerFactory implements IMcpServerFactory {
    * - All resource handlers registered via McpHandlers.register()
    * - All tool handlers registered via registerToolHandlers()
    */
-  createServer(): McpServer {
+  createServer(context?: McpTokenContext): McpServer {
     const server = new McpServer(
       {
         name: SERVER_NAME,
@@ -89,7 +95,10 @@ export class McpServerFactory implements IMcpServerFactory {
     this.handlers.register(server)
 
     // Register tool handlers (list_vaults, get_vault_structure, search_vault, read_file, write_file, create_directory, delete_file, move_file, rename_file)
-    registerToolHandlers(server, this.toolHandlerDeps)
+    const toolDeps: ToolHandlerDeps = context === undefined
+      ? this.toolHandlerDeps
+      : { ...this.toolHandlerDeps, getUserId: () => context.userId, getScope: () => context.scope }
+    registerToolHandlers(server, toolDeps)
 
     this.logger.debug('McpServer instance created', { name: SERVER_NAME, version: SERVER_VERSION })
 

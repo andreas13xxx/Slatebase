@@ -89,6 +89,33 @@ describe('AdminAccountSettingsSection', () => {
     expect(bodyOf(calls.filter((c) => c.key.startsWith('PUT'))[1]?.init)).toMatchObject({ smtpPassword: '' })
   })
 
+  it('shows and saves the MCP OAuth address, and warns that changing it disconnects apps', async () => {
+    const withIssuer = { ...view, oauthIssuerUrl: 'https://notes.example.org', resolvedOAuthIssuer: 'https://notes.example.org' }
+    const { calls } = routeFetch({
+      'GET /api/v1/admin/account-settings': () => ({ body: withIssuer }),
+      'PUT /api/v1/admin/account-settings': () => ({ body: withIssuer }),
+    })
+    const user = userEvent.setup()
+    render(<AdminAccountSettingsSection apiClient={apiClient} />)
+
+    const field = await screen.findByLabelText(/Öffentliche Adresse für MCP-OAuth/)
+    expect(field).toHaveValue('https://notes.example.org')
+    expect(screen.getByText('MCP-Adresse für den Client: https://notes.example.org/api/v1/mcp')).toBeInTheDocument()
+    expect(screen.queryByText(/trennt alle per OAuth verbundenen Apps/)).not.toBeInTheDocument()
+
+    await user.clear(field)
+    expect(screen.getByText(/trennt alle per OAuth verbundenen Apps/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(calls.some((c) => c.key.startsWith('PUT'))).toBe(true))
+    expect(bodyOf(calls.find((c) => c.key.startsWith('PUT'))?.init)).toMatchObject({ oauthIssuerUrl: '' })
+  })
+
+  it('says MCP OAuth is unusable while no issuer resolves', async () => {
+    routeFetch({ 'GET /api/v1/admin/account-settings': () => ({ body: { ...view, oauthIssuerUrl: '', resolvedOAuthIssuer: null } }) })
+    render(<AdminAccountSettingsSection apiClient={apiClient} />)
+    expect(await screen.findByText(/MCP-OAuth ist nicht nutzbar/)).toBeInTheDocument()
+  })
+
   it('shows the server validation message when saving fails', async () => {
     routeFetch({
       'GET /api/v1/admin/account-settings': () => ({ body: view }),

@@ -306,6 +306,39 @@ development.
 - No default credentials baked in; admin-created temporary passwords carry
   `mustChangePassword`.
 
+### Nachtrag: OAuth für den MCP-Endpoint — Status: **Implemented**
+
+Slatebase is the authorization server for its own MCP endpoint (`.kiro/specs/mcp-oauth/`).
+The attack surface and the decisions behind it:
+
+- **Open client registration** (Dynamic Client Registration is unauthenticated by design):
+  10 registrations / hour / IP, at most 200 clients, identical name + redirect URIs return the
+  existing client, a client without any approval is removed after 7 days. A registration alone
+  grants nothing.
+- **Redirect URIs** are the classic OAuth hole. Accepted: `https://…`, or `http://` on
+  `localhost`/`127.0.0.1`/`[::1]`; no fragment, no credentials, no other scheme. The authorization
+  request must match a registered URI **exactly** (only a loopback port may differ, RFC 8252).
+  A bad `client_id` or `redirect_uri` is never answered with a redirect (no open redirector);
+  every other error is.
+- **Consent, not just login:** an authorization request does nothing by itself. The user sees
+  the client name (explicitly marked unverified) next to the host it will redirect to, and write
+  access is never preselected. The decision is a `POST` with session, CSRF token and an `Origin`
+  check; the server re-validates the whole request and builds the redirect itself.
+- **PKCE S256 is mandatory**, codes are single-use, 60 s, 256 bit, memory-only; a second
+  redemption revokes the grant the first one created.
+- **Tokens:** 256 bit, stored as SHA-256 only, prefixed (`slo_`/`slr_`) so a leaked token is
+  recognisable in a log. Refresh tokens rotate; an old one presented after a 10 s retry window
+  ends the grant (`OAUTH_REFRESH_REUSE_DETECTED`).
+- **The issuer is configuration, not input:** `oauthIssuerUrl` must be an allowed secure origin;
+  `Host`/`X-Forwarded-Host` are never read. Changing it, switching the feature off, or removing the
+  user revokes every grant.
+- **Scope is enforced twice:** `mcp:write` on the grant *and* `checkWriteAccess` on the vault.
+- **Per-session identity:** the MCP server now binds user and scope per session. The previous
+  process-wide `currentUserId` was overwritten by every request, so two concurrent sessions of
+  different users could act as the same user.
+- **Audit:** `OAUTH_CLIENT_REGISTERED`, `OAUTH_GRANT_APPROVED`, `OAUTH_GRANT_DENIED`,
+  `OAUTH_GRANT_REVOKED`, `OAUTH_REFRESH_REUSE_DETECTED`. No token, code or verifier is logged.
+
 **Rule:** every new state-changing endpoint protected only by a valid session (no second
 secret such as a CSRF token or MFA) needs its own rate limit. The threat is session theft
 and CSRF bypass, not just the original login.
@@ -393,6 +426,10 @@ Remaining gap: no per-user rate limit on the proxy (open item 1).
 | SSE rate limiter (`realtime/`) | Per-userId, per-event-type | Event publish | 10 / s / type |
 | Inline | Per-userId | `POST /welcome-vault` | 3 / 60 min |
 | `SseTicketStore` | Per-userId cap | `POST /auth/sse-ticket` | Max 5 pending tickets (oldest evicted) |
+| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/register` | 10 new clients / 60 min (a repeated identical registration is free; max 200 clients) |
+| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/token` | 300 / 60 s (keyed by IP only; a client-supplied id would dodge it) |
+| `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/revoke` | 60 / 60 s |
+| `EXPENSIVE_ROUTE_RULES` | Per-userId | `POST /oauth/authorize/decision` | 30 / 60 min |
 
 `createRateLimitMiddleware` is mounted on `/api/v1/*` but only processes
 `POST /api/v1/auth/login`. There is no global limiter — see Accepted Risks.

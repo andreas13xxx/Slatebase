@@ -30,18 +30,26 @@ export interface AccountSettings {
   mailBaseUrl: string
   /** Shared WebAuthn relying-party id (parent domain); empty = hostname of the request origin. */
   passkeyRpId: string
+  /**
+   * Public origin of the MCP OAuth server (issuer and consent-page host). Must be one of
+   * `allowedOrigins`; empty = MCP OAuth is not usable. Never derived from a request.
+   */
+  oauthIssuerUrl: string
 }
 
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   smtp: { host: '', port: 587, encryption: 'starttls', username: '', from: '' },
   mailBaseUrl: '',
   passkeyRpId: '',
+  oauthIssuerUrl: '',
 }
 
 const accountSettingsSchema = z.object({
   smtp: smtpSettingsSchema,
   mailBaseUrl: z.string().max(2048),
   passkeyRpId: z.string().max(253),
+  // Optional on disk: files written before this field existed stay valid.
+  oauthIssuerUrl: z.string().max(2048).default(''),
 })
 
 export interface IAccountSettingsStore {

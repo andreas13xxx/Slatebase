@@ -19,6 +19,7 @@ import { smtpSettingsSchema } from '../account/settings-store.js'
 import type { IAuditService } from '../audit/index.js'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
+import { resolveOAuthIssuer } from '../oauth/issuer.js'
 
 function clientIpOf(c: Context): string {
   return (c.get('clientIp') as string | undefined) ?? '0.0.0.0'
@@ -32,6 +33,8 @@ const updateSchema = z.object({
   smtp: smtpSettingsSchema,
   mailBaseUrl: z.string().max(2048),
   passkeyRpId: z.string().max(253),
+  /** undefined = keep the stored value (older clients do not send it). */
+  oauthIssuerUrl: z.string().max(2048).optional(),
   /** undefined = keep the stored password, '' = remove it. */
   smtpPassword: z.string().max(1024).optional(),
 })
@@ -44,6 +47,11 @@ export interface AccountSettingsRoutesDeps {
   getAllowedOrigins: () => readonly string[]
   logger: ILogger
   auditService?: IAuditService
+  /**
+   * Called after the OAuth issuer changed. Existing MCP OAuth grants were issued for the old
+   * issuer/resource, so the composition root revokes them; returns how many were revoked.
+   */
+  onOAuthIssuerChanged?: () => Promise<number>
 }
 
 export function createAccountSettingsRoutes(deps: AccountSettingsRoutesDeps): Hono {
@@ -64,6 +72,7 @@ export function createAccountSettingsRoutes(deps: AccountSettingsRoutesDeps): Ho
       ...current,
       smtpPasswordSet: await settings.hasSmtpPassword(),
       resolvedMailBaseUrl: resolveMailBaseUrl(current.mailBaseUrl, allowedOrigins),
+      resolvedOAuthIssuer: resolveOAuthIssuer(current.oauthIssuerUrl, allowedOrigins),
       allowedOrigins: [...allowedOrigins],
     }
   }
@@ -101,10 +110,42 @@ export function createAccountSettingsRoutes(deps: AccountSettingsRoutesDeps): Ho
     const rpIdError = validatePasskeyRpId(parsed.data.passkeyRpId, allowedOrigins)
     if (rpIdError !== null) return c.json(createApiError('VALIDATION_ERROR', rpIdError), 400)
 
+    const previous = await settings.get()
+    let oauthIssuerUrl = previous.oauthIssuerUrl
+    if (parsed.data.oauthIssuerUrl !== undefined) {
+      const requested = parsed.data.oauthIssuerUrl.trim()
+      if (requested !== '') {
+        const issuer = resolveOAuthIssuer(requested, allowedOrigins)
+        if (issuer === null) {
+          return c.json(createApiError('VALIDATION_ERROR', 'oauthIssuerUrl must be a secure, allowed origin'), 400)
+        }
+        oauthIssuerUrl = issuer
+      } else {
+        oauthIssuerUrl = ''
+      }
+    }
+
+    // Revoke BEFORE saving: if revoking fails, nothing was saved and the admin can simply retry; the
+    // other order would leave the old grants alive under a new issuer with no second chance, because
+    // a retry sees an unchanged value. Ending grants too early is the safe failure.
+    let revoked: number | null = null
+    if (oauthIssuerUrl !== previous.oauthIssuerUrl && deps.onOAuthIssuerChanged !== undefined) {
+      revoked = await deps.onOAuthIssuerChanged()
+    }
     await settings.update(
-      { smtp, mailBaseUrl, passkeyRpId: parsed.data.passkeyRpId.trim().toLowerCase() },
+      { smtp, mailBaseUrl, passkeyRpId: parsed.data.passkeyRpId.trim().toLowerCase(), oauthIssuerUrl },
       smtpPassword,
     )
+    if (revoked !== null) {
+      await deps.auditService?.log({
+        userId: session.userId,
+        action: 'CONFIG_CHANGED',
+        target: 'oauth-issuer',
+        ipAddress: clientIpOf(c),
+        success: true,
+        details: JSON.stringify({ operation: 'oauth_issuer_changed', revokedGrants: revoked }),
+      })
+    }
     await deps.auditService?.log({
       userId: session.userId,
       action: 'ACCOUNT_SETTINGS_CHANGED',
