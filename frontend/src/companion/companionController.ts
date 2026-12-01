@@ -1,0 +1,510 @@
+/**
+ * Controller of the companion: owns position, state, bubble and the clock.
+ *
+ * Has no DOM access of its own — everything it needs from the page (window
+ * size, the cursor area to keep clear, time, randomness, storage) comes in
+ * through `CompanionEnv`, so tests can drive it with fake time.
+ *
+ * The overlay calls `tick()` once per animation frame and reads `getPosition()`
+ * for the transform; React re-renders only when `getSnapshot()` changes
+ * (state, facing, bubble, ...), not on every step.
+ *
+ * @module companion/companionController
+ */
+
+import type { CompanionSettings } from '../api'
+import { pickExercise } from './exercises'
+import {
+  SIZE_PX,
+  SPEED_PX_PER_SECOND,
+  clampToViewport,
+  pickRestSpot,
+  restCandidates,
+  stepToward,
+  touchesAny,
+} from './movement'
+import { ReminderScheduler, type ReminderRuntime } from './reminders'
+import { INITIAL_MACHINE_STATE, RESTING_STATES, STATE_DURATION_MS, transition, type MachineState } from './state-machine'
+import type {
+  BubbleAction,
+  CompanionBubble,
+  CompanionSnapshot,
+  MachineEvent,
+  Point,
+  Rect,
+  ReminderKind,
+} from './types'
+import { DailyWordCounter, type WordCounterState } from './wordCounter'
+
+/** No input for this long and the creature goes to sleep. */
+export const SLEEP_AFTER_MS = 5 * 60_000
+/** A key press this recent counts as "typing". */
+export const TYPING_HOLD_MS = 1500
+/** An unanswered reminder bubble turns into a snooze after this long. */
+export const REMINDER_PATIENCE_MS = 10 * 60_000
+/** Info bubbles (goal, words) disappear by themselves after this long. */
+export const INFO_BUBBLE_MS = 20_000
+/** The cursor area is re-measured at most this often. */
+const AVOID_REFRESH_MS = 250
+/** The pointer starts a game at most this often. */
+const POINTER_PLAY_COOLDOWN_MS = 3000
+/** Average idle time before the creature wanders to another spot. */
+const WANDER_AFTER_MS = 12_000
+/** How often saved state is written. */
+const SAVE_INTERVAL_MS = 5000
+/** Scale of the creature while the user types and the setting says "shrink". */
+const SHRINK_SCALE = 0.6
+
+/** What the controller needs from the page. */
+export interface CompanionEnv {
+  now(): number
+  rng(): number
+  viewport(): { w: number; h: number }
+  /** Y coordinate of the floor: top of the status bar, or the window bottom. */
+  floorY(): number
+  /** Rectangles the creature must not rest on (the area around the text cursor). */
+  avoidRects(): Rect[]
+  /** Whether the point lies over the editor text. */
+  isOverEditor(p: Point): boolean
+  /** Whether today's daily note does not exist yet. */
+  isDailyNoteMissing(): Promise<boolean>
+  loadRuntime(): ReminderRuntime | undefined
+  saveRuntime(runtime: ReminderRuntime): void
+  loadWords(): WordCounterState | undefined
+  saveWords(state: WordCounterState): void
+}
+
+/** Controls one creature. */
+export class CompanionController {
+  private settings: CompanionSettings
+  private reducedMotion = false
+  private pageVisible = true
+  private machine: MachineState = INITIAL_MACHINE_STATE
+  private stateSince: number
+  private pos: Point
+  private target: Point | null = null
+  private facing: 'left' | 'right' = 'left'
+  private lastInputAt: number
+  private lastKeyAt = 0
+  private pointer: Point | null = null
+  private lastPointerPlayAt = 0
+  private bubble: CompanionBubble | null = null
+  private bubbleSince = 0
+  private pending: CompanionBubble | null = null
+  private nextBubbleId = 1
+  private dragging = false
+  private pollAccumulator = 0
+  private saveAccumulator = 0
+  private wordsDirty = false
+  private avoidCache: Rect[] = []
+  private avoidAt = -Infinity
+  private nextWanderAt: number
+  private scheduler: ReminderScheduler
+  private counter: DailyWordCounter
+  private snapshot: CompanionSnapshot
+  private readonly subscribers = new Set<() => void>()
+
+  private readonly env: CompanionEnv
+
+  constructor(env: CompanionEnv, settings: CompanionSettings) {
+    this.env = env
+    this.settings = settings
+    const now = env.now()
+    this.stateSince = now
+    this.lastInputAt = now
+    this.nextWanderAt = now + WANDER_AFTER_MS
+    this.scheduler = new ReminderScheduler(settings.reminders, now, env.loadRuntime())
+    this.counter = new DailyWordCounter(env.loadWords())
+    const size = SIZE_PX[settings.size]
+    const vp = env.viewport()
+    this.pos = clampToViewport({ x: vp.w - size - 40, y: env.floorY() - size - 2 }, size, vp)
+    this.snapshot = this.buildSnapshot(now)
+  }
+
+  // ─── Subscription ──────────────────────────────────────────────────────────
+
+  /** Subscribes to snapshot changes; returns the unsubscribe function. */
+  subscribe(cb: () => void): () => void {
+    this.subscribers.add(cb)
+    return () => { this.subscribers.delete(cb) }
+  }
+
+  /** Stable between changes, so it works with `useSyncExternalStore`. */
+  getSnapshot = (): CompanionSnapshot => this.snapshot
+
+  /** Current top-left of the creature box; read every frame by the view. */
+  getPosition(): Point {
+    return this.pos
+  }
+
+  // ─── Configuration ─────────────────────────────────────────────────────────
+
+  /** Applies changed settings. */
+  configure(settings: CompanionSettings, reducedMotion: boolean): void {
+    this.settings = settings
+    this.reducedMotion = reducedMotion
+    this.scheduler.configure(settings.reminders)
+    if (!settings.enabled) {
+      this.bubble = null
+      this.pending = null
+    }
+    this.pos = clampToViewport(this.pos, SIZE_PX[settings.size], this.env.viewport())
+    this.refresh()
+  }
+
+  /** The tab became visible or hidden; the creature rests while hidden. */
+  setPageVisible(visible: boolean): void {
+    this.pageVisible = visible
+    this.refresh()
+  }
+
+  // ─── Input from the page ───────────────────────────────────────────────────
+
+  /** A key was pressed. */
+  notifyKey(): void {
+    const now = this.env.now()
+    this.lastKeyAt = now
+    this.noteInput(now)
+    this.dispatch({ type: 'typing' })
+    this.refresh()
+  }
+
+  /** A click, a touch or the wheel: the user is there. */
+  notifyInput(): void {
+    this.noteInput(this.env.now())
+    this.dispatch({ type: 'input' })
+  }
+
+  /** The pointer moved. */
+  notifyPointer(p: Point): void {
+    const now = this.env.now()
+    this.pointer = p
+    // Moving the mouse keeps the creature awake but does not wake a sleeping one.
+    this.noteInput(now)
+    if (this.settings.followPointer && now - this.lastPointerPlayAt >= POINTER_PLAY_COOLDOWN_MS && !this.env.isOverEditor(p)) {
+      this.lastPointerPlayAt = now
+      this.dispatch({ type: 'pointerMoved' })
+    }
+  }
+
+  /** The rest of the app reports an event (see `companionBridge.ts`). */
+  notify(event: 'noteSaved' | 'noteCreated'): void {
+    if (!this.settings.enabled) return
+    this.dispatch({ type: event })
+  }
+
+  /** Feeds the active document's word count; counts only growth while writing. */
+  observeWords(docKey: string | null, words: number): void {
+    if (!this.settings.enabled || !this.settings.wordGoal.enabled) return
+    const now = this.env.now()
+    if (this.counter.observe(docKey, words, now)) this.wordsDirty = true
+    if (this.counter.takeGoalReached(this.settings.wordGoal.perDay, now)) {
+      this.wordsDirty = true
+      this.dispatch({ type: 'noteSaved' })
+      if (this.settings.wordGoal.show === 'bubble') {
+        this.showBubble({
+          kind: 'goal',
+          words: this.counter.total(now),
+          goal: this.settings.wordGoal.perDay,
+          actions: ['done'],
+        })
+      }
+    }
+  }
+
+  /** The user clicked the creature. */
+  click(): void {
+    const now = this.env.now()
+    this.noteInput(now)
+    this.dispatch({ type: 'poke' })
+    const goal = this.settings.wordGoal
+    if (goal.enabled && goal.show !== 'never' && this.bubble === null) {
+      this.showBubble({ kind: 'words', words: this.counter.total(now), goal: goal.perDay, actions: ['done'] })
+    }
+  }
+
+  /** The user answered the bubble. */
+  answerBubble(action: BubbleAction): void {
+    const bubble = this.bubble
+    if (bubble === null) return
+    const now = this.env.now()
+    if (bubble.kind === 'break' || bubble.kind === 'stretch' || bubble.kind === 'daily') {
+      this.applyAnswer(bubble.kind, action, now)
+    }
+    this.bubble = null
+    this.dispatch({ type: 'reminderDone' })
+    this.refresh()
+  }
+
+  /** Starts dragging the creature. */
+  beginDrag(): void {
+    this.dragging = true
+    this.target = null
+    this.machine = { state: 'idle', after: 'idle' }
+    this.stateSince = this.env.now()
+    this.refresh()
+  }
+
+  /** Moves a dragged creature so its centre follows the pointer. */
+  dragTo(p: Point): void {
+    if (!this.dragging) return
+    const size = SIZE_PX[this.settings.size]
+    this.pos = clampToViewport({ x: p.x - size / 2, y: p.y - size / 2 }, size, this.env.viewport())
+  }
+
+  /** Lets go of the creature where it is. */
+  endDrag(): void {
+    this.dragging = false
+    this.noteInput(this.env.now())
+    this.refresh()
+  }
+
+  // ─── Clock ─────────────────────────────────────────────────────────────────
+
+  /** Advances the creature by `dtMs`; called once per animation frame. */
+  tick(dtMs: number): void {
+    if (!this.settings.enabled || !this.pageVisible) return
+    const now = this.env.now()
+    const size = SIZE_PX[this.settings.size]
+    const viewport = this.env.viewport()
+    const typing = this.isTyping(now)
+
+    this.pollAccumulator += dtMs
+    if (this.pollAccumulator >= 1000) {
+      this.pollAccumulator = 0
+      this.pollReminders(now, typing)
+    }
+
+    this.expireBubble(now)
+
+    if (!this.dragging) {
+      this.autonomy(now, typing, size)
+      this.move(dtMs, size)
+    }
+    this.pos = clampToViewport(this.pos, size, viewport)
+
+    this.saveAccumulator += dtMs
+    if (this.saveAccumulator >= SAVE_INTERVAL_MS) {
+      this.saveAccumulator = 0
+      this.persist()
+    }
+    this.refresh()
+  }
+
+  // ─── Internals ─────────────────────────────────────────────────────────────
+
+  private isTyping(now: number): boolean {
+    return now - this.lastKeyAt < TYPING_HOLD_MS
+  }
+
+  private noteInput(now: number): void {
+    this.lastInputAt = now
+    this.scheduler.recordActivity(now)
+  }
+
+  private avoid(now: number): Rect[] {
+    if (now - this.avoidAt >= AVOID_REFRESH_MS) {
+      this.avoidCache = this.env.avoidRects()
+      this.avoidAt = now
+    }
+    return this.avoidCache
+  }
+
+  /** Sleepiness, wandering, state timers and getting out of the way. */
+  private autonomy(now: number, typing: boolean, size: number): void {
+    const state = this.machine.state
+
+    if (now - this.lastInputAt > SLEEP_AFTER_MS && state !== 'sleep') {
+      this.dispatch({ type: 'sleepy' })
+    }
+
+    const duration = STATE_DURATION_MS[state]
+    if (duration !== undefined && now - this.stateSince >= duration) {
+      this.dispatch({ type: 'timeout' })
+    }
+
+    if (this.machine.state === 'idle' && now >= this.nextWanderAt) {
+      this.nextWanderAt = now + WANDER_AFTER_MS * (0.5 + this.env.rng())
+      this.dispatch({ type: 'wander' })
+    }
+
+    // A reminder waiting to be shown must never be lost (e.g. after a drag reset the state).
+    if (this.pending !== null && this.machine.state !== 'remind' && !(this.machine.state === 'walk' && this.machine.after === 'remind')) {
+      this.dispatch({ type: 'reminderDue' })
+    }
+
+    // Never stay on the text the user is working on.
+    const resting = this.machine.state !== 'walk' && this.machine.state !== 'play'
+    if (resting && (typing || this.machine.state === 'idle' || this.machine.state === 'sleep')) {
+      if (touchesAny(this.pos, size, this.avoid(now))) this.evade(size)
+    }
+  }
+
+  private evade(size: number): void {
+    const state = this.machine.state
+    this.machine = { state: 'walk', after: state === 'remind' ? 'remind' : 'idle' }
+    this.stateSince = this.env.now()
+    this.chooseTarget(size)
+  }
+
+  private move(dtMs: number, size: number): void {
+    const { state } = this.machine
+    if (state === 'walk' && this.target !== null) {
+      this.stepTo(this.target, SPEED_PX_PER_SECOND[this.settings.speed], dtMs, () => {
+        this.dispatch({ type: 'arrived' })
+      })
+      return
+    }
+    if (state === 'walk') {
+      this.dispatch({ type: 'arrived' })
+      return
+    }
+    if (state === 'play' && this.settings.followPointer && this.pointer !== null && !this.env.isOverEditor(this.pointer)) {
+      const goal = clampToViewport({ x: this.pointer.x - size / 2, y: this.pointer.y - size / 2 }, size, this.env.viewport())
+      if (Math.hypot(goal.x - this.pos.x, goal.y - this.pos.y) > size * 0.6) {
+        this.stepTo(goal, SPEED_PX_PER_SECOND[this.settings.speed] * 1.3, dtMs, () => undefined)
+      }
+    }
+  }
+
+  private stepTo(goal: Point, speed: number, dtMs: number, onArrive: () => void): void {
+    const step = stepToward(this.pos, goal, speed, dtMs, this.reducedMotion)
+    this.pos = step.pos
+    if (step.facing !== null) this.facing = step.facing
+    if (step.arrived) onArrive()
+  }
+
+  private chooseTarget(size: number): void {
+    const now = this.env.now()
+    const vp = this.env.viewport()
+    const candidates = restCandidates(vp, size, this.env.floorY())
+    this.target = pickRestSpot(candidates, size, this.avoid(now), this.pos, this.env.rng)
+  }
+
+  /** Runs the state machine and handles entering the new state. */
+  private dispatch(event: MachineEvent): void {
+    const previous = this.machine
+    const next = transition(previous, event, this.env.rng)
+    if (next === previous) return
+    this.machine = next
+    this.stateSince = this.env.now()
+    if (next.state === 'walk' && previous.state !== 'walk') {
+      this.chooseTarget(SIZE_PX[this.settings.size])
+    } else if (next.state === 'remind' && this.pending !== null) {
+      this.showBubble(this.pending)
+      this.pending = null
+    } else if (next.state !== 'walk') {
+      this.target = null
+    }
+    if (next.state === 'remind' && this.pending === null && this.bubble === null) {
+      // The reminder was answered or lost while the creature walked: nothing to say.
+      this.machine = { state: 'idle', after: 'idle' }
+    }
+    this.refresh()
+  }
+
+  private pollReminders(now: number, typing: boolean): void {
+    if (typing || this.bubble !== null || this.pending !== null) return
+    const kind = this.scheduler.poll(now)
+    if (kind === null) return
+    this.saveRuntime()
+    if (kind === 'daily') {
+      void this.env.isDailyNoteMissing().then((missing) => {
+        if (!missing) return
+        if (!this.queueReminder({ kind: 'daily', actions: ['open', 'snooze', 'offToday'] })) {
+          // Another bubble is open: ask again later instead of losing today's reminder.
+          this.scheduler.snooze('daily', this.env.now())
+          this.saveRuntime()
+        }
+      }).catch(() => undefined)
+      return
+    }
+    let exerciseId: string | undefined
+    if (kind === 'stretch') {
+      exerciseId = pickExercise(this.settings.reminders.stretch.disabledExercises, this.env.rng)
+      if (exerciseId === undefined) {
+        // Every exercise is switched off: nothing to suggest.
+        this.scheduler.done('stretch')
+        return
+      }
+    }
+    this.queueReminder({
+      kind,
+      ...(exerciseId !== undefined ? { exerciseId } : {}),
+      actions: ['done', 'snooze', 'offToday'],
+    })
+  }
+
+  private queueReminder(bubble: Omit<CompanionBubble, 'id'>): boolean {
+    if (this.bubble !== null || this.pending !== null) return false
+    this.pending = { ...bubble, id: this.nextBubbleId++ }
+    this.dispatch({ type: 'reminderDue' })
+    return true
+  }
+
+  private showBubble(bubble: Omit<CompanionBubble, 'id'> | CompanionBubble): void {
+    this.bubble = 'id' in bubble ? bubble : { ...bubble, id: this.nextBubbleId++ }
+    this.bubbleSince = this.env.now()
+    this.refresh()
+  }
+
+  private expireBubble(now: number): void {
+    if (this.bubble === null) return
+    const age = now - this.bubbleSince
+    if (this.bubble.kind === 'goal' || this.bubble.kind === 'words') {
+      if (age >= INFO_BUBBLE_MS) this.bubble = null
+    } else if (age >= REMINDER_PATIENCE_MS) {
+      this.answerBubble('snooze')
+    }
+  }
+
+  private applyAnswer(kind: ReminderKind, action: BubbleAction, now: number): void {
+    if (action === 'snooze') this.scheduler.snooze(kind, now)
+    else if (action === 'offToday') this.scheduler.offForToday(kind, now)
+    else this.scheduler.done(kind)
+    this.saveRuntime()
+  }
+
+  private saveRuntime(): void {
+    this.env.saveRuntime(this.scheduler.getRuntime())
+  }
+
+  private persist(): void {
+    if (!this.wordsDirty) return
+    this.wordsDirty = false
+    this.env.saveWords(this.counter.getState())
+  }
+
+  /** Rebuilds the snapshot and notifies subscribers when something visible changed. */
+  private refresh(): void {
+    const next = this.buildSnapshot(this.env.now())
+    const prev = this.snapshot
+    if (
+      prev.state === next.state &&
+      prev.facing === next.facing &&
+      prev.size === next.size &&
+      prev.scale === next.scale &&
+      prev.hidden === next.hidden &&
+      prev.interactive === next.interactive &&
+      prev.bubble === next.bubble
+    ) {
+      return
+    }
+    this.snapshot = next
+    for (const cb of this.subscribers) cb()
+  }
+
+  private buildSnapshot(now: number): CompanionSnapshot {
+    const typing = this.isTyping(now)
+    const mode = this.settings.whileTyping
+    return {
+      state: this.machine.state,
+      facing: this.facing,
+      size: SIZE_PX[this.settings.size],
+      scale: typing && mode === 'shrink' ? SHRINK_SCALE : 1,
+      hidden: !this.settings.enabled || !this.pageVisible || (typing && mode === 'hide'),
+      interactive: RESTING_STATES.includes(this.machine.state) && !(typing && mode !== 'none'),
+      bubble: this.bubble,
+    }
+  }
+}

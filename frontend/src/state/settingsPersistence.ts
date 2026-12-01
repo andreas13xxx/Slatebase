@@ -21,7 +21,7 @@ interface PersistedSettingsNav {
 }
 
 /** Valid categories for validation. */
-const VALID_CATEGORIES: SettingsCategory[] = ['account', 'vault', 'administration']
+const VALID_CATEGORIES: SettingsCategory[] = ['account', 'vault', 'integrations', 'administration']
 
 /**
  * Persists the current settings navigation state to sessionStorage.
@@ -78,7 +78,11 @@ export function restoreSettingsNav(isAdmin: boolean, vaultIds: string[]): Settin
     const data = parsed as Record<string, unknown>
 
     // Validate category
-    const category = data['category']
+    let category = data['category']
+    // Git-Sync and Mail-Import moved from 'vault' to 'integrations'; map a stored legacy position.
+    if (category === 'vault' && (data['section'] === 'git-sync' || data['section'] === 'mail-import')) {
+      category = 'integrations'
+    }
     if (typeof category !== 'string' || !isValidCategory(category)) {
       return null
     }

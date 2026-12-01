@@ -562,6 +562,26 @@ export type UserUiSettingsPatch = {
  * to the person, but are worth remembering separately per vault. Reached
  * through context menus and the command palette, not the settings panel.
  */
+export interface CompanionSettings {
+  /** Personal switch; the server-wide feature toggle `companion` gates it as well. */
+  enabled: boolean
+  creature: 'cat' | 'ghost'
+  /** Display name shown in speech bubbles (1–30 characters). */
+  name: string
+  size: 'small' | 'medium' | 'large'
+  speed: 'slow' | 'normal' | 'fast'
+  whileTyping: 'hide' | 'shrink' | 'none'
+  followPointer: boolean
+  reminders: {
+    break: { enabled: boolean; everyMinutes: number }
+    stretch: { enabled: boolean; disabledExercises: string[] }
+    daily: { enabled: boolean; time: string }
+    snoozeMinutes: number
+    quietHours: { enabled: boolean; from: string; to: string }
+  }
+  wordGoal: { enabled: boolean; perDay: number; show: 'never' | 'onClick' | 'bubble' }
+}
+
 export interface UserVaultSettings {
   /** Dictionary the spellchecker loads (see `editor/spellcheck/protocol.ts`). */
   spellcheckLanguage: string
@@ -580,6 +600,8 @@ export interface UserVaultSettings {
   activityRange: string | null
   /** Whether `![](url)` in a note auto-embeds the page in a sandboxed iframe (default off). */
   webEmbedEnabled: boolean
+  /** Companion settings of this vault; written as a whole. */
+  companion: CompanionSettings
 }
 
 /** Partial per-vault settings update. */

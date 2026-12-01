@@ -110,6 +110,48 @@ export const DEFAULT_UI_SETTINGS: UserUiSettings = {
  * Not exposed in the settings panel by design: these are reached through the
  * editor context menu, the toolbar context menu and the command palette.
  */
+export interface CompanionSettings {
+  /** Personal switch; the server-wide feature toggle `companion` gates it as well. */
+  enabled: boolean
+  /** Creature id; the client owns the sprite sets (see `frontend/src/companion/creatures`). */
+  creature: 'cat' | 'ghost'
+  /** Display name shown in speech bubbles (1–30 characters). */
+  name: string
+  size: 'small' | 'medium' | 'large'
+  speed: 'slow' | 'normal' | 'fast'
+  /** What the creature does while the user types. */
+  whileTyping: 'hide' | 'shrink' | 'none'
+  /** Whether the creature may chase the mouse pointer. */
+  followPointer: boolean
+  reminders: {
+    break: { enabled: boolean; everyMinutes: number }
+    stretch: { enabled: boolean; disabledExercises: string[] }
+    daily: { enabled: boolean; time: string }
+    snoozeMinutes: number
+    quietHours: { enabled: boolean; from: string; to: string }
+  }
+  wordGoal: { enabled: boolean; perDay: number; show: 'never' | 'onClick' | 'bubble' }
+}
+
+/** Defaults for the companion; the feature is on by default and the creature is called "Slay". */
+export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
+  enabled: true,
+  creature: 'cat',
+  name: 'Slay',
+  size: 'medium',
+  speed: 'normal',
+  whileTyping: 'shrink',
+  followPointer: true,
+  reminders: {
+    break: { enabled: true, everyMinutes: 50 },
+    stretch: { enabled: true, disabledExercises: [] },
+    daily: { enabled: true, time: '10:00' },
+    snoozeMinutes: 10,
+    quietHours: { enabled: true, from: '22:00', to: '07:00' },
+  },
+  wordGoal: { enabled: false, perDay: 500, show: 'bubble' },
+}
+
 export interface UserVaultSettings {
   /**
    * Dictionary the spellchecker loads. The client owns the language codes
@@ -142,6 +184,8 @@ export interface UserVaultSettings {
    * reader's browser fetch URLs an author put there. Off = render a plain link.
    */
   webEmbedEnabled: boolean
+  /** Companion (virtual creature) settings for this vault; replaced as a whole on write. */
+  companion: CompanionSettings
 }
 
 // ─── Patch Types ─────────────────────────────────────────────────────────────
@@ -187,6 +231,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   contextPanel: null,
   activityRange: null,
   webEmbedEnabled: false,
+  companion: DEFAULT_COMPANION_SETTINGS,
 }
 
 // ─── Aggregate ───────────────────────────────────────────────────────────────

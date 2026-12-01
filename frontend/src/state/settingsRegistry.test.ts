@@ -10,8 +10,8 @@ describe('settingsRegistry', () => {
   })
 
   describe('SETTINGS_SECTIONS', () => {
-    it('contains exactly 22 section definitions', () => {
-      expect(SETTINGS_SECTIONS).toHaveLength(25)
+    it('contains exactly 26 section definitions', () => {
+      expect(SETTINGS_SECTIONS).toHaveLength(26)
     })
 
     it('has unique ids across all sections', () => {
@@ -21,21 +21,22 @@ describe('settingsRegistry', () => {
   })
 
   describe('getCategories', () => {
-    it('returns account and vault for non-admin', () => {
+    it('returns account, vault and integrations for non-admin', () => {
       const categories = registry.getCategories(false)
-      expect(categories).toEqual(['account', 'vault'])
+      expect(categories).toEqual(['account', 'vault', 'integrations'])
     })
 
-    it('returns account, vault, and administration for admin', () => {
+    it('returns account, vault, integrations and administration for admin', () => {
       const categories = registry.getCategories(true)
-      expect(categories).toEqual(['account', 'vault', 'administration'])
+      expect(categories).toEqual(['account', 'vault', 'integrations', 'administration'])
     })
 
-    it('preserves order: account first, vault second, administration last', () => {
+    it('preserves order: account, vault, integrations, administration last', () => {
       const categories = registry.getCategories(true)
       expect(categories[0]).toBe('account')
       expect(categories[1]).toBe('vault')
-      expect(categories[2]).toBe('administration')
+      expect(categories[2]).toBe('integrations')
+      expect(categories[3]).toBe('administration')
     })
 
     it('does not include administration for non-admin', () => {
@@ -53,10 +54,15 @@ describe('settingsRegistry', () => {
       ])
     })
 
-    it('returns 11 vault sections', () => {
+    it('returns 9 vault sections', () => {
       const sections = registry.getSections('vault', false)
-      expect(sections).toHaveLength(11)
-      expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets', 'git-sync', 'mail-import'])
+      expect(sections).toHaveLength(9)
+      expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets'])
+    })
+
+    it('returns 3 integrations sections', () => {
+      const sections = registry.getSections('integrations', false)
+      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import'])
     })
 
     it('returns 5 administration sections for admin', () => {
@@ -89,14 +95,14 @@ describe('settingsRegistry', () => {
   })
 
   describe('getAllSections', () => {
-    it('returns 20 sections for non-admin (account + vault)', () => {
+    it('returns 21 sections for non-admin (account + vault + integrations)', () => {
       const sections = registry.getAllSections(false)
-      expect(sections).toHaveLength(20)
+      expect(sections).toHaveLength(21)
     })
 
-    it('returns all 25 sections for admin', () => {
+    it('returns all 26 sections for admin', () => {
       const sections = registry.getAllSections(true)
-      expect(sections).toHaveLength(25)
+      expect(sections).toHaveLength(26)
     })
 
     it('does not include admin sections for non-admin', () => {
@@ -147,6 +153,7 @@ describe('settingsRegistry', () => {
       ['public-shares', 'public-shares'],
       ['git-sync', 'git-sync'],
       ['mail-import', 'mail-import'],
+      ['companion', 'companion'],
     ] as const)('gates %s behind the %s feature', (sectionId, featureName) => {
       expect(registry.findSection(sectionId)?.feature).toBe(featureName)
     })

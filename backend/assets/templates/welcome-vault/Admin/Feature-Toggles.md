@@ -42,7 +42,7 @@ Slatebase hat aktuell fünf registrierte Feature-Toggles:
 ### Auswirkungen bei Deaktivierung
 
 - Das Feature ist für **alle Nutzer** nicht mehr verfügbar
-- Zugehörige UI-Elemente (Menüeinträge, Buttons, Seiten) verschwinden meist vollständig — die Vault-Einstellungen für Git-Sync und Mail-Import bilden eine Ausnahme: dort bleibt der Navigationseintrag sichtbar, aber deaktiviert, mit einem Hinweis, sich an einen Administrator zu wenden
+- Zugehörige UI-Elemente (Menüeinträge, Buttons, Seiten) verschwinden meist vollständig — die Einstellungen unter „Integrationen“ für Git-Sync und Mail-Import bilden eine Ausnahme: dort bleibt der Navigationseintrag sichtbar, aber deaktiviert, mit einem Hinweis, sich an einen Administrator zu wenden
 - API-Endpunkte des Features geben `403 FEATURE_DISABLED` zurück
 - Bestehende Daten werden **nicht gelöscht** — bei Re-Aktivierung ist alles wieder da
 
@@ -81,13 +81,13 @@ Von den fünf aktuellen Toggles ist nur `chat` ein Hot-Toggle. `mcp`, `obsidian-
 
 ### Git-Sync (`git-sync`) — Cold, standardmäßig aktiv
 
-- **Aktiviert:** Vault-Einstellungen zeigen den Abschnitt "Git-Synchronisation", Remotes können konfiguriert werden, der Hintergrund-Scheduler synchronisiert fällige Remotes
+- **Aktiviert:** Die Einstellungen zeigen unter „Integrationen“ den Abschnitt "Git-Synchronisation", Remotes können konfiguriert werden, der Hintergrund-Scheduler synchronisiert fällige Remotes
 - **Deaktiviert:** Nav-Eintrag bleibt sichtbar, aber deaktiviert; API-Endpunkte antworten mit 403; bestehende Remote-Konfigurationen und Credentials bleiben gespeichert
 - **Details:** [[Features/Git-Sync]]
 
 ### Mail-Import (`mail-import`) — Cold, standardmäßig aktiv
 
-- **Aktiviert:** Vault-Einstellungen zeigen den Abschnitt "Mail-Import", Postfächer können konfiguriert werden, der Hintergrund-Scheduler pollt fällige Postfächer
+- **Aktiviert:** Die Einstellungen zeigen unter „Integrationen“ den Abschnitt "Mail-Import", Postfächer können konfiguriert werden, der Hintergrund-Scheduler pollt fällige Postfächer
 - **Deaktiviert:** Nav-Eintrag bleibt sichtbar, aber deaktiviert; API-Endpunkte antworten mit 403; bestehende Postfach-Konfigurationen und Passwörter bleiben gespeichert
 - **Details:** [[Features/Mail-Import]]
 

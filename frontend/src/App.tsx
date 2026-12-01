@@ -82,6 +82,7 @@ import { WorkspacesLifecycle } from './components/WorkspacesLifecycle'
 import { getAppearanceValue, useAppearanceValue } from './state/vaultAppearanceStore'
 import { resolveColorScheme } from '@slatebase/shared-contracts'
 import { DictationIndicator } from './components/DictationIndicator'
+import { CompanionOverlay } from './companion'
 import { PluginViewPanel } from './components/PluginViewPanel'
 import { VersionBrowser } from './components/VersionBrowser'
 import { PublicShareDialog } from './public-share/PublicShareDialog'
@@ -1614,6 +1615,14 @@ function AppContent() {
         <HotkeysLifecycle />
         <WorkspacesLifecycle />
         <SnippetLifecycle />
+        {isEnabled('companion') && !isMobileLayout && state.selectedVaultId !== null && (
+          <CompanionOverlay
+            key={state.selectedVaultId}
+            vaultId={state.selectedVaultId}
+            apiClient={apiClient}
+            onOpenDailyNote={() => { void handleDailyNote() }}
+          />
+        )}
         {isEnabled('voice-transcription') && (
           <DictationIndicator vaultId={state.selectedVaultId} apiClient={apiClient} />
         )}

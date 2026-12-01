@@ -439,6 +439,22 @@ src/
 │       ├── slash-trigger.ts         — `detectSlashTrigger()`: `/` at line start / after whitespace, outside code/wikilink/math (syntax tree + cheap same-line scan); returns replacement range + filter query
 │       ├── slash-suggest-source.ts  — `createSlashSuggestSource()`: the internal `EditorSuggestInstance` (onTrigger/getSuggestions/renderSuggestion/selectSuggestion). On select, deletes the `/…` trigger text FIRST, then runs the action; filters out entries whose core command does not resolve (never a silent no-op)
 │       └── slash-*.test.ts          — Trigger positive/negative + suggest filtering/execution/date-insert tests
+├── companion/                — Companion feature (virtual creature, toggle `companion`, per user *and* vault). Spec `.kiro/specs/companion/`.
+│   ├── index.ts              — Barrel export
+│   ├── types.ts              — CompanionState, Point/Rect, bubble + snapshot types, machine events
+│   ├── defaults.ts           — DEFAULT_COMPANION_SETTINGS (on, name "Slay"), `normalizeCompanionSettings()` (tolerant parse, mirrors the backend schema), `sanitizeCompanionName()`
+│   ├── state-machine.ts      — Pure transition function (idle/walk/sleep/play/inspect/happy/remind); no DOM, no timers, rng injected
+│   ├── movement.ts           — Pure geometry: rest candidates along the window edges, `pickRestSpot()` that never touches the avoid rectangles, `stepToward()` (instant with reduced motion)
+│   ├── reminders.ts          — ReminderScheduler: break/stretch count only *active* time (stretch runs half an interval after break), daily-note time of day, quiet hours (cross-midnight), snooze, "off for today"
+│   ├── exercises.ts          — Exercise ids (texts live in i18n `companion.exercises.*`)
+│   ├── wordCounter.ts        — DailyWordCounter: counts growth of the active document only, ignores pastes > 500 words, resets at local midnight; numbers and a date only
+│   ├── companionController.ts — CompanionController: owns position, state, bubble and the clock; everything from the page comes in through `CompanionEnv` so tests drive it with fake time
+│   ├── companionBridge.ts    — Module-level bridge (`notifyCompanion`) for events with no realtime echo: `saveTab` reports `noteSaved` (SSE `vault:change` excludes the writer)
+│   ├── zones.ts              — `createDomEnv()`: window size, status-bar floor, the cursor area to keep clear (CM6 `coordsAtPos`), per-vault localStorage for reminder runtime + word counter
+│   ├── CompanionOverlay.tsx  — Fixed click-through layer (pointer events only on the resting creature and the bubble), rAF loop (~30 fps, paused while the tab is hidden), page listeners, drag, wiring of bridge/SSE/file-count/word polling; mounted in App.tsx keyed by vault
+│   ├── CompanionSprite.tsx   — Inline-SVG drawings (cat, ghost) animated by CSS via `data-state`
+│   ├── CompanionBubble.tsx   — Speech bubble (text from i18n, answer buttons, Escape = later); never takes focus
+│   └── companion.css         — `--z-companion` (above panels, below modals/menus), animations, reduced-motion
 ├── plugins/
 │   ├── index.ts          — Barrel export (all plugins, types, utilities)
 │   ├── types.ts          — MDAST node types (WikilinkNode, EmbedNode, CalloutNode, TagNode), IMAGE_EXTENSIONS, PDF_EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS
@@ -650,6 +666,7 @@ src/
 │   ├── usePaginatedResource.ts — Shared list-loading state machine (page/loading/error, loadPage/reload) for admin list pages
 │   ├── useFocusTrap.ts    — Reusable focus trap hook (Tab cycling, Escape callback, focus return to trigger element)
 │   ├── useReadableLineLength.ts — Constrains the editor to a readable measure, thin wrapper over `vaultSettingsStore` (per user *and* vault, default enabled); backs `toggle-readable-line-length`, consumed by EditMode.tsx → CodeMirrorEditor.tsx
+│   ├── useCompanionSettings.ts — Companion settings of the active vault, thin wrapper over `vaultSettingsStore` (`companion` field, per user *and* vault); `mergeCompanionSettings()` merges a partial change one nesting level deep and normalizes, the whole object is written
 │   ├── useSpellcheck.ts   — Spellcheck on/off + dictionary language, thin wrapper over `vaultSettingsStore` (per user *and* vault; default: on, German). Backs `toggle-spellcheck` and `spellcheck-language-de`/`-en`, consumed by EditMode.tsx → CodeMirrorEditor.tsx; the actual checking happens in `editor/spellcheck/` — see there
 │   ├── useTranscriptionLanguage.ts — Dictation language ('auto'/'de'/'en') + "save audio attachment" preference, thin wrapper over `vaultSettingsStore` (per user *and* vault); non-React getters `getTranscriptionLanguage()`/`getSaveAudioAttachment()` for the command handler
 │   └── useReleaseNotes.ts — Fetches the last 5 GitHub releases (tag/name/body/htmlUrl) lazily (only while the Release Notes modal is open), 10s timeout, silent failure — same fetch pattern as useVersionInfo.ts
@@ -846,6 +863,7 @@ src/
 │   │   ├── ThemeManager.tsx            — Theme list (radio selection, delete with ConfirmModal), external-host warning, one Style Settings hint plus an icon per theme with settings; applies the choice locally because `vault:change` excludes the acting user
 │   │   ├── ThemeImport.tsx             — Import tab: theme.css (+ optional manifest.json) via file picker / drag & drop; checks for an existing theme right before saving
 │   │   ├── themeImport.ts              — Pure import helpers (pick theme.css/manifest.json, derive a safe theme id, read manifest fields)
+│   │   ├── CompanionSection.tsx        — Per-vault companion settings (creature, name, size, speed, behaviour while typing, reminders, exercises, quiet hours, word goal, reset); every control saves at once, number/time/name fields keep a draft and commit on blur/Enter/unmount. Lives under the Integrationen category, gated on `companion`
 │   │   ├── GitSyncSection.tsx          — Per-vault git-sync: shared local branch + one or more remotes (URL, auth method, interval, SSH deploy key, sync-now, last-run line). Owner only, gated on the `git-sync` toggle
 │   │   ├── EditorFilesSection.tsx      — Vault settings from `.obsidian/app.json`: attachment location (note folder / vault root / subfolder of the note / fixed folder; helpers in `attachmentPath.ts`), readable line length, line numbers, spellcheck on/off. Saves at once; read-only for collaborators with read access
 │   │   ├── KeychainSection.tsx         — Vault keychain: list entry names (values masked, shown on request), add, replace, delete with confirmation; collaborators with read access see names only. Reloads the shared SecretStorage so running plugins see the change

@@ -42,7 +42,7 @@ Slatebase currently has five registered feature toggles:
 ### Effects of Disabling
 
 - The feature becomes unavailable for **all users**
-- Associated UI elements (menu entries, buttons, pages) usually disappear entirely — the vault settings for Git Sync and Mail Import are an exception: their navigation entry stays visible but disabled, with a hint to contact an administrator
+- Associated UI elements (menu entries, buttons, pages) usually disappear entirely — the settings under “Integrations” for Git Sync and Mail Import are an exception: their navigation entry stays visible but disabled, with a hint to contact an administrator
 - API endpoints for the feature return `403 FEATURE_DISABLED`
 - Existing data is **not deleted** — everything returns when re-enabled
 
@@ -81,13 +81,13 @@ Of the five current toggles, only `chat` is hot. `mcp`, `obsidian-plugin-compat`
 
 ### Git Sync (`git-sync`) — cold, enabled by default
 
-- **Enabled:** Vault settings show the "Git Sync" section, remotes can be configured, the background scheduler syncs due remotes
+- **Enabled:** Settings show the "Git Sync" section under “Integrations”, remotes can be configured, the background scheduler syncs due remotes
 - **Disabled:** Nav entry stays visible but disabled; API endpoints respond with 403; existing remote configs and credentials remain stored
 - **Details:** [[Features/Git Sync]]
 
 ### Mail Import (`mail-import`) — cold, enabled by default
 
-- **Enabled:** Vault settings show the "Mail Import" section, mailboxes can be configured, the background scheduler polls due mailboxes
+- **Enabled:** Settings show the "Mail Import" section under “Integrations”, mailboxes can be configured, the background scheduler polls due mailboxes
 - **Disabled:** Nav entry stays visible but disabled; API endpoints respond with 403; existing mailbox configs and passwords remain stored
 - **Details:** [[Features/Mail Import]]
 

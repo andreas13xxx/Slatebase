@@ -27,6 +27,7 @@ import { VaultConfigSection } from './VaultConfigSection'
 import { CssSnippetsSection } from './CssSnippetsSection'
 import { ThemesSection } from './ThemesSection'
 import { VaultAppearanceSettings } from './VaultAppearanceSettings'
+import { CompanionSection } from './CompanionSection'
 import { GitSyncSection } from './GitSyncSection'
 import { MailImportSection } from './MailImportSection'
 import { KeychainSection } from './KeychainSection'
@@ -173,6 +174,11 @@ function renderSection(
         return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
       }
       return <CssSnippetsSection />
+    case 'companion':
+      if (selectedVaultId === null) {
+        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
+      }
+      return <CompanionSection />
     case 'git-sync':
       if (selectedVaultId === null) {
         return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>

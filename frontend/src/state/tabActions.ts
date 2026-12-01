@@ -1,3 +1,4 @@
+import { notifyCompanion } from '../companion/companionBridge'
 import type { Dispatch } from 'react'
 import type { IApiClient } from '../api'
 import type { AppAction } from '../types'
@@ -82,6 +83,7 @@ export async function saveTab(
   try {
     await apiClient.saveFile(vaultId, filePath, content)
     tabDispatch({ type: 'SAVE_SUCCESS', payload: { tabId, content } })
+    notifyCompanion('noteSaved')
   } catch (err: unknown) {
     const message = toErrorMessage(err)
     tabDispatch({ type: 'SAVE_ERROR', payload: { tabId, error: message } })

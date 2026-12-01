@@ -4,13 +4,14 @@
  */
 
 /** Kategorien im Settings-Panel (feste Reihenfolge). */
-export type SettingsCategory = 'account' | 'vault' | 'administration'
+export type SettingsCategory = 'account' | 'vault' | 'integrations' | 'administration'
 
 /** Sektions-Kennungen pro Kategorie. */
 export type AccountSection = 'profile' | 'password' | 'security' | 'sessions' | 'mcp-tokens' | 'public-shares' | 'delete-account' | 'appearance' | 'my-vaults'
-export type VaultSection = 'plugins' | 'vault-config' | 'editor-files' | 'keybindings' | 'page-preview' | 'keychain' | 'vault-appearance' | 'themes' | 'css-snippets' | 'git-sync' | 'mail-import'
+export type VaultSection = 'plugins' | 'vault-config' | 'editor-files' | 'keybindings' | 'page-preview' | 'keychain' | 'vault-appearance' | 'themes' | 'css-snippets'
+export type IntegrationsSection = 'companion' | 'git-sync' | 'mail-import'
 export type AdminSection = 'server-config' | 'user-management' | 'vault-management' | 'feature-toggles' | 'server-restart'
-export type SettingsSection = AccountSection | VaultSection | AdminSection
+export type SettingsSection = AccountSection | VaultSection | IntegrationsSection | AdminSection
 
 /** Navigationsstand im Settings-Panel. */
 export interface SettingsNavState {
@@ -48,7 +49,8 @@ export const initialSettingsState: SettingsNavState = {
 /** Valid sections per category for validation. */
 const CATEGORY_SECTIONS: Record<SettingsCategory, SettingsSection[]> = {
   account: ['profile', 'password', 'security', 'sessions', 'mcp-tokens', 'public-shares', 'appearance', 'my-vaults', 'delete-account'],
-  vault: ['plugins', 'vault-config', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets', 'git-sync', 'mail-import'],
+  vault: ['plugins', 'vault-config', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets'],
+  integrations: ['companion', 'git-sync', 'mail-import'],
   administration: ['server-config', 'user-management', 'vault-management', 'feature-toggles', 'server-restart'],
 }
 
