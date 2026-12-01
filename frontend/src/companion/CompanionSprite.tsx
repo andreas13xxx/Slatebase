@@ -159,7 +159,9 @@ export function CompanionSprite({ creature, state, facing }: CompanionSpriteProp
       aria-hidden="true"
       focusable="false"
     >
-      {creature === 'cat' && <Cat closedEyes={closedEyes} />}
+      {creature !== 'ghost' && creature !== 'dog' && creature !== 'owl' && creature !== 'axolotl' && (
+        <Cat closedEyes={closedEyes} />
+      )}
       {creature === 'ghost' && <Ghost closedEyes={closedEyes} />}
       {creature === 'dog' && <Dog closedEyes={closedEyes} />}
       {creature === 'owl' && <Owl closedEyes={closedEyes} />}

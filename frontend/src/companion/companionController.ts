@@ -114,6 +114,7 @@ export class CompanionController {
     this.lastInputAt = now
     this.nextWanderAt = now + WANDER_AFTER_MS
     this.scheduler = new ReminderScheduler(settings.reminders, now, env.loadRuntime())
+    this.scheduler.setCustom(settings.customReminders)
     this.counter = new DailyWordCounter(env.loadWords())
     const size = SIZE_PX[settings.size]
     const vp = env.viewport()
@@ -144,6 +145,7 @@ export class CompanionController {
     this.settings = settings
     this.reducedMotion = reducedMotion
     this.scheduler.configure(settings.reminders)
+    this.scheduler.setCustom(settings.customReminders)
     if (!settings.enabled) {
       this.bubble = null
       this.pending = null
@@ -230,6 +232,9 @@ export class CompanionController {
     const now = this.env.now()
     if (bubble.kind === 'break' || bubble.kind === 'stretch' || bubble.kind === 'daily') {
       this.applyAnswer(bubble.kind, action, now)
+    } else if (bubble.kind === 'custom' && bubble.customId !== undefined) {
+      this.scheduler.answerCustom(bubble.customId, action === 'snooze' ? 'snooze' : action === 'offToday' ? 'offToday' : 'done', now)
+      this.saveRuntime()
     }
     this.bubble = null
     this.dispatch({ type: 'reminderDone' })
@@ -406,7 +411,10 @@ export class CompanionController {
   private pollReminders(now: number, typing: boolean): void {
     if (typing || this.bubble !== null || this.pending !== null) return
     const kind = this.scheduler.poll(now)
-    if (kind === null) return
+    if (kind === null) {
+      this.pollExtras(now)
+      return
+    }
     this.saveRuntime()
     if (kind === 'daily') {
       void this.env.isDailyNoteMissing().then((missing) => {
@@ -435,6 +443,18 @@ export class CompanionController {
     })
   }
 
+  /** Reminders beyond the built-in three: the user's own ones. Retried every poll until shown. */
+  private pollExtras(now: number): void {
+    const due = this.scheduler.pollCustom(now)
+    if (due === null) return
+    this.queueReminder({
+      kind: 'custom',
+      text: due.text,
+      customId: due.id,
+      actions: ['done', 'snooze', 'offToday'],
+    })
+  }
+
   private queueReminder(bubble: Omit<CompanionBubble, 'id'>): boolean {
     if (this.bubble !== null || this.pending !== null) return false
     this.pending = { ...bubble, id: this.nextBubbleId++ }
@@ -451,7 +471,8 @@ export class CompanionController {
   private expireBubble(now: number): void {
     if (this.bubble === null) return
     const age = now - this.bubbleSince
-    if (this.bubble.kind === 'goal' || this.bubble.kind === 'words') {
+    const kind = this.bubble.kind
+    if (kind !== 'break' && kind !== 'stretch' && kind !== 'daily' && kind !== 'custom') {
       if (age >= INFO_BUBBLE_MS) this.bubble = null
     } else if (age >= REMINDER_PATIENCE_MS) {
       this.answerBubble('snooze')

@@ -25,7 +25,16 @@ export interface Rect {
 export type ReminderKind = 'break' | 'stretch' | 'daily'
 
 /** What a speech bubble is about. */
-export type BubbleKind = ReminderKind | 'goal' | 'words'
+export type BubbleKind =
+  | ReminderKind
+  | 'goal'
+  | 'words'
+  | 'custom'
+  | 'tasks'
+  | 'noteOfDay'
+  | 'focusBreak'
+  | 'focusWork'
+  | 'badge'
 
 /** Buttons a speech bubble can offer. */
 export type BubbleAction = 'done' | 'snooze' | 'offToday' | 'open'
@@ -41,6 +50,18 @@ export interface CompanionBubble {
   words?: number
   /** Daily word goal (goal / words bubbles). */
   goal?: number
+  /** The user's own text (custom reminders) — shown as written, never translated. */
+  text?: string
+  /** Id of the own reminder the bubble belongs to. */
+  customId?: string
+  /** Vault path a click on "open" leads to (daily note, note of the day). */
+  path?: string
+  /** 0-based line to jump to (first open task). */
+  line?: number
+  /** Number of open tasks (tasks bubble) or of days (badge bubble). */
+  count?: number
+  /** Badge id (badge bubble). */
+  badgeId?: string
   actions: BubbleAction[]
 }
 

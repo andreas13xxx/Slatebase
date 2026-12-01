@@ -74,6 +74,17 @@ const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 /** Companion name: trimmed, 1–30 characters, no control characters. */
 const companionNameSchema = z.string().trim().min(1).max(30).refine((v) => !/\p{Cc}/u.test(v))
 
+/** Built-in creature ids, or `custom-<id>` for one the vault brings (`.obsidian/companion/<id>/`). */
+const companionCreatureSchema = z.string().regex(/^(cat|ghost|dog|owl|axolotl|custom-[a-z0-9-]{1,32})$/)
+
+const customReminderSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  text: z.string().trim().min(1).max(120).refine((v) => !/\p{Cc}/u.test(v)),
+  time: timeOfDaySchema,
+  repeat: z.enum(['daily', 'weekdays', 'once']),
+  enabled: z.boolean(),
+})
+
 /**
  * Companion settings. Every field falls back to its default, so a stored value
  * from an older version (or a missing field) still parses. The object is
@@ -81,7 +92,7 @@ const companionNameSchema = z.string().trim().min(1).max(30).refine((v) => !/\p{
  */
 export const companionSettingsSchema = z.object({
   enabled: z.boolean().default(DEFAULT_COMPANION_SETTINGS.enabled),
-  creature: z.enum(['cat', 'ghost', 'dog', 'owl', 'axolotl']).default(DEFAULT_COMPANION_SETTINGS.creature),
+  creature: companionCreatureSchema.default(DEFAULT_COMPANION_SETTINGS.creature),
   name: companionNameSchema.default(DEFAULT_COMPANION_SETTINGS.name),
   size: z.enum(['small', 'medium', 'large']).default(DEFAULT_COMPANION_SETTINGS.size),
   speed: z.enum(['slow', 'normal', 'fast']).default(DEFAULT_COMPANION_SETTINGS.speed),
@@ -112,6 +123,25 @@ export const companionSettingsSchema = z.object({
     perDay: z.number().int().min(1).max(100000).default(500),
     show: z.enum(['never', 'onClick', 'bubble']).default('bubble'),
   }).default(DEFAULT_COMPANION_SETTINGS.wordGoal),
+  customReminders: z.array(customReminderSchema).max(20).default([]),
+  taskReminder: z.object({
+    enabled: z.boolean().default(false),
+    time: timeOfDaySchema.default('09:30'),
+  }).default(DEFAULT_COMPANION_SETTINGS.taskReminder),
+  focus: z.object({
+    workMinutes: z.number().int().min(5).max(120).default(25),
+    breakMinutes: z.number().int().min(1).max(60).default(5),
+  }).default(DEFAULT_COMPANION_SETTINGS.focus),
+  noteOfDay: z.object({
+    enabled: z.boolean().default(false),
+    time: timeOfDaySchema.default('09:00'),
+  }).default(DEFAULT_COMPANION_SETTINGS.noteOfDay),
+  sound: z.object({
+    enabled: z.boolean().default(false),
+    volume: z.number().min(0).max(1).default(0.4),
+  }).default(DEFAULT_COMPANION_SETTINGS.sound),
+  care: z.object({ enabled: z.boolean().default(true) }).default(DEFAULT_COMPANION_SETTINGS.care),
+  extraCreatures: z.array(companionCreatureSchema).max(2).default([]),
 })
 
 /**

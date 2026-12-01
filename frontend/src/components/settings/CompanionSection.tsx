@@ -12,11 +12,12 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { useCompanionSettings } from '../../hooks/useCompanionSettings'
-import { COMPANION_CREATURES, COMPANION_NAME_MAX_LENGTH } from '../../companion/defaults'
+import { COMPANION_CREATURES, COMPANION_NAME_MAX_LENGTH, type BuiltinCreature } from '../../companion/defaults'
 import { CompanionSprite } from '../../companion/CompanionSprite'
 import { EXERCISE_IDS, exerciseKey } from '../../companion/exercises'
 import { useCommitOnUnmount } from '../context-panel/property-controls/useCommitOnUnmount'
 import { SettingSection, SettingRow, Button } from './ui'
+import { CompanionCustomReminders } from './CompanionCustomReminders'
 
 interface DraftInputProps {
   id: string
@@ -77,7 +78,7 @@ export function CompanionSection() {
   const off = !settings.enabled
   const { reminders } = settings
 
-  const creatureLabels: Record<typeof settings.creature, TranslationKey> = {
+  const creatureLabels: Record<BuiltinCreature, TranslationKey> = {
     cat: 'companion.settings.creatureCat',
     ghost: 'companion.settings.creatureGhost',
     dog: 'companion.settings.creatureDog',
@@ -363,6 +364,8 @@ export function CompanionSection() {
           </select>
         </SettingRow>
       </SettingSection>
+
+      <CompanionCustomReminders />
 
       <div className="settings-actions">
         <Button variant="secondary" onClick={reset}>{t('companion.settings.reset')}</Button>

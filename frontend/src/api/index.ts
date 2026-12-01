@@ -565,7 +565,8 @@ export type UserUiSettingsPatch = {
 export interface CompanionSettings {
   /** Personal switch; the server-wide feature toggle `companion` gates it as well. */
   enabled: boolean
-  creature: 'cat' | 'ghost' | 'dog' | 'owl' | 'axolotl'
+  /** A built-in id (`COMPANION_CREATURES`) or `custom-<id>` for a creature from the vault. */
+  creature: string
   /** Display name shown in speech bubbles (1–30 characters). */
   name: string
   size: 'small' | 'medium' | 'large'
@@ -580,6 +581,30 @@ export interface CompanionSettings {
     quietHours: { enabled: boolean; from: string; to: string }
   }
   wordGoal: { enabled: boolean; perDay: number; show: 'never' | 'onClick' | 'bubble' }
+  /** Own reminders (at most 20). */
+  customReminders: CompanionCustomReminder[]
+  /** Names the open `- [ ]` tasks of today's daily note. */
+  taskReminder: { enabled: boolean; time: string }
+  /** Pomodoro: the creature sleeps while the user works. */
+  focus: { workMinutes: number; breakMinutes: number }
+  /** Once a day the creature digs up an old note. */
+  noteOfDay: { enabled: boolean; time: string }
+  /** Short sounds; off by default. */
+  sound: { enabled: boolean; volume: number }
+  /** Feeding and petting, mood. */
+  care: { enabled: boolean }
+  /** Further creatures that live next to the main one (at most 2). */
+  extraCreatures: string[]
+}
+
+/** One reminder the user wrote. */
+export interface CompanionCustomReminder {
+  id: string
+  text: string
+  /** Time of day, `HH:mm`. */
+  time: string
+  repeat: 'daily' | 'weekdays' | 'once'
+  enabled: boolean
 }
 
 export interface UserVaultSettings {

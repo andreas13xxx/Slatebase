@@ -1,0 +1,6 @@
+feat(companion): own reminders with text, time and repeat
+
+Up to 20 reminders per vault (daily, Monday to Friday, once). They obey
+quiet hours and snooze. The settings schema also gets the fields the
+other optional features need (task reminder, focus, note of the day,
+sound, care, extra creatures); badges.ts prepares streaks and badges.
