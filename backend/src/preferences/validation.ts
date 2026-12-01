@@ -81,7 +81,7 @@ const companionNameSchema = z.string().trim().min(1).max(30).refine((v) => !/\p{
  */
 export const companionSettingsSchema = z.object({
   enabled: z.boolean().default(DEFAULT_COMPANION_SETTINGS.enabled),
-  creature: z.enum(['cat', 'ghost']).default(DEFAULT_COMPANION_SETTINGS.creature),
+  creature: z.enum(['cat', 'ghost', 'dog', 'owl', 'axolotl']).default(DEFAULT_COMPANION_SETTINGS.creature),
   name: companionNameSchema.default(DEFAULT_COMPANION_SETTINGS.name),
   size: z.enum(['small', 'medium', 'large']).default(DEFAULT_COMPANION_SETTINGS.size),
   speed: z.enum(['slow', 'normal', 'fast']).default(DEFAULT_COMPANION_SETTINGS.speed),

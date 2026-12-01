@@ -10,6 +10,9 @@
 
 import type { CompanionSettings } from '../api'
 
+/** Creatures the user can pick. */
+export const COMPANION_CREATURES = ['cat', 'ghost', 'dog', 'owl', 'axolotl'] as const
+
 /** Longest creature name the settings accept. */
 export const COMPANION_NAME_MAX_LENGTH = 30
 
@@ -85,7 +88,7 @@ export function normalizeCompanionSettings(raw: unknown): CompanionSettings {
 
   return {
     enabled: bool(raw['enabled'], d.enabled),
-    creature: pick(raw['creature'], ['cat', 'ghost'] as const, d.creature),
+    creature: pick(raw['creature'], COMPANION_CREATURES, d.creature),
     name: raw['name'] === undefined ? d.name : sanitizeCompanionName(raw['name']),
     size: pick(raw['size'], ['small', 'medium', 'large'] as const, d.size),
     speed: pick(raw['speed'], ['slow', 'normal', 'fast'] as const, d.speed),

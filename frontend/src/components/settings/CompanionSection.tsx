@@ -12,7 +12,8 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { useCompanionSettings } from '../../hooks/useCompanionSettings'
-import { COMPANION_NAME_MAX_LENGTH } from '../../companion/defaults'
+import { COMPANION_CREATURES, COMPANION_NAME_MAX_LENGTH } from '../../companion/defaults'
+import { CompanionSprite } from '../../companion/CompanionSprite'
 import { EXERCISE_IDS, exerciseKey } from '../../companion/exercises'
 import { useCommitOnUnmount } from '../context-panel/property-controls/useCommitOnUnmount'
 import { SettingSection, SettingRow, Button } from './ui'
@@ -76,6 +77,13 @@ export function CompanionSection() {
   const off = !settings.enabled
   const { reminders } = settings
 
+  const creatureLabels: Record<typeof settings.creature, TranslationKey> = {
+    cat: 'companion.settings.creatureCat',
+    ghost: 'companion.settings.creatureGhost',
+    dog: 'companion.settings.creatureDog',
+    owl: 'companion.settings.creatureOwl',
+    axolotl: 'companion.settings.creatureAxolotl',
+  }
   const sizeLabels: Record<typeof settings.size, TranslationKey> = {
     small: 'companion.settings.sizeSmall',
     medium: 'companion.settings.sizeMedium',
@@ -122,11 +130,18 @@ export function CompanionSection() {
             className="settings-field-input"
             value={settings.creature}
             disabled={off}
-            onChange={(e) => { update({ creature: e.target.value === 'ghost' ? 'ghost' : 'cat' }) }}
+            onChange={(e) => {
+              const next = COMPANION_CREATURES.find((c) => c === e.target.value)
+              if (next) update({ creature: next })
+            }}
           >
-            <option value="cat">{t('companion.settings.creatureCat')}</option>
-            <option value="ghost">{t('companion.settings.creatureGhost')}</option>
+            {COMPANION_CREATURES.map((c) => (
+              <option key={c} value={c}>{t(creatureLabels[c])}</option>
+            ))}
           </select>
+          <span className="companion-preview" aria-hidden="true">
+            <CompanionSprite creature={settings.creature} state="idle" facing="left" />
+          </span>
         </SettingRow>
 
         <SettingRow label={t('companion.settings.name')} htmlFor="companion-name" hint={t('companion.settings.nameHint')}>

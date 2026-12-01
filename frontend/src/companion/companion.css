@@ -12,6 +12,15 @@
   --companion-cat-belly: #f5dfc0;
   --companion-ghost-fill: #f3f4fb;
   --companion-ghost-line: #aeb4d4;
+  --companion-dog-fur: #b98a5e;
+  --companion-dog-belly: #f1e2cc;
+  --companion-dog-ear: #7d5a3a;
+  --companion-owl-fur: #8a7660;
+  --companion-owl-belly: #e6d8c3;
+  --companion-owl-beak: #e0a53a;
+  --companion-axolotl-skin: #f2b6c4;
+  --companion-axolotl-belly: #fbdde4;
+  --companion-axolotl-gill: #e0708a;
   --companion-ink: #2b2b36;
   --companion-nose: #e58a98;
   --companion-heart: #e5534b;
@@ -92,6 +101,22 @@
 .companion-mouth { fill: var(--companion-ink); opacity: 0.7; }
 .companion-zzz text { fill: var(--text-subtle, var(--companion-ink)); font-weight: 700; }
 .companion-heart { fill: var(--companion-heart); }
+.companion-preview { display: inline-block; width: 40px; height: 40px; margin-left: 12px; vertical-align: middle; }
+.companion-preview .companion-sprite { width: 100%; height: 100%; }
+
+/* Other creatures reuse the shared classes with their own palette. */
+.companion-sprite--dog .companion-fill { fill: var(--companion-dog-fur); }
+.companion-sprite--dog .companion-belly { fill: var(--companion-dog-belly); }
+.companion-sprite--dog .companion-tail { stroke: var(--companion-dog-fur); }
+.companion-sprite--dog .companion-ear { fill: var(--companion-dog-ear); }
+.companion-sprite--owl .companion-fill { fill: var(--companion-owl-fur); }
+.companion-sprite--owl .companion-belly { fill: var(--companion-owl-belly); }
+.companion-sprite--owl .companion-beak { fill: var(--companion-owl-beak); }
+.companion-sprite--owl .companion-eye-ring { fill: #fff; stroke: var(--companion-ink); stroke-width: 1; }
+.companion-sprite--axolotl .companion-fill { fill: var(--companion-axolotl-skin); }
+.companion-sprite--axolotl .companion-belly { fill: var(--companion-axolotl-belly); }
+.companion-sprite--axolotl .companion-tail { stroke: var(--companion-axolotl-skin); }
+.companion-sprite--axolotl .companion-gill { stroke: var(--companion-axolotl-gill); stroke-width: 3; stroke-linecap: round; fill: none; }
 
 /* ─── Animations ──────────────────────────────────────────────────────────── */
 

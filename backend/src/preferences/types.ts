@@ -114,7 +114,7 @@ export interface CompanionSettings {
   /** Personal switch; the server-wide feature toggle `companion` gates it as well. */
   enabled: boolean
   /** Creature id; the client owns the sprite sets (see `frontend/src/companion/creatures`). */
-  creature: 'cat' | 'ghost'
+  creature: 'cat' | 'ghost' | 'dog' | 'owl' | 'axolotl'
   /** Display name shown in speech bubbles (1–30 characters). */
   name: string
   size: 'small' | 'medium' | 'large'
