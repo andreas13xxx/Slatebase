@@ -22,7 +22,7 @@ Mail Import polls one or more IMAP mailboxes periodically and saves unread email
 ## Opening Mail Import
 
 1. Open Settings (`Ctrl+,`)
-2. Go to **Vault → Mail Import**
+2. Go to **Integrations → Mail Import**
 
 If the feature is disabled server-wide, the entry appears greyed out with a hint to contact an administrator.
 
@@ -68,7 +68,7 @@ The file-level collision protection (see above) still applies either way: if a m
 
 ## Practical example
 
-1. Open Settings → Vault → Mail Import → **Add mailbox**
+1. Open Settings → Integrations → Mail Import → **Add mailbox**
 2. Enter the IMAP credentials of a test mailbox, target folder e.g. `Mail`, interval 15 minutes
 3. Click **Import now**
 4. Check the vault's `Mail` folder for new notes with frontmatter and any attachments

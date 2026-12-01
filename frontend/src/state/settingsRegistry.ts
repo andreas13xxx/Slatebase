@@ -55,8 +55,10 @@ export const SETTINGS_SECTIONS: ISettingsSectionDef[] = [
   { id: 'vault-appearance', labelKey: 'settings.sections.vaultAppearance', category: 'vault', requiresAdmin: false, requiresVault: true },
   { id: 'themes', labelKey: 'settings.sections.themes', category: 'vault', requiresAdmin: false, requiresVault: true },
   { id: 'css-snippets', labelKey: 'settings.sections.cssSnippets', category: 'vault', requiresAdmin: false, requiresVault: true },
-  { id: 'git-sync', labelKey: 'settings.sections.gitSync', category: 'vault', requiresAdmin: false, requiresVault: true, feature: 'git-sync' },
-  { id: 'mail-import', labelKey: 'settings.sections.mailImport', category: 'vault', requiresAdmin: false, requiresVault: true, feature: 'mail-import' },
+  // Integrations
+  { id: 'companion', labelKey: 'settings.sections.companion', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'companion' },
+  { id: 'git-sync', labelKey: 'settings.sections.gitSync', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'git-sync' },
+  { id: 'mail-import', labelKey: 'settings.sections.mailImport', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'mail-import' },
   // Administration
   { id: 'server-config', labelKey: 'settings.sections.serverConfig', category: 'administration', requiresAdmin: true, requiresVault: false },
   { id: 'user-management', labelKey: 'settings.sections.userManagement', category: 'administration', requiresAdmin: true, requiresVault: false },
@@ -74,7 +76,7 @@ export const SETTINGS_SECTIONS: ISettingsSectionDef[] = [
 export function createSettingsRegistry(): ISettingsRegistry {
   return {
     getCategories(isAdmin: boolean): SettingsCategory[] {
-      const categories: SettingsCategory[] = ['account', 'vault']
+      const categories: SettingsCategory[] = ['account', 'vault', 'integrations']
       if (isAdmin) {
         categories.push('administration')
       }

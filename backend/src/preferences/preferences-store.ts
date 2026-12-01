@@ -11,12 +11,14 @@ import type {
   UserPreferences,
   RecentFileEntry,
   FavoriteEntry,
+  CompanionSettings,
   UserUiSettings,
   UserVaultSettings,
   UserUiSettingsPatch,
   UserVaultSettingsPatch,
 } from './types.js'
-import { DEFAULT_UI_SETTINGS, DEFAULT_VAULT_SETTINGS } from './types.js'
+import { DEFAULT_COMPANION_SETTINGS, DEFAULT_UI_SETTINGS, DEFAULT_VAULT_SETTINGS } from './types.js'
+import { companionSettingsSchema } from './validation.js'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -94,6 +96,12 @@ function sanitizeUiSettings(raw: unknown): UserUiSettings {
   }
 }
 
+/** Parses a stored companion value; anything unusable falls back to the defaults. */
+function sanitizeCompanion(raw: unknown): CompanionSettings {
+  const result = companionSettingsSchema.safeParse(raw ?? {})
+  return result.success ? result.data : structuredClone(DEFAULT_COMPANION_SETTINGS)
+}
+
 /** Same idea as `sanitizeUiSettings`, for one vault's entry. */
 function sanitizeVaultSettings(raw: unknown): UserVaultSettings {
   const parsed = isRecord(raw) ? raw : {}
@@ -119,6 +127,7 @@ function sanitizeVaultSettings(raw: unknown): UserVaultSettings {
       ? parsed['activityRange']
       : DEFAULT_VAULT_SETTINGS.activityRange,
     webEmbedEnabled: bool('webEmbedEnabled', DEFAULT_VAULT_SETTINGS.webEmbedEnabled),
+    companion: sanitizeCompanion(parsed['companion']),
   }
 }
 

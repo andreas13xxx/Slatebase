@@ -22,7 +22,7 @@ Mail-Import fragt ein oder mehrere IMAP-Postfächer periodisch ab und legt ungel
 ## Mail-Import öffnen
 
 1. Öffne die Einstellungen (`Ctrl+,`)
-2. Navigiere zu **Vault → Mail-Import**
+2. Navigiere zu **Integrationen → Mail-Import**
 
 Ist das Feature serverweit deaktiviert, erscheint der Eintrag ausgegraut mit einem Hinweis, dich an einen Administrator zu wenden.
 
@@ -68,7 +68,7 @@ Der Kollisionsschutz auf Dateiebene (siehe oben) bleibt in jedem Fall bestehen: 
 
 ## Praktisches Beispiel
 
-1. Öffne Einstellungen → Vault → Mail-Import → **Postfach hinzufügen**
+1. Öffne Einstellungen → Integrationen → Mail-Import → **Postfach hinzufügen**
 2. Trage die IMAP-Zugangsdaten eines Test-Postfachs ein, Zielordner z.B. `Mail`, Intervall 15 Minuten
 3. Klicke **Jetzt importieren**
 4. Prüfe im Vault-Ordner `Mail`, dass neue Notizen mit Frontmatter und ggf. Anhängen angekommen sind

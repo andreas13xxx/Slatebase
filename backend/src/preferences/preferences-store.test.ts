@@ -215,6 +215,42 @@ describe('PreferencesStore — UI and per-vault settings', () => {
       expect((await store.getVaultSettings('user-1', 'vault-2')).saveAudioAttachment).toBe(true)
     })
 
+    describe('companion', () => {
+      it('is on by default and the creature is called Slay', async () => {
+        const { companion } = await store.getVaultSettings('user-1', 'vault-1')
+        expect(companion.enabled).toBe(true)
+        expect(companion.name).toBe('Slay')
+        expect(companion.creature).toBe('cat')
+      })
+
+      it('keeps the companion settings per vault', async () => {
+        const base = (await store.getVaultSettings('user-1', 'vault-1')).companion
+        await store.saveVaultSettings('user-1', 'vault-1', { companion: { ...base, name: 'Mimi', creature: 'ghost' } })
+
+        expect((await store.getVaultSettings('user-1', 'vault-1')).companion).toMatchObject({ name: 'Mimi', creature: 'ghost' })
+        expect((await store.getVaultSettings('user-1', 'vault-2')).companion.name).toBe('Slay')
+      })
+
+      it('does not clear the companion when another vault setting changes', async () => {
+        const base = (await store.getVaultSettings('user-1', 'vault-1')).companion
+        await store.saveVaultSettings('user-1', 'vault-1', { companion: { ...base, name: 'Mimi' } })
+        await store.saveVaultSettings('user-1', 'vault-1', { zoom: 1.5 })
+        expect((await store.getVaultSettings('user-1', 'vault-1')).companion.name).toBe('Mimi')
+      })
+
+      it('repairs an unusable companion value found on disk', async () => {
+        await mkdir(path.join(dataDir, 'users'), { recursive: true })
+        await writeFile(
+          path.join(dataDir, 'users', 'user-9-preferences.json'),
+          JSON.stringify({ vaultSettings: { v: { companion: { name: 'x'.repeat(99), creature: 'dragon', reminders: { break: { everyMinutes: 1 } } } } } }),
+        )
+        const { companion } = await store.getVaultSettings('user-9', 'v')
+        expect(companion.name).toBe('Slay')
+        expect(companion.creature).toBe('cat')
+        expect(companion.reminders.break.everyMinutes).toBe(50)
+      })
+    })
+
     it('does not disturb the other preference buckets', async () => {
       await store.saveFavorites('user-1', [{ type: 'file', vaultId: 'v', path: 'a.md', addedAt: 'x' } as never])
       await store.saveVaultSettings('user-1', 'vault-1', { saveAudioAttachment: true })

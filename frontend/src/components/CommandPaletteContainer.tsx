@@ -1,3 +1,5 @@
+import { updateCompanionSettings } from '../hooks/useCompanionSettings'
+import { getVaultSettings } from '../state/vaultSettingsStore'
 import { useState, useEffect, useCallback, useRef, type Dispatch } from 'react'
 import { EXPLORER_SORT_ORDERS } from '@slatebase/shared-contracts'
 import { changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
@@ -867,6 +869,13 @@ export function CommandPaletteContainer({
         id: 'slatebase:open-quick-switcher',
         name: t('commonUi.c_cmd_16'),
         callback: () => setQuickSwitcherOpen(true),
+        pluginId: 'slatebase',
+      })
+
+      commands.push({
+        id: 'slatebase:toggle-companion',
+        name: t('companion.command.toggle'),
+        callback: () => { updateCompanionSettings({ enabled: !getVaultSettings().companion.enabled }) },
         pluginId: 'slatebase',
       })
 

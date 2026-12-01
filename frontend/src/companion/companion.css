@@ -1,0 +1,252 @@
+/*
+ * Companion — overlay, creature drawings and speech bubble.
+ *
+ * Layering: above the side panels and the status bar, below modals, menus and
+ * tooltips (--z-companion). The layer itself never takes mouse input; only the
+ * creature (while resting) and the bubble do.
+ */
+
+:root {
+  --z-companion: 40;
+  --companion-cat-fur: #d99b5b;
+  --companion-cat-belly: #f5dfc0;
+  --companion-ghost-fill: #f3f4fb;
+  --companion-ghost-line: #aeb4d4;
+  --companion-ink: #2b2b36;
+  --companion-nose: #e58a98;
+  --companion-heart: #e5534b;
+}
+
+.companion-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-companion);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.companion-creature {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transition: opacity 0.2s ease;
+  will-change: transform;
+}
+
+.companion-creature[data-hidden='true'] {
+  opacity: 0;
+}
+
+.companion-creature[data-interactive='true'] {
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.companion-creature[data-interactive='true']:active {
+  cursor: grabbing;
+}
+
+/* While it walks over text, the creature lets the text show through. */
+.companion-creature[data-state='walk'],
+.companion-creature[data-state='play'] {
+  opacity: 0.85;
+}
+
+.companion-inner {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  transition: transform 0.2s ease;
+}
+
+.companion-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.companion-sprite[data-facing='right'] .companion-body,
+.companion-sprite[data-facing='right'] .companion-head,
+.companion-sprite[data-facing='right'] .companion-tail {
+  /* The drawings face left; mirror for right. */
+  transform-box: view-box;
+}
+
+.companion-sprite[data-facing='right'] {
+  transform: scaleX(-1);
+}
+
+/* ─── Colours ─────────────────────────────────────────────────────────────── */
+
+.companion-fill { fill: var(--companion-cat-fur); }
+.companion-belly { fill: var(--companion-cat-belly); }
+.companion-tail { stroke: var(--companion-cat-fur); }
+.companion-line { stroke: var(--companion-ink); stroke-width: 1.4; stroke-linecap: round; }
+.companion-eye { fill: var(--companion-ink); }
+.companion-nose { fill: var(--companion-nose); }
+.companion-ghost-fill { fill: var(--companion-ghost-fill); stroke: var(--companion-ghost-line); stroke-width: 1.5; }
+.companion-arm { fill: var(--companion-ghost-fill); stroke: var(--companion-ghost-line); stroke-width: 1.2; }
+.companion-mouth { fill: var(--companion-ink); opacity: 0.7; }
+.companion-zzz text { fill: var(--text-subtle, var(--companion-ink)); font-weight: 700; }
+.companion-heart { fill: var(--companion-heart); }
+
+/* ─── Animations ──────────────────────────────────────────────────────────── */
+
+@keyframes companion-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+
+@keyframes companion-tail-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes companion-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes companion-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.03, 0.97); }
+}
+
+@keyframes companion-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-14px); }
+  60% { transform: translateY(-14px); }
+}
+
+@keyframes companion-wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-6deg); }
+  75% { transform: rotate(6deg); }
+}
+
+@keyframes companion-tilt {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-10deg); }
+}
+
+@keyframes companion-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes companion-zzz {
+  0% { opacity: 0; transform: translateY(4px); }
+  50% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
+@keyframes companion-heart-rise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px) scale(1.1); }
+}
+
+.companion-eyes { transform-box: fill-box; transform-origin: center; animation: companion-blink 5s infinite; }
+.companion-tail { transform-box: fill-box; transform-origin: 0% 100%; animation: companion-tail-sway 2.4s ease-in-out infinite; }
+.companion-ghost { animation: companion-float 3s ease-in-out infinite; }
+.companion-zzz { animation: companion-zzz 2.4s ease-in-out infinite; }
+.companion-hearts { animation: companion-heart-rise 1.4s ease-out infinite; }
+
+.companion-sprite[data-state='walk'] .companion-body,
+.companion-sprite[data-state='walk'] .companion-head { transform-box: fill-box; transform-origin: 50% 100%; animation: companion-bob 0.35s ease-in-out infinite; }
+
+.companion-sprite[data-state='sleep'] .companion-body { transform-box: fill-box; transform-origin: 50% 100%; animation: companion-breathe 3.2s ease-in-out infinite; }
+.companion-sprite[data-state='sleep'] .companion-eyes,
+.companion-sprite[data-state='sleep'] .companion-tail { animation: none; }
+.companion-sprite[data-state='sleep'] .companion-head { transform: translateY(6px) rotate(8deg); transform-origin: 32px 40px; }
+
+.companion-sprite[data-state='play'] { animation: companion-hop 0.6s ease-in-out infinite; }
+.companion-sprite[data-state='happy'] { animation: companion-hop 0.5s ease-in-out 3; }
+.companion-sprite[data-state='inspect'] .companion-head { transform-box: fill-box; transform-origin: 50% 90%; animation: companion-tilt 1.2s ease-in-out infinite; }
+.companion-sprite[data-state='remind'] { animation: companion-wiggle 0.8s ease-in-out infinite; }
+
+/* ─── Speech bubble ───────────────────────────────────────────────────────── */
+
+.companion-bubble {
+  position: absolute;
+  width: max-content;
+  max-width: 260px;
+  min-width: 160px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+  pointer-events: auto;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.companion-bubble--above { bottom: calc(100% + 8px); }
+.companion-bubble--below { top: calc(100% + 8px); }
+.companion-bubble--start { left: 0; }
+.companion-bubble--end { right: 0; }
+
+.companion-bubble__name {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-subtle);
+}
+
+.companion-bubble__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.companion-bubble__btn {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md, 6px);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.companion-bubble__btn:hover,
+.companion-bubble__btn:focus-visible {
+  background: var(--bg-hover, var(--bg-elevated));
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.companion-bubble__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+
+.companion-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ─── Reduced motion: still pictures only ─────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-creature,
+  .companion-inner,
+  .companion-sprite,
+  .companion-sprite * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

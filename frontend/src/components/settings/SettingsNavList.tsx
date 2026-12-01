@@ -13,7 +13,7 @@ import {
   ChevronDown, ChevronRight, UserCircle, Archive, ShieldCheck, User, KeyRound, Shield,
   MonitorSmartphone, Bot, Share2, Keyboard, Palette, UserX, Puzzle, FolderCog,
   FileText, Lock, Paintbrush, Code, GitBranch, Mail, Server, Users, Database,
-  ToggleRight, Power, Eye,
+  ToggleRight, Power, Eye, PawPrint, Plug,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { SettingsAction, SettingsCategory, SettingsSection } from '../../state/settingsState'
@@ -62,6 +62,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   'themes': Paintbrush,
   'vault-appearance': Palette,
   'css-snippets': Code,
+  'companion': PawPrint,
   'git-sync': GitBranch,
   'mail-import': Mail,
   'server-config': Server,
@@ -75,6 +76,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
 const CATEGORY_ICONS: Record<SettingsCategory, LucideIcon> = {
   account: UserCircle,
   vault: Archive,
+  integrations: Plug,
   administration: ShieldCheck,
 }
 

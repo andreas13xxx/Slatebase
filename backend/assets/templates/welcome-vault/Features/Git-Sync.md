@@ -23,7 +23,7 @@ Git-Sync hält einen Vault serverseitig mit einem oder mehreren Git-Remotes sync
 ## Git-Sync öffnen
 
 1. Öffne die Einstellungen (`Ctrl+,`)
-2. Navigiere zu **Vault → Git-Synchronisation**
+2. Navigiere zu **Integrationen → Git-Synchronisation**
 
 Ist das Feature serverweit deaktiviert, erscheint der Eintrag ausgegraut mit einem Hinweis, dich an einen Administrator zu wenden.
 
@@ -89,7 +89,7 @@ Anders als ein klassisches Merge-Tool bricht Git-Sync bei einem Konflikt nichts 
 
 1. Erstelle ein leeres Repository bei einem Git-Anbieter deiner Wahl
 2. Erstelle ein Personal Access Token mit Schreibzugriff
-3. Öffne Einstellungen → Vault → Git-Synchronisation → **Remote hinzufügen**
+3. Öffne Einstellungen → Integrationen → Git-Synchronisation → **Remote hinzufügen**
 4. Trage Name, Remote-URL, Auth-Methode "HTTPS-Token" und das Token ein, Intervall z.B. 15 Minuten
 5. Klicke **Jetzt synchronisieren**
 6. Prüfe beim Git-Anbieter, dass der Vault-Inhalt als Commit angekommen ist

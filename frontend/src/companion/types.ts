@@ -1,0 +1,75 @@
+/**
+ * Shared types of the companion feature.
+ *
+ * @module companion/types
+ */
+
+/** What the creature is doing. */
+export type CompanionState = 'idle' | 'walk' | 'sleep' | 'play' | 'inspect' | 'happy' | 'remind'
+
+/** A point in window (viewport) pixels. */
+export interface Point {
+  x: number
+  y: number
+}
+
+/** A rectangle in window (viewport) pixels. */
+export interface Rect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Kinds of reminder the creature can deliver. */
+export type ReminderKind = 'break' | 'stretch' | 'daily'
+
+/** What a speech bubble is about. */
+export type BubbleKind = ReminderKind | 'goal' | 'words'
+
+/** Buttons a speech bubble can offer. */
+export type BubbleAction = 'done' | 'snooze' | 'offToday' | 'open'
+
+/** A speech bubble next to the creature. Text is resolved from i18n by the view. */
+export interface CompanionBubble {
+  /** Increases with every new bubble; lets the view tell two bubbles apart. */
+  id: number
+  kind: BubbleKind
+  /** Exercise id (`exercises.ts`) a break or stretch bubble suggests. */
+  exerciseId?: string
+  /** Words written today (goal / words bubbles). */
+  words?: number
+  /** Daily word goal (goal / words bubbles). */
+  goal?: number
+  actions: BubbleAction[]
+}
+
+/** Everything the view needs to draw one frame. */
+export interface CompanionSnapshot {
+  state: CompanionState
+  facing: 'left' | 'right'
+  /** Edge length of the creature box in pixels (before `scale`). */
+  size: number
+  /** 1 normally, smaller while the user types and the setting says "shrink". */
+  scale: number
+  /** True while the setting says "hide" and the user types, or the tab is hidden. */
+  hidden: boolean
+  /** Whether the creature takes mouse input (resting states only). */
+  interactive: boolean
+  bubble: CompanionBubble | null
+}
+
+/** Events that move the state machine. */
+export type MachineEvent =
+  | { type: 'typing' }
+  | { type: 'input' }
+  | { type: 'sleepy' }
+  | { type: 'wander' }
+  | { type: 'arrived' }
+  | { type: 'timeout' }
+  | { type: 'noteSaved' }
+  | { type: 'noteCreated' }
+  | { type: 'pointerMoved' }
+  | { type: 'poke' }
+  | { type: 'reminderDue' }
+  | { type: 'reminderDone' }

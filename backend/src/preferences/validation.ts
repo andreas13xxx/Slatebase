@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod'
+import { DEFAULT_COMPANION_SETTINGS } from './types.js'
 
 /** Schema for a single recent file entry. */
 const recentFileEntrySchema = z.object({
@@ -68,6 +69,51 @@ export const saveUiSettingsSchema = z.object({
 
 // ─── Per-Vault Settings ──────────────────────────────────────────────────────
 
+const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+
+/** Companion name: trimmed, 1–30 characters, no control characters. */
+const companionNameSchema = z.string().trim().min(1).max(30).refine((v) => !/\p{Cc}/u.test(v))
+
+/**
+ * Companion settings. Every field falls back to its default, so a stored value
+ * from an older version (or a missing field) still parses. The object is
+ * written as a whole: the client always sends the full value.
+ */
+export const companionSettingsSchema = z.object({
+  enabled: z.boolean().default(DEFAULT_COMPANION_SETTINGS.enabled),
+  creature: z.enum(['cat', 'ghost']).default(DEFAULT_COMPANION_SETTINGS.creature),
+  name: companionNameSchema.default(DEFAULT_COMPANION_SETTINGS.name),
+  size: z.enum(['small', 'medium', 'large']).default(DEFAULT_COMPANION_SETTINGS.size),
+  speed: z.enum(['slow', 'normal', 'fast']).default(DEFAULT_COMPANION_SETTINGS.speed),
+  whileTyping: z.enum(['hide', 'shrink', 'none']).default(DEFAULT_COMPANION_SETTINGS.whileTyping),
+  followPointer: z.boolean().default(DEFAULT_COMPANION_SETTINGS.followPointer),
+  reminders: z.object({
+    break: z.object({
+      enabled: z.boolean().default(true),
+      everyMinutes: z.number().int().min(10).max(180).default(50),
+    }).default(DEFAULT_COMPANION_SETTINGS.reminders.break),
+    stretch: z.object({
+      enabled: z.boolean().default(true),
+      disabledExercises: z.array(z.string().max(32)).max(40).default([]),
+    }).default(DEFAULT_COMPANION_SETTINGS.reminders.stretch),
+    daily: z.object({
+      enabled: z.boolean().default(true),
+      time: timeOfDaySchema.default('10:00'),
+    }).default(DEFAULT_COMPANION_SETTINGS.reminders.daily),
+    snoozeMinutes: z.number().int().min(1).max(60).default(10),
+    quietHours: z.object({
+      enabled: z.boolean().default(true),
+      from: timeOfDaySchema.default('22:00'),
+      to: timeOfDaySchema.default('07:00'),
+    }).default(DEFAULT_COMPANION_SETTINGS.reminders.quietHours),
+  }).default(DEFAULT_COMPANION_SETTINGS.reminders),
+  wordGoal: z.object({
+    enabled: z.boolean().default(false),
+    perDay: z.number().int().min(1).max(100000).default(500),
+    show: z.enum(['never', 'onClick', 'bubble']).default('bubble'),
+  }).default(DEFAULT_COMPANION_SETTINGS.wordGoal),
+})
+
 /**
  * Client-owned JSON blobs (graph config, panel layouts). Validated for size
  * and type only — the server has no stake in their shape, and duplicating the
@@ -86,4 +132,5 @@ export const saveVaultSettingsSchema = z.object({
   contextPanel: opaqueBlobSchema.optional(),
   activityRange: z.string().max(16).nullable().optional(),
   webEmbedEnabled: z.boolean().optional(),
+  companion: companionSettingsSchema.optional(),
 })

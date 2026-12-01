@@ -96,6 +96,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingDefinition[] = [
   { commandId: 'slatebase:create-file', get label() { return translateNow('commonUi.c_kb_17') }, defaultShortcut: 'Mod+N', category: 'vault' },
   { commandId: 'slatebase:new-from-template', get label() { return translateNow('commonUi.c_kb_18') }, defaultShortcut: '', category: 'vault' },
   { commandId: 'slatebase:insert-template', get label() { return translateNow('commonUi.c_kb_19') }, defaultShortcut: '', category: 'vault' },
+  { commandId: 'slatebase:toggle-companion', get label() { return translateNow('companion.command.toggle') }, defaultShortcut: '', category: 'vault' },
   { commandId: 'slatebase:open-random-note', get label() { return translateNow('commonUi.c_kb_20') }, defaultShortcut: '', category: 'vault' },
   { commandId: 'slatebase:create-unique-note', get label() { return translateNow('commonUi.c_kb_21') }, defaultShortcut: '', category: 'vault' },
   { commandId: 'slatebase:open-graph', get label() { return translateNow('commonUi.c_kb_22') }, defaultShortcut: 'Mod+G', category: 'vault' },

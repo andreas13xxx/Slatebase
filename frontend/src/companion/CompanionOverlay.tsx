@@ -1,0 +1,233 @@
+/**
+ * The companion's layer: a fixed, click-through overlay over the whole window
+ * with the creature and its speech bubble.
+ *
+ * Mounted once in `App.tsx` (keyed by vault, so every vault gets its own
+ * creature state). It owns the page listeners and the animation loop and hands
+ * everything else to `CompanionController`. Only the creature (while resting)
+ * and the bubble take mouse input; everything else passes straight through.
+ *
+ * @module companion/CompanionOverlay
+ */
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { IApiClient } from '../api'
+import { useCompanionSettings } from '../hooks/useCompanionSettings'
+import { countWords } from '../hooks/useWordStats'
+import { getActiveEditorView } from '../editor/plugin-extensions'
+import { onRealtimeVaultChange } from '../state/realtimeVaultBridge'
+import { useAppContext } from '../state'
+import { useTabContext } from '../state/tabContext'
+import type { DirectoryTree } from '../types'
+import { CompanionBubble } from './CompanionBubble'
+import { useBubbleText } from './useBubbleText'
+import { CompanionSprite } from './CompanionSprite'
+import { onCompanionNotification } from './companionBridge'
+import { CompanionController } from './companionController'
+import { createDomEnv } from './zones'
+import type { BubbleAction, CompanionBubble as BubbleData } from './types'
+import './companion.css'
+
+/** Props of {@link CompanionOverlay}. */
+export interface CompanionOverlayProps {
+  vaultId: string
+  apiClient: IApiClient
+  /** Opens (or creates) today's daily note. */
+  onOpenDailyNote: () => void
+}
+
+/** Frames are skipped below this interval (about 30 fps). */
+const MIN_FRAME_MS = 33
+/** A frame that took longer than this is treated as a pause, not as time passed. */
+const MAX_FRAME_MS = 100
+/** How often the active document's word count is read. */
+const WORD_POLL_MS = 1000
+
+function countFiles(tree: DirectoryTree | null | undefined): number {
+  if (!tree) return 0
+  if (tree.type === 'file') return 1
+  return (tree.children ?? []).reduce((sum, child) => sum + countFiles(child), 0)
+}
+
+function LiveAnnouncement({ bubble, name }: { bubble: BubbleData; name: string }) {
+  const text = useBubbleText(bubble, name)
+  return <div className="companion-live" role="status" aria-live="polite">{`${name}: ${text}`}</div>
+}
+
+/** The creature layer. Renders nothing when the companion is off for this vault. */
+export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: CompanionOverlayProps) {
+  const { settings } = useCompanionSettings()
+  const { state } = useAppContext()
+  const { tabState } = useTabContext()
+  const activeTabId = tabState.activeTabId
+
+  const [controller] = useState(() => new CompanionController(createDomEnv({ apiClient, vaultId }), settings))
+  const snapshot = useSyncExternalStore(controller.subscribe.bind(controller), controller.getSnapshot)
+
+  const creatureRef = useRef<HTMLDivElement>(null)
+  const dragOffset = useRef<{ moved: boolean } | null>(null)
+  const openDailyRef = useRef(onOpenDailyNote)
+  const activeTabRef = useRef(activeTabId)
+
+  useEffect(() => { openDailyRef.current = onOpenDailyNote }, [onOpenDailyNote])
+  useEffect(() => { activeTabRef.current = activeTabId }, [activeTabId])
+
+  // Apply settings (and the reduced-motion preference) to the controller.
+  useEffect(() => {
+    // matchMedia is missing in some environments (jsdom); without it motion stays on.
+    const query = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    const apply = () => { controller.configure(settings, query?.matches ?? false) }
+    apply()
+    query?.addEventListener('change', apply)
+    return () => { query?.removeEventListener('change', apply) }
+  }, [controller, settings])
+
+  // Animation loop: one requestAnimationFrame chain, paused while the tab is hidden.
+  useEffect(() => {
+    let frame = 0
+    let last = performance.now()
+    const loop = (ts: number) => {
+      frame = requestAnimationFrame(loop)
+      const dt = ts - last
+      if (dt < MIN_FRAME_MS) return
+      last = ts
+      controller.tick(Math.min(dt, MAX_FRAME_MS))
+      const el = creatureRef.current
+      if (el !== null) {
+        const p = controller.getPosition()
+        el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
+      }
+    }
+    const onVisibility = () => {
+      controller.setPageVisible(!document.hidden)
+      if (document.hidden) {
+        cancelAnimationFrame(frame)
+      } else {
+        last = performance.now()
+        frame = requestAnimationFrame(loop)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    if (!document.hidden) frame = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [controller])
+
+  // Page input: passive, never prevents anything.
+  useEffect(() => {
+    const onKey = () => { controller.notifyKey() }
+    const onPointerMove = (e: PointerEvent) => { controller.notifyPointer({ x: e.clientX, y: e.clientY }) }
+    const onInput = () => { controller.notifyInput() }
+    window.addEventListener('keydown', onKey, { capture: true, passive: true })
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('pointerdown', onInput, { capture: true, passive: true })
+    window.addEventListener('wheel', onInput, { passive: true })
+    return () => {
+      window.removeEventListener('keydown', onKey, { capture: true })
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerdown', onInput, { capture: true })
+      window.removeEventListener('wheel', onInput)
+    }
+  }, [controller])
+
+  // Events from the rest of the app: own saves via the bridge, other people's via SSE.
+  useEffect(() => {
+    const offBridge = onCompanionNotification((n) => { controller.notify(n) })
+    const offRealtime = onRealtimeVaultChange((event) => {
+      if (event.vaultId === vaultId && event.action === 'saved') controller.notify('noteSaved')
+    })
+    return () => {
+      offBridge()
+      offRealtime()
+    }
+  }, [controller, vaultId])
+
+  // A new file in the tree means a new note (the first load only sets the baseline).
+  const fileCount = countFiles(state.vaultTrees[vaultId])
+  const lastFileCount = useRef<number | null>(null)
+  useEffect(() => {
+    const previous = lastFileCount.current
+    lastFileCount.current = fileCount
+    if (previous !== null && fileCount > previous && fileCount - previous <= 3) controller.notify('noteCreated')
+  }, [controller, fileCount])
+
+  // Words written today: read the active document once a second, only while the goal is on.
+  const wordGoalOn = settings.enabled && settings.wordGoal.enabled
+  useEffect(() => {
+    if (!wordGoalOn) return
+    const id = window.setInterval(() => {
+      const view = getActiveEditorView()
+      controller.observeWords(
+        view === null ? null : activeTabRef.current,
+        view === null ? 0 : countWords(view.state.doc.toString()),
+      )
+    }, WORD_POLL_MS)
+    return () => { window.clearInterval(id) }
+  }, [controller, wordGoalOn])
+
+  if (!settings.enabled) return null
+
+  const answer = (action: BubbleAction) => {
+    const kind = snapshot.bubble?.kind
+    controller.answerBubble(action)
+    if (action === 'open' && kind === 'daily') openDailyRef.current()
+  }
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!snapshot.interactive || e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragOffset.current = { moved: false }
+    controller.beginDrag()
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragOffset.current
+    if (drag === null) return
+    drag.moved = true
+    controller.dragTo({ x: e.clientX, y: e.clientY })
+  }
+  const onPointerUp = () => {
+    const drag = dragOffset.current
+    if (drag === null) return
+    dragOffset.current = null
+    controller.endDrag()
+    if (!drag.moved) controller.click()
+  }
+
+  const position = controller.getPosition()
+  const vertical = position.y < 160 ? 'below' : 'above'
+  const horizontal = position.x > window.innerWidth / 2 ? 'end' : 'start'
+
+  return (
+    <div className="companion-layer">
+      <div
+        ref={creatureRef}
+        className="companion-creature"
+        style={{ width: snapshot.size, height: snapshot.size }}
+        data-state={snapshot.state}
+        data-hidden={snapshot.hidden}
+        data-interactive={snapshot.interactive}
+        title={snapshot.interactive ? settings.name : undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <div className="companion-inner" style={{ transform: `scale(${snapshot.scale})` }} aria-hidden="true">
+          <CompanionSprite creature={settings.creature} state={snapshot.state} facing={snapshot.facing} />
+        </div>
+        {snapshot.bubble !== null && !snapshot.hidden && (
+          <CompanionBubble
+            bubble={snapshot.bubble}
+            name={settings.name}
+            vertical={vertical}
+            horizontal={horizontal}
+            onAnswer={answer}
+          />
+        )}
+      </div>
+      {snapshot.bubble !== null && <LiveAnnouncement bubble={snapshot.bubble} name={settings.name} />}
+    </div>
+  )
+}

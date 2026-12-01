@@ -27,6 +27,7 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
   get 'vault-appearance'() { return translateNow('commonUi.c_sl_vault_appearance') },
   get 'themes'() { return translateNow('commonUi.c_sl_themes') },
   get 'css-snippets'() { return translateNow('commonUi.c_sl_css_snippets') },
+  get 'companion'() { return translateNow('commonUi.c_sl_companion') },
   get 'git-sync'() { return translateNow('commonUi.c_sl_git_sync') },
   get 'mail-import'() { return translateNow('commonUi.c_sl_mail_import') },
   get 'server-config'() { return translateNow('commonUi.c_sl_server_config') },
@@ -40,5 +41,6 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
 export const CATEGORY_LABELS: Record<SettingsCategory, string> = {
   get 'account'() { return translateNow('commonUi.c_sl_account') },
   get 'vault'() { return translateNow('commonUi.c_sl_vault') },
+  get 'integrations'() { return translateNow('commonUi.c_sl_integrations') },
   get 'administration'() { return translateNow('commonUi.c_sl_administration') },
 }

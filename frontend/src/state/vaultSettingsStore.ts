@@ -28,6 +28,7 @@ import {
   reportSyncFailure,
   reportSyncSuccess,
 } from './preferenceSync'
+import { DEFAULT_COMPANION_SETTINGS, normalizeCompanionSettings } from '../companion/defaults'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -48,6 +49,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   contextPanel: null,
   activityRange: null,
   webEmbedEnabled: false,
+  companion: DEFAULT_COMPANION_SETTINGS,
 }
 
 // ─── Internal State ──────────────────────────────────────────────────────────
@@ -81,6 +83,7 @@ function normalize(raw: unknown): UserVaultSettings {
     contextPanel: parsed.contextPanel ?? null,
     activityRange: typeof parsed.activityRange === 'string' ? parsed.activityRange : null,
     webEmbedEnabled: parsed.webEmbedEnabled ?? DEFAULT_VAULT_SETTINGS.webEmbedEnabled,
+    companion: normalizeCompanionSettings(parsed.companion),
   }
 }
 
