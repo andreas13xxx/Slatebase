@@ -13,6 +13,15 @@
  */
 
 import type { CompanionSettings } from '../api'
+import {
+  adjustMood,
+  driftMood,
+  moodLevel,
+  newBadges,
+  normalizeProgress,
+  recordWritingDay,
+  type Progress,
+} from './badges'
 import { pickExercise } from './exercises'
 import {
   SIZE_PX,
@@ -23,7 +32,7 @@ import {
   stepToward,
   touchesAny,
 } from './movement'
-import { ReminderScheduler, type ReminderRuntime } from './reminders'
+import { ReminderScheduler, localDate, type ReminderRuntime } from './reminders'
 import { INITIAL_MACHINE_STATE, RESTING_STATES, STATE_DURATION_MS, transition, type MachineState } from './state-machine'
 import type {
   BubbleAction,
@@ -34,6 +43,8 @@ import type {
   Rect,
   ReminderKind,
 } from './types'
+import type { SoundCue } from './sounds'
+import type { OpenTasks } from './tasks'
 import { DailyWordCounter, type WordCounterState } from './wordCounter'
 
 /** No input for this long and the creature goes to sleep. */
@@ -44,6 +55,14 @@ export const TYPING_HOLD_MS = 1500
 export const REMINDER_PATIENCE_MS = 10 * 60_000
 /** Info bubbles (goal, words) disappear by themselves after this long. */
 export const INFO_BUBBLE_MS = 20_000
+/** Feeding counts at most this often. */
+const FEED_COOLDOWN_MS = 10 * 60_000
+/** Mood gain of a meal, of a stroke and of a day with writing. */
+const FEED_MOOD_GAIN = 20
+const PET_MOOD_GAIN = 3
+const WRITING_MOOD_GAIN = 5
+/** Petting counts at most this often. */
+const PET_COOLDOWN_MS = 10_000
 /** The cursor area is re-measured at most this often. */
 const AVOID_REFRESH_MS = 250
 /** The pointer starts a game at most this often. */
@@ -54,6 +73,14 @@ const WANDER_AFTER_MS = 12_000
 const SAVE_INTERVAL_MS = 5000
 /** Scale of the creature while the user types and the setting says "shrink". */
 const SHRINK_SCALE = 0.6
+
+/** Things the page environment reads on demand. */
+export interface EnvSources {
+  /** Paths of all files in the vault. */
+  listFiles: () => string[]
+  /** Path of the note open in the active tab, or null. */
+  activePath: () => string | null
+}
 
 /** What the controller needs from the page. */
 export interface CompanionEnv {
@@ -72,6 +99,18 @@ export interface CompanionEnv {
   saveRuntime(runtime: ReminderRuntime): void
   loadWords(): WordCounterState | undefined
   saveWords(state: WordCounterState): void
+  /** Gives the page environment the sources it reads on demand (optional). */
+  setSources?(sources: EnvSources): void
+  /** Plays a short cue (optional: tests need not provide it). */
+  playSound?(cue: SoundCue, volume: number): void
+  /** Screen rectangle of the active note's explorer row or graph node, for "inspect"; null when not visible. */
+  inspectTarget?(): Rect | null
+  /** Open tasks of today's daily note, or null when there is no note or none is open. */
+  loadOpenTasks?(): Promise<(OpenTasks & { path: string }) | null>
+  /** A random note path for the note of the day, or null when the vault has no note. */
+  pickNoteOfDay?(): Promise<string | null>
+  /** Writes streaks and badges to the settings (optional: tests need not provide it). */
+  saveProgress?(progress: Progress): void
 }
 
 /** Controls one creature. */
@@ -99,6 +138,10 @@ export class CompanionController {
   private avoidCache: Rect[] = []
   private avoidAt = -Infinity
   private nextWanderAt: number
+  private focus: { phase: 'work' | 'break'; endsAt: number } | null = null
+  private progress: Progress
+  private lastFeedAt = -Infinity
+  private lastPetAt = -Infinity
   private scheduler: ReminderScheduler
   private counter: DailyWordCounter
   private snapshot: CompanionSnapshot
@@ -115,6 +158,7 @@ export class CompanionController {
     this.nextWanderAt = now + WANDER_AFTER_MS
     this.scheduler = new ReminderScheduler(settings.reminders, now, env.loadRuntime())
     this.scheduler.setCustom(settings.customReminders)
+    this.progress = driftMood(normalizeProgress(settings.progress), localDate(now))
     this.counter = new DailyWordCounter(env.loadWords())
     const size = SIZE_PX[settings.size]
     const vp = env.viewport()
@@ -146,9 +190,14 @@ export class CompanionController {
     this.reducedMotion = reducedMotion
     this.scheduler.configure(settings.reminders)
     this.scheduler.setCustom(settings.customReminders)
+    // Another device may be ahead; never go backwards.
+    if (settings.progress.totalWords > this.progress.totalWords || settings.progress.lastDay > this.progress.lastDay) {
+      this.progress = normalizeProgress(settings.progress)
+    }
     if (!settings.enabled) {
       this.bubble = null
       this.pending = null
+      this.focus = null
     }
     this.pos = clampToViewport(this.pos, SIZE_PX[settings.size], this.env.viewport())
     this.refresh()
@@ -167,14 +216,15 @@ export class CompanionController {
     const now = this.env.now()
     this.lastKeyAt = now
     this.noteInput(now)
-    this.dispatch({ type: 'typing' })
+    // A focus session keeps the creature asleep: typing is exactly what it is for.
+    if (this.focus?.phase !== 'work') this.dispatch({ type: 'typing' })
     this.refresh()
   }
 
   /** A click, a touch or the wheel: the user is there. */
   notifyInput(): void {
     this.noteInput(this.env.now())
-    this.dispatch({ type: 'input' })
+    if (this.focus?.phase !== 'work') this.dispatch({ type: 'input' })
   }
 
   /** The pointer moved. */
@@ -190,18 +240,49 @@ export class CompanionController {
   }
 
   /** The rest of the app reports an event (see `companionBridge.ts`). */
-  notify(event: 'noteSaved' | 'noteCreated'): void {
+  notify(event: 'noteSaved' | 'noteCreated' | 'toggleFocus' | 'feed'): void {
     if (!this.settings.enabled) return
-    this.dispatch({ type: event })
+    if (event === 'toggleFocus') this.toggleFocus()
+    else if (event === 'feed') this.feed()
+    else this.dispatch({ type: event })
+  }
+
+  /** Feeds the creature: a bigger mood boost, at most once every ten minutes. */
+  feed(): void {
+    if (!this.settings.care.enabled) return
+    const now = this.env.now()
+    this.noteInput(now)
+    if (now - this.lastFeedAt < FEED_COOLDOWN_MS) {
+      this.dispatch({ type: 'poke' })
+      return
+    }
+    this.lastFeedAt = now
+    this.changeMood(FEED_MOOD_GAIN)
+    this.dispatch({ type: 'noteSaved' })
+    if (this.settings.sound.enabled) this.env.playSound?.('happy', this.settings.sound.volume)
+  }
+
+  /** Raises or lowers the mood and saves it. */
+  private changeMood(delta: number): void {
+    const next = adjustMood(this.progress, delta)
+    if (next === this.progress) return
+    this.progress = next
+    this.env.saveProgress?.(next)
+    this.refresh()
   }
 
   /** Feeds the active document's word count; counts only growth while writing. */
   observeWords(docKey: string | null, words: number): void {
-    if (!this.settings.enabled || !this.settings.wordGoal.enabled) return
+    if (!this.settings.enabled) return
     const now = this.env.now()
+    const before = this.counter.total(now)
     if (this.counter.observe(docKey, words, now)) this.wordsDirty = true
+    const delta = this.counter.total(now) - before
+    if (delta > 0) this.recordProgress(delta, false, now)
+    if (!this.settings.wordGoal.enabled) return
     if (this.counter.takeGoalReached(this.settings.wordGoal.perDay, now)) {
       this.wordsDirty = true
+      this.recordProgress(0, true, now)
       this.dispatch({ type: 'noteSaved' })
       if (this.settings.wordGoal.show === 'bubble') {
         this.showBubble({
@@ -214,11 +295,40 @@ export class CompanionController {
     }
   }
 
+  /** Hands the environment the file list and active note it reads on demand. */
+  setSources(sources: EnvSources): void {
+    this.env.setSources?.(sources)
+  }
+
+  /** Starts a focus session (Pomodoro) or ends the running one. */
+  toggleFocus(): void {
+    if (!this.settings.enabled) return
+    if (this.focus !== null) {
+      this.focus = null
+      this.refresh()
+      return
+    }
+    const now = this.env.now()
+    this.focus = { phase: 'work', endsAt: now + this.settings.focus.workMinutes * 60_000 }
+    this.bubble = null
+    this.dispatch({ type: 'sleepy' })
+    this.refresh()
+  }
+
+  /** Whether a focus session is running, and in which phase. */
+  getFocusPhase(): 'work' | 'break' | null {
+    return this.focus?.phase ?? null
+  }
+
   /** The user clicked the creature. */
   click(): void {
     const now = this.env.now()
     this.noteInput(now)
     this.dispatch({ type: 'poke' })
+    if (this.settings.care.enabled && now - this.lastPetAt >= PET_COOLDOWN_MS) {
+      this.lastPetAt = now
+      this.changeMood(PET_MOOD_GAIN)
+    }
     const goal = this.settings.wordGoal
     if (goal.enabled && goal.show !== 'never' && this.bubble === null) {
       this.showBubble({ kind: 'words', words: this.counter.total(now), goal: goal.perDay, actions: ['done'] })
@@ -281,6 +391,7 @@ export class CompanionController {
     }
 
     this.expireBubble(now)
+    this.advanceFocus(now)
 
     if (!this.dragging) {
       this.autonomy(now, typing, size)
@@ -297,6 +408,47 @@ export class CompanionController {
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────────
+
+  /** Updates streak, totals and badges; saves them and announces a new badge. */
+  private recordProgress(words: number, goalReached: boolean, now: number): void {
+    const firstOfDay = this.progress.lastDay !== localDate(now)
+    let next = recordWritingDay(this.progress, localDate(now))
+    if (firstOfDay) next = adjustMood(next, WRITING_MOOD_GAIN)
+    next = {
+      ...next,
+      totalWords: next.totalWords + words,
+      goalDays: next.goalDays + (goalReached ? 1 : 0),
+    }
+    const earned = newBadges(next)
+    if (earned.length > 0) next = { ...next, badges: [...next.badges, ...earned] }
+    if (next === this.progress) return
+    this.progress = next
+    this.env.saveProgress?.(next)
+    const badge = earned[0]
+    if (badge !== undefined && this.bubble === null) {
+      this.showBubble({ kind: 'badge', badgeId: badge, actions: ['done'] })
+      this.dispatch({ type: 'noteSaved' })
+    }
+  }
+
+  /** Moves a running focus session from work to break to work; the creature sleeps while the user works. */
+  private advanceFocus(now: number): void {
+    const focus = this.focus
+    if (focus === null) return
+    if (now >= focus.endsAt) {
+      if (focus.phase === 'work') {
+        this.focus = { phase: 'break', endsAt: now + this.settings.focus.breakMinutes * 60_000 }
+        this.showBubble({ kind: 'focusBreak', actions: ['done'] })
+        this.dispatch({ type: 'noteSaved' })
+      } else {
+        this.focus = { phase: 'work', endsAt: now + this.settings.focus.workMinutes * 60_000 }
+        this.showBubble({ kind: 'focusWork', actions: ['done'] })
+      }
+    }
+    if (this.focus?.phase === 'work' && this.machine.state !== 'sleep' && this.machine.state !== 'walk' && !this.dragging) {
+      this.dispatch({ type: 'sleepy' })
+    }
+  }
 
   private isTyping(now: number): boolean {
     return now - this.lastKeyAt < TYPING_HOLD_MS
@@ -381,6 +533,18 @@ export class CompanionController {
 
   private chooseTarget(size: number): void {
     const now = this.env.now()
+    if (this.machine.state === 'walk' && this.machine.after === 'inspect') {
+      // Go and look at the real thing: the note's row in the explorer or its node in the graph.
+      const rect = this.env.inspectTarget?.() ?? null
+      if (rect !== null) {
+        this.target = clampToViewport(
+          { x: rect.right + 6, y: (rect.top + rect.bottom) / 2 - size / 2 },
+          size,
+          this.env.viewport(),
+        )
+        return
+      }
+    }
     const vp = this.env.viewport()
     const candidates = restCandidates(vp, size, this.env.floorY())
     this.target = pickRestSpot(candidates, size, this.avoid(now), this.pos, this.env.rng)
@@ -410,6 +574,7 @@ export class CompanionController {
 
   private pollReminders(now: number, typing: boolean): void {
     if (typing || this.bubble !== null || this.pending !== null) return
+    if (this.focus?.phase === 'work') return
     const kind = this.scheduler.poll(now)
     if (kind === null) {
       this.pollExtras(now)
@@ -446,13 +611,30 @@ export class CompanionController {
   /** Reminders beyond the built-in three: the user's own ones. Retried every poll until shown. */
   private pollExtras(now: number): void {
     const due = this.scheduler.pollCustom(now)
-    if (due === null) return
-    this.queueReminder({
-      kind: 'custom',
-      text: due.text,
-      customId: due.id,
-      actions: ['done', 'snooze', 'offToday'],
-    })
+    if (due !== null) {
+      this.queueReminder({
+        kind: 'custom',
+        text: due.text,
+        customId: due.id,
+        actions: ['done', 'snooze', 'offToday'],
+      })
+      return
+    }
+    if (this.env.loadOpenTasks && this.scheduler.claimDaily('tasks', this.settings.taskReminder, now)) {
+      this.saveRuntime()
+      void this.env.loadOpenTasks().then((tasks) => {
+        if (tasks === null) return
+        this.queueReminder({ kind: 'tasks', count: tasks.count, path: tasks.path, ...(tasks.heading !== null ? { text: tasks.heading } : {}), line: tasks.firstLine, actions: ['open', 'done'] })
+      }).catch(() => undefined)
+      return
+    }
+    if (this.env.pickNoteOfDay && this.scheduler.claimDaily('noteOfDay', this.settings.noteOfDay, now)) {
+      this.saveRuntime()
+      void this.env.pickNoteOfDay().then((path) => {
+        if (path === null) return
+        this.queueReminder({ kind: 'noteOfDay', path, actions: ['open', 'done'] })
+      }).catch(() => undefined)
+    }
   }
 
   private queueReminder(bubble: Omit<CompanionBubble, 'id'>): boolean {
@@ -464,6 +646,10 @@ export class CompanionController {
 
   private showBubble(bubble: Omit<CompanionBubble, 'id'> | CompanionBubble): void {
     this.bubble = 'id' in bubble ? bubble : { ...bubble, id: this.nextBubbleId++ }
+    if (this.settings.sound.enabled && bubble.kind !== 'words') {
+      const happy = bubble.kind === 'goal' || bubble.kind === 'badge'
+      this.env.playSound?.(happy ? 'happy' : 'remind', this.settings.sound.volume)
+    }
     this.bubbleSince = this.env.now()
     this.refresh()
   }
@@ -507,7 +693,9 @@ export class CompanionController {
       prev.scale === next.scale &&
       prev.hidden === next.hidden &&
       prev.interactive === next.interactive &&
-      prev.bubble === next.bubble
+      prev.bubble === next.bubble &&
+      prev.focus === next.focus &&
+      prev.mood === next.mood
     ) {
       return
     }
@@ -526,6 +714,8 @@ export class CompanionController {
       hidden: !this.settings.enabled || !this.pageVisible || (typing && mode === 'hide'),
       interactive: RESTING_STATES.includes(this.machine.state) && !(typing && mode !== 'none'),
       bubble: this.bubble,
+      focus: this.focus?.phase ?? null,
+      mood: moodLevel(this.progress.mood),
     }
   }
 }

@@ -142,6 +142,16 @@ export const companionSettingsSchema = z.object({
   }).default(DEFAULT_COMPANION_SETTINGS.sound),
   care: z.object({ enabled: z.boolean().default(true) }).default(DEFAULT_COMPANION_SETTINGS.care),
   extraCreatures: z.array(companionCreatureSchema).max(2).default([]),
+  progress: z.object({
+    lastDay: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
+    streak: z.number().int().min(0).max(100000).default(0),
+    bestStreak: z.number().int().min(0).max(100000).default(0),
+    totalWords: z.number().int().min(0).max(1_000_000_000).default(0),
+    goalDays: z.number().int().min(0).max(100000).default(0),
+    mood: z.number().int().min(0).max(100).default(60),
+    moodDay: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
+    badges: z.array(z.string().regex(/^[a-z0-9]{1,24}$/)).max(32).default([]),
+  }).default(DEFAULT_COMPANION_SETTINGS.progress),
 })
 
 /**

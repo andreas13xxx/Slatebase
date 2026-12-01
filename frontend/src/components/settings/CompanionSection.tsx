@@ -8,68 +8,16 @@
  *
  * @module components/settings/CompanionSection
  */
-import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { useCompanionSettings } from '../../hooks/useCompanionSettings'
 import { COMPANION_CREATURES, COMPANION_NAME_MAX_LENGTH, type BuiltinCreature } from '../../companion/defaults'
 import { CompanionSprite } from '../../companion/CompanionSprite'
 import { EXERCISE_IDS, exerciseKey } from '../../companion/exercises'
-import { useCommitOnUnmount } from '../context-panel/property-controls/useCommitOnUnmount'
 import { SettingSection, SettingRow, Button } from './ui'
+import { DraftInput } from './CompanionDraftInput'
 import { CompanionCustomReminders } from './CompanionCustomReminders'
-
-interface DraftInputProps {
-  id: string
-  type: 'text' | 'number' | 'time'
-  value: string
-  disabled?: boolean
-  min?: number
-  max?: number
-  maxLength?: number
-  /** Called with the typed value on blur, Enter and unmount. */
-  onCommit: (value: string) => void
-}
-
-/**
- * Input that keeps what is typed locally and commits on blur, Enter or unmount.
- * Native number and time inputs fire `change` per digit or segment; committing
- * each one would snap the field back to a half-typed, invalid value.
- */
-function DraftInput({ id, type, value, disabled, min, max, maxLength, onCommit }: DraftInputProps) {
-  const [draft, setDraft] = useState(value)
-  const [shownValue, setShownValue] = useState(value)
-  const dirty = useRef(false)
-
-  // A change from outside (reset, another tab) replaces the draft.
-  if (value !== shownValue) {
-    setShownValue(value)
-    setDraft(value)
-  }
-
-  const flush = useCallback(() => {
-    if (!dirty.current) return
-    dirty.current = false
-    onCommit(draft)
-  }, [draft, onCommit])
-  useCommitOnUnmount(flush)
-
-  return (
-    <input
-      id={id}
-      type={type}
-      className="settings-field-input"
-      value={draft}
-      disabled={disabled}
-      min={min}
-      max={max}
-      maxLength={maxLength}
-      onChange={(e) => { dirty.current = true; setDraft(e.target.value) }}
-      onBlur={flush}
-      onKeyDown={(e) => { if (e.key === 'Enter') flush() }}
-    />
-  )
-}
+import { CompanionExtras } from './CompanionExtras'
 
 /** Settings page of the companion. */
 export function CompanionSection() {
@@ -366,6 +314,8 @@ export function CompanionSection() {
       </SettingSection>
 
       <CompanionCustomReminders />
+
+      <CompanionExtras />
 
       <div className="settings-actions">
         <Button variant="secondary" onClick={reset}>{t('companion.settings.reset')}</Button>

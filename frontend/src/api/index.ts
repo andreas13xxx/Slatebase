@@ -595,6 +595,20 @@ export interface CompanionSettings {
   care: { enabled: boolean }
   /** Further creatures that live next to the main one (at most 2). */
   extraCreatures: string[]
+  /** Streaks and badges; numbers and dates only. */
+  progress: CompanionProgress
+}
+
+/** What the companion remembers about the user's writing: numbers and dates only. */
+export interface CompanionProgress {
+  lastDay: string
+  streak: number
+  bestStreak: number
+  totalWords: number
+  goalDays: number
+  mood: number
+  moodDay: string
+  badges: string[]
 }
 
 /** One reminder the user wrote. */

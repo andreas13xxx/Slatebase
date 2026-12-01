@@ -9,6 +9,7 @@
  */
 
 import type { CompanionSettings } from '../api'
+import { emptyProgress, normalizeProgress } from './badges'
 
 /** Creatures the user can pick. */
 export const COMPANION_CREATURES = ['cat', 'ghost', 'dog', 'owl', 'axolotl'] as const
@@ -43,6 +44,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   sound: { enabled: false, volume: 0.4 },
   care: { enabled: true },
   extraCreatures: [],
+  progress: emptyProgress(),
 }
 
 /** Most own reminders a vault may have. */
@@ -200,5 +202,6 @@ export function normalizeCompanionSettings(raw: unknown): CompanionSettings {
     extraCreatures: Array.isArray(raw['extraCreatures'])
       ? Array.from(new Set(raw['extraCreatures'].filter(isCreatureId))).slice(0, MAX_EXTRA_CREATURES)
       : [],
+    progress: normalizeProgress(raw['progress']),
   }
 }

@@ -28,13 +28,48 @@ export interface Progress {
   totalWords: number
   /** Days the daily word goal was reached. */
   goalDays: number
+  /** How content the creature is, 0 to 100. Never drops below 30: no punishment. */
+  mood: number
+  /** Local date the mood last drifted toward its resting value. */
+  moodDay: string
   /** Badges already earned. */
   badges: BadgeId[]
 }
 
 /** Progress of a user who has not written yet. */
 export function emptyProgress(): Progress {
-  return { lastDay: '', streak: 0, bestStreak: 0, totalWords: 0, goalDays: 0, badges: [] }
+  return { lastDay: '', streak: 0, bestStreak: 0, totalWords: 0, goalDays: 0, mood: 60, moodDay: '', badges: [] }
+}
+
+/** Mood never falls below this: the creature is never punished. */
+export const MOOD_FLOOR = 30
+/** The mood a creature drifts toward over the days. */
+export const MOOD_REST = 60
+
+/** Keeps a mood in its allowed range as a whole number. */
+export function clampMood(value: number): number {
+  return Math.round(Math.min(100, Math.max(MOOD_FLOOR, value)))
+}
+
+/** Coarse mood for the drawing. */
+export function moodLevel(mood: number): 'low' | 'ok' | 'high' {
+  return mood < 45 ? 'low' : mood < 80 ? 'ok' : 'high'
+}
+
+/** Changes the mood by `delta` (positive for care and writing). Returns a new object. */
+export function adjustMood(progress: Progress, delta: number): Progress {
+  const mood = clampMood(progress.mood + delta)
+  return mood === progress.mood ? progress : { ...progress, mood }
+}
+
+/**
+ * Once per day the mood moves a quarter of the way back to its resting value,
+ * so it neither stays maxed out nor sinks while the user is away.
+ */
+export function driftMood(progress: Progress, today: string): Progress {
+  if (progress.moodDay === today) return progress
+  const mood = clampMood(progress.mood + (MOOD_REST - progress.mood) / 4)
+  return { ...progress, mood, moodDay: today }
 }
 
 /** Translation key of a badge name. */
@@ -54,6 +89,8 @@ export function normalizeProgress(raw: unknown): Progress {
     bestStreak: num(r['bestStreak']),
     totalWords: num(r['totalWords']),
     goalDays: num(r['goalDays']),
+    mood: typeof r['mood'] === 'number' && Number.isFinite(r['mood']) ? clampMood(r['mood']) : base.mood,
+    moodDay: typeof r['moodDay'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r['moodDay']) ? r['moodDay'] : '',
     badges: Array.isArray(r['badges'])
       ? BADGE_IDS.filter((id) => (r['badges'] as unknown[]).includes(id))
       : [],

@@ -78,6 +78,10 @@ export interface CompanionSnapshot {
   /** Whether the creature takes mouse input (resting states only). */
   interactive: boolean
   bubble: CompanionBubble | null
+  /** Phase of a running focus session, or null. */
+  focus: 'work' | 'break' | null
+  /** How content the creature is; the drawing reacts (tail speed). */
+  mood: 'low' | 'ok' | 'high'
 }
 
 /** Events that move the state machine. */

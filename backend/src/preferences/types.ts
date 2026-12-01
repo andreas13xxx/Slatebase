@@ -145,6 +145,21 @@ export interface CompanionSettings {
   care: { enabled: boolean }
   /** Further creatures that live next to the main one (at most 2). */
   extraCreatures: string[]
+  /** Streaks and badges; numbers and dates only. Lives with the settings, so it follows the user to other devices. */
+  progress: CompanionProgress
+}
+
+/** What the companion remembers about the user's writing: numbers and dates only. */
+export interface CompanionProgress {
+  /** Local date (YYYY-MM-DD) of the last day with writing, or empty. */
+  lastDay: string
+  streak: number
+  bestStreak: number
+  totalWords: number
+  goalDays: number
+  mood: number
+  moodDay: string
+  badges: string[]
 }
 
 /** One reminder the user wrote. */
@@ -181,6 +196,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   sound: { enabled: false, volume: 0.4 },
   care: { enabled: true },
   extraCreatures: [],
+  progress: { lastDay: '', streak: 0, bestStreak: 0, totalWords: 0, goalDays: 0, mood: 60, moodDay: '', badges: [] },
 }
 
 export interface UserVaultSettings {

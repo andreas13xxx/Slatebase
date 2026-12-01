@@ -101,6 +101,12 @@
 .companion-mouth { fill: var(--companion-ink); opacity: 0.7; }
 .companion-zzz text { fill: var(--text-subtle, var(--companion-ink)); font-weight: 700; }
 .companion-heart { fill: var(--companion-heart); }
+/* Mood shows in the tail: lively when content, slow when not. */
+.companion-creature[data-mood='high'] .companion-tail { animation-duration: 1.2s; }
+.companion-creature[data-mood='low'] .companion-tail { animation-duration: 4.5s; }
+.companion-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.companion-badge { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border-default); color: var(--text-subtle); font-size: 12px; }
+.companion-badge--earned { color: var(--text-primary); border-color: var(--accent); }
 .companion-preview { display: inline-block; width: 40px; height: 40px; margin-left: 12px; vertical-align: middle; }
 .companion-preview .companion-sprite { width: 100%; height: 100%; }
 

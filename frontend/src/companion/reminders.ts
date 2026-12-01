@@ -154,6 +154,19 @@ export class ReminderScheduler {
     return findDueCustomReminder(this.custom, this.runtime, now)
   }
 
+  /**
+   * Once-a-day checks (task reminder, note of the day): true the first time the
+   * time of day has come on a day, outside quiet hours; the day is then used up.
+   */
+  claimDaily(kind: 'tasks' | 'noteOfDay', cfg: { enabled: boolean; time: string }, now: number): boolean {
+    if (!cfg.enabled || isQuietTime(now, this.settings.quietHours)) return false
+    const field = kind === 'tasks' ? 'tasksCheckedOn' : 'noteOfDayOn'
+    const today = localDate(now)
+    if (this.runtime[field] === today || minutesOfDay(now) < parseTime(cfg.time)) return false
+    this.runtime[field] = today
+    return true
+  }
+
   /** Marks an own reminder as handled (`done`, `offToday`) or pushes it back (`snooze`). */
   answerCustom(id: string, action: 'done' | 'snooze' | 'offToday', now: number): void {
     if (action === 'snooze') {

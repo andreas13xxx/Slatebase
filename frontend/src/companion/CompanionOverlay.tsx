@@ -34,6 +34,8 @@ export interface CompanionOverlayProps {
   apiClient: IApiClient
   /** Opens (or creates) today's daily note. */
   onOpenDailyNote: () => void
+  /** Opens a note; with a heading text it also scrolls to that heading. */
+  onOpenNote: (path: string, heading?: string) => void
 }
 
 /** Frames are skipped below this interval (about 30 fps). */
@@ -49,13 +51,19 @@ function countFiles(tree: DirectoryTree | null | undefined): number {
   return (tree.children ?? []).reduce((sum, child) => sum + countFiles(child), 0)
 }
 
+function collectPaths(tree: DirectoryTree | null | undefined): string[] {
+  if (!tree) return []
+  if (tree.type === 'file') return [tree.path]
+  return (tree.children ?? []).flatMap((child) => collectPaths(child))
+}
+
 function LiveAnnouncement({ bubble, name }: { bubble: BubbleData; name: string }) {
   const text = useBubbleText(bubble, name)
   return <div className="companion-live" role="status" aria-live="polite">{`${name}: ${text}`}</div>
 }
 
 /** The creature layer. Renders nothing when the companion is off for this vault. */
-export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: CompanionOverlayProps) {
+export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNote }: CompanionOverlayProps) {
   const { settings } = useCompanionSettings()
   const { state } = useAppContext()
   const { tabState } = useTabContext()
@@ -67,9 +75,23 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: Compan
   const creatureRef = useRef<HTMLDivElement>(null)
   const dragOffset = useRef<{ moved: boolean } | null>(null)
   const openDailyRef = useRef(onOpenDailyNote)
+  const openNoteRef = useRef(onOpenNote)
   const activeTabRef = useRef(activeTabId)
 
   useEffect(() => { openDailyRef.current = onOpenDailyNote }, [onOpenDailyNote])
+  useEffect(() => { openNoteRef.current = onOpenNote }, [onOpenNote])
+
+  // What the controller may look at: the vault's files and the open note (read on demand).
+  const tree = state.vaultTrees[vaultId]
+  useEffect(() => {
+    controller.setSources({
+      listFiles: () => collectPaths(tree),
+      activePath: () => {
+        const prefix = `${vaultId}::`
+        return typeof activeTabId === 'string' && activeTabId.startsWith(prefix) ? activeTabId.slice(prefix.length) : null
+      },
+    })
+  }, [controller, tree, vaultId, activeTabId])
   useEffect(() => { activeTabRef.current = activeTabId }, [activeTabId])
 
   // Apply settings (and the reduced-motion preference) to the controller.
@@ -154,7 +176,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: Compan
   }, [controller, fileCount])
 
   // Words written today: read the active document once a second, only while the goal is on.
-  const wordGoalOn = settings.enabled && settings.wordGoal.enabled
+  const wordGoalOn = settings.enabled
   useEffect(() => {
     if (!wordGoalOn) return
     const id = window.setInterval(() => {
@@ -170,9 +192,13 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: Compan
   if (!settings.enabled) return null
 
   const answer = (action: BubbleAction) => {
-    const kind = snapshot.bubble?.kind
+    const bubble = snapshot.bubble
     controller.answerBubble(action)
-    if (action === 'open' && kind === 'daily') openDailyRef.current()
+    if (action !== 'open' || bubble === null) return
+    if (bubble.kind === 'daily') openDailyRef.current()
+    else if ((bubble.kind === 'tasks' || bubble.kind === 'noteOfDay') && bubble.path !== undefined) {
+      openNoteRef.current(bubble.path, bubble.kind === 'tasks' ? bubble.text : undefined)
+    }
   }
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -208,6 +234,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote }: Compan
         data-state={snapshot.state}
         data-hidden={snapshot.hidden}
         data-interactive={snapshot.interactive}
+        data-mood={settings.care.enabled ? snapshot.mood : 'ok'}
         title={snapshot.interactive ? settings.name : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
