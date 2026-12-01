@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.100.0](https://github.com/andreas13xxx/Slatebase/compare/v0.99.0...v0.100.0) (2026-12-01)
+
+
+### Features
+
+* **companion:** the twelve optional features ([#489](https://github.com/andreas13xxx/Slatebase/issues/489)) ([0fbb8a2](https://github.com/andreas13xxx/Slatebase/commit/0fbb8a2a8871a73fe4dd1495d30fd9e921fe1194))
+* **companion:** virtual creature with reminders, per vault ([#485](https://github.com/andreas13xxx/Slatebase/issues/485)) ([41db479](https://github.com/andreas13xxx/Slatebase/commit/41db4793f4798947d9a67ad57d66562e687ad7fd))
+* **mcp:** OAuth for the MCP endpoint (claude.ai connect) ([#482](https://github.com/andreas13xxx/Slatebase/issues/482)) ([d8d7d0a](https://github.com/andreas13xxx/Slatebase/commit/d8d7d0a7226c9483285b4d4c68b49b4dd376bce4))
+* **plugin-compat:** obsidian.d.ts 1.14.4 Lücken schließen ([#484](https://github.com/andreas13xxx/Slatebase/issues/484)) ([5056b60](https://github.com/andreas13xxx/Slatebase/commit/5056b60d5d282d360a90410d482d56e98d99de1f))
+* remove revoked MCP tokens from the token list ([#490](https://github.com/andreas13xxx/Slatebase/issues/490)) ([9155544](https://github.com/andreas13xxx/Slatebase/commit/9155544a02d83bf95f7a8c77c82193a68eedb188))
+
+
+### Bugfixes
+
+* **deps:** bump cross-spawn to 7.1.2 (GHSA-ghv9-86vm-4v8m) ([#486](https://github.com/andreas13xxx/Slatebase/issues/486)) ([a31e319](https://github.com/andreas13xxx/Slatebase/commit/a31e319b8d452dc7d338ad1359a9339bd3bd6506))
+* stop serving a vault before its directory is deleted ([#488](https://github.com/andreas13xxx/Slatebase/issues/488)) ([c4ded8e](https://github.com/andreas13xxx/Slatebase/commit/c4ded8ea9ff14c9f205d4bda2d7c5100b5a16671))
+
+
+### Sonstige Änderungen
+
+* bump cross-spawn from 7.0.6 to 7.1.2 in /frontend ([#487](https://github.com/andreas13xxx/Slatebase/issues/487)) ([9881645](https://github.com/andreas13xxx/Slatebase/commit/98816456bcb068d1777bf040d1e92206e4adac23))
+
 ## [0.99.0](https://github.com/andreas13xxx/Slatebase/compare/v0.98.1...v0.99.0) (2026-11-29)
 
 
