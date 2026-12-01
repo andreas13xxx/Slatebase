@@ -12,6 +12,7 @@ import { dailyNoteName } from '../state/dailyNoteFormat'
 import { getTodayDateString, loadDailyNotesConfigFromServer, recallDailyNoteFormat } from '../state/dailyNoteService'
 import type { CompanionEnv, EnvSources } from './companionController'
 import { updateCompanionSettings } from '../hooks/useCompanionSettings'
+import { getVaultSettings } from '../state/vaultSettingsStore'
 import { inflate } from './movement'
 import { emptyRuntime, type ReminderRuntime } from './reminders'
 import { playCue } from './sounds'
@@ -155,6 +156,12 @@ export function createDomEnv(base: DailyNoteLookup): CompanionEnv {
     },
     saveRuntime: (runtime) => { writeJson(RUNTIME_KEY + vaultId, runtime) },
     saveProgress: (progress) => { updateCompanionSettings({ progress }) },
+    saveDone: (done) => {
+      // Never shrink a list another device wrote for the same day.
+      const current = getVaultSettings().companion.doneToday
+      const merged = current.date === done.date ? Array.from(new Set([...current.keys, ...done.keys])) : done.keys
+      updateCompanionSettings({ doneToday: { date: done.date, keys: merged.slice(0, 60) } })
+    },
     loadWords: () => readJson<WordCounterState>(WORDS_KEY + vaultId),
     saveWords: (state) => { writeJson(WORDS_KEY + vaultId, state) },
   }

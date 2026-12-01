@@ -152,6 +152,10 @@ export const companionSettingsSchema = z.object({
     moodDay: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
     badges: z.array(z.string().regex(/^[a-z0-9]{1,24}$/)).max(32).default([]),
   }).default(DEFAULT_COMPANION_SETTINGS.progress),
+  doneToday: z.object({
+    date: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
+    keys: z.array(z.string().regex(/^[a-z0-9:-]{1,40}$/)).max(60).default([]),
+  }).default(DEFAULT_COMPANION_SETTINGS.doneToday),
 })
 
 /**

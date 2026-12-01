@@ -22,7 +22,9 @@ import type { DirectoryTree } from '../types'
 import { CompanionBubble } from './CompanionBubble'
 import { useBubbleText } from './useBubbleText'
 import { CompanionSprite } from './CompanionSprite'
-import { onCompanionNotification } from './companionBridge'
+import { companionSay, onCompanionNotification, onCompanionSay } from './companionBridge'
+import { CompanionExtraCreature } from './CompanionExtraCreature'
+import { useCustomCreatureSrc } from './useCustomCreatureSrc'
 import { CompanionController } from './companionController'
 import { createDomEnv } from './zones'
 import type { BubbleAction, CompanionBubble as BubbleData } from './types'
@@ -71,6 +73,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
 
   const [controller] = useState(() => new CompanionController(createDomEnv({ apiClient, vaultId }), settings))
   const snapshot = useSyncExternalStore(controller.subscribe.bind(controller), controller.getSnapshot)
+  const customSrc = useCustomCreatureSrc(settings.creature, apiClient, vaultId)
 
   const creatureRef = useRef<HTMLDivElement>(null)
   const dragOffset = useRef<{ moved: boolean } | null>(null)
@@ -157,12 +160,18 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   // Events from the rest of the app: own saves via the bridge, other people's via SSE.
   useEffect(() => {
     const offBridge = onCompanionNotification((n) => { controller.notify(n) })
+    const offSay = onCompanionSay((text) => { controller.say(text) })
+    // Small plugin API: `window.slatebaseCompanion.say('…')`.
+    const api = Object.freeze({ say: companionSay })
+    Object.defineProperty(window, 'slatebaseCompanion', { value: api, configurable: true, writable: false })
     const offRealtime = onRealtimeVaultChange((event) => {
       if (event.vaultId === vaultId && event.action === 'saved') controller.notify('noteSaved')
     })
     return () => {
       offBridge()
+      offSay()
       offRealtime()
+      Reflect.deleteProperty(window, 'slatebaseCompanion')
     }
   }, [controller, vaultId])
 
@@ -242,7 +251,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
         onPointerCancel={onPointerUp}
       >
         <div className="companion-inner" style={{ transform: `scale(${snapshot.scale})` }} aria-hidden="true">
-          <CompanionSprite creature={settings.creature} state={snapshot.state} facing={snapshot.facing} />
+          <CompanionSprite creature={settings.creature} state={snapshot.state} facing={snapshot.facing} customSrc={customSrc} />
         </div>
         {snapshot.bubble !== null && !snapshot.hidden && (
           <CompanionBubble
@@ -254,6 +263,9 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
           />
         )}
       </div>
+      {settings.extraCreatures.map((id) => (
+        <CompanionExtraCreature key={id} creatureId={id} settings={settings} apiClient={apiClient} vaultId={vaultId} />
+      ))}
       {snapshot.bubble !== null && <LiveAnnouncement bubble={snapshot.bubble} name={settings.name} />}
     </div>
   )

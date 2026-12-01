@@ -1,0 +1,8 @@
+feat(companion): side creatures, own SVG creature, plugin API, device sync
+
+- J: up to two side creatures without duties; window.slatebaseCompanion.say()
+- K: creature drawn from .obsidian/companion/<id>/creature.svg, checked for
+  size, script and outside links, shown only through <img>
+- L: doneToday in the settings keeps a second device from repeating
+  reminders; progress already follows the settings
+- Spec and product docs updated; deviations are listed in tasks.md

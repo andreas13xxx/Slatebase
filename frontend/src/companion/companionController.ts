@@ -109,6 +109,8 @@ export interface CompanionEnv {
   loadOpenTasks?(): Promise<(OpenTasks & { path: string }) | null>
   /** A random note path for the note of the day, or null when the vault has no note. */
   pickNoteOfDay?(): Promise<string | null>
+  /** Writes the reminders handled today to the settings, so other devices see them (optional). */
+  saveDone?(done: { date: string; keys: string[] }): void
   /** Writes streaks and badges to the settings (optional: tests need not provide it). */
   saveProgress?(progress: Progress): void
 }
@@ -158,6 +160,7 @@ export class CompanionController {
     this.nextWanderAt = now + WANDER_AFTER_MS
     this.scheduler = new ReminderScheduler(settings.reminders, now, env.loadRuntime())
     this.scheduler.setCustom(settings.customReminders)
+    this.scheduler.setRemoteDone(settings.doneToday, now)
     this.progress = driftMood(normalizeProgress(settings.progress), localDate(now))
     this.counter = new DailyWordCounter(env.loadWords())
     const size = SIZE_PX[settings.size]
@@ -190,6 +193,7 @@ export class CompanionController {
     this.reducedMotion = reducedMotion
     this.scheduler.configure(settings.reminders)
     this.scheduler.setCustom(settings.customReminders)
+    this.scheduler.setRemoteDone(settings.doneToday, this.env.now())
     // Another device may be ahead; never go backwards.
     if (settings.progress.totalWords > this.progress.totalWords || settings.progress.lastDay > this.progress.lastDay) {
       this.progress = normalizeProgress(settings.progress)
@@ -293,6 +297,13 @@ export class CompanionController {
         })
       }
     }
+  }
+
+  /** Shows `text` in a bubble (plugin API); ignored while another bubble is open. */
+  say(text: string): void {
+    if (!this.settings.enabled || this.bubble !== null || this.pending !== null) return
+    this.showBubble({ kind: 'custom', text, actions: ['done'] })
+    this.dispatch({ type: 'poke' })
   }
 
   /** Hands the environment the file list and active note it reads on demand. */
@@ -668,12 +679,16 @@ export class CompanionController {
   private applyAnswer(kind: ReminderKind, action: BubbleAction, now: number): void {
     if (action === 'snooze') this.scheduler.snooze(kind, now)
     else if (action === 'offToday') this.scheduler.offForToday(kind, now)
-    else this.scheduler.done(kind)
+    else this.scheduler.done(kind, now)
     this.saveRuntime()
   }
 
   private saveRuntime(): void {
     this.env.saveRuntime(this.scheduler.getRuntime())
+    // What counts as handled today is shared with the user's other devices through the settings.
+    if (this.scheduler.drainDoneKeys().length > 0) {
+      this.env.saveDone?.(this.scheduler.getDoneToday(this.env.now()))
+    }
   }
 
   private persist(): void {

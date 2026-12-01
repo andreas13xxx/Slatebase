@@ -32,6 +32,11 @@ describe('companionSettingsSchema optional features', () => {
     [{ taskReminder: { time: '99:99' } }],
     [{ extraCreatures: ['cat', 'dog', 'owl'] }],
     [{ extraCreatures: ['dragon'] }],
+    [{ doneToday: { date: 'today', keys: [] } }],
+    [{ doneToday: { date: '2026-06-10', keys: ['Bad Key'] } }],
+    [{ doneToday: { date: '2026-06-10', keys: Array.from({ length: 61 }, (_, i) => `k${i}`) } }],
+    [{ progress: { mood: 101 } }],
+    [{ progress: { badges: ['NOT OK'] } }],
   ])('rejects %j', (value) => {
     expect(companionSettingsSchema.safeParse(value).success).toBe(false)
   })

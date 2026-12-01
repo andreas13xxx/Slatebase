@@ -14,6 +14,8 @@ export interface CompanionSpriteProps {
   creature: CompanionSettings['creature']
   state: CompanionState
   facing: 'left' | 'right'
+  /** Checked drawing (data URL) of a vault creature; without it a custom creature is drawn as the cat. */
+  customSrc?: string | null
 }
 
 function Cat({ closedEyes }: { closedEyes: boolean }) {
@@ -148,8 +150,22 @@ function Eyes({ closed, y, ghost = false }: { closed: boolean; y: number; ghost?
 }
 
 /** One creature in one state. Decorative: hidden from assistive technology. */
-export function CompanionSprite({ creature, state, facing }: CompanionSpriteProps) {
+export function CompanionSprite({ creature, state, facing, customSrc = null }: CompanionSpriteProps) {
   const closedEyes = state === 'sleep'
+  if (customSrc !== null && creature.startsWith('custom-')) {
+    // A drawing from the vault is shown as an image only: a browser runs no script inside `<img>`.
+    return (
+      <img
+        className="companion-sprite companion-sprite--custom"
+        data-state={state}
+        data-facing={facing}
+        src={customSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+    )
+  }
   return (
     <svg
       className={`companion-sprite companion-sprite--${creature}`}

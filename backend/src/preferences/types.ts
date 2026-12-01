@@ -147,6 +147,8 @@ export interface CompanionSettings {
   extraCreatures: string[]
   /** Streaks and badges; numbers and dates only. Lives with the settings, so it follows the user to other devices. */
   progress: CompanionProgress
+  /** Reminders already handled today (on any device), so a second device does not repeat them. */
+  doneToday: { date: string; keys: string[] }
 }
 
 /** What the companion remembers about the user's writing: numbers and dates only. */
@@ -197,6 +199,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   care: { enabled: true },
   extraCreatures: [],
   progress: { lastDay: '', streak: 0, bestStreak: 0, totalWords: 0, goalDays: 0, mood: 60, moodDay: '', badges: [] },
+  doneToday: { date: '', keys: [] },
 }
 
 export interface UserVaultSettings {

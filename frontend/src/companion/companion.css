@@ -104,6 +104,20 @@
 /* Mood shows in the tail: lively when content, slow when not. */
 .companion-creature[data-mood='high'] .companion-tail { animation-duration: 1.2s; }
 .companion-creature[data-mood='low'] .companion-tail { animation-duration: 4.5s; }
+/* Creatures from the vault: one picture, moved as a whole. */
+.companion-sprite--custom { width: 100%; height: 100%; object-fit: contain; user-select: none; }
+.companion-sprite--custom[data-facing='right'] { transform: scaleX(-1); }
+.companion-sprite--custom[data-state='idle'] { animation: companion-custom-bob 2.6s ease-in-out infinite; }
+.companion-sprite--custom[data-state='walk'] { animation: companion-custom-bob 0.5s ease-in-out infinite; }
+.companion-sprite--custom[data-state='sleep'] { opacity: 0.7; filter: saturate(0.6); }
+.companion-sprite--custom[data-state='happy'] { animation: companion-custom-bob 0.4s ease-in-out infinite; }
+@keyframes companion-custom-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion-sprite--custom { animation: none !important; }
+}
 .companion-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .companion-badge { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border-default); color: var(--text-subtle); font-size: 12px; }
 .companion-badge--earned { color: var(--text-primary); border-color: var(--accent); }

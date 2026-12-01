@@ -18,6 +18,8 @@ import { SettingSection, SettingRow, Button } from './ui'
 import { DraftInput } from './CompanionDraftInput'
 import { CompanionCustomReminders } from './CompanionCustomReminders'
 import { CompanionExtras } from './CompanionExtras'
+import { CompanionOwnCreature } from './CompanionOwnCreature'
+import { parseCustomCreature } from '../../companion/customCreature'
 
 /** Settings page of the companion. */
 export function CompanionSection() {
@@ -87,6 +89,11 @@ export function CompanionSection() {
             {COMPANION_CREATURES.map((c) => (
               <option key={c} value={c}>{t(creatureLabels[c])}</option>
             ))}
+            {parseCustomCreature(settings.creature) !== null && (
+              <option value={settings.creature}>
+                {t('companion.settings.customCreature', { id: parseCustomCreature(settings.creature) ?? '' })}
+              </option>
+            )}
           </select>
           <span className="companion-preview" aria-hidden="true">
             <CompanionSprite creature={settings.creature} state="idle" facing="left" />
@@ -316,6 +323,8 @@ export function CompanionSection() {
       <CompanionCustomReminders />
 
       <CompanionExtras />
+
+      <CompanionOwnCreature />
 
       <div className="settings-actions">
         <Button variant="secondary" onClick={reset}>{t('companion.settings.reset')}</Button>

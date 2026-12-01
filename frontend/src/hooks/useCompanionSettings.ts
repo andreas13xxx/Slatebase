@@ -40,6 +40,7 @@ export interface CompanionSettingsChange {
   care?: Partial<CompanionSettings['care']>
   extraCreatures?: string[]
   progress?: CompanionSettings['progress']
+  doneToday?: CompanionSettings['doneToday']
 }
 
 /** Merges a change over `current` and normalizes the result. */

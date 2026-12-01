@@ -45,6 +45,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   care: { enabled: true },
   extraCreatures: [],
   progress: emptyProgress(),
+  doneToday: { date: '', keys: [] },
 }
 
 /** Most own reminders a vault may have. */
@@ -63,6 +64,15 @@ const REMINDER_ID = /^[a-z0-9-]{1,32}$/
 /** Whether `value` names a creature the settings accept. */
 export function isCreatureId(value: unknown): value is string {
   return typeof value === 'string' && CREATURE_ID.test(value)
+}
+
+function normalizeDoneToday(value: unknown): CompanionSettings['doneToday'] {
+  if (!isRecord(value)) return { date: '', keys: [] }
+  const date = typeof value['date'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value['date']) ? value['date'] : ''
+  const keys = Array.isArray(value['keys'])
+    ? Array.from(new Set(value['keys'].filter((k): k is string => typeof k === 'string' && /^[a-z0-9:-]{1,40}$/.test(k)))).slice(0, 60)
+    : []
+  return date === '' ? { date: '', keys: [] } : { date, keys }
 }
 
 function normalizeCustomReminders(value: unknown): CompanionSettings['customReminders'] {
@@ -203,5 +213,6 @@ export function normalizeCompanionSettings(raw: unknown): CompanionSettings {
       ? Array.from(new Set(raw['extraCreatures'].filter(isCreatureId))).slice(0, MAX_EXTRA_CREATURES)
       : [],
     progress: normalizeProgress(raw['progress']),
+    doneToday: normalizeDoneToday(raw['doneToday']),
   }
 }
