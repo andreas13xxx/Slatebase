@@ -52,14 +52,37 @@ const FORBIDDEN: readonly RegExp[] = [
 ]
 
 /**
+ * Whether the text opens with the `<svg` element, after at most an XML prolog,
+ * whitespace and comments. A plain scan instead of one nested regex: linear in
+ * the text, so a crafted file cannot make the check run for long.
+ */
+function startsWithSvg(svg: string): boolean {
+  let i = 0
+  const skipSpace = (): void => { while (i < svg.length && /\s/.test(svg.charAt(i))) i++ }
+  if (svg.startsWith('<?xml')) {
+    const end = svg.indexOf('?>')
+    if (end < 0) return false
+    i = end + 2
+  }
+  skipSpace()
+  while (svg.startsWith('<!--', i)) {
+    const end = svg.indexOf('-->', i + 4)
+    if (end < 0) return false
+    i = end + 3
+    skipSpace()
+  }
+  return /^<svg[\s>]/i.test(svg.slice(i, i + 5))
+}
+
+/**
  * Checks a drawing and returns it, or null when it is too big, not an SVG or
  * contains anything that could run code or load something from elsewhere.
  */
 export function sanitizeCreatureSvg(text: string): string | null {
   if (text.length === 0 || text.length > CUSTOM_CREATURE_MAX_CHARS) return null
   const svg = text.trim()
-  if (!/^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(svg)) return null
-  if (!/<\/svg>\s*$/i.test(svg)) return null
+  if (!startsWithSvg(svg)) return null
+  if (!svg.toLowerCase().endsWith('</svg>')) return null
   if (FORBIDDEN.some((re) => re.test(svg))) return null
   return svg
 }
