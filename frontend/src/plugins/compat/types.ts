@@ -168,13 +168,7 @@ export interface TFolder {
  */
 export type TAbstractFile = TFile | TFolder;
 
-/** Frontmatter value (obsidian.d.ts 1.14). */
-export type FrontmatterValue =
-  | string | number | boolean | undefined | null
-  | { [key: string]: FrontmatterValue }
-  | Array<FrontmatterValue>;
-
-/** Sidedock selector (1.14): 'primary' = left, 'secondary' = right. */
+/** Sidedock selector (obsidian.d.ts): 'primary' = left, 'secondary' = right. */
 export type Side = 'primary' | 'secondary' | 'left' | 'right';
 
 // ─── Metadata Cache types ──────────────────────────────────────────────────────

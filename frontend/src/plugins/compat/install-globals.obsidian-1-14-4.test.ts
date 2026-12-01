@@ -8,26 +8,18 @@ type Ctor = new (...a: unknown[]) => Record<string, unknown>
 const g = (n: string): Ctor => (window.obsidian as unknown as Record<string, Ctor>)[n]!
 
 describe('obsidian.d.ts 1.14.4 gaps', () => {
-  it('TExternalFile extends TFile and has getRealPath()', () => {
+  it('TExternalFile extends TFile; getRealPath() is an honest stub returning an empty string', () => {
     const f = new (g('TExternalFile'))() as { path: string; getRealPath(): string }
     f.path = 'x/y.txt'
     expect(f instanceof (g('TFile') as never)).toBe(true)
-    expect(f.getRealPath()).toBe('x/y.txt')
+    expect(f.getRealPath()).toBe('')
   })
 
-  it('Modal.onHistoryBack closes by default and is overridable', () => {
-    const Modal = g('Modal')
-    const m = new Modal({}) as { close(): void; onHistoryBack(): void }
+  it('Modal.onHistoryBack closes by default', () => {
+    const m = new (g('Modal'))({}) as { close(): void; onHistoryBack(): void }
     const close = vi.spyOn(m, 'close')
     m.onHistoryBack()
     expect(close).toHaveBeenCalled()
-    class Own extends (Modal as never as new (a: unknown) => { onHistoryBack(): void }) {
-      called = false
-      onHistoryBack() { this.called = true }
-    }
-    const o = new Own({})
-    o.onHistoryBack()
-    expect(o.called).toBe(true)
   })
 
   it('Menu.onHistoryBack closes the menu', () => {
@@ -44,15 +36,41 @@ describe('obsidian.d.ts 1.14.4 gaps', () => {
     expect(close).toHaveBeenCalled()
   })
 
-  it('ensureSideLeaf maps primary->left and secondary->right', async () => {
-    const ws = new WorkspaceShim()
-    vi.spyOn(ws, 'getLeavesOfType').mockReturnValue([])
-    const left = vi.spyOn(ws, 'getLeftLeaf').mockReturnValue({ setViewState: async () => {} } as never)
-    const right = vi.spyOn(ws, 'getRightLeaf').mockReturnValue({ setViewState: async () => {} } as never)
-    vi.spyOn(ws, 'revealLeaf').mockImplementation(() => {})
-    await ws.ensureSideLeaf('v', 'primary')
-    expect(left).toHaveBeenCalledTimes(1)
-    await ws.ensureSideLeaf('v', 'secondary')
-    expect(right).toHaveBeenCalledTimes(1)
+  describe('ensureSideLeaf side mapping', () => {
+    function setup(existing: unknown[] = []) {
+      const ws = new WorkspaceShim()
+      vi.spyOn(ws, 'getLeavesOfType').mockReturnValue(existing as never)
+      const left = vi.spyOn(ws, 'getLeftLeaf').mockReturnValue({ setViewState: async () => {} } as never)
+      const right = vi.spyOn(ws, 'getRightLeaf').mockReturnValue({ setViewState: async () => {} } as never)
+      vi.spyOn(ws, 'revealLeaf').mockImplementation(() => {})
+      return { ws, left, right }
+    }
+
+    it.each(['left', 'primary'] as const)('%s creates the leaf in the left sidebar', async (side) => {
+      const { ws, left, right } = setup()
+      await ws.ensureSideLeaf('v', side)
+      expect(left).toHaveBeenCalledTimes(1)
+      expect(right).not.toHaveBeenCalled()
+    })
+
+    it.each(['right', 'secondary'] as const)('%s creates the leaf in the right sidebar', async (side) => {
+      const { ws, left, right } = setup()
+      await ws.ensureSideLeaf('v', side)
+      expect(right).toHaveBeenCalledTimes(1)
+      expect(left).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['primary', 'left-sidebar'],
+      ['left', 'left-sidebar'],
+      ['secondary', 'right-sidebar'],
+      ['right', 'right-sidebar'],
+    ] as const)('%s reuses an existing leaf in %s', async (side, location) => {
+      const leaf = { location }
+      const { ws, left, right } = setup([leaf])
+      expect(await ws.ensureSideLeaf('v', side)).toBe(leaf)
+      expect(left).not.toHaveBeenCalled()
+      expect(right).not.toHaveBeenCalled()
+    })
   })
 })

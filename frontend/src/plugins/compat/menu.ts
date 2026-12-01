@@ -430,7 +430,7 @@ export class Menu {
     })
   }
 
-  /** HistoryHandler (1.14): back gesture/button; default closes the menu. */
+  /** HistoryHandler: default closes the menu. Nothing in Slatebase calls it yet; plugins may. */
   onHistoryBack(): void { this.close() }
 
   close(): void {

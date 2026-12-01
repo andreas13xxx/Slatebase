@@ -598,7 +598,7 @@ export function registerFallbackShims(): void {
     constructor(containerEl?: HTMLElement) { super(); this.containerEl = containerEl }
   })
 
-  const Modal = (peek('Modal') ?? class { open(): void {} close(): void {} onOpen(): void {} onClose(): void {} }) as new (
+  const Modal = (peek('Modal') ?? class { open(): void {} close(): void {} onOpen(): void {} onClose(): void {} onHistoryBack(): void {} }) as new (
     ...args: unknown[]
   ) => object
   set('ConfirmationModal', class FallbackConfirmationModal extends Modal {})

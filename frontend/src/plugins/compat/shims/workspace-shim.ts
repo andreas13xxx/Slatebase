@@ -711,6 +711,8 @@ export class WorkspaceShim implements IWorkspaceShim {
     side: Side,
     options?: { active?: boolean; reveal?: boolean; split?: boolean; state?: Record<string, unknown> },
   ): Promise<WorkspaceLeaf> {
+    // shortcut: 'primary'/'secondary' always map to left/right; real Obsidian mirrors them in RTL
+    // layouts, Slatebase has no mirrored sidebar. Upgrade if RTL layouts are added.
     const isLeft = side === 'left' || side === 'primary';
     const location = isLeft ? 'left-sidebar' : 'right-sidebar';
     const existing = this.getLeavesOfType(viewType).find(l => l.location === location);
