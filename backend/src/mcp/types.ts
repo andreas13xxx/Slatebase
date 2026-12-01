@@ -84,6 +84,11 @@ export interface McpTokenContext {
   tokenId: string
   /** User-chosen name of the token. */
   tokenName: string
+  /**
+   * Rights granted by an OAuth approval. Absent for manually created tokens, which carry the
+   * user's full rights. For OAuth, `tokenId` is the grant ID (stable across token renewals).
+   */
+  scope?: readonly ('mcp:read' | 'mcp:write')[]
 }
 
 /**

@@ -28,6 +28,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
   const [clearPassword, setClearPassword] = useState(false)
   const [mailBaseUrl, setMailBaseUrl] = useState('')
   const [passkeyRpId, setPasskeyRpId] = useState('')
+  const [oauthIssuerUrl, setOauthIssuerUrl] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveMessage, setSaveMessage] = useState<Message | null>(null)
 
@@ -40,6 +41,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
     setSmtp(next.smtp)
     setMailBaseUrl(next.mailBaseUrl)
     setPasskeyRpId(next.passkeyRpId)
+    setOauthIssuerUrl(next.oauthIssuerUrl ?? '')
     setSmtpPassword('')
     setClearPassword(false)
   }
@@ -62,6 +64,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
         smtp: { ...smtp, port: Number(smtp.port) },
         mailBaseUrl,
         passkeyRpId: passkeyRpId.trim(),
+        oauthIssuerUrl: oauthIssuerUrl.trim(),
         ...(password !== undefined ? { smtpPassword: password } : {}),
       })
       apply(next)
@@ -183,6 +186,27 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
           />
           <p className="account-field-hint">{t('account.admin.passkeyRpIdHint')}</p>
           <p className="account-field-hint">{t('account.admin.origins', { origins: view.allowedOrigins.join(', ') })}</p>
+        </div>
+
+        <div className="account-field">
+          <label htmlFor="acct-oauth-issuer">{t('account.admin.oauthIssuer')}</label>
+          <input
+            id="acct-oauth-issuer"
+            value={oauthIssuerUrl}
+            maxLength={2048}
+            placeholder="https://slate.example.org"
+            autoComplete="off"
+            onChange={(e) => setOauthIssuerUrl(e.target.value)}
+          />
+          <p className="account-field-hint">{t('account.admin.oauthIssuerHint')}</p>
+          <p className="account-field-hint">
+            {!view.resolvedOAuthIssuer
+              ? t('account.admin.oauthIssuerNone')
+              : t('account.admin.oauthIssuerResolved', { url: `${view.resolvedOAuthIssuer}/api/v1/mcp` })}
+          </p>
+          {oauthIssuerUrl.trim() !== (view.oauthIssuerUrl ?? '') && (
+            <p className="account-field-hint" role="status">{t('account.admin.oauthIssuerWarning')}</p>
+          )}
         </div>
 
         <div className="account-form-actions">

@@ -132,6 +132,27 @@ describe('featureRoutes', () => {
       expect(service.setEnabled).toHaveBeenCalledWith('chat', false)
     })
 
+    it('calls onToggled only when the state really changed, and survives a failing hook', async () => {
+      const service = createMockFeatureToggleService({
+        setEnabled: vi.fn().mockReturnValue({ name: 'mcp-oauth', enabled: false, restartRequired: false }),
+        get: vi.fn().mockReturnValue({ name: 'mcp-oauth', enabled: true, type: 'hot', description: 'OAuth' }),
+      })
+      const onToggled = vi.fn().mockRejectedValue(new Error('hook failed'))
+      const app = createAdminApp({ featureToggleService: service, onToggled })
+      const put = (enabled: boolean) => app.request('/features/mcp-oauth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+
+      expect((await put(false)).status).toBe(200)
+      expect(onToggled).toHaveBeenCalledWith('mcp-oauth', false, 'admin-user-1')
+
+      onToggled.mockClear()
+      expect((await put(true)).status).toBe(200) // already enabled in the mocked state: no change
+      expect(onToggled).not.toHaveBeenCalled()
+    })
+
     it('should create an audit log entry on toggle change', async () => {
       const result: FeatureToggleUpdateResult = { name: 'mcp', enabled: true, restartRequired: false }
       const service = createMockFeatureToggleService({

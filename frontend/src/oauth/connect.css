@@ -1,0 +1,102 @@
+/* MCP OAuth consent page and the "connected apps" list. */
+
+.connect-card {
+  max-width: 460px;
+}
+
+.connect-lead {
+  margin: 4px 0 8px;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.connect-host {
+  font-weight: 500;
+}
+
+.connect-rights {
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connect-rights legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.connect-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.connect-deny,
+.connect-link {
+  padding: 8px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.connect-deny:hover:not(:disabled),
+.connect-link:hover {
+  background: var(--bg-elevated);
+}
+
+.connect-deny:disabled {
+  opacity: 1;
+  color: var(--text-subtle);
+  cursor: not-allowed;
+}
+
+.connect-link {
+  margin-right: 8px;
+}
+
+.connected-apps-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connected-apps-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.connected-apps-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.connected-apps-name {
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.connected-apps-detail {
+  font-size: 12px;
+  color: var(--text-subtle);
+}

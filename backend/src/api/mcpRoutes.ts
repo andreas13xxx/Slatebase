@@ -35,7 +35,20 @@ export interface McpRouteDependencies {
    * MCP clients send no `Origin` and are unaffected).
    */
   allowedOrigins: readonly string[]
+  /**
+   * Validates an OAuth access token (prefix `slo_`). Throws McpAuthenticationError when invalid.
+   * Optional — without it only manually created tokens are accepted.
+   */
+  validateOAuthToken?: (rawToken: string) => Promise<McpTokenContext>
+  /**
+   * Resolves the URL of the OAuth protected-resource metadata for the `WWW-Authenticate` header
+   * of a 401. Returns null while OAuth is unavailable; the header then carries no pointer.
+   */
+  getResourceMetadataUrl?: () => Promise<string | null>
 }
+
+/** Prefix of OAuth access tokens; manually created tokens are plain hex and never start with it. */
+export const OAUTH_ACCESS_TOKEN_PREFIX = 'slo_'
 
 // ─── Raw HTTP Handler (bypasses Hono to avoid double-response) ───────────────
 
@@ -52,7 +65,7 @@ export type McpHttpHandler = (req: IncomingMessage, res: ServerResponse) => Prom
  * @returns A raw HTTP handler function, or null if MCP is disabled.
  */
 export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthenticated?: (userId: string) => void }): McpHttpHandler | null {
-  const { tokenService, rateLimiter, serverFactory, logger, onAuthenticated, allowedOrigins } = deps
+  const { tokenService, rateLimiter, serverFactory, logger, onAuthenticated, allowedOrigins, validateOAuthToken, getResourceMetadataUrl } = deps
 
   /** In-memory map of active sessions for this handler. */
   const httpSessions = new Map<string, {
@@ -70,19 +83,40 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     return token
   }
 
+  /**
+   * Answers 401 with a `WWW-Authenticate` challenge. While OAuth is available it points at the
+   * protected-resource metadata, which is how an MCP client (Claude) finds the authorization
+   * server. Must be a real 401: clients ignore the header on a 200.
+   */
+  async function sendUnauthorized(res: ServerResponse): Promise<void> {
+    let challenge = 'Bearer'
+    if (getResourceMetadataUrl !== undefined) {
+      try {
+        const url = await getResourceMetadataUrl()
+        if (url !== null) challenge = `Bearer resource_metadata="${url}", scope="mcp:read mcp:write"`
+      } catch (err) {
+        logger.warn('MCP resource metadata lookup failed', { error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    res.writeHead(401, { 'Content-Type': 'application/json', 'WWW-Authenticate': challenge })
+    res.end(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid or missing API token', timestamp: new Date().toISOString() }))
+  }
+
   async function authenticate(req: IncomingMessage, res: ServerResponse): Promise<McpTokenContext | null> {
     const rawToken = extractToken(req)
     if (rawToken === null) {
-      res.writeHead(401, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid or missing API token', timestamp: new Date().toISOString() }))
+      await sendUnauthorized(res)
       return null
     }
     try {
+      if (rawToken.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)) {
+        if (validateOAuthToken === undefined) throw new McpAuthenticationError('INVALID_TOKEN')
+        return await validateOAuthToken(rawToken)
+      }
       return await tokenService.validateToken(rawToken)
     } catch (err) {
       if (err instanceof McpAuthenticationError) {
-        res.writeHead(401, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid or missing API token', timestamp: new Date().toISOString() }))
+        await sendUnauthorized(res)
         return null
       }
       throw err
@@ -221,7 +255,7 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
           }
         }
 
-        const server = serverFactory.createServer()
+        const server = serverFactory.createServer(tokenContext)
         // StreamableHTTPServerTransport's `onclose` accessor types as `(() => void) | undefined`
         // (it can be cleared), which exactOptionalPropertyTypes treats as incompatible with
         // Transport's plain `onclose?: () => void` — a structural-typing false positive, not a

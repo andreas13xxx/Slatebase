@@ -51,7 +51,7 @@ export interface IWorkspaceShim {
   /** Get-or-create a leaf of the given view type in a sidebar (since 1.7.2). */
   ensureSideLeaf(
     viewType: string,
-    side: 'left' | 'right',
+    side: Side,
     options?: { active?: boolean; reveal?: boolean; split?: boolean; state?: Record<string, unknown> },
   ): Promise<WorkspaceLeaf>;
   /** Returns the currently active leaf, or null if none is active. */
@@ -167,6 +167,9 @@ export interface TFolder {
  * TAbstractFile — Union of TFile and TFolder.
  */
 export type TAbstractFile = TFile | TFolder;
+
+/** Sidedock selector (obsidian.d.ts): 'primary' = left, 'secondary' = right. */
+export type Side = 'primary' | 'secondary' | 'left' | 'right';
 
 // ─── Metadata Cache types ──────────────────────────────────────────────────────
 

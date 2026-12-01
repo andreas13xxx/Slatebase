@@ -26,6 +26,12 @@ interface ApiError {
 export interface FeatureRouteDeps {
   featureToggleService: IFeatureToggleService
   auditService?: IAuditService
+  /**
+   * Called after a toggle actually changed state. Lets a feature end what it granted while it
+   * was on (e.g. `mcp-oauth` revokes every OAuth grant when switched off). Failures are logged
+   * by the caller's hook, never turn the toggle change into an error.
+   */
+  onToggled?: (featureName: string, enabled: boolean, userId: string) => Promise<void>
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -112,6 +118,14 @@ export function createAdminFeatureRoutes(deps: FeatureRouteDeps): Hono {
           success: true,
           details: JSON.stringify({ oldEnabled, newEnabled: enabled }),
         })
+      }
+
+      if (deps.onToggled !== undefined && oldState !== undefined && oldState.enabled !== enabled) {
+        try {
+          await deps.onToggled(featureName, enabled, (c.get('session') as SessionContext).userId)
+        } catch {
+          // The toggle itself succeeded; the hook reports its own failures.
+        }
       }
 
       return c.json(result, 200)

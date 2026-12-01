@@ -59,6 +59,8 @@ src/
 │   ├── mcpRoutes.ts      — MCP Streamable HTTP transport endpoint (Bearer token auth)
 │   ├── mcpTokenRoutes.ts — MCP token CRUD routes (session auth)
 │   ├── mcpWellKnownRoute.ts — .well-known/mcp.json discovery endpoint (public)
+│   ├── oauthMetadataRoutes.ts — `/.well-known/oauth-protected-resource` (+ path-suffix variant) and `/.well-known/oauth-authorization-server`; public, CORS-open (see the Origin callback in `index.ts`), 404 while OAuth is unavailable
+│   ├── oauthRoutes.ts        — `/api/v1/oauth/register|token|revoke` (called by the MCP client, no session — listed in `isPublicAuthPath`, own per-IP limits, 16 KB body limit) and `authorize/request`, `authorize/decision`, `grants` for the consent page (session + CSRF); the `authorization_endpoint` is the SPA page `/connect`
 │   ├── graphRoutes.ts    — Graph API routes (GET graph, GET graph/meta, GET backlinks, GET tags)
 │   ├── client-ip.ts     — Centralized client IP extraction with trusted proxy support
 │   ├── request-id.ts   — Request-ID middleware (X-Request-Id header, UUID generation)
@@ -137,6 +139,14 @@ src/
 │   ├── tool-handlers-link-index.test.ts — Unit tests for the MCP tool handlers' linkIndexHook wiring
 │   ├── tool-handlers-link-migration.test.ts — Unit tests for move_file/rename_file Link-Migration wiring
 │   └── server-factory.ts — McpServerFactory (creates configured McpServer instance)
+├── oauth/                    — OAuth authorization server for the MCP endpoint (toggle `mcp-oauth`). Spec: `.kiro/specs/mcp-oauth/`.
+│   ├── types.ts              — OAuthClient, OAuthGrant (one per user+app, stable across token renewals), scopes `mcp:read`/`mcp:write`
+│   ├── errors.ts             — OAuthError (RFC 6749 code + HTTP status)
+│   ├── validation.ts         — isAllowedRedirectUri/redirectUriMatches (exact match, https or http loopback, loopback port may differ), scope parsing, PKCE S256 check, Zod bodies
+│   ├── issuer.ts             — resolveOAuthIssuer (admin setting, must be an allowed secure origin, never from a header), buildOAuthUrls, createOAuthAvailability (the one definition of "OAuth is usable")
+│   ├── oauth-store.ts        — OAuthStore: clients + grants as JSON files (`data/mcp/oauth/`), full copy in memory, token-hash index (current and rotated-out refresh hashes); an unreadable file is skipped, never treated as revoked
+│   ├── code-store.ts         — AuthorizationCodeStore: in-memory, single-use, 60 s; remembers redeemed codes to revoke the grant on a second redemption
+│   └── oauth-service.ts      — OAuthService: registerClient (same name+URIs returns the existing client), describeAuthorization (fatal vs redirectable errors), decide, exchangeCode, refresh (rotation under a per-grant lock, 10 s retry grace, replay revokes), revoke, validateAccessToken (`tokenId` = grantId), cleanup
 ├── search/
 │   ├── index.ts              — Barrel export for search module
 │   ├── types.ts              — ISearchService, IReplaceService, SearchResponse, SearchHit, etc.
@@ -386,6 +396,7 @@ src/
 │   ├── imageResize.ts    — `resizeImageToDataUrl()`: centre-crops a picked/pasted image to a square, draws it into a 128×128 `<canvas>`, exports a WebP data URL (PNG fallback) and rejects a result over the backend's ~256 KB avatar-data limit (`ImageResizeError`). Backs the avatar image upload/paste; `imageBlobFromClipboard()` pulls the first image out of a paste event
 │   ├── dicebear.ts       — Pure DiceBear URL builder for the avatar gallery: `dicebearUrl(style, seed)` → `https://api.dicebear.com/9.x/<style>/svg?seed=…` (host pinned to match the backend `avatarDicebear` allowlist), a curated `DICEBEAR_STYLES` list and `dicebearSeeds()` for stable per-user seeds. No network — the gallery loads each URL via `<img>`, keeping DiceBear off the fetch/CSP surface
 ├── account/                  — Frontend of passkeys and mail recovery. accountApi.ts (fetch client for the public and signed-in account endpoints; separate from ApiClient because most calls run before a session exists), passkeyClient.ts (@simplewebauthn/browser wrapper, conditional UI), SecuritySection.tsx (Settings → Security: address + passkeys), AdminAccountSettingsSection.tsx (SMTP, link base, shared rpId; rendered under Server configuration), ResetPasswordPage / VerifyEmailPage (landing pages of mailed links at `/reset-password` and `/verify-email`; token read from the URL fragment and removed from the address bar; App.tsx renders them before the auth gate)
+├── oauth/                — MCP OAuth consent flow. `pendingConnect.ts` (captures `/connect?…` before the first render into `sessionStorage`, 10 min, re-parsed on read; same pattern as deep links), `ConnectPage.tsx` (consent: read always, write opt-in and only if requested, follows only the server's http(s) redirect), `ConnectedApps.tsx` ("Connected apps" in the MCP tokens page, hidden while OAuth is unavailable and nothing is connected), `oauthApi.ts`, `safeRedirect.ts`. `AuthGuard` in `App.tsx` renders `ConnectPage` after the login gate while a request is pending
 ├── canvas/
 │   ├── index.ts          — Barrel export (parser, serializer, types)
 │   ├── types.ts          — CanvasDocument, CanvasNode (Text/File/Link/Group), CanvasEdge, parse result types

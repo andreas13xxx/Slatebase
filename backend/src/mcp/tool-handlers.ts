@@ -117,6 +117,16 @@ async function runLinkMigration(
   return failures.length > 0 ? failures : undefined
 }
 
+/**
+ * Returns an MCP error result if the session's OAuth scope lacks `mcp:write`, else null.
+ * Checked in addition to the vault-level `checkWriteAccess`, never instead of it.
+ */
+function writeScopeError(deps: ToolHandlerDeps): ReturnType<typeof mcpToolError> | null {
+  const scope = deps.getScope?.()
+  if (scope === undefined || scope.includes('mcp:write')) return null
+  return mcpToolError(MCP_ERROR_ACCESS_DENIED, 'Access denied: this connection was granted read-only access')
+}
+
 // ─── Tool Registration ───────────────────────────────────────────────────────
 
 /**
@@ -129,6 +139,11 @@ export interface ToolHandlerDeps {
   mcpConfig: McpConfig
   /** Returns the userId for the current MCP session. */
   getUserId: () => string
+  /**
+   * Returns the OAuth scope of the current MCP session, or undefined for a manually created
+   * token (full rights of the user). A session without `mcp:write` cannot use the write tools.
+   */
+  getScope?: () => readonly string[] | undefined
   /**
    * Optional — when set, move_file/rename_file rewrite wikilinks elsewhere in
    * the vault that pointed at the old path (Link-Migration), mirroring the
@@ -611,6 +626,10 @@ function registerWriteFile(server: McpServer, deps: ToolHandlerDeps): void {
       try {
         const userId = deps.getUserId()
 
+        // OAuth scope first (read-only grants), then the vault-level permission
+        const scopeError = writeScopeError(deps)
+        if (scopeError !== null) return scopeError
+
         // Check write access
         try {
           await deps.vaultAccessControl.checkWriteAccess(args.vaultId, userId)
@@ -695,6 +714,10 @@ function registerCreateDirectory(server: McpServer, deps: ToolHandlerDeps): void
       try {
         const userId = deps.getUserId()
 
+        // OAuth scope first (read-only grants), then the vault-level permission
+        const scopeError = writeScopeError(deps)
+        if (scopeError !== null) return scopeError
+
         // Check write access
         try {
           await deps.vaultAccessControl.checkWriteAccess(args.vaultId, userId)
@@ -752,6 +775,10 @@ function registerDeleteFile(server: McpServer, deps: ToolHandlerDeps): void {
     async (args) => {
       try {
         const userId = deps.getUserId()
+
+        // OAuth scope first (read-only grants), then the vault-level permission
+        const scopeError = writeScopeError(deps)
+        if (scopeError !== null) return scopeError
 
         // Check write access
         try {
@@ -814,6 +841,10 @@ function registerMoveFile(server: McpServer, deps: ToolHandlerDeps): void {
     async (args) => {
       try {
         const userId = deps.getUserId()
+
+        // OAuth scope first (read-only grants), then the vault-level permission
+        const scopeError = writeScopeError(deps)
+        if (scopeError !== null) return scopeError
 
         // Check write access
         try {
@@ -898,6 +929,10 @@ function registerRenameFile(server: McpServer, deps: ToolHandlerDeps): void {
     async (args) => {
       try {
         const userId = deps.getUserId()
+
+        // OAuth scope first (read-only grants), then the vault-level permission
+        const scopeError = writeScopeError(deps)
+        if (scopeError !== null) return scopeError
 
         // Check write access
         try {
