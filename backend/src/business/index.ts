@@ -718,8 +718,9 @@ export class VaultService implements IVaultService {
   /**
    * Deletes a vault by its ID.
    * 1. Verifies the vault exists (throws VaultNotFoundError if not)
-   * 2. Removes the vault storage directory recursively
-   * 3. Only after successful directory removal: removes entry from VaultRegistry and VaultManager
+   * 2. Stops serving the vault (VaultManager) so late writes are rejected, not recreating the directory
+   * 3. Removes the vault storage directory recursively (on failure the vault is served again)
+   * 4. Only after successful directory removal: removes entry from VaultRegistry
    *
    * Atomicity guarantees:
    * - On filesystem failure: do NOT remove from registry, throw error
@@ -737,17 +738,22 @@ export class VaultService implements IVaultService {
 
     const storagePath = vault.info.path
 
-    // 2. Remove vault storage directory recursively
+    // 2. Stop serving the vault BEFORE touching the disk: a client (e.g. a running plugin) that keeps
+    // writing would otherwise recreate the directory right after it was removed.
+    this.vaultManager.removeVault(vaultId)
+
+    // 3. Remove vault storage directory recursively
     try {
       await fs.rm(storagePath, { recursive: true, force: true })
     } catch (error) {
-      // On filesystem failure: do NOT remove from registry
+      // On filesystem failure: do NOT remove from registry, serve the vault again
+      this.vaultManager.addVault(vault)
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to remove vault directory', { vaultId, path: storagePath, error: message })
       throw new StorageError(`Failed to remove vault storage directory: ${message}`)
     }
 
-    // 3. Only after successful directory removal: remove from registry and manager
+    // 4. Only after successful directory removal: remove from registry
     try {
       await this.registry.removeEntry(vaultId)
     } catch (error) {
@@ -757,8 +763,6 @@ export class VaultService implements IVaultService {
         error: error instanceof Error ? error.message : String(error),
       })
     }
-
-    this.vaultManager.removeVault(vaultId)
 
     this.logger.info('Vault deleted', { vaultId, path: storagePath })
   }
