@@ -129,7 +129,7 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 
 - Each user can have up to **10 active tokens**
 - Tokens expire after the configured period (7–365 days, default: 90)
-- Tokens can be revoked immediately via the web UI or API
+- Tokens can be revoked immediately via the web UI or API; revoked tokens can be removed from the list ("Remove revoked")
 - Token usage is logged (last used timestamp visible in token list)
 - Tokens are automatically invalidated when a user is deleted or suspended
 
@@ -173,6 +173,7 @@ MCP is controlled by the `mcp` feature toggle, a `cold` toggle (requires a serve
 | GET | `/api/v1/mcp/tokens` | Session | List user's API tokens |
 | POST | `/api/v1/mcp/tokens` | Session + CSRF | Create new API token |
 | DELETE | `/api/v1/mcp/tokens/:tokenId` | Session + CSRF | Revoke a token |
+| DELETE | `/api/v1/mcp/tokens/revoked` | Session + CSRF | Delete all revoked tokens of the user (`{ removed }`) |
 | GET | `/.well-known/mcp.json` | None | MCP discovery metadata |
 | GET | `/.well-known/oauth-protected-resource` | None | OAuth resource metadata (RFC 9728); 404 while OAuth is unavailable |
 | GET | `/.well-known/oauth-authorization-server` | None | OAuth server metadata (RFC 8414) |

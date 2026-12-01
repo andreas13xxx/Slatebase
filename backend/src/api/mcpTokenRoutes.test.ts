@@ -30,6 +30,7 @@ function createMockTokenService(overrides: Partial<IMcpTokenService> = {}): IMcp
     listTokens: async (): Promise<ApiTokenInfo[]> => [],
     revokeToken: async () => {},
     invalidateAllForUser: async () => {},
+    purgeRevoked: async () => 0,
     recordUsage: () => {},
     ...overrides,
   }
@@ -188,6 +189,32 @@ describe('MCP Token Routes — Input Validation', () => {
 
       const body = await res.json() as { code: string }
       expect(body.code).toBe('UNAUTHORIZED')
+    })
+  })
+
+  describe('DELETE /mcp/tokens/revoked', () => {
+    it('purges the revoked tokens of the session user and returns the count', async () => {
+      let purgedFor: string | undefined
+      const app = createTestApp({
+        tokenService: createMockTokenService({
+          purgeRevoked: async (userId: string) => {
+            purgedFor = userId
+            return 3
+          },
+        }),
+      })
+
+      const res = await app.request('/mcp/tokens/revoked', { method: 'DELETE' })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ removed: 3 })
+      expect(purgedFor).toBe('user-1')
+    })
+
+    it('returns 401 when not authenticated', async () => {
+      const app = createTestApp({ session: null })
+
+      const res = await app.request('/mcp/tokens/revoked', { method: 'DELETE' })
+      expect(res.status).toBe(401)
     })
   })
 

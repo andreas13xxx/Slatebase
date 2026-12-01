@@ -777,6 +777,8 @@ export interface IApiClient {
   createMcpToken(name: string, expiryDays: number): Promise<McpTokenCreateResult>
   /** Revoke an MCP token by ID. */
   revokeMcpToken(tokenId: string): Promise<void>
+  /** Delete all revoked MCP tokens of the current user. Returns how many were removed. */
+  purgeRevokedMcpTokens(): Promise<{ removed: number }>
 
   // --- Graph methods ---
   /** Get the full knowledge graph for a vault (optionally including tags/properties). */
@@ -1342,6 +1344,11 @@ export class ApiClient implements IApiClient {
   /** Revoke an API token by ID. */
   async revokeMcpToken(tokenId: string): Promise<void> {
     await this.request<void>('DELETE', `/api/v1/mcp/tokens/${tokenId}`)
+  }
+
+  /** Delete all revoked API tokens of the current user. */
+  async purgeRevokedMcpTokens(): Promise<{ removed: number }> {
+    return this.request<{ removed: number }>('DELETE', '/api/v1/mcp/tokens/revoked')
   }
 
   // --- Graph methods ---

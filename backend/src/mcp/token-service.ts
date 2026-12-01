@@ -27,6 +27,9 @@ export interface IMcpTokenService {
   /** Invalidate all tokens for a user (on account deletion/suspension). */
   invalidateAllForUser(userId: string): Promise<void>
 
+  /** Delete all revoked tokens of a user from storage. Returns how many were removed. */
+  purgeRevoked(userId: string): Promise<number>
+
   /** Update lastUsedAt timestamp for a token (fire-and-forget). */
   recordUsage(tokenId: string): void
 }
@@ -266,6 +269,39 @@ export class McpTokenService implements IMcpTokenService {
   async invalidateAllForUser(userId: string): Promise<void> {
     await this.tokenStore.invalidateAllForUser(userId)
     this.logger.info('All MCP tokens invalidated for user', { userId })
+  }
+
+  /**
+   * Delete all revoked tokens of a user. Active and expired tokens stay.
+   * Revoked tokens cannot authenticate, so removing them changes no access.
+   *
+   * @param userId - The owner whose revoked tokens are removed.
+   * @returns The number of removed tokens.
+   */
+  async purgeRevoked(userId: string): Promise<number> {
+    const tokenIds = await this.tokenStore.getTokenIdsForUser(userId)
+    let removed = 0
+
+    for (const tokenId of tokenIds) {
+      const record = await this.tokenStore.findById(tokenId)
+      if (record === null || record.userId !== userId || record.revokedAt === null) continue
+      await this.tokenStore.deleteRecord(userId, tokenId)
+      removed++
+    }
+
+    if (removed > 0) {
+      this.auditService?.log({
+        userId,
+        action: 'CONFIG_CHANGED',
+        target: userId,
+        ipAddress: '0.0.0.0',
+        success: true,
+        details: JSON.stringify({ operation: 'mcp_tokens_purged', removed }),
+      })
+      this.logger.info('Revoked MCP tokens removed', { userId, removed })
+    }
+
+    return removed
   }
 
   /**
