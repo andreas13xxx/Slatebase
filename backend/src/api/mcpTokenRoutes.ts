@@ -6,7 +6,8 @@
  * Routes:
  * - GET    /  — List user's tokens
  * - POST   /  — Create new token
- * - DELETE  /revoked  — Remove all revoked tokens of the user
+ * - DELETE  /invalid  — Remove all revoked and expired tokens of the user
+ * - DELETE  /:tokenId/record  — Remove one revoked or expired token
  * - DELETE  /:tokenId  — Revoke a token
  */
 
@@ -118,16 +119,38 @@ export function createMcpTokenRoutes(deps: {
     }
   })
 
-  // DELETE /revoked — Remove all revoked tokens (registered before /:tokenId)
-  app.delete('/revoked', async (c: Context): Promise<Response> => {
+  // DELETE /invalid — Remove all revoked and expired tokens (registered before /:tokenId)
+  app.delete('/invalid', async (c: Context): Promise<Response> => {
     const session = c.get('session') as SessionContext | undefined
     if (session === undefined) {
       return c.json(createApiError('UNAUTHORIZED', 'Missing session context'), 401)
     }
 
     try {
-      const removed = await tokenService.purgeRevoked(session.userId)
+      const removed = await tokenService.purgeInvalid(session.userId)
       return c.json({ removed }, 200)
+    } catch (error) {
+      return handleTokenError(c, error, logger)
+    }
+  })
+
+  // DELETE /:tokenId/record — Remove one revoked or expired token
+  app.delete('/:tokenId/record', async (c: Context): Promise<Response> => {
+    const session = c.get('session') as SessionContext | undefined
+    if (session === undefined) {
+      return c.json(createApiError('UNAUTHORIZED', 'Missing session context'), 401)
+    }
+
+    const paramsParsed = tokenIdParamSchema.safeParse({ tokenId: c.req.param('tokenId') })
+    if (!paramsParsed.success) {
+      const firstError = paramsParsed.error.issues[0]
+      const message = firstError ? firstError.message : 'Invalid tokenId'
+      return c.json(createApiError('VALIDATION_ERROR', message), 400)
+    }
+
+    try {
+      await tokenService.removeInvalidToken(session.userId, paramsParsed.data.tokenId)
+      return c.body(null, 204)
     } catch (error) {
       return handleTokenError(c, error, logger)
     }

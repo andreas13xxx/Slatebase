@@ -25,7 +25,7 @@ export class TokenLimitError extends Error {
  */
 export class TokenValidationError extends Error {
   constructor(
-    public readonly code: 'NAME_EMPTY' | 'NAME_TOO_LONG' | 'NAME_DUPLICATE' | 'EXPIRY_INVALID',
+    public readonly code: 'NAME_EMPTY' | 'NAME_TOO_LONG' | 'NAME_DUPLICATE' | 'EXPIRY_INVALID' | 'TOKEN_STILL_ACTIVE',
     message: string
   ) {
     super(message)

@@ -6,6 +6,7 @@ import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { IMcpTokenService } from '../mcp/token-service.js'
 import type { ApiTokenInfo, TokenCreateResult, McpTokenContext } from '../mcp/types.js'
+import { TokenNotFoundError, TokenValidationError } from '../mcp/errors.js'
 import { createMcpTokenRoutes } from './mcpTokenRoutes.js'
 
 // ─── Mock Factories ──────────────────────────────────────────────────────────
@@ -30,7 +31,8 @@ function createMockTokenService(overrides: Partial<IMcpTokenService> = {}): IMcp
     listTokens: async (): Promise<ApiTokenInfo[]> => [],
     revokeToken: async () => {},
     invalidateAllForUser: async () => {},
-    purgeRevoked: async () => 0,
+    purgeInvalid: async () => 0,
+    removeInvalidToken: async () => {},
     recordUsage: () => {},
     ...overrides,
   }
@@ -192,19 +194,19 @@ describe('MCP Token Routes — Input Validation', () => {
     })
   })
 
-  describe('DELETE /mcp/tokens/revoked', () => {
-    it('purges the revoked tokens of the session user and returns the count', async () => {
+  describe('DELETE /mcp/tokens/invalid', () => {
+    it('purges the invalid tokens of the session user and returns the count', async () => {
       let purgedFor: string | undefined
       const app = createTestApp({
         tokenService: createMockTokenService({
-          purgeRevoked: async (userId: string) => {
+          purgeInvalid: async (userId: string) => {
             purgedFor = userId
             return 3
           },
         }),
       })
 
-      const res = await app.request('/mcp/tokens/revoked', { method: 'DELETE' })
+      const res = await app.request('/mcp/tokens/invalid', { method: 'DELETE' })
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ removed: 3 })
       expect(purgedFor).toBe('user-1')
@@ -213,7 +215,57 @@ describe('MCP Token Routes — Input Validation', () => {
     it('returns 401 when not authenticated', async () => {
       const app = createTestApp({ session: null })
 
-      const res = await app.request('/mcp/tokens/revoked', { method: 'DELETE' })
+      const res = await app.request('/mcp/tokens/invalid', { method: 'DELETE' })
+      expect(res.status).toBe(401)
+    })
+  })
+
+  describe('DELETE /mcp/tokens/:tokenId/record', () => {
+    it('removes one invalid token and returns 204', async () => {
+      let removed: [string, string] | undefined
+      const app = createTestApp({
+        tokenService: createMockTokenService({
+          removeInvalidToken: async (userId: string, tokenId: string) => {
+            removed = [userId, tokenId]
+          },
+        }),
+      })
+
+      const res = await app.request('/mcp/tokens/tok-9/record', { method: 'DELETE' })
+      expect(res.status).toBe(204)
+      expect(removed).toEqual(['user-1', 'tok-9'])
+    })
+
+    it('returns 400 for a token that is still active', async () => {
+      const app = createTestApp({
+        tokenService: createMockTokenService({
+          removeInvalidToken: async () => {
+            throw new TokenValidationError('TOKEN_STILL_ACTIVE', 'still active')
+          },
+        }),
+      })
+
+      const res = await app.request('/mcp/tokens/tok-9/record', { method: 'DELETE' })
+      expect(res.status).toBe(400)
+    })
+
+    it('returns 404 for an unknown token', async () => {
+      const app = createTestApp({
+        tokenService: createMockTokenService({
+          removeInvalidToken: async () => {
+            throw new TokenNotFoundError('tok-9')
+          },
+        }),
+      })
+
+      const res = await app.request('/mcp/tokens/tok-9/record', { method: 'DELETE' })
+      expect(res.status).toBe(404)
+    })
+
+    it('returns 401 when not authenticated', async () => {
+      const app = createTestApp({ session: null })
+
+      const res = await app.request('/mcp/tokens/tok-9/record', { method: 'DELETE' })
       expect(res.status).toBe(401)
     })
   })

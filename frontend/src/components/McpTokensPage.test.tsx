@@ -19,25 +19,48 @@ function token(overrides: Partial<McpTokenInfo>): McpTokenInfo {
 
 function createApi(tokens: McpTokenInfo[]) {
   const listMcpTokens = vi.fn().mockResolvedValue(tokens)
-  const purgeRevokedMcpTokens = vi.fn().mockResolvedValue({ removed: 1 })
+  const purgeInvalidMcpTokens = vi.fn().mockResolvedValue({ removed: 1 })
   const api = {
     listMcpTokens,
-    purgeRevokedMcpTokens,
+    purgeInvalidMcpTokens,
     getCsrfToken: () => 'csrf',
   } as unknown as IApiClient
-  return { api, listMcpTokens, purgeRevokedMcpTokens }
+  return { api, listMcpTokens, purgeInvalidMcpTokens }
 }
 
-describe('McpTokensPage — remove revoked tokens', () => {
-  it('hides the button when no token is revoked', async () => {
+describe('McpTokensPage — remove invalid tokens', () => {
+  it('hides the button when every token is active', async () => {
     const { api } = createApi([token({})])
     render(<McpTokensPage apiClient={api} />)
     await screen.findByText('Token')
     expect(screen.queryByRole('button', { name: 'Widerrufene entfernen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Entfernen' })).toBeNull()
+  })
+
+  it('shows the bulk button for an expired token too', async () => {
+    const { api } = createApi([token({ tokenId: 'e', name: 'Abgelaufen', status: 'expired' })])
+    render(<McpTokensPage apiClient={api} />)
+    expect(await screen.findByRole('button', { name: 'Widerrufene entfernen' })).toBeTruthy()
+  })
+
+  it('removes a single expired token via its row button', async () => {
+    const { api, listMcpTokens } = createApi([
+      token({ tokenId: 'a', name: 'Aktiv' }),
+      token({ tokenId: 'e', name: 'Abgelaufen', status: 'expired' }),
+    ])
+    const removeMcpToken = vi.fn().mockResolvedValue(undefined)
+    ;(api as unknown as { removeMcpToken: typeof removeMcpToken }).removeMcpToken = removeMcpToken
+    const user = userEvent.setup()
+    render(<McpTokensPage apiClient={api} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Entfernen' }))
+
+    await waitFor(() => expect(removeMcpToken).toHaveBeenCalledWith('e'))
+    await waitFor(() => expect(listMcpTokens).toHaveBeenCalledTimes(2))
   })
 
   it('removes revoked tokens after confirmation and reloads the list', async () => {
-    const { api, listMcpTokens, purgeRevokedMcpTokens } = createApi([
+    const { api, listMcpTokens, purgeInvalidMcpTokens } = createApi([
       token({ tokenId: 'a', name: 'Aktiv' }),
       token({ tokenId: 'b', name: 'Alt', status: 'revoked' }),
     ])
@@ -50,7 +73,7 @@ describe('McpTokensPage — remove revoked tokens', () => {
       Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === 'Widerrufene entfernen')!,
     )
 
-    await waitFor(() => expect(purgeRevokedMcpTokens).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(purgeInvalidMcpTokens).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(listMcpTokens).toHaveBeenCalledTimes(2))
   })
 })
