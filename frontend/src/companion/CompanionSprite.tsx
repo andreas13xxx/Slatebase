@@ -6,13 +6,16 @@
  * @module companion/CompanionSprite
  */
 
+import type { CompanionSettings } from '../api'
 import type { CompanionState } from './types'
 
 /** Props of {@link CompanionSprite}. */
 export interface CompanionSpriteProps {
-  creature: 'cat' | 'ghost'
+  creature: CompanionSettings['creature']
   state: CompanionState
   facing: 'left' | 'right'
+  /** Checked drawing (data URL) of a vault creature; without it a custom creature is drawn as the cat. */
+  customSrc?: string | null
 }
 
 function Cat({ closedEyes }: { closedEyes: boolean }) {
@@ -33,6 +36,81 @@ function Cat({ closedEyes }: { closedEyes: boolean }) {
         <path className="companion-nose" d="M30 31 L34 31 L32 33.5 Z" />
         <path className="companion-line" d="M32 33.5 Q29 37 26 35.5 M32 33.5 Q35 37 38 35.5" fill="none" />
         <path className="companion-line" d="M14 30 L23 31 M14 35 L23 34 M50 30 L41 31 M50 35 L41 34" fill="none" />
+      </g>
+    </>
+  )
+}
+
+function Dog({ closedEyes }: { closedEyes: boolean }) {
+  return (
+    <>
+      <path className="companion-tail" d="M46 48 C58 44 58 34 54 30" fill="none" strokeWidth="5" strokeLinecap="round" />
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="32" cy="46" rx="17" ry="12" />
+        <ellipse className="companion-belly" cx="32" cy="50" rx="9" ry="7" />
+        <rect className="companion-fill companion-paw companion-paw--a" x="19" y="54" width="8" height="7" rx="3" />
+        <rect className="companion-fill companion-paw companion-paw--b" x="37" y="54" width="8" height="7" rx="3" />
+      </g>
+      <g className="companion-head">
+        <ellipse className="companion-ear" cx="16" cy="24" rx="6" ry="11" />
+        <ellipse className="companion-ear" cx="48" cy="24" rx="6" ry="11" />
+        <circle className="companion-fill" cx="32" cy="26" r="15" />
+        <ellipse className="companion-belly" cx="32" cy="33" rx="8" ry="6" />
+        <Eyes closed={closedEyes} y={24} />
+        <ellipse className="companion-nose" cx="32" cy="30" rx="3.5" ry="2.5" />
+        <path className="companion-line" d="M32 32 L32 35 M28 36 Q32 39 36 36" fill="none" />
+      </g>
+    </>
+  )
+}
+
+function Owl({ closedEyes }: { closedEyes: boolean }) {
+  return (
+    <>
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="32" cy="38" rx="19" ry="21" />
+        <ellipse className="companion-belly" cx="32" cy="44" rx="12" ry="14" />
+        <path className="companion-line" d="M26 42 Q32 46 38 42 M26 49 Q32 53 38 49" fill="none" />
+        <rect className="companion-fill companion-paw companion-paw--a" x="22" y="57" width="7" height="5" rx="2" />
+        <rect className="companion-fill companion-paw companion-paw--b" x="35" y="57" width="7" height="5" rx="2" />
+      </g>
+      <g className="companion-head">
+        <path className="companion-fill" d="M14 20 L16 6 L27 14 Z" />
+        <path className="companion-fill" d="M50 20 L48 6 L37 14 Z" />
+        <circle className="companion-eye-ring" cx="24" cy="24" r="8" />
+        <circle className="companion-eye-ring" cx="40" cy="24" r="8" />
+        {closedEyes ? (
+          <g className="companion-eyes companion-eyes--closed">
+            <path className="companion-line" d="M20 24 Q24 27 28 24" fill="none" />
+            <path className="companion-line" d="M36 24 Q40 27 44 24" fill="none" />
+          </g>
+        ) : (
+          <g className="companion-eyes">
+            <circle className="companion-eye" cx="24" cy="24" r="3.5" />
+            <circle className="companion-eye" cx="40" cy="24" r="3.5" />
+          </g>
+        )}
+        <path className="companion-beak" d="M29 29 L35 29 L32 35 Z" />
+      </g>
+    </>
+  )
+}
+
+function Axolotl({ closedEyes }: { closedEyes: boolean }) {
+  return (
+    <>
+      <path className="companion-tail" d="M44 52 C58 54 60 44 56 38" fill="none" strokeWidth="6" strokeLinecap="round" />
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="32" cy="48" rx="18" ry="10" />
+        <ellipse className="companion-belly" cx="32" cy="51" rx="10" ry="6" />
+        <rect className="companion-fill companion-paw companion-paw--a" x="17" y="53" width="8" height="7" rx="3" />
+        <rect className="companion-fill companion-paw companion-paw--b" x="39" y="53" width="8" height="7" rx="3" />
+      </g>
+      <g className="companion-head">
+        <path className="companion-gill" d="M16 22 L6 16 M16 27 L5 27 M16 32 L6 38 M48 22 L58 16 M48 27 L59 27 M48 32 L58 38" />
+        <ellipse className="companion-fill" cx="32" cy="28" rx="17" ry="14" />
+        <Eyes closed={closedEyes} y={26} />
+        <path className="companion-line" d="M27 34 Q32 38 37 34" fill="none" />
       </g>
     </>
   )
@@ -72,8 +150,22 @@ function Eyes({ closed, y, ghost = false }: { closed: boolean; y: number; ghost?
 }
 
 /** One creature in one state. Decorative: hidden from assistive technology. */
-export function CompanionSprite({ creature, state, facing }: CompanionSpriteProps) {
+export function CompanionSprite({ creature, state, facing, customSrc = null }: CompanionSpriteProps) {
   const closedEyes = state === 'sleep'
+  if (customSrc !== null && creature.startsWith('custom-')) {
+    // A drawing from the vault is shown as an image only: a browser runs no script inside `<img>`.
+    return (
+      <img
+        className="companion-sprite companion-sprite--custom"
+        data-state={state}
+        data-facing={facing}
+        src={customSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+    )
+  }
   return (
     <svg
       className={`companion-sprite companion-sprite--${creature}`}
@@ -83,7 +175,13 @@ export function CompanionSprite({ creature, state, facing }: CompanionSpriteProp
       aria-hidden="true"
       focusable="false"
     >
-      {creature === 'cat' ? <Cat closedEyes={closedEyes} /> : <Ghost closedEyes={closedEyes} />}
+      {creature !== 'ghost' && creature !== 'dog' && creature !== 'owl' && creature !== 'axolotl' && (
+        <Cat closedEyes={closedEyes} />
+      )}
+      {creature === 'ghost' && <Ghost closedEyes={closedEyes} />}
+      {creature === 'dog' && <Dog closedEyes={closedEyes} />}
+      {creature === 'owl' && <Owl closedEyes={closedEyes} />}
+      {creature === 'axolotl' && <Axolotl closedEyes={closedEyes} />}
       {state === 'sleep' && (
         <g className="companion-zzz">
           <text x="44" y="14" fontSize="10">z</text>

@@ -31,6 +31,16 @@ export interface CompanionSettingsChange {
     quietHours?: Partial<CompanionSettings['reminders']['quietHours']>
   }
   wordGoal?: Partial<CompanionSettings['wordGoal']>
+  /** The whole list; the caller edits it. */
+  customReminders?: CompanionSettings['customReminders']
+  taskReminder?: Partial<CompanionSettings['taskReminder']>
+  focus?: Partial<CompanionSettings['focus']>
+  noteOfDay?: Partial<CompanionSettings['noteOfDay']>
+  sound?: Partial<CompanionSettings['sound']>
+  care?: Partial<CompanionSettings['care']>
+  extraCreatures?: string[]
+  progress?: CompanionSettings['progress']
+  doneToday?: CompanionSettings['doneToday']
 }
 
 /** Merges a change over `current` and normalizes the result. */
@@ -38,7 +48,7 @@ export function mergeCompanionSettings(
   current: CompanionSettings,
   change: CompanionSettingsChange,
 ): CompanionSettings {
-  const { reminders, wordGoal, ...flat } = change
+  const { reminders, wordGoal, taskReminder, focus, noteOfDay, sound, care, ...flat } = change
   return normalizeCompanionSettings({
     ...current,
     ...flat,
@@ -51,6 +61,11 @@ export function mergeCompanionSettings(
       quietHours: { ...current.reminders.quietHours, ...reminders?.quietHours },
     },
     wordGoal: { ...current.wordGoal, ...wordGoal },
+    taskReminder: { ...current.taskReminder, ...taskReminder },
+    focus: { ...current.focus, ...focus },
+    noteOfDay: { ...current.noteOfDay, ...noteOfDay },
+    sound: { ...current.sound, ...sound },
+    care: { ...current.care, ...care },
   })
 }
 
@@ -61,7 +76,9 @@ export function updateCompanionSettings(change: CompanionSettingsChange): void {
 
 /** Restores the defaults. */
 export function resetCompanionSettings(): void {
-  updateVaultSettings({ companion: structuredClone(DEFAULT_COMPANION_SETTINGS) })
+  const { progress, doneToday } = getVaultSettings().companion
+  // Resetting the settings must not wipe streaks, badges, mood or what was handled today.
+  updateVaultSettings({ companion: { ...structuredClone(DEFAULT_COMPANION_SETTINGS), progress, doneToday } })
 }
 
 /** Current companion settings plus the updater. */

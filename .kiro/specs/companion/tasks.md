@@ -49,15 +49,25 @@ Eingebautes Frontend-Feature mit kleinem Backend-Anteil. MVP in vier Phasen, jed
 
 ### Optional (je Abschnitt einzeln lieferbar)
 
-- [ ] A. Weitere Wesen: Hund, Eule, Axolotl; Vorschau in `CompanionSection`
-- [ ] B. Eigene Erinnerungen (Text, Uhrzeit, Wiederholung; max. 20; Zod + UI)
-- [ ] C. Aufgaben-Erinnerung (`- [ ]` aus Daily nennen; Klick springt zur Zeile über `anchorJumpBridge`)
-- [ ] D. Stimmung und Pflege (Füttern, Streicheln; Stimmung kontoweit, nie Strafe)
-- [ ] E. Serien und Erfolge (Abzeichen in den Einstellungen)
-- [ ] F. Fokus-Modus (Pomodoro; Wesen schläft in der Arbeitsphase)
-- [ ] G. Notiz des Tages (`slatebase:open-random-note`)
-- [ ] H. Echte Ziele für `inspect` (Explorer-Eintrag, Graph-Knoten)
-- [ ] I. Töne (Standard aus, Lautstärke)
-- [ ] J. Mehrere Wesen und kleine Plugin-API
-- [ ] K. Eigene Wesen aus der Vault (`.obsidian/companion/<id>/`, Größen- und Typprüfung, kein Skript-SVG)
-- [ ] L. Zustand zwischen Geräten synchronisieren
+- [x] A. Weitere Wesen: Hund, Eule, Axolotl; Vorschau in `CompanionSection`
+- [x] B. Eigene Erinnerungen (Text, Uhrzeit, Wiederholung; max. 20; Zod + UI)
+- [x] C. Aufgaben-Erinnerung (`- [ ]` aus Daily nennen; Klick springt zur Zeile über `anchorJumpBridge`)
+- [x] D. Stimmung und Pflege (Füttern, Streicheln; Stimmung kontoweit, nie Strafe)
+- [x] E. Serien und Erfolge (Abzeichen in den Einstellungen)
+- [x] F. Fokus-Modus (Pomodoro; Wesen schläft in der Arbeitsphase)
+- [x] G. Notiz des Tages (`slatebase:open-random-note`)
+- [x] H. Echte Ziele für `inspect` (Explorer-Eintrag, Graph-Knoten)
+- [x] I. Töne (Standard aus, Lautstärke)
+- [x] J. Mehrere Wesen und kleine Plugin-API
+- [x] K. Eigene Wesen aus der Vault (`.obsidian/companion/<id>/`, Größen- und Typprüfung, kein Skript-SVG)
+- [x] L. Zustand zwischen Geräten synchronisieren
+
+### Abweichungen der optionalen Features vom Entwurf
+
+- **C (Aufgaben):** Der Klick öffnet die Tagesnotiz und springt zur Überschrift über der ersten offenen Aufgabe (`anchorJumpBridge` kennt nur Überschriften und Blöcke, keine Zeilen). Ohne Überschrift wird die Notiz nur geöffnet.
+- **D/E (Stimmung, Serien):** Stimmung, Serien und Abzeichen liegen im Einstellungsfeld `progress` und gelten damit pro Nutzer und Vault wie alle Companion-Einstellungen, nicht kontoweit. Die Stimmung fällt nie unter 30 und driftet täglich zum Ruhewert 60.
+- **H (inspect):** Ziel ist der Graph-Knoten (`[data-node-id]`) oder die Explorer-Zeile (`[data-path]`) der aktiven Notiz; ist keins sichtbar, bleibt es beim Ruheplatz.
+- **I (Töne):** Synthese über Web Audio, keine Audiodateien.
+- **J (mehrere Wesen, API):** Bis zu zwei Nebenwesen ohne Pflichten (kein Sprechen, keine Erinnerungen, nicht anklickbar). Plugin-API: `window.slatebaseCompanion.say(text)`.
+- **K (eigene Wesen):** Eine SVG unter `.obsidian/companion/<id>/creature.svg`, eingegeben per Ordnername (der Verzeichnisbaum zeigt Punktordner nicht). Geprüft (64-KB-Grenze, kein Skript, keine Verweise nach außen) und nur als `<img>` mit Data-URL angezeigt.
+- **L (Sync):** Fortschritt und Stimmung wandern mit den Einstellungen. Zusätzlich merkt `doneToday` (Datum und Schlüssel), welche Erinnerungen heute schon erledigt wurden, damit ein zweites Gerät sie nicht wiederholt. Schlummern wird nicht geteilt.

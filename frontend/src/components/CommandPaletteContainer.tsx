@@ -1,4 +1,5 @@
 import { updateCompanionSettings } from '../hooks/useCompanionSettings'
+import { notifyCompanion } from '../companion/companionBridge'
 import { getVaultSettings } from '../state/vaultSettingsStore'
 import { useState, useEffect, useCallback, useRef, type Dispatch } from 'react'
 import { EXPLORER_SORT_ORDERS } from '@slatebase/shared-contracts'
@@ -876,6 +877,20 @@ export function CommandPaletteContainer({
         id: 'slatebase:toggle-companion',
         name: t('companion.command.toggle'),
         callback: () => { updateCompanionSettings({ enabled: !getVaultSettings().companion.enabled }) },
+        pluginId: 'slatebase',
+      })
+
+      commands.push({
+        id: 'slatebase:companion-focus',
+        name: t('companion.command.focus'),
+        callback: () => { notifyCompanion('toggleFocus') },
+        pluginId: 'slatebase',
+      })
+
+      commands.push({
+        id: 'slatebase:companion-feed',
+        name: t('companion.command.feed'),
+        callback: () => { notifyCompanion('feed') },
         pluginId: 'slatebase',
       })
 

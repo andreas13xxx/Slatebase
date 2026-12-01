@@ -114,7 +114,7 @@ export interface CompanionSettings {
   /** Personal switch; the server-wide feature toggle `companion` gates it as well. */
   enabled: boolean
   /** Creature id; the client owns the sprite sets (see `frontend/src/companion/creatures`). */
-  creature: 'cat' | 'ghost'
+  creature: string
   /** Display name shown in speech bubbles (1–30 characters). */
   name: string
   size: 'small' | 'medium' | 'large'
@@ -131,6 +131,47 @@ export interface CompanionSettings {
     quietHours: { enabled: boolean; from: string; to: string }
   }
   wordGoal: { enabled: boolean; perDay: number; show: 'never' | 'onClick' | 'bubble' }
+  /** Own reminders (at most 20). */
+  customReminders: CompanionCustomReminder[]
+  /** Names the open `- [ ]` tasks of today's daily note. */
+  taskReminder: { enabled: boolean; time: string }
+  /** Pomodoro: the creature sleeps while the user works. */
+  focus: { workMinutes: number; breakMinutes: number }
+  /** Once a day the creature digs up an old note. */
+  noteOfDay: { enabled: boolean; time: string }
+  /** Short sounds; off by default. */
+  sound: { enabled: boolean; volume: number }
+  /** Feeding and petting, mood. */
+  care: { enabled: boolean }
+  /** Further creatures that live next to the main one (at most 2). */
+  extraCreatures: string[]
+  /** Streaks and badges; numbers and dates only. Lives with the settings, so it follows the user to other devices. */
+  progress: CompanionProgress
+  /** Reminders already handled today (on any device), so a second device does not repeat them. */
+  doneToday: { date: string; keys: string[] }
+}
+
+/** What the companion remembers about the user's writing: numbers and dates only. */
+export interface CompanionProgress {
+  /** Local date (YYYY-MM-DD) of the last day with writing, or empty. */
+  lastDay: string
+  streak: number
+  bestStreak: number
+  totalWords: number
+  goalDays: number
+  mood: number
+  moodDay: string
+  badges: string[]
+}
+
+/** One reminder the user wrote. */
+export interface CompanionCustomReminder {
+  id: string
+  text: string
+  /** Time of day, `HH:mm`. */
+  time: string
+  repeat: 'daily' | 'weekdays' | 'once'
+  enabled: boolean
 }
 
 /** Defaults for the companion; the feature is on by default and the creature is called "Slay". */
@@ -150,6 +191,15 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
     quietHours: { enabled: true, from: '22:00', to: '07:00' },
   },
   wordGoal: { enabled: false, perDay: 500, show: 'bubble' },
+  customReminders: [],
+  taskReminder: { enabled: false, time: '09:30' },
+  focus: { workMinutes: 25, breakMinutes: 5 },
+  noteOfDay: { enabled: false, time: '09:00' },
+  sound: { enabled: false, volume: 0.4 },
+  care: { enabled: true },
+  extraCreatures: [],
+  progress: { lastDay: '', streak: 0, bestStreak: 0, totalWords: 0, goalDays: 0, mood: 60, moodDay: '', badges: [] },
+  doneToday: { date: '', keys: [] },
 }
 
 export interface UserVaultSettings {
