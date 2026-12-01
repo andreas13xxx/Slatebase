@@ -61,6 +61,8 @@ const FEED_COOLDOWN_MS = 10 * 60_000
 const FEED_MOOD_GAIN = 20
 const PET_MOOD_GAIN = 3
 const WRITING_MOOD_GAIN = 5
+/** Word counts are written to the settings at most this often. */
+const PROGRESS_SAVE_MS = 60_000
 /** Petting counts at most this often. */
 const PET_COOLDOWN_MS = 10_000
 /** The cursor area is re-measured at most this often. */
@@ -142,6 +144,7 @@ export class CompanionController {
   private nextWanderAt: number
   private focus: { phase: 'work' | 'break'; endsAt: number } | null = null
   private progress: Progress
+  private progressSavedAt = -Infinity
   private lastFeedAt = -Infinity
   private lastPetAt = -Infinity
   private scheduler: ReminderScheduler
@@ -434,7 +437,13 @@ export class CompanionController {
     if (earned.length > 0) next = { ...next, badges: [...next.badges, ...earned] }
     if (next === this.progress) return
     this.progress = next
-    this.env.saveProgress?.(next)
+    // Word by word would mean a settings write (and a sync echo) per word. Save on the
+    // events that matter, otherwise at most once a minute.
+    const important = firstOfDay || goalReached || earned.length > 0
+    if (important || now - this.progressSavedAt >= PROGRESS_SAVE_MS) {
+      this.progressSavedAt = now
+      this.env.saveProgress?.(next)
+    }
     const badge = earned[0]
     if (badge !== undefined && this.bubble === null) {
       this.showBubble({ kind: 'badge', badgeId: badge, actions: ['done'] })
@@ -497,7 +506,8 @@ export class CompanionController {
     }
 
     // A reminder waiting to be shown must never be lost (e.g. after a drag reset the state).
-    if (this.pending !== null && this.machine.state !== 'remind' && !(this.machine.state === 'walk' && this.machine.after === 'remind')) {
+    // During a focus phase it waits: it is shown once the work phase is over.
+    if (this.pending !== null && this.focus?.phase !== 'work' && this.machine.state !== 'remind' && !(this.machine.state === 'walk' && this.machine.after === 'remind')) {
       this.dispatch({ type: 'reminderDue' })
     }
 
@@ -634,18 +644,30 @@ export class CompanionController {
     if (this.env.loadOpenTasks && this.scheduler.claimDaily('tasks', this.settings.taskReminder, now)) {
       this.saveRuntime()
       void this.env.loadOpenTasks().then((tasks) => {
-        if (tasks === null) return
-        this.queueReminder({ kind: 'tasks', count: tasks.count, path: tasks.path, ...(tasks.heading !== null ? { text: tasks.heading } : {}), line: tasks.firstLine, actions: ['open', 'done'] })
-      }).catch(() => undefined)
+        const shown = tasks === null || this.queueReminder({
+          kind: 'tasks',
+          count: tasks.count,
+          path: tasks.path,
+          ...(tasks.heading !== null ? { text: tasks.heading } : {}),
+          line: tasks.firstLine,
+          actions: ['open', 'done'],
+        })
+        this.settleDaily('tasks', shown)
+      }).catch(() => { this.settleDaily('tasks', false) })
       return
     }
     if (this.env.pickNoteOfDay && this.scheduler.claimDaily('noteOfDay', this.settings.noteOfDay, now)) {
       this.saveRuntime()
       void this.env.pickNoteOfDay().then((path) => {
-        if (path === null) return
-        this.queueReminder({ kind: 'noteOfDay', path, actions: ['open', 'done'] })
-      }).catch(() => undefined)
+        const shown = path === null || this.queueReminder({ kind: 'noteOfDay', path, actions: ['open', 'done'] })
+        this.settleDaily('noteOfDay', shown)
+      }).catch(() => { this.settleDaily('noteOfDay', false) })
     }
+  }
+
+  private settleDaily(kind: 'tasks' | 'noteOfDay', handled: boolean): void {
+    this.scheduler.settleDaily(kind, handled, this.env.now())
+    this.saveRuntime()
   }
 
   private queueReminder(bubble: Omit<CompanionBubble, 'id'>): boolean {
@@ -669,7 +691,9 @@ export class CompanionController {
     if (this.bubble === null) return
     const age = now - this.bubbleSince
     const kind = this.bubble.kind
-    if (kind !== 'break' && kind !== 'stretch' && kind !== 'daily' && kind !== 'custom') {
+    // A custom bubble without an id is a plugin's `say`: it goes away by itself like an info bubble.
+    const answerable = kind === 'break' || kind === 'stretch' || kind === 'daily' || (kind === 'custom' && this.bubble.customId !== undefined)
+    if (!answerable) {
       if (age >= INFO_BUBBLE_MS) this.bubble = null
     } else if (age >= REMINDER_PATIENCE_MS) {
       this.answerBubble('snooze')

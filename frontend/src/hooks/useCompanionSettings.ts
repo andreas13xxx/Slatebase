@@ -76,7 +76,9 @@ export function updateCompanionSettings(change: CompanionSettingsChange): void {
 
 /** Restores the defaults. */
 export function resetCompanionSettings(): void {
-  updateVaultSettings({ companion: structuredClone(DEFAULT_COMPANION_SETTINGS) })
+  const { progress, doneToday } = getVaultSettings().companion
+  // Resetting the settings must not wipe streaks, badges, mood or what was handled today.
+  updateVaultSettings({ companion: { ...structuredClone(DEFAULT_COMPANION_SETTINGS), progress, doneToday } })
 }
 
 /** Current companion settings plus the updater. */

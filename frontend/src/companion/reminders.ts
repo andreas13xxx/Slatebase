@@ -212,8 +212,18 @@ export class ReminderScheduler {
     if (this.runtime[field] === today || minutesOfDay(now) < parseTime(cfg.time)) return false
     this.runtime[field] = today
     if (this.isDone(kind, now)) return false // another device showed it today
-    this.markDone(kind, now)
     return true
+  }
+
+  /**
+   * Settles a claimed once-a-day check. `handled` true (shown, or nothing to show):
+   * the day is used up for every device. False (another bubble was open): the
+   * claim is given back, so the next poll tries again instead of losing the day.
+   */
+  settleDaily(kind: 'tasks' | 'noteOfDay', handled: boolean, now: number): void {
+    const field = kind === 'tasks' ? 'tasksCheckedOn' : 'noteOfDayOn'
+    if (handled) this.markDone(kind, now)
+    else this.runtime[field] = ''
   }
 
   /** Marks an own reminder as handled (`done`, `offToday`) or pushes it back (`snooze`). */

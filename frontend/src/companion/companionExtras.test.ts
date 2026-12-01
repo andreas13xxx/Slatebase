@@ -187,6 +187,41 @@ describe('care and progress', () => {
   })
 })
 
+describe('review fixes', () => {
+  it('lets a plugin\'s say-bubble go away by itself', () => {
+    const env = makeEnv()
+    const c = new CompanionController(env, settings())
+    c.say('Hello')
+    expect(c.getSnapshot().bubble?.text).toBe('Hello')
+    advance(env, c, 21_000)
+    expect(c.getSnapshot().bubble).toBeNull()
+  })
+
+  it('does not write the settings for every typed word', () => {
+    const env = makeEnv()
+    const c = new CompanionController(env, settings())
+    c.notifyKey()
+    c.observeWords('a', 0)
+    for (let words = 1; words <= 30; words++) {
+      env.time += 500
+      c.observeWords('a', words)
+    }
+    expect(env.progress.length).toBeLessThanOrEqual(2)
+  })
+
+  it('keeps a due reminder waiting during a focus phase and shows it afterwards', () => {
+    const env = makeEnv()
+    const list = [{ id: 'r1', text: 'Stretch', time: '11:00', repeat: 'daily' as const, enabled: true }]
+    const c = new CompanionController(env, settings({ customReminders: list, focus: { workMinutes: 5, breakMinutes: 1 } }))
+    c.toggleFocus()
+    advance(env, c, 60_000)
+    expect(c.getSnapshot().bubble).toBeNull()
+    while (c.getFocusPhase() === 'work') advance(env, c, 1000)
+    advance(env, c, 30_000)
+    expect(c.getSnapshot().bubble).not.toBeNull()
+  })
+})
+
 describe('streaks, mood and badges (pure)', () => {
   it('extends a streak on the next day and restarts it after a gap', () => {
     let p = recordWritingDay(emptyProgress(), '2026-06-10')

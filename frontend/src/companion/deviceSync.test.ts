@@ -62,7 +62,18 @@ describe('handled today across devices', () => {
     s.setRemoteDone({ date: '2026-06-10', keys: ['tasks'] }, at(10, 0))
     expect(s.claimDaily('tasks', { enabled: true, time: '09:00' }, at(10, 0))).toBe(false)
     expect(s.claimDaily('noteOfDay', { enabled: true, time: '09:00' }, at(10, 0))).toBe(true)
+    s.settleDaily('noteOfDay', true, at(10, 0))
     expect(s.drainDoneKeys()).toEqual(['noteOfDay'])
+  })
+
+  it('gives a claim back when the reminder could not be shown, so the day is not lost', () => {
+    const s = scheduler()
+    const cfg = { enabled: true, time: '09:00' }
+    expect(s.claimDaily('tasks', cfg, at(10, 0))).toBe(true)
+    expect(s.claimDaily('tasks', cfg, at(10, 1))).toBe(false)
+    s.settleDaily('tasks', false, at(10, 1))
+    expect(s.drainDoneKeys()).toEqual([])
+    expect(s.claimDaily('tasks', cfg, at(10, 2))).toBe(true)
   })
 
   it('forgets yesterday at midnight', () => {
