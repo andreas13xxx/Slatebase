@@ -873,6 +873,31 @@ describe('VaultService', () => {
       try { await fsModule.rm(tmpDir, { recursive: true, force: true }) } catch { /* ignore cleanup errors */ }
     })
 
+    it('stops serving the vault before the directory is removed, so late writes cannot recreate it', async () => {
+      const fsModule = await import('node:fs/promises')
+      const os = await import('node:os')
+      const tmpDir = await fsModule.mkdtemp(path.join(os.default.tmpdir(), 'vault-test-'))
+      const vaultDir = path.join(tmpDir, 'test-vault')
+      await fsModule.mkdir(vaultDir, { recursive: true })
+
+      const vault = createMockVault('abc123def456', 'Test Vault', vaultDir)
+      const vaultManager = createMockVaultManager([vault])
+      const originalRemove = vaultManager.removeVault.bind(vaultManager)
+      let dirExistedAtRemoval = false
+      vaultManager.removeVault = (id: string) => {
+        dirExistedAtRemoval = fsSync.existsSync(vaultDir)
+        originalRemove(id)
+      }
+
+      const service = new VaultService(vaultManager, createMockVaultReader(), createMockConfigService(), createMockLogger(), createMockRegistry())
+      await service.deleteVault('abc123def456')
+
+      expect(dirExistedAtRemoval).toBe(true)
+      await expect(fsModule.access(vaultDir)).rejects.toThrow()
+
+      try { await fsModule.rm(tmpDir, { recursive: true, force: true }) } catch { /* ignore cleanup errors */ }
+    })
+
     it('removes vault from registry even when directory does not exist (force flag)', async () => {
       // fs.rm with force:true doesn't throw on non-existent paths
       const vault = createMockVault('abc123def456', 'Test Vault', '/nonexistent/path/that/should/not/exist')
