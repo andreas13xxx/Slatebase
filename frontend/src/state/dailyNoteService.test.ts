@@ -50,6 +50,7 @@ function createMockApiClient(overrides: Partial<IApiClient> = {}): IApiClient {
     listMcpTokens: vi.fn(),
     createMcpToken: vi.fn(),
     revokeMcpToken: vi.fn(),
+    purgeRevokedMcpTokens: vi.fn(),
     getGraph: vi.fn(),
     getBacklinks: vi.fn(),
     getVaultTags: vi.fn(),

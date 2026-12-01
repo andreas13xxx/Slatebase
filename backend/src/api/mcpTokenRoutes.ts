@@ -6,6 +6,7 @@
  * Routes:
  * - GET    /  — List user's tokens
  * - POST   /  — Create new token
+ * - DELETE  /revoked  — Remove all revoked tokens of the user
  * - DELETE  /:tokenId  — Revoke a token
  */
 
@@ -112,6 +113,21 @@ export function createMcpTokenRoutes(deps: {
     try {
       const result = await tokenService.createToken(session.userId, name, expiryDays)
       return c.json(result, 201)
+    } catch (error) {
+      return handleTokenError(c, error, logger)
+    }
+  })
+
+  // DELETE /revoked — Remove all revoked tokens (registered before /:tokenId)
+  app.delete('/revoked', async (c: Context): Promise<Response> => {
+    const session = c.get('session') as SessionContext | undefined
+    if (session === undefined) {
+      return c.json(createApiError('UNAUTHORIZED', 'Missing session context'), 401)
+    }
+
+    try {
+      const removed = await tokenService.purgeRevoked(session.userId)
+      return c.json({ removed }, 200)
     } catch (error) {
       return handleTokenError(c, error, logger)
     }

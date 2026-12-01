@@ -1,8 +1,9 @@
-import { mkdir, readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type { TokenRecord, UserTokenIndex } from './types.js'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import { isNodeError } from '../shared/fs-utils.js'
 
 // ─── Interface ───────────────────────────────────────────────────────────────
 
@@ -35,6 +36,12 @@ export interface ITokenStore {
 
   /** Remove all tokens for a user from the index and mark them as revoked. */
   invalidateAllForUser(userId: string): Promise<void>
+
+  /**
+   * Delete a token record from disk and from the user's token-ID index.
+   * Only meant for tokens that are already revoked; callers must check that.
+   */
+  deleteRecord(userId: string, tokenId: string): Promise<void>
 }
 
 // ─── Validation ──────────────────────────────────────────────────────────────
@@ -212,6 +219,22 @@ export class TokenStore implements ITokenStore {
         await this.update(updatedRecord)
       }
     }
+  }
+
+  /**
+   * Delete a token record file and drop its ID from the user's index.
+   * A missing file is fine (already gone). The record is deleted first, so a
+   * crash in between leaves a dangling index entry, which listings skip.
+   */
+  async deleteRecord(userId: string, tokenId: string): Promise<void> {
+    try {
+      await unlink(join(this.tokensDir, `${tokenId}.json`))
+    } catch (err) {
+      if (!isNodeError(err) || err.code !== 'ENOENT') throw err
+    }
+    await this.userIndexStore.mutate(userId, (current) => ({
+      tokenIds: current.tokenIds.filter(id => id !== tokenId),
+    }))
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────

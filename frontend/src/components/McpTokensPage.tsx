@@ -40,6 +40,10 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
   const [revokeTarget, setRevokeTarget] = useState<McpTokenInfo | null>(null)
   const [revoking, setRevoking] = useState(false)
 
+  // Purge-revoked confirmation
+  const [purgeOpen, setPurgeOpen] = useState(false)
+  const [purging, setPurging] = useState(false)
+
   // Load tokens
   const loadTokens = useCallback(async () => {
     setLoading(true)
@@ -127,6 +131,21 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
     }
   }
 
+  // Remove all revoked tokens
+  const handlePurge = async () => {
+    setPurging(true)
+    try {
+      await apiClient.purgeRevokedMcpTokens()
+      setPurgeOpen(false)
+      await loadTokens()
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, t('mcpTokens.purgeError')))
+      setPurgeOpen(false)
+    } finally {
+      setPurging(false)
+    }
+  }
+
   // Format date for display
   const formatDate = (iso: string) => {
     return new Date(iso).toLocaleDateString(undefined, {
@@ -137,6 +156,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
   }
 
   const activeTokenCount = tokens.filter(t => t.status === 'active').length
+  const revokedTokenCount = tokens.filter(t => t.status === 'revoked').length
   const limitReached = activeTokenCount >= 10
 
   return (
@@ -214,6 +234,12 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
       {/* Token List */}
       <div className="admin-config-card">
         <h3 className="admin-config-card-title">{t('mcpTokens.title')}</h3>
+        {revokedTokenCount > 0 && (
+          <Button variant="secondary" size="sm" onClick={() => setPurgeOpen(true)}>
+            <Trash2 size={12} />
+            {t('mcpTokens.purgeRevoked')}
+          </Button>
+        )}
         {loading && <p>{t('mcpTokens.loading')}</p>}
         {error && <p className="mcp-tokens-error">{error}</p>}
         {!loading && !error && tokens.length === 0 && (
@@ -268,6 +294,20 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
           </div>
         )}
       </div>
+
+      {/* Purge Revoked Confirmation Modal */}
+      {purgeOpen && (
+        <ConfirmModal
+          open={true}
+          title={t('mcpTokens.purgeConfirmTitle')}
+          message={t('mcpTokens.purgeConfirmMessage', { count: String(revokedTokenCount) })}
+          confirmLabel={purging ? t('mcpTokens.purging') : t('mcpTokens.purgeRevoked')}
+          cancelLabel={t('common.cancel')}
+          variant="danger"
+          onConfirm={handlePurge}
+          onCancel={() => setPurgeOpen(false)}
+        />
+      )}
 
       {/* Revoke Confirmation Modal */}
       {revokeTarget && (
