@@ -108,7 +108,7 @@ import { AccountSettingsStore } from './account/settings-store.js'
 import { MailService } from './account/mail-service.js'
 import { AccountRecoveryService } from './account/account-recovery-service.js'
 import { PasskeyService } from './account/passkey-service.js'
-import { resolveRelyingParty } from './account/origin.js'
+import { isAllowedOrigin, resolveRelyingParty } from './account/origin.js'
 import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
@@ -702,7 +702,7 @@ app.use(
       // snapshot) so an admin's allowedOrigins change via PUT /admin/config
       // applies without a server restart — same per-request pattern the proxy
       // allowlist uses.
-      return config.getServerConfig().allowedOrigins.includes(origin) ? origin : null
+      return isAllowedOrigin(origin, config.getServerConfig().allowedOrigins) ? origin : null
     },
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],

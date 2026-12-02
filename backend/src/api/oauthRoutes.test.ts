@@ -134,7 +134,8 @@ describe('OAuth routes', () => {
       service,
       logger,
       isAvailable: async () => available,
-      getAllowedOrigins: () => [ISSUER],
+      // Configured with a trailing slash on purpose: the browser's Origin header never has one.
+      getAllowedOrigins: () => [`${ISSUER}/`],
       registerLimiter: new SlidingWindowRateLimiter(3, 60_000),
       tokenLimiter: new SlidingWindowRateLimiter(5, 60_000),
       revokeLimiter: new SlidingWindowRateLimiter(60, 60_000),
