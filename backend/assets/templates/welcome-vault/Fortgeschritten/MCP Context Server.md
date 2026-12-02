@@ -84,7 +84,7 @@ Jeder MCP-fähige Client kann sich verbinden:
 
 Clients wie Claude können sich ohne kopierten Token verbinden. Du gibst nur die Server-Adresse an, ein Browser-Tab öffnet sich, du stimmst zu.
 
-**Einmal durch den Admin:** Unter **Admin → Server-Konfiguration → Anmeldung und Wiederherstellung** die **Öffentliche Adresse für MCP-OAuth** eintragen. Das ist die HTTPS-Adresse, unter der der Server aus dem Internet erreichbar ist. Sie muss in den erlaubten Origins stehen. Ohne diese Adresse bleibt OAuth aus. Das Feature `mcp-oauth` ist standardmäßig an.
+**Einmal durch den Admin:** Unter **Admin → Server-Konfiguration → MCP und OAuth** die **Öffentliche Adresse für MCP-OAuth** eintragen. Das ist die HTTPS-Adresse, unter der der Server aus dem Internet erreichbar ist. Sie muss in den erlaubten Origins stehen. Ohne diese Adresse bleibt OAuth aus. Das Feature `mcp-oauth` ist standardmäßig an.
 
 **Verbinden:**
 1. Füge in Claude einen eigenen Connector hinzu: `https://<dein-server>/api/v1/mcp`
