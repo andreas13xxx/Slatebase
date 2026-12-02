@@ -56,7 +56,7 @@ When an AI client connects to Slatebase's MCP server, it can:
 
 Clients such as Claude can connect without a copied token. You give them the server address, a browser tab opens, you approve.
 
-**One-time setup by the admin:** under **Admin → Server configuration → Sign-in and recovery**, set **Public address for MCP OAuth**. This is the HTTPS address the server is reachable at from the internet. It must be in the allowed origins. Without it OAuth stays off. The `mcp-oauth` feature is on by default.
+**One-time setup by the admin:** under **Admin → Server configuration → MCP and OAuth**, set **Public address for MCP OAuth**. This is the HTTPS address the server is reachable at from the internet. It must be in the allowed origins. Without it OAuth stays off. The `mcp-oauth` feature is on by default.
 
 **Connecting:**
 1. In Claude, add a custom connector: `https://<your-server>/api/v1/mcp`

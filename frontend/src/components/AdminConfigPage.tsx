@@ -38,7 +38,12 @@ export interface AdminConfigPageProps {
   apiClient: IApiClient
   /** When true, hides the feature toggles section (used in unified settings where feature toggles have their own section). */
   hideFeatureToggles?: boolean
+  /** Shows only the cards of one tab of the server configuration. Omitted: all cards. */
+  tab?: ServerConfigTab
 }
+
+/** The tabs of the server configuration that are backed by this page's form. */
+export type ServerConfigTab = 'general' | 'content' | 'mcp'
 
 /** Valid log level values. */
 const VALID_LOG_LEVELS: ReadonlyArray<string> = ['debug', 'info', 'warn', 'error']
@@ -61,7 +66,7 @@ interface ConfigFormErrors {
  * Admin server configuration page.
  * Displays current config in a card-based layout with clear sections.
  */
-export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPageProps) {
+export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminConfigPageProps) {
   const { t } = useTranslation()
 
   const [config, setConfig] = useState<ServerConfigData | null>(null)
@@ -305,15 +310,20 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
   const envHint = (key: string) =>
     isPinned(key) ? <p className="admin-config-hint">{t('admin.config.envPinned')}</p> : null
 
+  /** True when the cards of a tab are shown (all of them without a tab filter). */
+  const showTab = (name: ServerConfigTab): boolean => tab === undefined || tab === name
+
   return (
     <div className="admin-config-page">
+      {tab === undefined && (
       <div className="admin-config-header">
         <Settings size={22} color="var(--accent-text)" />
         <h1 className="admin-config-title">{t('admin.config.title')}</h1>
       </div>
+      )}
 
       {/* Version Check */}
-      <VersionCheckCard />
+      {showTab('general') && <VersionCheckCard />}
 
       {/* Feature-Toggles section */}
       {!hideFeatureToggles && (
@@ -325,6 +335,7 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
 
       {/* Network section */}
       <form className="admin-config-form" onSubmit={handleSubmit} noValidate>
+        {showTab('general') && (<>
         <section className="admin-config-card">
           <h2 className="admin-config-card-title">{t('admin.config.networkTitle')}</h2>
           <div className="admin-config-grid">
@@ -446,7 +457,10 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
           </div>
         </section>
 
+        </>)}
+
         {/* Vaults & Uploads — limits that were previously config-file only */}
+        {showTab('content') && (<>
         <section className="admin-config-card">
           <h2 className="admin-config-card-title">{t('commonUi.c_ac_vaultsUploads')}</h2>
           <p className="admin-config-hint">
@@ -532,7 +546,7 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
 
         {/* Import & MCP */}
         <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('commonUi.c_ac_importMcp')}</h2>
+          <h2 className="admin-config-card-title">{t('admin.config.importTitle')}</h2>
           <div className="admin-config-grid">
             <div className="admin-config-field">
               <label htmlFor="config-import-max-size">{t('commonUi.c_ac_importSize')}</label>
@@ -572,6 +586,15 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
               />
               {envHint('maxImportDepth')}
             </div>
+          </div>
+        </section>
+        </>)}
+
+        {/* MCP limits */}
+        {showTab('mcp') && (
+        <section className="admin-config-card">
+          <h2 className="admin-config-card-title">{t('admin.config.mcpTitle')}</h2>
+          <div className="admin-config-grid">
             <div className="admin-config-field">
               <label htmlFor="config-mcp-max-size">{t('commonUi.c_ac_mcpSize')}</label>
               <input
@@ -597,10 +620,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
               <p className="admin-config-hint">{t('commonUi.c_ac_perToken')}</p>
             </div>
           </div>
-          {errors.limits && <p className="admin-config-field-error">{errors.limits}</p>}
         </section>
+        )}
 
         {/* Plugin request proxy — SSRF allowlist for the Obsidian requestUrl() proxy */}
+        {showTab('content') && (
         <section className="admin-config-card">
           <h2 className="admin-config-card-title">{t('admin.config.proxyTitle')}</h2>
           <p className="admin-config-hint">{t('admin.config.proxyHint')}</p>
@@ -618,8 +642,10 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
             {envHint('proxy')}
           </div>
         </section>
+        )}
 
         {/* Sessions & Realtime */}
+        {showTab('general') && (
         <section className="admin-config-card">
           <h2 className="admin-config-card-title">{t('admin.config.sessionsRealtimeTitle')}</h2>
           <p className="admin-config-hint">{t('admin.config.sessionsRealtimeHint')}</p>
@@ -682,6 +708,10 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles }: AdminConfigPa
             </div>
           </div>
         </section>
+        )}
+
+        {/* Limit errors can come from fields of another tab, so they show on every tab */}
+        {errors.limits && <p className="admin-config-field-error" role="alert">{errors.limits}</p>}
 
         {/* Messages */}
         {saveMessage && <div className="admin-config-message admin-config-message--success">{saveMessage}</div>}
