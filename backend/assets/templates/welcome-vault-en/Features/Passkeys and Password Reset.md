@@ -39,16 +39,16 @@ The answer is always the same, whether or not the account exists. Mail only goes
 
 ## For administrators
 
-*Settings → Administration → Server configuration → Sign-in and recovery*:
+*Settings → Administration → Server configuration*, tabs *Email* and *Sign-in*:
 
 | Setting | Meaning |
 |---|---|
-| SMTP server, port, encryption, user, password, sender | Mail delivery. The password is stored encrypted and never shown |
-| Address for links in mails | One of the **allowed origins** (HTTPS). Empty = the first HTTPS origin. With two domains pick the public one |
-| Shared domain for passkeys | Optional, see above |
-| Test mail | Checks the *saved* settings |
+| *Email:* SMTP server, port, encryption, user, password, sender | Mail delivery. The password is stored encrypted and never shown |
+| *Email:* Address for links in mails | One of the **allowed origins** (HTTPS). Empty = the first HTTPS origin. With two domains pick the public one |
+| *Sign-in:* Shared domain for passkeys | Optional, see above |
+| *Email:* Test mail | Checks the *saved* settings |
 
-Manage allowed origins as before under *Allowed origins* (`SLATEBASE_ALLOWED_ORIGINS`). Passkeys and links in mails only work for addresses on that list, and only over HTTPS (or `localhost` for development).
+Manage allowed origins as before in the *General* tab under *Allowed origins* (`SLATEBASE_ALLOWED_ORIGINS`). Passkeys and links in mails only work for addresses on that list, and only over HTTPS (or `localhost` for development).
 
 **Reverse proxy:** The proxy must pass the browser's `Origin` header through unchanged. It may terminate TLS. Slatebase never derives origin or domain from `Host` or `X-Forwarded-Host`.
 

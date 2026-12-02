@@ -20,7 +20,7 @@ import { FeatureDisabledHint } from './ui'
 import { ChangePasswordPage } from '../ChangePasswordPage'
 import { AccountDeletionSection } from './AccountDeletionSection'
 import { SecuritySection } from '../../account/SecuritySection'
-import { AdminAccountSettingsSection } from '../../account/AdminAccountSettingsSection'
+import { ServerConfigSection } from './ServerConfigSection'
 import { FeatureTogglesSection } from './FeatureTogglesSection'
 import { ServerRestartSection } from './ServerRestartSection'
 import { VaultConfigSection } from './VaultConfigSection'
@@ -47,7 +47,6 @@ const ProfilePage = lazy(() => import('../ProfilePage').then((m) => ({ default: 
 const SessionsPage = lazy(() => import('../SessionsPage').then((m) => ({ default: m.SessionsPage })))
 const McpTokensPage = lazy(() => import('../McpTokensPage').then((m) => ({ default: m.McpTokensPage })))
 const PluginManagementPage = lazy(() => import('../PluginManagementPage').then((m) => ({ default: m.PluginManagementPage })))
-const AdminConfigPage = lazy(() => import('../AdminConfigPage').then((m) => ({ default: m.AdminConfigPage })))
 const AdminUsersPage = lazy(() => import('../AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
 const AdminVaultsPage = lazy(() => import('../AdminVaultsPage').then((m) => ({ default: m.AdminVaultsPage })))
 const MyVaultsPage = lazy(() => import('../MyVaultsPage').then((m) => ({ default: m.MyVaultsPage })))
@@ -190,12 +189,7 @@ function renderSection(
       }
       return <MailImportSection />
     case 'server-config':
-      return (
-        <>
-          <AdminConfigPage apiClient={apiClient} hideFeatureToggles />
-          <AdminAccountSettingsSection apiClient={apiClient} />
-        </>
-      )
+      return <ServerConfigSection apiClient={apiClient} />
     case 'user-management':
       return <AdminUsersPage apiClient={apiClient} />
     case 'vault-management':

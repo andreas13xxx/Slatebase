@@ -107,7 +107,7 @@ Two features, both on by default (`passkeys`, `mail-recovery`); their UI appears
   configuration) that are HTTPS (or `localhost`). Slatebase takes the origin from the browser's `Origin` header and checks it against
   that list; it never derives it from `Host` or `X-Forwarded-Host`, so **your proxy must pass `Origin` through unchanged**. TLS
   termination at the proxy is fine. Changing the domain later invalidates existing passkeys (the password still works).
-- **Password reset by mail** needs SMTP (Admin → Server configuration → *Sign-in and recovery*; the password is stored encrypted and
+- **Password reset by mail** needs SMTP (Admin → Server configuration → *Email*; passkey domain under *Sign-in*; the password is stored encrypted and
   never shown) and a *confirmed* address per user (Settings → Security). Links in mails use one of the allowed origins, by default the
   first HTTPS one. Reset links are single-use, valid 30 minutes, stored only as hashes, answer identically for unknown accounts, are
   rate-limited, and end all sessions of the account on use. Without a confirmed address only an admin can reset a password (and can

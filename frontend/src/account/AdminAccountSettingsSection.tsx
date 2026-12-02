@@ -7,17 +7,24 @@ import { createAccountApi } from './accountApi'
 import type { AccountApiError, AccountSettingsView, SmtpSettings } from './accountApi'
 import './account.css'
 
+/** Which group of the account settings a panel shows; each saves on its own. */
+export type AccountSettingsPart = 'mail' | 'signin' | 'oauth'
+
 export interface AdminAccountSettingsSectionProps {
   apiClient: IApiClient
+  /** The group of fields to show: mail delivery, sign-in (passkeys) or MCP OAuth. */
+  part: AccountSettingsPart
 }
 
 type Message = { kind: 'success' | 'error'; text: string }
 
 /**
- * Admin panel for the mail recovery and passkey settings: SMTP delivery,
- * the base URL used in mailed links and the optional shared passkey domain.
+ * Admin panel for one group of the account settings: mail delivery (SMTP and
+ * the base URL of mailed links), sign-in (the optional shared passkey domain)
+ * or the public MCP OAuth address. Fields of the other groups are sent back
+ * unchanged, so saving one group never touches the others.
  */
-export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsSectionProps) {
+export function AdminAccountSettingsSection({ apiClient, part }: AdminAccountSettingsSectionProps) {
   const { t } = useTranslation()
   const [api] = useState(() => createAccountApi(() => apiClient.getCsrfToken()))
   const [view, setView] = useState<AccountSettingsView | null>(null)
@@ -59,12 +66,15 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
     setSaveMessage(null)
     setSaving(true)
     try {
-      const password = clearPassword ? '' : smtpPassword !== '' ? smtpPassword : undefined
+      if (view === null) return
+      const password = part === 'mail'
+        ? (clearPassword ? '' : smtpPassword !== '' ? smtpPassword : undefined)
+        : undefined
       const next = await api.updateAccountSettings({
-        smtp: { ...smtp, port: Number(smtp.port) },
-        mailBaseUrl,
-        passkeyRpId: passkeyRpId.trim(),
-        oauthIssuerUrl: oauthIssuerUrl.trim(),
+        smtp: part === 'mail' ? { ...smtp, port: Number(smtp.port) } : view.smtp,
+        mailBaseUrl: part === 'mail' ? mailBaseUrl : view.mailBaseUrl,
+        passkeyRpId: part === 'signin' ? passkeyRpId.trim() : view.passkeyRpId,
+        oauthIssuerUrl: part === 'oauth' ? oauthIssuerUrl.trim() : (view.oauthIssuerUrl ?? ''),
         ...(password !== undefined ? { smtpPassword: password } : {}),
       })
       apply(next)
@@ -95,8 +105,9 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
   if (view === null) return null
 
   return (
-    <SettingSection title={t('account.admin.title')} description={t('account.admin.intro')}>
+    <SettingSection title={t(`account.admin.${part}Title`)} description={t(`account.admin.${part}Intro`)}>
       <form className="account-form" onSubmit={(e) => void handleSave(e)}>
+        {part === 'mail' && (<>
         <div className="account-field">
           <label htmlFor="acct-smtp-host">{t('account.admin.smtpHost')}</label>
           <input id="acct-smtp-host" value={smtp.host} maxLength={253} onChange={(e) => setSmtp({ ...smtp, host: e.target.value })} />
@@ -173,7 +184,9 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
               : t('account.admin.mailBaseUrlResolved', { url: view.resolvedMailBaseUrl })}
           </p>
         </div>
+        </>)}
 
+        {part === 'signin' && (
         <div className="account-field">
           <label htmlFor="acct-rpid">{t('account.admin.passkeyRpId')}</label>
           <input
@@ -187,7 +200,9 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
           <p className="account-field-hint">{t('account.admin.passkeyRpIdHint')}</p>
           <p className="account-field-hint">{t('account.admin.origins', { origins: view.allowedOrigins.join(', ') })}</p>
         </div>
+        )}
 
+        {part === 'oauth' && (
         <div className="account-field">
           <label htmlFor="acct-oauth-issuer">{t('account.admin.oauthIssuer')}</label>
           <input
@@ -208,6 +223,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
             <p className="account-field-hint" role="status">{t('account.admin.oauthIssuerWarning')}</p>
           )}
         </div>
+        )}
 
         <div className="account-form-actions">
           <Button type="submit" variant="primary" disabled={saving}>
@@ -221,6 +237,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
         )}
       </form>
 
+      {part === 'mail' && (
       <div className="account-form">
         <div className="account-field">
           <label htmlFor="acct-test-to">{t('account.admin.testTo')}</label>
@@ -237,6 +254,7 @@ export function AdminAccountSettingsSection({ apiClient }: AdminAccountSettingsS
           </p>
         )}
       </div>
+      )}
     </SettingSection>
   )
 }

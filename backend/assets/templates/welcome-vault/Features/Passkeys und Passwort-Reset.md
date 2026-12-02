@@ -39,16 +39,16 @@ Die Antwort ist immer dieselbe, egal ob das Konto existiert. Mails gehen nur an 
 
 ## Für Administratoren
 
-*Einstellungen → Administration → Serverkonfiguration → Anmeldung und Wiederherstellung*:
+*Einstellungen → Administration → Serverkonfiguration*, Tabs *E-Mail* und *Anmeldung*:
 
 | Einstellung | Bedeutung |
 |---|---|
-| SMTP-Server, Port, Verschlüsselung, Benutzer, Passwort, Absender | Mailversand. Das Passwort wird verschlüsselt gespeichert und nie angezeigt |
-| Adresse für Links in Mails | Eine der **erlaubten Origins** (HTTPS). Leer = die erste HTTPS-Origin. Bei zwei Domains wählst du die öffentliche |
-| Gemeinsame Domain für Passkeys | Optional, siehe oben |
-| Testmail | Prüft die *gespeicherten* Einstellungen |
+| *E-Mail:* SMTP-Server, Port, Verschlüsselung, Benutzer, Passwort, Absender | Mailversand. Das Passwort wird verschlüsselt gespeichert und nie angezeigt |
+| *E-Mail:* Adresse für Links in Mails | Eine der **erlaubten Origins** (HTTPS). Leer = die erste HTTPS-Origin. Bei zwei Domains wählst du die öffentliche |
+| *Anmeldung:* Gemeinsame Domain für Passkeys | Optional, siehe oben |
+| *E-Mail:* Testmail | Prüft die *gespeicherten* Einstellungen |
 
-Die erlaubten Origins pflegst du wie bisher unter *Erlaubte Origins* (`SLATEBASE_ALLOWED_ORIGINS`). Passkeys und Links in Mails funktionieren nur für Adressen aus dieser Liste, und nur mit HTTPS (oder `localhost` zum Entwickeln).
+Die erlaubten Origins pflegst du wie bisher im Tab *Allgemein* unter *Erlaubte Origins* (`SLATEBASE_ALLOWED_ORIGINS`). Passkeys und Links in Mails funktionieren nur für Adressen aus dieser Liste, und nur mit HTTPS (oder `localhost` zum Entwickeln).
 
 **Reverse Proxy:** Der Proxy muss den `Origin`-Header des Browsers unverändert weiterreichen. TLS darf er beenden. Slatebase leitet Origin und Domain nie aus `Host` oder `X-Forwarded-Host` ab.
 

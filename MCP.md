@@ -61,7 +61,7 @@ GET http://your-server:3000/.well-known/mcp.json
 
 Clients that speak the MCP authorization flow connect without a copied token: you give them the server address, a browser tab opens, you approve, done.
 
-**One-time setup by the admin** (Admin → Server configuration → Sign-in and recovery): set **Public address for MCP OAuth** to the HTTPS address the server is reachable at from the internet (it must be in the list of allowed origins). Without it OAuth stays off and nothing changes for existing tokens. The server must be reachable by the client — a purely local network address will not work for claude.ai.
+**One-time setup by the admin** (Admin → Server configuration → *MCP and OAuth*): set **Public address for MCP OAuth** to the HTTPS address the server is reachable at from the internet (it must be in the list of allowed origins). Without it OAuth stays off and nothing changes for existing tokens. The server must be reachable by the client — a purely local network address will not work for claude.ai.
 
 **Connecting:** add a custom connector in Claude with the address `https://<your-server>/api/v1/mcp`. Claude registers itself, opens the Slatebase consent page, you sign in (password or passkey) and choose the rights:
 
