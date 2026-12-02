@@ -18,6 +18,7 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { isAllowedOrigin } from '../account/origin.js'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import { OAuthError } from '../oauth/errors.js'
@@ -219,7 +220,7 @@ export function createOAuthRoutes(deps: OAuthRoutesDeps): Hono {
     if (session instanceof Response) return session
     if (!(await isAvailable())) return c.json(apiError('NOT_FOUND', 'Not found'), 404)
     const origin = c.req.header('Origin')
-    if (origin !== undefined && !getAllowedOrigins().includes(origin)) {
+    if (origin !== undefined && !isAllowedOrigin(origin, getAllowedOrigins())) {
       return c.json(apiError('FORBIDDEN', 'Origin not allowed'), 403)
     }
     let body: unknown

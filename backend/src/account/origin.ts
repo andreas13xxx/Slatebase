@@ -33,6 +33,16 @@ export function normalizeOrigin(value: string): string | null {
   }
 }
 
+/**
+ * True if `origin` is one of `allowed`, comparing normalized origins. A configured entry with a
+ * trailing slash, a path or different letter case still matches the browser's `Origin` header.
+ */
+export function isAllowedOrigin(origin: string, allowed: readonly string[]): boolean {
+  const normalized = normalizeOrigin(origin)
+  if (normalized === null) return false
+  return allowed.some((entry) => normalizeOrigin(entry) === normalized)
+}
+
 /** True if `host` equals `parent` or is a subdomain of it (label boundary). */
 export function isHostWithin(host: string, parent: string): boolean {
   return host === parent || host.endsWith(`.${parent}`)
