@@ -5,6 +5,11 @@ import type { ITokenStore } from './token-store.js'
 import type { TokenRecord, ApiTokenInfo, TokenCreateResult, McpTokenContext, McpConfig } from './types.js'
 import { McpAuthenticationError, TokenLimitError, TokenValidationError, TokenNotFoundError } from './errors.js'
 
+/** A token is invalid once it is revoked or past its expiry date. */
+function isInvalidRecord(record: TokenRecord): boolean {
+  return record.revokedAt !== null || new Date(record.expiresAt).getTime() <= Date.now()
+}
+
 // ─── Interface ───────────────────────────────────────────────────────────────
 
 /**
@@ -27,8 +32,11 @@ export interface IMcpTokenService {
   /** Invalidate all tokens for a user (on account deletion/suspension). */
   invalidateAllForUser(userId: string): Promise<void>
 
-  /** Delete all revoked tokens of a user from storage. Returns how many were removed. */
-  purgeRevoked(userId: string): Promise<number>
+  /** Delete all invalid (revoked or expired) tokens of a user from storage. Returns how many were removed. */
+  purgeInvalid(userId: string): Promise<number>
+
+  /** Delete one invalid (revoked or expired) token of a user from storage. */
+  removeInvalidToken(userId: string, tokenId: string): Promise<void>
 
   /** Update lastUsedAt timestamp for a token (fire-and-forget). */
   recordUsage(tokenId: string): void
@@ -272,19 +280,19 @@ export class McpTokenService implements IMcpTokenService {
   }
 
   /**
-   * Delete all revoked tokens of a user. Active and expired tokens stay.
-   * Revoked tokens cannot authenticate, so removing them changes no access.
+   * Delete all invalid (revoked or expired) tokens of a user. Active tokens stay.
+   * Invalid tokens cannot authenticate, so removing them changes no access.
    *
-   * @param userId - The owner whose revoked tokens are removed.
+   * @param userId - The owner whose invalid tokens are removed.
    * @returns The number of removed tokens.
    */
-  async purgeRevoked(userId: string): Promise<number> {
+  async purgeInvalid(userId: string): Promise<number> {
     const tokenIds = await this.tokenStore.getTokenIdsForUser(userId)
     let removed = 0
 
     for (const tokenId of tokenIds) {
       const record = await this.tokenStore.findById(tokenId)
-      if (record === null || record.userId !== userId || record.revokedAt === null) continue
+      if (record === null || record.userId !== userId || !isInvalidRecord(record)) continue
       await this.tokenStore.deleteRecord(userId, tokenId)
       removed++
     }
@@ -298,10 +306,40 @@ export class McpTokenService implements IMcpTokenService {
         success: true,
         details: JSON.stringify({ operation: 'mcp_tokens_purged', removed }),
       })
-      this.logger.info('Revoked MCP tokens removed', { userId, removed })
+      this.logger.info('Invalid MCP tokens removed', { userId, removed })
     }
 
     return removed
+  }
+
+  /**
+   * Delete one invalid (revoked or expired) token of a user.
+   *
+   * @param userId - The owner of the token.
+   * @param tokenId - The token to delete.
+   * @throws TokenNotFoundError if the token does not exist or belongs to someone else.
+   * @throws TokenValidationError (TOKEN_STILL_ACTIVE) if the token is still usable.
+   */
+  async removeInvalidToken(userId: string, tokenId: string): Promise<void> {
+    const record = await this.tokenStore.findById(tokenId)
+    if (record === null || record.userId !== userId) {
+      throw new TokenNotFoundError(tokenId)
+    }
+    if (!isInvalidRecord(record)) {
+      throw new TokenValidationError('TOKEN_STILL_ACTIVE', 'Active tokens must be revoked before they can be removed')
+    }
+
+    await this.tokenStore.deleteRecord(userId, tokenId)
+
+    this.auditService?.log({
+      userId,
+      action: 'CONFIG_CHANGED',
+      target: tokenId,
+      ipAddress: '0.0.0.0',
+      success: true,
+      details: JSON.stringify({ operation: 'mcp_token_removed', tokenName: record.name }),
+    })
+    this.logger.info('Invalid MCP token removed', { userId, tokenId, name: record.name })
   }
 
   /**

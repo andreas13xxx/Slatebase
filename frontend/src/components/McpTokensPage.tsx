@@ -131,11 +131,21 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
     }
   }
 
-  // Remove all revoked tokens
+  // Remove one revoked or expired token
+  const handleRemove = async (tokenId: string) => {
+    try {
+      await apiClient.removeMcpToken(tokenId)
+      await loadTokens()
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, t('mcpTokens.removeError')))
+    }
+  }
+
+  // Remove all revoked and expired tokens
   const handlePurge = async () => {
     setPurging(true)
     try {
-      await apiClient.purgeRevokedMcpTokens()
+      await apiClient.purgeInvalidMcpTokens()
       setPurgeOpen(false)
       await loadTokens()
     } catch (err: unknown) {
@@ -156,7 +166,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
   }
 
   const activeTokenCount = tokens.filter(t => t.status === 'active').length
-  const revokedTokenCount = tokens.filter(t => t.status === 'revoked').length
+  const invalidTokenCount = tokens.filter(t => t.status !== 'active').length
   const limitReached = activeTokenCount >= 10
 
   return (
@@ -234,7 +244,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
       {/* Token List */}
       <div className="admin-config-card">
         <h3 className="admin-config-card-title">{t('mcpTokens.title')}</h3>
-        {revokedTokenCount > 0 && (
+        {invalidTokenCount > 0 && (
           <Button variant="secondary" size="sm" onClick={() => setPurgeOpen(true)}>
             <Trash2 size={12} />
             {t('mcpTokens.purgeRevoked')}
@@ -275,7 +285,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
                     <td role="cell" data-label={t('mcpTokens.tableExpiresHeader')}>{formatDate(token.expiresAt)}</td>
                     <td role="cell" data-label={t('mcpTokens.tableLastUsedHeader')}>{token.lastUsedAt ? formatDate(token.lastUsedAt) : t('mcpTokens.neverUsed')}</td>
                     <td role="cell">
-                      {token.status === 'active' && (
+                      {token.status === 'active' ? (
                         <Button
                           variant="danger"
                           size="sm"
@@ -284,6 +294,16 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
                         >
                           <Trash2 size={12} />
                           {t('mcpTokens.revoke')}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleRemove(token.tokenId)}
+                          title={t('mcpTokens.remove')}
+                        >
+                          <Trash2 size={12} />
+                          {t('mcpTokens.remove')}
                         </Button>
                       )}
                     </td>
@@ -300,7 +320,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
         <ConfirmModal
           open={true}
           title={t('mcpTokens.purgeConfirmTitle')}
-          message={t('mcpTokens.purgeConfirmMessage', { count: String(revokedTokenCount) })}
+          message={t('mcpTokens.purgeConfirmMessage', { count: String(invalidTokenCount) })}
           confirmLabel={purging ? t('mcpTokens.purging') : t('mcpTokens.purgeRevoked')}
           cancelLabel={t('common.cancel')}
           variant="danger"
