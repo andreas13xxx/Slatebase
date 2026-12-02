@@ -14,6 +14,7 @@ import { SearchProvider } from './state/searchContext'
 import { createDailyNoteService, loadDailyNotesConfigFromServer, getTodayDateString, offsetDateString } from './state/dailyNoteService'
 import { dailyNoteDate } from './state/dailyNoteFormat'
 import { openTab } from './state/tabActions'
+import { requestAnchorJump } from './state/anchorJumpBridge'
 import { initialize as initializeRecentFiles, disconnect as disconnectRecentFiles } from './state/recentFilesStore'
 import { initialize as initializeFavorites, disconnect as disconnectFavorites } from './state/favoritesStore'
 import { initialize as initializeKeybindings, disconnect as disconnectKeybindings } from './state/keybindingsStore'
@@ -1625,6 +1626,14 @@ function AppContent() {
             vaultId={state.selectedVaultId}
             apiClient={apiClient}
             onOpenDailyNote={() => { void handleDailyNote() }}
+            onOpenNote={(path, heading) => {
+              const vaultId = state.selectedVaultId
+              if (vaultId === null) return
+              setActiveSettingsPage(null)
+              void openTab(tabDispatch, dispatch, apiClient, vaultId, path, path.split('/').pop() ?? path).then(() => {
+                if (heading !== undefined) requestAnchorJump(`${vaultId}::${path}`, { kind: 'heading', text: heading })
+              })
+            }}
           />
         )}
         {isEnabled('voice-transcription') && (

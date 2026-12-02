@@ -8,66 +8,18 @@
  *
  * @module components/settings/CompanionSection
  */
-import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { useCompanionSettings } from '../../hooks/useCompanionSettings'
-import { COMPANION_NAME_MAX_LENGTH } from '../../companion/defaults'
+import { COMPANION_CREATURES, COMPANION_NAME_MAX_LENGTH, type BuiltinCreature } from '../../companion/defaults'
+import { CompanionSprite } from '../../companion/CompanionSprite'
 import { EXERCISE_IDS, exerciseKey } from '../../companion/exercises'
-import { useCommitOnUnmount } from '../context-panel/property-controls/useCommitOnUnmount'
 import { SettingSection, SettingRow, Button } from './ui'
-
-interface DraftInputProps {
-  id: string
-  type: 'text' | 'number' | 'time'
-  value: string
-  disabled?: boolean
-  min?: number
-  max?: number
-  maxLength?: number
-  /** Called with the typed value on blur, Enter and unmount. */
-  onCommit: (value: string) => void
-}
-
-/**
- * Input that keeps what is typed locally and commits on blur, Enter or unmount.
- * Native number and time inputs fire `change` per digit or segment; committing
- * each one would snap the field back to a half-typed, invalid value.
- */
-function DraftInput({ id, type, value, disabled, min, max, maxLength, onCommit }: DraftInputProps) {
-  const [draft, setDraft] = useState(value)
-  const [shownValue, setShownValue] = useState(value)
-  const dirty = useRef(false)
-
-  // A change from outside (reset, another tab) replaces the draft.
-  if (value !== shownValue) {
-    setShownValue(value)
-    setDraft(value)
-  }
-
-  const flush = useCallback(() => {
-    if (!dirty.current) return
-    dirty.current = false
-    onCommit(draft)
-  }, [draft, onCommit])
-  useCommitOnUnmount(flush)
-
-  return (
-    <input
-      id={id}
-      type={type}
-      className="settings-field-input"
-      value={draft}
-      disabled={disabled}
-      min={min}
-      max={max}
-      maxLength={maxLength}
-      onChange={(e) => { dirty.current = true; setDraft(e.target.value) }}
-      onBlur={flush}
-      onKeyDown={(e) => { if (e.key === 'Enter') flush() }}
-    />
-  )
-}
+import { DraftInput } from './CompanionDraftInput'
+import { CompanionCustomReminders } from './CompanionCustomReminders'
+import { CompanionExtras } from './CompanionExtras'
+import { CompanionOwnCreature } from './CompanionOwnCreature'
+import { parseCustomCreature } from '../../companion/customCreature'
 
 /** Settings page of the companion. */
 export function CompanionSection() {
@@ -76,6 +28,13 @@ export function CompanionSection() {
   const off = !settings.enabled
   const { reminders } = settings
 
+  const creatureLabels: Record<BuiltinCreature, TranslationKey> = {
+    cat: 'companion.settings.creatureCat',
+    ghost: 'companion.settings.creatureGhost',
+    dog: 'companion.settings.creatureDog',
+    owl: 'companion.settings.creatureOwl',
+    axolotl: 'companion.settings.creatureAxolotl',
+  }
   const sizeLabels: Record<typeof settings.size, TranslationKey> = {
     small: 'companion.settings.sizeSmall',
     medium: 'companion.settings.sizeMedium',
@@ -122,11 +81,23 @@ export function CompanionSection() {
             className="settings-field-input"
             value={settings.creature}
             disabled={off}
-            onChange={(e) => { update({ creature: e.target.value === 'ghost' ? 'ghost' : 'cat' }) }}
+            onChange={(e) => {
+              const next = COMPANION_CREATURES.find((c) => c === e.target.value)
+              if (next) update({ creature: next })
+            }}
           >
-            <option value="cat">{t('companion.settings.creatureCat')}</option>
-            <option value="ghost">{t('companion.settings.creatureGhost')}</option>
+            {COMPANION_CREATURES.map((c) => (
+              <option key={c} value={c}>{t(creatureLabels[c])}</option>
+            ))}
+            {parseCustomCreature(settings.creature) !== null && (
+              <option value={settings.creature}>
+                {t('companion.settings.customCreature', { id: parseCustomCreature(settings.creature) ?? '' })}
+              </option>
+            )}
           </select>
+          <span className="companion-preview" aria-hidden="true">
+            <CompanionSprite creature={settings.creature} state="idle" facing="left" />
+          </span>
         </SettingRow>
 
         <SettingRow label={t('companion.settings.name')} htmlFor="companion-name" hint={t('companion.settings.nameHint')}>
@@ -348,6 +319,12 @@ export function CompanionSection() {
           </select>
         </SettingRow>
       </SettingSection>
+
+      <CompanionCustomReminders />
+
+      <CompanionExtras />
+
+      <CompanionOwnCreature />
 
       <div className="settings-actions">
         <Button variant="secondary" onClick={reset}>{t('companion.settings.reset')}</Button>

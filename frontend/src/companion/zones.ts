@@ -10,9 +10,13 @@ import type { IApiClient } from '../api'
 import { getActiveEditorView } from '../editor/plugin-extensions'
 import { dailyNoteName } from '../state/dailyNoteFormat'
 import { getTodayDateString, loadDailyNotesConfigFromServer, recallDailyNoteFormat } from '../state/dailyNoteService'
-import type { CompanionEnv } from './companionController'
+import type { CompanionEnv, EnvSources } from './companionController'
+import { updateCompanionSettings } from '../hooks/useCompanionSettings'
+import { getVaultSettings } from '../state/vaultSettingsStore'
 import { inflate } from './movement'
 import { emptyRuntime, type ReminderRuntime } from './reminders'
+import { playCue } from './sounds'
+import { findOpenTasks, type OpenTasks } from './tasks'
 import type { Point, Rect } from './types'
 import type { WordCounterState } from './wordCounter'
 
@@ -71,11 +75,48 @@ export interface DailyNoteLookup {
   vaultId: string
 }
 
-/** True when today's daily note does not exist (or cannot be read). */
-export async function isDailyNoteMissing({ apiClient, vaultId }: DailyNoteLookup): Promise<boolean> {
+/**
+ * On-screen rectangle of a note's graph node or explorer row; null when neither
+ * is on screen. Paths are escaped for the attribute selector.
+ */
+export function inspectRectOf(path: string | null): Rect | null {
+  if (path === null) return null
+  const escaped = path.replace(/["\\]/g, '\\$&')
+  const el = document.querySelector(`[data-node-id="${escaped}"]`) ?? document.querySelector(`[data-path="${escaped}"]`)
+  if (el === null) return null
+  const r = el.getBoundingClientRect()
+  if (r.width === 0 || r.height === 0) return null
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+}
+
+async function todaysNotePath({ apiClient, vaultId }: DailyNoteLookup): Promise<string> {
   const dir = await loadDailyNotesConfigFromServer(apiClient, vaultId)
   const name = dailyNoteName(getTodayDateString(), recallDailyNoteFormat(vaultId))
-  const path = dir === '' ? `${name}.md` : `${dir}/${name}.md`
+  return dir === '' ? `${name}.md` : `${dir}/${name}.md`
+}
+
+/** Open tasks of today's daily note; null when the note is missing or has none. */
+export async function loadOpenTasksOfToday(lookup: DailyNoteLookup): Promise<(OpenTasks & { path: string }) | null> {
+  const path = await todaysNotePath(lookup)
+  try {
+    const content = await lookup.apiClient.fetchFileContent(lookup.vaultId, path)
+    const tasks = findOpenTasks(content.content)
+    return tasks === null ? null : { ...tasks, path }
+  } catch {
+    return null
+  }
+}
+
+/** A random note for the note of the day: not today's daily note, never a hidden file. */
+export function pickRandomNote(paths: string[], exclude: string, rng: () => number): string | null {
+  const pool = paths.filter((p) => p.toLowerCase().endsWith('.md') && p !== exclude && !p.split('/').some((s) => s.startsWith('.')))
+  return pool.length === 0 ? null : (pool[Math.floor(rng() * pool.length)] ?? null)
+}
+
+/** True when today's daily note does not exist (or cannot be read). */
+export async function isDailyNoteMissing(lookup: DailyNoteLookup): Promise<boolean> {
+  const { apiClient, vaultId } = lookup
+  const path = await todaysNotePath(lookup)
   try {
     await apiClient.fetchFileContent(vaultId, path)
     return false
@@ -85,9 +126,16 @@ export async function isDailyNoteMissing({ apiClient, vaultId }: DailyNoteLookup
 }
 
 /** Environment backed by the real page, scoped to one vault. */
-export function createDomEnv(lookup: DailyNoteLookup): CompanionEnv {
-  const { vaultId } = lookup
+export function createDomEnv(base: DailyNoteLookup): CompanionEnv {
+  const { vaultId } = base
+  let sources: EnvSources | null = null
+  const lookup = {
+    ...base,
+    listFiles: (): string[] => sources?.listFiles() ?? [],
+    activePath: (): string | null => sources?.activePath() ?? null,
+  }
   return {
+    setSources: (next) => { sources = next },
     now: () => Date.now(),
     rng: () => Math.random(),
     viewport: () => ({ w: window.innerWidth, h: window.innerHeight }),
@@ -95,11 +143,25 @@ export function createDomEnv(lookup: DailyNoteLookup): CompanionEnv {
     avoidRects: cursorAvoidRects,
     isOverEditor,
     isDailyNoteMissing: () => isDailyNoteMissing(lookup),
+    playSound: playCue,
+    inspectTarget: () => inspectRectOf(lookup.activePath()),
+    loadOpenTasks: () => loadOpenTasksOfToday(lookup),
+    pickNoteOfDay: async () => {
+      const today = await todaysNotePath(lookup)
+      return pickRandomNote(lookup.listFiles(), today, Math.random)
+    },
     loadRuntime: () => {
       const stored = readJson<ReminderRuntime>(RUNTIME_KEY + vaultId)
       return stored === undefined ? emptyRuntime() : { ...emptyRuntime(), ...stored }
     },
     saveRuntime: (runtime) => { writeJson(RUNTIME_KEY + vaultId, runtime) },
+    saveProgress: (progress) => { updateCompanionSettings({ progress }) },
+    saveDone: (done) => {
+      // Never shrink a list another device wrote for the same day.
+      const current = getVaultSettings().companion.doneToday
+      const merged = current.date === done.date ? Array.from(new Set([...current.keys, ...done.keys])) : done.keys
+      updateCompanionSettings({ doneToday: { date: done.date, keys: merged.slice(0, 60) } })
+    },
     loadWords: () => readJson<WordCounterState>(WORDS_KEY + vaultId),
     saveWords: (state) => { writeJson(WORDS_KEY + vaultId, state) },
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isHostWithin, normalizeOrigin, resolveMailBaseUrl, resolveRelyingParty, validatePasskeyRpId } from './origin.js'
+import { isAllowedOrigin, isHostWithin, normalizeOrigin, resolveMailBaseUrl, resolveRelyingParty, validatePasskeyRpId } from './origin.js'
 
 const ALLOWED = ['https://notes.example.org', 'https://intern.example.org', 'http://localhost:5173']
 
@@ -82,5 +82,21 @@ describe('normalizeOrigin', () => {
   it('strips path and rejects other schemes', () => {
     expect(normalizeOrigin('https://a.example.org/x?y=1')).toBe('https://a.example.org')
     expect(normalizeOrigin('javascript:alert(1)')).toBeNull()
+  })
+})
+
+describe('isAllowedOrigin', () => {
+  it('matches an origin against entries with a trailing slash, a path or other letter case', () => {
+    expect(isAllowedOrigin('https://notes.example.org', ['https://notes.example.org/'])).toBe(true)
+    expect(isAllowedOrigin('https://notes.example.org', ['https://Notes.Example.org/app'])).toBe(true)
+    expect(isAllowedOrigin('http://localhost:5173', ALLOWED)).toBe(true)
+  })
+
+  it('refuses other hosts, other schemes, other ports and malformed values', () => {
+    expect(isAllowedOrigin('https://evil.example.com', ALLOWED)).toBe(false)
+    expect(isAllowedOrigin('http://notes.example.org', ALLOWED)).toBe(false)
+    expect(isAllowedOrigin('http://localhost:3000', ALLOWED)).toBe(false)
+    expect(isAllowedOrigin('null', ALLOWED)).toBe(false)
+    expect(isAllowedOrigin('https://notes.example.org', ['garbage'])).toBe(false)
   })
 })

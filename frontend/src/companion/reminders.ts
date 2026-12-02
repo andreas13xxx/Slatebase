@@ -28,11 +28,51 @@ export interface ReminderRuntime {
   offToday: ReminderKind[]
   /** Local date the daily check last ran, so it runs once per day. */
   dailyCheckedOn: string
+  /** Own reminders: local date each one last fired (a `once` reminder never fires again). */
+  customFired: Record<string, string>
+  /** Own reminders: no reminder before this timestamp (ms) after "later". */
+  customSnoozed: Record<string, number>
+  /** Local date the task check and the note-of-the-day check last ran. */
+  tasksCheckedOn: string
+  noteOfDayOn: string
 }
 
 /** Empty runtime state. */
 export function emptyRuntime(): ReminderRuntime {
-  return { snoozedUntil: {}, offDate: '', offToday: [], dailyCheckedOn: '' }
+  return {
+    snoozedUntil: {},
+    offDate: '',
+    offToday: [],
+    dailyCheckedOn: '',
+    customFired: {},
+    customSnoozed: {},
+    tasksCheckedOn: '',
+    noteOfDayOn: '',
+  }
+}
+
+/**
+ * The first own reminder that is due: switched on, its time of day has come,
+ * not yet fired today (a `once` reminder: never fired), not snoozed, and the
+ * day fits the repeat rule. Pure, so it is easy to test.
+ */
+export function findDueCustomReminder(
+  list: CompanionSettings['customReminders'],
+  runtime: Pick<ReminderRuntime, 'customFired' | 'customSnoozed'>,
+  now: number,
+): CompanionSettings['customReminders'][number] | null {
+  const today = localDate(now)
+  const weekday = new Date(now).getDay()
+  for (const item of list) {
+    if (!item.enabled) continue
+    if (item.repeat === 'weekdays' && (weekday === 0 || weekday === 6)) continue
+    const fired = runtime.customFired[item.id]
+    if (item.repeat === 'once' ? fired !== undefined : fired === today) continue
+    if (minutesOfDay(now) < parseTime(item.time)) continue
+    if ((runtime.customSnoozed[item.id] ?? 0) > now) continue
+    return item
+  }
+  return null
 }
 
 /** `YYYY-MM-DD` in local time. */
@@ -70,6 +110,10 @@ export class ReminderScheduler {
   private lastActivity = 0
   private lastAdvance: number
   private activeMs = { break: 0, stretch: 0 }
+  private custom: CompanionSettings['customReminders'] = []
+  private doneDate = ''
+  private doneToday = new Set<string>()
+  private newDoneKeys: string[] = []
 
   constructor(settings: CompanionSettings['reminders'], now: number, runtime: ReminderRuntime = emptyRuntime()) {
     this.settings = settings
@@ -102,9 +146,102 @@ export class ReminderScheduler {
     if (kind === 'daily') this.runtime.dailyCheckedOn = ''
   }
 
+  /**
+   * Takes over what another device already handled today. Keys of another
+   * day are ignored; keys already known stay.
+   */
+  setRemoteDone(done: { date: string; keys: string[] }, now: number): void {
+    if (done.date !== localDate(now)) return
+    this.resetDoneIfNewDay(now)
+    for (const key of done.keys) this.doneToday.add(key)
+  }
+
+  /** Keys marked since the last call, to be written to the settings. */
+  drainDoneKeys(): string[] {
+    const keys = this.newDoneKeys
+    this.newDoneKeys = []
+    return keys
+  }
+
+  /** All keys handled today (for writing the full list). */
+  getDoneToday(now: number): { date: string; keys: string[] } {
+    this.resetDoneIfNewDay(now)
+    return { date: localDate(now), keys: [...this.doneToday] }
+  }
+
+  private resetDoneIfNewDay(now: number): void {
+    const today = localDate(now)
+    if (this.doneDate === today) return
+    this.doneDate = today
+    this.doneToday = new Set()
+    this.newDoneKeys = []
+  }
+
+  private isDone(key: string, now: number): boolean {
+    this.resetDoneIfNewDay(now)
+    return this.doneToday.has(key)
+  }
+
+  private markDone(key: string, now: number): void {
+    this.resetDoneIfNewDay(now)
+    if (this.doneToday.has(key)) return
+    this.doneToday.add(key)
+    this.newDoneKeys.push(key)
+  }
+
+  /** Replaces the list of own reminders. */
+  setCustom(list: CompanionSettings['customReminders']): void {
+    this.custom = list
+  }
+
+  /** The own reminder that is due now, outside quiet hours; nothing is marked yet. */
+  pollCustom(now: number): CompanionSettings['customReminders'][number] | null {
+    if (isQuietTime(now, this.settings.quietHours)) return null
+    const open = this.custom.filter((r) => !this.isDone(`custom:${r.id}`, now))
+    return findDueCustomReminder(open, this.runtime, now)
+  }
+
+  /**
+   * Once-a-day checks (task reminder, note of the day): true the first time the
+   * time of day has come on a day, outside quiet hours; the day is then used up.
+   */
+  claimDaily(kind: 'tasks' | 'noteOfDay', cfg: { enabled: boolean; time: string }, now: number): boolean {
+    if (!cfg.enabled || isQuietTime(now, this.settings.quietHours)) return false
+    const field = kind === 'tasks' ? 'tasksCheckedOn' : 'noteOfDayOn'
+    const today = localDate(now)
+    if (this.runtime[field] === today || minutesOfDay(now) < parseTime(cfg.time)) return false
+    this.runtime[field] = today
+    if (this.isDone(kind, now)) return false // another device showed it today
+    return true
+  }
+
+  /**
+   * Settles a claimed once-a-day check. `handled` true (shown, or nothing to show):
+   * the day is used up for every device. False (another bubble was open): the
+   * claim is given back, so the next poll tries again instead of losing the day.
+   */
+  settleDaily(kind: 'tasks' | 'noteOfDay', handled: boolean, now: number): void {
+    const field = kind === 'tasks' ? 'tasksCheckedOn' : 'noteOfDayOn'
+    if (handled) this.markDone(kind, now)
+    else this.runtime[field] = ''
+  }
+
+  /** Marks an own reminder as handled (`done`, `offToday`) or pushes it back (`snooze`). */
+  answerCustom(id: string, action: 'done' | 'snooze' | 'offToday', now: number): void {
+    if (action === 'snooze') {
+      this.runtime.customSnoozed[id] = now + this.settings.snoozeMinutes * 60_000
+    } else {
+      this.runtime.customFired[id] = localDate(now)
+      delete this.runtime.customSnoozed[id]
+      // A "once" reminder is done for good through customFired; "today" is what other devices need to know.
+      this.markDone(`custom:${id}`, now)
+    }
+  }
+
   /** The user did it; the counter starts over. */
-  done(kind: ReminderKind): void {
+  done(kind: ReminderKind, now: number = Date.now()): void {
     this.restart(kind)
+    if (kind === 'daily') this.markDone('daily', now)
   }
 
   /** No more of this kind today. */
@@ -116,6 +253,7 @@ export class ReminderScheduler {
     }
     if (!this.runtime.offToday.includes(kind)) this.runtime.offToday.push(kind)
     this.restart(kind)
+    if (kind === 'daily') this.markDone('daily', now)
   }
 
   /**
@@ -143,6 +281,7 @@ export class ReminderScheduler {
     }
     if (this.isReady('daily', now) && this.dailyIsDue(now)) {
       this.runtime.dailyCheckedOn = localDate(now)
+      if (this.isDone('daily', now)) return null // another device handled it today
       return 'daily'
     }
     return null

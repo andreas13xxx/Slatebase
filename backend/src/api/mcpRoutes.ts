@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
+import { isAllowedOrigin } from '../account/origin.js'
 import type { IMcpTokenService } from '../mcp/token-service.js'
 import type { IMcpRateLimiter } from '../mcp/rate-limiter.js'
 import type { IMcpServerFactory } from '../mcp/server-factory.js'
@@ -147,7 +148,7 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     // cross-origin hole. A non-allowed (or absent) Origin simply gets no
     // Access-Control-Allow-Origin header, so a browser blocks the response;
     // non-browser MCP clients send no Origin and are unaffected.
-    if (typeof origin === 'string' && allowedOrigins.includes(origin)) {
+    if (typeof origin === 'string' && isAllowedOrigin(origin, allowedOrigins)) {
       res.setHeader('Access-Control-Allow-Origin', origin)
     }
     res.setHeader('Vary', 'Origin')

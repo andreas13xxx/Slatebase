@@ -52,6 +52,31 @@ When an AI client connects to Slatebase's MCP server, it can:
 
 ---
 
+## Connecting with OAuth (no token)
+
+Clients such as Claude can connect without a copied token. You give them the server address, a browser tab opens, you approve.
+
+**One-time setup by the admin:** under **Admin → Server configuration → Sign-in and recovery**, set **Public address for MCP OAuth**. This is the HTTPS address the server is reachable at from the internet. It must be in the allowed origins. Without it OAuth stays off. The `mcp-oauth` feature is on by default.
+
+**Connecting:**
+1. In Claude, add a custom connector: `https://<your-server>/api/v1/mcp`
+2. Claude opens the Slatebase consent page.
+3. Sign in (password or passkey).
+4. Choose the rights: **Read** is always on, **Write** is off and only offered when the app asks for it.
+
+The rights apply to you: the app only sees your vaults. A read-only vault stays read-only.
+
+**Managing:** **MCP Tokens → Connected apps** lists every app with its rights and last use. **Disconnect** ends access immediately.
+
+**Lifetimes:** access 1 hour, renewal 30 days. After 30 days unused, you approve again.
+
+> [!note] Server on a home network
+> Claude on the web only reaches servers with a public HTTPS address. On a plain LAN, use an API token.
+
+Manual tokens keep working as before.
+
+---
+
 ## Configuring AI Clients
 
 ### General Configuration

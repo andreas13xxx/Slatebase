@@ -80,6 +80,31 @@ Jeder MCP-fähige Client kann sich verbinden:
 
 ---
 
+## Verbinden mit OAuth (ohne Token)
+
+Clients wie Claude können sich ohne kopierten Token verbinden. Du gibst nur die Server-Adresse an, ein Browser-Tab öffnet sich, du stimmst zu.
+
+**Einmal durch den Admin:** Unter **Admin → Server-Konfiguration → Anmeldung und Wiederherstellung** die **Öffentliche Adresse für MCP-OAuth** eintragen. Das ist die HTTPS-Adresse, unter der der Server aus dem Internet erreichbar ist. Sie muss in den erlaubten Origins stehen. Ohne diese Adresse bleibt OAuth aus. Das Feature `mcp-oauth` ist standardmäßig an.
+
+**Verbinden:**
+1. Füge in Claude einen eigenen Connector hinzu: `https://<dein-server>/api/v1/mcp`
+2. Claude öffnet die Slatebase-Zustimmungsseite.
+3. Melde dich an (Passwort oder Passkey).
+4. Wähle die Rechte: **Lesen** ist immer an, **Schreiben** ist aus und nur wählbar, wenn die App es anfragt.
+
+Die Rechte gelten für dich: Die App sieht nur deine Vaults. Ein schreibgeschützter Vault bleibt schreibgeschützt.
+
+**Verwalten:** Unter **MCP-Tokens → Verbundene Apps** siehst du jede App mit Rechten und letzter Nutzung. **Trennen** beendet den Zugriff sofort.
+
+**Laufzeit:** Zugriff 1 Stunde, Erneuerung 30 Tage. Wer 30 Tage nichts nutzt, muss neu zustimmen.
+
+> [!note] Ein Server im Heimnetz
+> Claude im Web erreicht nur Server mit öffentlicher HTTPS-Adresse. Im reinen LAN nimm einen API-Token.
+
+Manuelle Tokens funktionieren weiter wie bisher.
+
+---
+
 ## Verfügbare Tools
 
 ### Lese-Tools (immer verfügbar)
