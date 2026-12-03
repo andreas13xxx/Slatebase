@@ -1323,7 +1323,6 @@ function AppContent() {
       )}
       <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={handleFileSelected} aria-hidden="true" tabIndex={-1} />
       <input ref={folderInputRef} type="file"
-        // @ts-expect-error webkitdirectory is non-standard
         webkitdirectory=""
         style={{ display: 'none' }} onChange={handleFolderSelected} aria-hidden="true" tabIndex={-1} />
 
