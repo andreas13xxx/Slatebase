@@ -436,6 +436,57 @@ describe('PluginLoader', () => {
       vi.useRealTimers();
     });
 
+    it('should let a still-running async onload() finish before calling onunload()', async () => {
+      const order: string[] = [];
+      let finishOnload: () => void = () => {};
+      const onloadFn = () => new Promise<void>(resolve => {
+        finishOnload = () => { order.push('onload done'); resolve(); };
+      });
+      const onunloadFn = () => { order.push('onunload'); };
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn, onunloadFn }) });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const activation = loader.activatePlugin('test-plugin');
+      await Promise.resolve();
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      await Promise.resolve();
+      expect(order).toEqual([]); // onunload must not run on a half-built plugin
+
+      finishOnload();
+      await activation;
+      await deactivation;
+
+      expect(order).toEqual(['onload done', 'onunload']);
+      expect(loader.getStatus('test-plugin')).toBe('deactivated');
+    });
+
+    it('should stop waiting on a hung async onload() and unload anyway', async () => {
+      vi.useFakeTimers();
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const onunloadFn = vi.fn();
+      deps = createMockDeps({
+        bundleEvaluator: createMockBundleEvaluator({ onloadFn: () => new Promise<void>(() => {}), onunloadFn }),
+      });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      void loader.activatePlugin('test-plugin').catch(() => {});
+      await Promise.resolve();
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      await vi.advanceTimersByTimeAsync(3_001);
+      await deactivation;
+
+      expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining('onload() did not settle'));
+      expect(onunloadFn).toHaveBeenCalled();
+      expect(deps.sandbox.cleanup).toHaveBeenCalledWith('test-plugin');
+
+      consoleWarn.mockRestore();
+      vi.useRealTimers();
+    });
+
     it('should stop waiting on a hung async onunload() and clean up anyway', async () => {
       vi.useFakeTimers();
       const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
