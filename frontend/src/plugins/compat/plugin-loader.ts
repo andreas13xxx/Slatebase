@@ -55,6 +55,11 @@ export interface PluginRecord {
   manifest: PluginManifest;
   /** The plugin's own `onload()` promise while it is still running (cleared once settled). */
   pendingOnload?: Promise<void>;
+  /**
+   * Set as soon as deactivation starts. `status` only becomes 'deactivated' at the very end (deactivation may wait
+   * for onload/onunload), so a still-running activation checks this flag to know it must not resurrect or fail it.
+   */
+  deactivating?: boolean;
 }
 
 /**
@@ -287,7 +292,7 @@ export class PluginLoader implements IPluginLoader {
 
       // The plugin may have been unloaded while its asynchronous onload was
       // still pending (for example during a vault switch). Never resurrect it.
-      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated') {
+      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated' || record.deactivating) {
         return;
       }
 
@@ -295,7 +300,7 @@ export class PluginLoader implements IPluginLoader {
       this.deps.onStatusChange(pluginId, 'active');
       console.info(`[PluginLoader] Plugin "${pluginId}" activated`);
     } catch (err) {
-      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated') {
+      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated' || record.deactivating) {
         return;
       }
       const detail = err instanceof Error ? err.message : String(err);
@@ -347,6 +352,9 @@ export class PluginLoader implements IPluginLoader {
     if (!record) {
       return; // Plugin not loaded, nothing to deactivate
     }
+
+    // Tell a still-running activatePlugin() right away that this plugin is going away (see PluginRecord.deactivating).
+    record.deactivating = true;
 
     // Unloading a plugin whose async onload() is still running calls onunload() on a half-built
     // instance (fields still undefined). Let onload() finish first — bounded, so a hung onload()
