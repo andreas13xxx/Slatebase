@@ -34,6 +34,16 @@ describe('companion state machine', () => {
     expect(transition(sleeping, { type: 'wander' }, never)).toBe(sleeping)
   })
 
+  it('sometimes wanders to a hiding place or to the ball of yarn', () => {
+    expect(transition(INITIAL_MACHINE_STATE, { type: 'wander' }, always)).toEqual({ state: 'walk', after: 'hide' })
+    expect(transition(INITIAL_MACHINE_STATE, { type: 'wander' }, () => 0.2)).toEqual({ state: 'walk', after: 'toy' })
+  })
+
+  it('ends hiding and playing by itself', () => {
+    expect(transition(at('hide'), { type: 'timeout' }, never)).toEqual({ state: 'idle', after: 'idle' })
+    expect(transition(at('toy'), { type: 'timeout' }, never)).toEqual({ state: 'idle', after: 'idle' })
+  })
+
   it('enters the follow-up state on arrival', () => {
     expect(transition(at('walk', 'sleep'), { type: 'arrived' }, never)).toEqual({ state: 'sleep', after: 'idle' })
     expect(transition(at('walk', 'remind'), { type: 'arrived' }, never).state).toBe('remind')

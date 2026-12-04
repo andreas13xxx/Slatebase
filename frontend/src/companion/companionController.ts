@@ -26,22 +26,33 @@ import { pickExercise } from './exercises'
 import {
   SIZE_PX,
   SPEED_PX_PER_SECOND,
+  basketRect,
+  basketSleepPosition,
   clampToViewport,
+  hideCover,
+  peekClip,
+  peekPosition,
   pickRestSpot,
   restCandidates,
+  rollBall,
+  standingAt,
   stepToward,
+  toyDiameter,
   touchesAny,
 } from './movement'
 import { ReminderScheduler, localDate, type ReminderRuntime } from './reminders'
 import { INITIAL_MACHINE_STATE, RESTING_STATES, STATE_DURATION_MS, transition, type MachineState } from './state-machine'
 import type {
+  BasketRect,
   BubbleAction,
   CompanionBubble,
   CompanionSnapshot,
+  HideSpot,
   MachineEvent,
   Point,
   Rect,
   ReminderKind,
+  ToyState,
 } from './types'
 import type { SoundCue } from './sounds'
 import type { OpenTasks } from './tasks'
@@ -75,6 +86,11 @@ const WANDER_AFTER_MS = 12_000
 const SAVE_INTERVAL_MS = 5000
 /** Scale of the creature while the user types and the setting says "shrink". */
 const SHRINK_SCALE = 0.6
+
+/** The ball of yarn stays on the floor this long after the last game. */
+const TOY_LIFETIME_MS = 90_000
+/** A ball at rest is batted again after this pause. */
+const BAT_PAUSE_MS = 600
 
 /** Things the page environment reads on demand. */
 export interface EnvSources {
@@ -115,6 +131,10 @@ export interface CompanionEnv {
   saveDone?(done: { date: string; keys: string[] }): void
   /** Writes streaks and badges to the settings (optional: tests need not provide it). */
   saveProgress?(progress: Progress): void
+  /** Places the creature can hide behind (toolbar, side panels, status bar); optional. */
+  hideSpots?(size: number): HideSpot[]
+  /** True when this creature has a basket and a ball of yarn (the main creature only). */
+  props?: boolean
 }
 
 /** Controls one creature. */
@@ -142,6 +162,11 @@ export class CompanionController {
   private avoidCache: Rect[] = []
   private avoidAt = -Infinity
   private nextWanderAt: number
+  private hideSpot: HideSpot | null = null
+  private toy: ToyState | null = null
+  private toyVx = 0
+  private toyExpiresAt = 0
+  private lastBatAt = -Infinity
   private focus: { phase: 'work' | 'break'; endsAt: number } | null = null
   private progress: Progress
   private progressSavedAt = -Infinity
@@ -186,6 +211,24 @@ export class CompanionController {
   /** Current top-left of the creature box; read every frame by the view. */
   getPosition(): Point {
     return this.pos
+  }
+
+  /** `clip-path` for the creature box while it hides behind a window part; null otherwise. */
+  getClip(): string | null {
+    if (this.machine.state !== 'hide' || this.hideSpot === null) return null
+    const cover = hideCover(this.env.now() - this.stateSince)
+    return peekClip(this.hideSpot, SIZE_PX[this.settings.size], cover)
+  }
+
+  /** The basket, or null when this creature has none. */
+  getBasket(): BasketRect | null {
+    if (this.env.props !== true || !this.settings.enabled) return null
+    return basketRect(this.env.viewport(), SIZE_PX[this.settings.size], this.env.floorY())
+  }
+
+  /** The ball of yarn, or null when none lies around. */
+  getToy(): ToyState | null {
+    return this.toy
   }
 
   // ─── Configuration ─────────────────────────────────────────────────────────
@@ -367,6 +410,7 @@ export class CompanionController {
 
   /** Starts dragging the creature. */
   beginDrag(): void {
+    if (this.machine.state === 'hide') this.leaveHiding()
     this.dragging = true
     this.target = null
     this.machine = { state: 'idle', after: 'idle' }
@@ -407,6 +451,7 @@ export class CompanionController {
     this.expireBubble(now)
     this.advanceFocus(now)
 
+    this.advanceToy(dtMs, now)
     if (!this.dragging) {
       this.autonomy(now, typing, size)
       this.move(dtMs, size)
@@ -512,7 +557,7 @@ export class CompanionController {
     }
 
     // Never stay on the text the user is working on.
-    const resting = this.machine.state !== 'walk' && this.machine.state !== 'play'
+    const resting = this.machine.state !== 'walk' && this.machine.state !== 'play' && this.machine.state !== 'toy' && this.machine.state !== 'hide'
     if (resting && (typing || this.machine.state === 'idle' || this.machine.state === 'sleep')) {
       if (touchesAny(this.pos, size, this.avoid(now))) this.evade(size)
     }
@@ -525,8 +570,76 @@ export class CompanionController {
     this.chooseTarget(size)
   }
 
+  /** Rolls the ball of yarn and removes it when it has lain around long enough. */
+  private advanceToy(dtMs: number, now: number): void {
+    const toy = this.toy
+    if (toy === null) return
+    if (now >= this.toyExpiresAt && this.machine.state !== 'toy') {
+      this.toy = null
+      this.toyVx = 0
+      return
+    }
+    if (this.toyVx !== 0) {
+      const rolled = rollBall(toy, this.toyVx, dtMs, this.env.viewport().w)
+      this.toy = rolled.toy
+      this.toyVx = rolled.vx
+    }
+  }
+
+  /** Puts a ball of yarn on the floor some way in front of the creature, unless one lies around already. */
+  private ensureToy(size: number): ToyState {
+    if (this.toy !== null) return this.toy
+    const vp = this.env.viewport()
+    const d = toyDiameter(size)
+    const room = vp.w / 2 > this.pos.x ? 1 : -1
+    const distance = 160 + this.env.rng() * 200
+    const x = Math.min(Math.max(4, this.pos.x + size / 2 + room * distance), vp.w - d - 4)
+    this.toy = { x, y: this.env.floorY() - d - 1, d, rot: 0 }
+    this.toyVx = 0
+    return this.toy
+  }
+
+  /** Where the creature stands to play with the ball: just behind it, facing it. */
+  private toyStance(toy: ToyState, size: number, facing: 'left' | 'right'): Point {
+    const y = this.env.floorY() - size - 2
+    return facing === 'right' ? { x: toy.x - size * 0.9, y } : { x: toy.x + toy.d - size * 0.1, y }
+  }
+
+  /** The creature plays with the ball: it bats it away and runs after it. */
+  private playWithToy(dtMs: number, size: number, now: number): void {
+    const toy = this.ensureToy(size)
+    this.toyExpiresAt = now + TOY_LIFETIME_MS
+    const ballMid = toy.x + toy.d / 2
+    const myMid = this.pos.x + size / 2
+    if (this.toyVx === 0) this.facing = ballMid > myMid ? 'right' : 'left'
+    const stance = this.toyStance(toy, size, this.facing)
+    const close = Math.abs(stance.x - this.pos.x) < 6
+    if (this.toyVx === 0 && close && now - this.lastBatAt > BAT_PAUSE_MS) {
+      // A pat with the paw: the ball rolls away in the direction the creature faces.
+      this.lastBatAt = now
+      this.toyVx = (this.facing === 'right' ? 1 : -1) * (210 + this.env.rng() * 150)
+    }
+    this.stepTo(stance, SPEED_PX_PER_SECOND[this.settings.speed] * 1.4, dtMs, () => undefined)
+  }
+
+  /** Hide: slip behind the window part, peek out, step out again. */
+  private hideBehind(size: number, now: number): void {
+    const spot = this.hideSpot
+    if (spot === null) return
+    this.pos = peekPosition(spot, size, hideCover(now - this.stateSince))
+  }
+
   private move(dtMs: number, size: number): void {
     const { state } = this.machine
+    const now = this.env.now()
+    if (state === 'hide') {
+      this.hideBehind(size, now)
+      return
+    }
+    if (state === 'toy') {
+      this.playWithToy(dtMs, size, now)
+      return
+    }
     if (state === 'walk' && this.target !== null) {
       this.stepTo(this.target, SPEED_PX_PER_SECOND[this.settings.speed], dtMs, () => {
         this.dispatch({ type: 'arrived' })
@@ -566,18 +679,81 @@ export class CompanionController {
         return
       }
     }
+    if (this.machine.state === 'walk' && this.machine.after === 'hide' && this.hideSpot !== null) {
+      this.target = standingAt(this.hideSpot, size)
+      return
+    }
+    if (this.machine.state === 'walk' && this.machine.after === 'toy') {
+      const toy = this.ensureToy(size)
+      this.toyExpiresAt = now + TOY_LIFETIME_MS
+      this.target = this.toyStance(toy, size, toy.x + toy.d / 2 > this.pos.x + size / 2 ? 'right' : 'left')
+      return
+    }
+    if (this.machine.state === 'walk' && this.machine.after === 'sleep') {
+      // Sleep in the basket when it is free of the text cursor.
+      const basket = this.getBasket()
+      if (basket !== null) {
+        const spot = basketSleepPosition(basket, size)
+        if (!touchesAny(spot, size, this.avoid(now))) {
+          this.target = spot
+          return
+        }
+      }
+    }
     const vp = this.env.viewport()
     const candidates = restCandidates(vp, size, this.env.floorY())
     this.target = pickRestSpot(candidates, size, this.avoid(now), this.pos, this.env.rng)
   }
 
+  /**
+   * A walk to a hiding place or to the ball only makes sense when there is one and the user
+   * accepts motion; otherwise the creature just walks to a resting place.
+   */
+  private checkedWalk(next: MachineState): MachineState {
+    if (next.after === 'hide') {
+      const size = SIZE_PX[this.settings.size]
+      const spots = this.reducedMotion ? [] : (this.env.hideSpots?.(size) ?? [])
+      const free = spots.filter((s) => !touchesAny(peekPosition(s, size, 0.5), size, this.avoid(this.env.now())))
+      const spot = free[Math.floor(this.env.rng() * free.length)] ?? null
+      this.hideSpot = spot
+      return spot === null ? { state: 'walk', after: 'idle' } : next
+    }
+    if (next.after === 'toy' && (this.env.props !== true || this.reducedMotion)) return { state: 'walk', after: 'idle' }
+    return next
+  }
+
+  /** The creature turns to the window part it is about to slip behind. */
+  private enterHiding(): void {
+    if (this.hideSpot === null) {
+      this.machine = { state: 'idle', after: 'idle' }
+      return
+    }
+    this.facing = this.hideSpot.edge === 'left' ? 'left' : this.hideSpot.edge === 'right' ? 'right' : this.facing
+    this.target = null
+  }
+
+  /** Stops hiding: the creature stands beside the part again, never on top of it. */
+  private leaveHiding(): void {
+    if (this.hideSpot !== null) this.pos = standingAt(this.hideSpot, SIZE_PX[this.settings.size])
+    this.hideSpot = null
+  }
+
   /** Runs the state machine and handles entering the new state. */
   private dispatch(event: MachineEvent): void {
     const previous = this.machine
-    const next = transition(previous, event, this.env.rng)
+    let next = transition(previous, event, this.env.rng)
     if (next === previous) return
+    if (previous.state === 'hide' && next.state !== 'hide') this.leaveHiding()
+    // After a long game or hide the creature rests a while before it wanders again.
+    if ((previous.state === 'hide' || previous.state === 'toy') && next.state === 'idle') {
+      this.nextWanderAt = this.env.now() + WANDER_AFTER_MS * (0.5 + this.env.rng())
+    }
+    if (next.state === 'walk' && previous.state !== 'walk') {
+      next = this.checkedWalk(next)
+    }
     this.machine = next
     this.stateSince = this.env.now()
+    if (next.state === 'hide') this.enterHiding()
     if (next.state === 'walk' && previous.state !== 'walk') {
       this.chooseTarget(SIZE_PX[this.settings.size])
     } else if (next.state === 'remind' && this.pending !== null) {
@@ -734,7 +910,8 @@ export class CompanionController {
       prev.interactive === next.interactive &&
       prev.bubble === next.bubble &&
       prev.focus === next.focus &&
-      prev.mood === next.mood
+      prev.mood === next.mood &&
+      prev.inBasket === next.inBasket
     ) {
       return
     }
@@ -755,6 +932,15 @@ export class CompanionController {
       bubble: this.bubble,
       focus: this.focus?.phase ?? null,
       mood: moodLevel(this.progress.mood),
+      inBasket: this.isInBasket(),
     }
+  }
+
+  private isInBasket(): boolean {
+    if (this.machine.state !== 'sleep') return false
+    const basket = this.getBasket()
+    if (basket === null) return false
+    const spot = basketSleepPosition(basket, SIZE_PX[this.settings.size])
+    return Math.hypot(spot.x - this.pos.x, spot.y - this.pos.y) < 4
   }
 }

@@ -5,7 +5,7 @@
  */
 
 /** What the creature is doing. */
-export type CompanionState = 'idle' | 'walk' | 'sleep' | 'play' | 'inspect' | 'happy' | 'remind'
+export type CompanionState = 'idle' | 'walk' | 'sleep' | 'play' | 'inspect' | 'happy' | 'remind' | 'hide' | 'toy'
 
 /** A point in window (viewport) pixels. */
 export interface Point {
@@ -82,6 +82,37 @@ export interface CompanionSnapshot {
   focus: 'work' | 'break' | null
   /** How content the creature is; the drawing reacts (tail speed). */
   mood: 'low' | 'ok' | 'high'
+  /** Whether the creature lies in its basket (the front rim is then drawn over it). */
+  inBasket: boolean
+}
+
+/** A place where the creature can hide behind a part of the window. */
+export interface HideSpot {
+  /** Which side of the window part the creature is on: `left` = the part is left of it. */
+  edge: 'left' | 'right' | 'bottom'
+  /** Coordinate of the edge line: x for `left`/`right`, y for `bottom`. */
+  line: number
+  /** The other coordinate of the creature box (y for `left`/`right`, x for `bottom`). */
+  along: number
+}
+
+/** The creature's basket on the floor (window pixels). */
+export interface BasketRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** The ball of yarn. */
+export interface ToyState {
+  x: number
+  /** Top of the ball. */
+  y: number
+  /** Diameter in pixels. */
+  d: number
+  /** Rotation in degrees, follows the rolling. */
+  rot: number
 }
 
 /** Events that move the state machine. */

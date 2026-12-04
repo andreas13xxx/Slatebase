@@ -22,6 +22,7 @@ import type { DirectoryTree } from '../types'
 import { CompanionBubble } from './CompanionBubble'
 import { useBubbleText } from './useBubbleText'
 import { CompanionSprite } from './CompanionSprite'
+import { BasketBack, BasketFront, YarnBall } from './CompanionProps'
 import { companionSay, onCompanionNotification, onCompanionSay } from './companionBridge'
 import { CompanionExtraCreature } from './CompanionExtraCreature'
 import { useCustomCreatureSrc } from './useCustomCreatureSrc'
@@ -76,6 +77,9 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   const customSrc = useCustomCreatureSrc(settings.creature, apiClient, vaultId)
 
   const creatureRef = useRef<HTMLDivElement>(null)
+  const basketBackRef = useRef<HTMLDivElement>(null)
+  const basketFrontRef = useRef<HTMLDivElement>(null)
+  const toyRef = useRef<HTMLDivElement>(null)
   const dragOffset = useRef<{ moved: boolean } | null>(null)
   const openDailyRef = useRef(onOpenDailyNote)
   const openNoteRef = useRef(onOpenNote)
@@ -121,6 +125,25 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
       if (el !== null) {
         const p = controller.getPosition()
         el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
+        // Behind the toolbar or a panel: the part of the creature inside it is cut off.
+        el.style.clipPath = controller.getClip() ?? ''
+      }
+      const basket = controller.getBasket()
+      for (const node of [basketBackRef.current, basketFrontRef.current]) {
+        if (node === null || basket === null) continue
+        node.style.transform = `translate3d(${basket.x.toFixed(1)}px, ${basket.y.toFixed(1)}px, 0)`
+        node.style.width = `${basket.w}px`
+        node.style.height = `${basket.h}px`
+      }
+      const toyEl = toyRef.current
+      const toy = controller.getToy()
+      if (toyEl !== null) {
+        toyEl.style.display = toy === null ? 'none' : 'block'
+        if (toy !== null) {
+          toyEl.style.width = `${toy.d}px`
+          toyEl.style.height = `${toy.d}px`
+          toyEl.style.transform = `translate3d(${toy.x.toFixed(1)}px, ${toy.y.toFixed(1)}px, 0) rotate(${toy.rot.toFixed(0)}deg)`
+        }
       }
     }
     const onVisibility = () => {
@@ -236,6 +259,13 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
 
   return (
     <div className="companion-layer">
+      {/* The basket is drawn in two parts so the creature can lie "in" it: back rim, creature, front rim. */}
+      <div ref={basketBackRef} className="companion-basket companion-basket--back" aria-hidden="true">
+        <BasketBack />
+      </div>
+      <div ref={toyRef} className="companion-toy" aria-hidden="true">
+        <YarnBall />
+      </div>
       <div
         ref={creatureRef}
         className="companion-creature"
@@ -262,6 +292,14 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
             onAnswer={answer}
           />
         )}
+      </div>
+      <div
+        ref={basketFrontRef}
+        className="companion-basket companion-basket--front"
+        data-occupied={snapshot.inBasket}
+        aria-hidden="true"
+      >
+        <BasketFront />
       </div>
       {settings.extraCreatures.map((id) => (
         <CompanionExtraCreature key={id} creatureId={id} settings={settings} apiClient={apiClient} vaultId={vaultId} />
