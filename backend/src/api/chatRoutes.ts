@@ -22,8 +22,10 @@ import {
   paginationSchema,
   hexId24Schema,
   sendMessageSchema,
+  callSignalSchema,
 } from '../chat/validation.js'
 import type { RouteModule } from './index.js'
+import { SlidingWindowRateLimiter } from '../shared/sliding-window-rate-limiter.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -45,6 +47,9 @@ function createApiError(code: string, message: string): { code: string; message:
  * Maps domain errors to appropriate HTTP status codes.
  */
 export class ChatController {
+  /** Per-user limit for call signals (a call needs a handful; this stops abuse of the relay). */
+  private readonly callSignalLimiter = new SlidingWindowRateLimiter(60, 60_000)
+
   constructor(
     private readonly chatService: IChatService,
     private readonly rateLimiter: IChatRateLimiter,
@@ -240,6 +245,53 @@ export class ChatController {
   }
 
   /**
+   * POST /chat/conversations/:conversationId/call/signal — Relay a video-call signal
+   * to the other participant. Returns 204; nothing is stored.
+   */
+  sendCallSignal = async (c: Context): Promise<Response> => {
+    const session = c.get('session') as SessionContext
+    const userId = session.userId
+
+    const suspendedResponse = await this.checkSuspended(c, userId)
+    if (suspendedResponse !== null) {
+      return suspendedResponse
+    }
+
+    const conversationId = c.req.param('conversationId') as string
+    const idResult = hexId24Schema.safeParse(conversationId)
+    if (!idResult.success) {
+      const firstError = idResult.error.issues[0]
+      return c.json(createApiError('VALIDATION_ERROR', firstError?.message ?? 'Invalid conversation ID'), 400)
+    }
+
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Invalid JSON body'), 400)
+    }
+
+    const bodyResult = callSignalSchema.safeParse(body)
+    if (!bodyResult.success) {
+      const firstError = bodyResult.error.issues[0]
+      return c.json(createApiError('VALIDATION_ERROR', firstError?.message ?? 'Validation failed'), 400)
+    }
+
+    const limitCheck = this.callSignalLimiter.checkLimit(userId)
+    if (!limitCheck.allowed) {
+      c.header('Retry-After', String(limitCheck.retryAfter))
+      return c.json(createApiError('CHAT_RATE_LIMITED', `Rate limit exceeded. Retry after ${String(limitCheck.retryAfter)} seconds`), 429)
+    }
+
+    try {
+      await this.chatService.sendCallSignal(userId, conversationId, bodyResult.data)
+      return c.body(null, 204)
+    } catch (error) {
+      return this.handleError(c, error)
+    }
+  }
+
+  /**
    * DELETE /chat/conversations/:conversationId/participants/me — Leave a conversation.
    * Validates conversationId with hexId24Schema, checks suspended status,
    * calls chatService.leaveConversation, returns 204 on success.
@@ -350,6 +402,7 @@ export class ChatRouteModule implements RouteModule {
     router.get('/chat/conversations', this.controller.listConversations)
     router.get('/chat/conversations/:conversationId/messages', this.controller.getMessages)
     router.post('/chat/conversations/:conversationId/messages', this.controller.sendMessage)
+    router.post('/chat/conversations/:conversationId/call/signal', this.controller.sendCallSignal)
     router.delete('/chat/conversations/:conversationId/participants/me', this.controller.leaveConversation)
     router.get('/chat/unread/total', this.controller.getUnreadTotal)
   }

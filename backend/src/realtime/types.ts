@@ -6,6 +6,7 @@ import type { ServerResponse } from 'node:http'
 export type SseEventType =
   | 'chat:message'
   | 'chat:unread'
+  | 'call:signal'
   | 'presence:update'
   | 'presence:init'
   | 'vault:change'

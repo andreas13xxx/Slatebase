@@ -35,8 +35,24 @@ export const paginationSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(50),
 })
 
+/** Signal kinds exchanged to set up a one-to-one video call (WebRTC signaling). */
+export const CALL_SIGNAL_KINDS = ['invite', 'accept', 'reject', 'hangup', 'offer', 'answer'] as const
+
+/**
+ * Schema for a call signal. `data` carries an SDP as a JSON string (offer/answer only);
+ * ICE candidates are not sent one by one -- the client waits for gathering to finish
+ * and sends them inside the SDP, which keeps the signal rate low.
+ */
+export const callSignalSchema = z.object({
+  kind: z.enum(CALL_SIGNAL_KINDS),
+  callId: z.string().regex(/^[0-9a-f]{32}$/, 'Must be a 32-character hexadecimal string'),
+  to: z.string().min(1).max(128),
+  data: z.string().max(32_000).optional(),
+})
+
 // ─── Inferred Types ──────────────────────────────────────────────────────────
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>
 export type CreateConversationInput = z.infer<typeof createConversationSchema>
 export type PaginationInput = z.infer<typeof paginationSchema>
+export type CallSignalInput = z.infer<typeof callSignalSchema>

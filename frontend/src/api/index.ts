@@ -703,6 +703,15 @@ export type SessionBootstrapResult =
  * Interface for the Slatebase API client.
  * All methods throw an AppError on non-2xx responses.
  */
+/** A video-call signal as sent to the server. */
+export interface CallSignalRequest {
+  kind: 'invite' | 'accept' | 'reject' | 'hangup' | 'offer' | 'answer'
+  callId: string
+  to: string
+  /** Session description as a JSON string (offer/answer only). */
+  data?: string
+}
+
 export interface IApiClient {
   /** Set the CSRF token for state-changing requests. */
   setCsrfToken(csrfToken: string | null): void
@@ -769,6 +778,8 @@ export interface IApiClient {
   leaveConversation(conversationId: string): Promise<void>
   /** Get total unread count across all conversations for the current user. */
   getUnreadTotal(): Promise<{ total: number }>
+  /** Relay a video-call signal to the other participant of a two-person conversation. */
+  sendCallSignal(conversationId: string, signal: CallSignalRequest): Promise<void>
 
   // --- MCP Token methods ---
   /** List the current user's MCP tokens. */
@@ -1329,6 +1340,11 @@ export class ApiClient implements IApiClient {
   /** Get total unread count across all conversations for the current user. */
   async getUnreadTotal(): Promise<{ total: number }> {
     return this.request<{ total: number }>('GET', '/api/v1/chat/unread/total')
+  }
+
+  /** Relay a video-call signal to the other participant of a two-person conversation. */
+  async sendCallSignal(conversationId: string, signal: CallSignalRequest): Promise<void> {
+    await this.request<void>('POST', `/api/v1/chat/conversations/${conversationId}/call/signal`, signal)
   }
 
   // --- MCP Token methods ---

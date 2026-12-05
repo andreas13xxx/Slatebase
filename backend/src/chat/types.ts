@@ -146,6 +146,19 @@ export interface IChatService {
 
   /** Get total unread message count across all active conversations for a user. */
   getUnreadTotal(userId: string): Promise<number>
+
+  /** Relay a video-call signal to the other participant of a two-person conversation. */
+  sendCallSignal(senderId: string, conversationId: string, signal: CallSignal): Promise<void>
+}
+
+/** A signal exchanged to set up a one-to-one video call. Never persisted. */
+export interface CallSignal {
+  kind: 'invite' | 'accept' | 'reject' | 'hangup' | 'offer' | 'answer'
+  callId: string
+  /** Recipient user ID; must be the other participant. */
+  to: string
+  /** SDP as a JSON string (offer/answer only). */
+  data?: string | undefined
 }
 
 /**

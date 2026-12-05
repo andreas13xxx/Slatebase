@@ -3,6 +3,7 @@ import type { ILogger } from '../logger/index.js'
 import type { IUserRepository } from '../user/index.js'
 import type { IEventBus } from '../realtime/types.js'
 import type {
+  CallSignal,
   Conversation,
   ConversationListItem,
   IChatService,
@@ -90,6 +91,53 @@ export class ChatService implements IChatService {
     await this.unreadStore.remove(userId, conversationId)
 
     this.logger.info('User left conversation', { userId, conversationId, archived: conversation.archived ?? false })
+  }
+
+  /**
+   * Relay a video-call signal to the other participant. Calls are one-to-one only and
+   * the signal goes to the named participant, never to anyone else. Nothing is stored.
+   * @param senderId - Authenticated user sending the signal.
+   * @param conversationId - Conversation the call belongs to.
+   * @param signal - The signal to relay.
+   */
+  async sendCallSignal(senderId: string, conversationId: string, signal: CallSignal): Promise<void> {
+    const conversation = await this.conversationStore.findById(conversationId)
+    if (conversation === null) {
+      throw new ConversationNotFoundError(conversationId)
+    }
+    if (!conversation.participants.includes(senderId)) {
+      throw new NotParticipantError(senderId, conversationId)
+    }
+    if (conversation.archived === true) {
+      throw new ConversationArchivedError(conversationId)
+    }
+    if (conversation.participants.length !== 2) {
+      throw new ConversationValidationError('CALL_NOT_ONE_TO_ONE', 'Video calls are only possible in a conversation of two people')
+    }
+    if (signal.to === senderId || !conversation.participants.includes(signal.to)) {
+      throw new ConversationValidationError('INVALID_CALL_RECIPIENT', 'The recipient must be the other participant')
+    }
+    if ((signal.kind === 'offer' || signal.kind === 'answer') && !signal.data) {
+      throw new ConversationValidationError('INVALID_CALL_SIGNAL', 'An offer or answer needs session data')
+    }
+
+    if (!this.eventBus) {
+      return
+    }
+    const sender = await this.userRepository.findById(senderId)
+    const senderName = sender ? (sender.displayName || sender.username) : senderId
+    this.eventBus.publish({
+      type: 'call:signal',
+      payload: {
+        conversationId,
+        callId: signal.callId,
+        kind: signal.kind,
+        from: senderId,
+        fromName: senderName,
+        ...(signal.data !== undefined ? { data: signal.data } : {}),
+      },
+      target: { kind: 'user', userId: signal.to },
+    })
   }
 
   /**

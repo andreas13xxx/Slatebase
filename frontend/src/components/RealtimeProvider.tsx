@@ -10,6 +10,7 @@ import React from 'react'
 import { RealtimeProvider as RealtimeStateProvider, useRealtimeContext } from '../state/realtimeContext'
 import { useEventSource, type SseEventData } from '../state/useEventSource'
 import { dispatchPresenceChange, getOnlineUserIds } from '../state/realtimePresenceBridge'
+import { dispatchCallSignal, type IncomingCallSignal } from '../state/callBridge'
 import { showToast } from './ToastNotification'
 import type { ConnectionStatus } from '../state/realtimeState'
 import { warnOnce } from '../plugins/compat/log'
@@ -57,6 +58,9 @@ export interface RealtimeProviderProps {
   getTicket: () => Promise<{ ticket: string }>
 }
 
+/** Call signals older than this are dropped (replayed after a reconnect). */
+const CALL_SIGNAL_MAX_AGE_MS = 30_000
+
 /**
  * Inner component that uses the realtime context and manages the EventSource connection.
  * Separated so it can access useRealtimeContext() inside the provider.
@@ -102,6 +106,22 @@ function RealtimeInner({
           return
         }
         handlersRef.current?.onChatMessage?.(payload)
+        break
+      }
+
+      case 'call:signal': {
+        // After a reconnect the server replays missed events with their ORIGINAL
+        // timestamp. A call signal that old belongs to a call long over -- showing it
+        // would ring for someone who has already hung up.
+        const age = Date.now() - Date.parse(data.timestamp)
+        if (Number.isFinite(age) && age > CALL_SIGNAL_MAX_AGE_MS) break
+        const signal = payload as unknown as Partial<IncomingCallSignal>
+        if (
+          typeof signal.conversationId === 'string' && typeof signal.callId === 'string' &&
+          typeof signal.kind === 'string' && typeof signal.from === 'string'
+        ) {
+          dispatchCallSignal(signal as IncomingCallSignal)
+        }
         break
       }
 
