@@ -9,6 +9,7 @@ import { addStatusBarItem, removeStatusBarItemsForPlugin, clearAllStatusBarItems
 import { useStatusBarItemVisibility, type BuiltinStatusBarItemId } from '../hooks/useStatusBarItemVisibility'
 import { themeInjector } from '../plugins/appearance/theme-injector'
 import { StatusBar } from './StatusBar'
+import { PluginContext, type PluginContextValue } from '../plugins/compat/plugin-context'
 import type { VaultInfo } from '../types'
 import type { IApiClient } from '../api'
 
@@ -187,6 +188,32 @@ describe('StatusBar', () => {
 
     view.destroy()
     vi.useRealTimers()
+  })
+
+  describe('plugin loading indicator', () => {
+    function renderWithPlugins(isLoading: boolean) {
+      const value = { isLoading } as unknown as PluginContextValue
+      return render(
+        <AppProvider>
+          <PluginContext.Provider value={value}><StatusBar /></PluginContext.Provider>
+        </AppProvider>
+      )
+    }
+
+    it('shows the indicator while plugins are loading', () => {
+      renderWithPlugins(true)
+      expect(screen.getByText('Plugins werden geladen…')).toBeInTheDocument()
+    })
+
+    it('shows nothing once plugins are loaded', () => {
+      renderWithPlugins(false)
+      expect(screen.queryByText('Plugins werden geladen…')).not.toBeInTheDocument()
+    })
+
+    it('shows nothing without a PluginProvider', () => {
+      renderStatusBar()
+      expect(screen.queryByText('Plugins werden geladen…')).not.toBeInTheDocument()
+    })
   })
 
   describe('plugin item diffing (Requirement 7)', () => {

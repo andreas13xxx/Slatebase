@@ -408,6 +408,7 @@ export function PluginProvider({
         setActiveViews(new Map())
         setSidebarViews(new Map())
         loadedRef.current = false
+        setIsLoading(false)
       }
       prevVaultIdRef.current = null
       return
@@ -1041,6 +1042,8 @@ export function PluginProvider({
     settingsManagerRef.current = newSettingsManager
     pluginSystemVaultIdRef.current = newVaultId
     loadedRef.current = false
+    // A load of the previous vault may never reset this (its finally is guarded by isCurrentContext).
+    setIsLoading(false)
 
     // 4. Load plugins after FCP
     schedulePostFcpLoad(newVaultId, newRegistry, newLoader)
