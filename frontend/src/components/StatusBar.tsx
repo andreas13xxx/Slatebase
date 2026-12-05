@@ -11,9 +11,10 @@
  * @module components/StatusBar
  */
 
-import { useState, useEffect, useRef, useCallback, useSyncExternalStore, type FormEvent } from 'react'
+import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore, type FormEvent } from 'react'
 import { useTranslation } from '../i18n'
-import { Clock, Vault as VaultIcon, FileText, MoveVertical, Link2, Palette } from 'lucide-react'
+import { Clock, Vault as VaultIcon, FileText, MoveVertical, Link2, Palette, Loader2 } from 'lucide-react'
+import { PluginContext } from '../plugins/compat/plugin-context'
 import {
   getStatusBarItems,
   onStatusBarItemsChange,
@@ -38,6 +39,22 @@ function formatTime(): string {
   const hours = String(now.getHours()).padStart(2, '0')
   const minutes = String(now.getMinutes()).padStart(2, '0')
   return `${hours}:${minutes}`
+}
+
+/**
+ * Shown while the vault's plugins are still loading. Reads the context directly
+ * (not usePluginContext) so the bar still renders where no PluginProvider exists.
+ */
+function PluginLoadingItem() {
+  const { t } = useTranslation()
+  const isLoading = useContext(PluginContext)?.isLoading ?? false
+  if (!isLoading) return null
+  return (
+    <div className="status-bar__item status-bar__plugin-loading" role="status" aria-live="polite">
+      <Loader2 size={12} className="status-bar__spinner" aria-hidden="true" />
+      <span>{t('statusBar.pluginsLoading')}</span>
+    </div>
+  )
 }
 
 /** Vault-name item (Requirement 6.6). */
@@ -300,6 +317,7 @@ export function StatusBar() {
           </div>
         )}
         <VaultNameItem />
+        <PluginLoadingItem />
         <WordStatsItem />
         <LinkCountsItem />
         <ThemeItem />

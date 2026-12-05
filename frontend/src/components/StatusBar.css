@@ -176,3 +176,19 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+.status-bar__plugin-loading {
+  color: var(--text-subtle);
+}
+
+.status-bar__spinner {
+  animation: status-bar-spin 0.8s linear infinite;
+}
+
+@keyframes status-bar-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-bar__spinner { animation: none; }
+}

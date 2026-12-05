@@ -1247,6 +1247,7 @@ export const en: TranslationShape = {
   },
 
   statusBar: {
+    pluginsLoading: 'Loading plugins…',
     ariaLabel: 'Status bar',
     clock: 'Current time',
     pluginItems: 'Plugin status indicators',
