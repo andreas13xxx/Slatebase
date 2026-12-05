@@ -1703,6 +1703,7 @@ export const en: TranslationShape = {
   },
 
   basesUi: {
+    limitHint: 'Showing {shown} of {total} (view limit)',
     noEntries: 'No entries',
     listView: 'List view',
     cardsView: 'Card view',
