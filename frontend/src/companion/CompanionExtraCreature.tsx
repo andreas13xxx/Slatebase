@@ -36,6 +36,8 @@ function extraEnv(base: CompanionEnv): CompanionEnv {
   delete env.pickNoteOfDay
   delete env.playSound
   delete env.saveDone
+  // Basket and ball of yarn belong to the main creature.
+  delete env.props
   return env
 }
 
@@ -72,6 +74,7 @@ export function CompanionExtraCreature({ creatureId, settings, apiClient, vaultI
       if (node !== null) {
         const p = controller.getPosition()
         node.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
+        node.style.clipPath = controller.getClip() ?? ''
       }
     }
     const onVisibility = () => {

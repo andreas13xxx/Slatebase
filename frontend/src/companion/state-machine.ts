@@ -20,17 +20,28 @@ export interface MachineState {
 export const INITIAL_MACHINE_STATE: MachineState = { state: 'idle', after: 'idle' }
 
 /** States the creature is resting in (it takes mouse input there). */
-export const RESTING_STATES: readonly CompanionState[] = ['idle', 'sleep', 'remind']
+export const RESTING_STATES: readonly CompanionState[] = ['idle', 'sleep', 'remind', 'hide']
 
 /** How long each timed state lasts, in milliseconds. */
 export const STATE_DURATION_MS: Partial<Record<CompanionState, number>> = {
   happy: 1500,
   play: 2500,
   inspect: 3000,
+  toy: 6000,
+  hide: 7000,
 }
 
 /** Chance that a pointer movement makes an idle creature play. */
 export const PLAY_CHANCE = 0.15
+
+/** Chances that a wander walks to a hiding place or to the ball of yarn instead of a resting place. */
+export const HIDE_CHANCE = 0.12
+export const TOY_CHANCE = 0.16
+
+/** States a sleepy creature or a pointer game must not interrupt. */
+function isBusy(state: CompanionState): boolean {
+  return state === 'remind' || state === 'happy' || state === 'inspect'
+}
 
 /** On the way to show a reminder: nothing else may replace the follow-up state. */
 function isWalkingToReminder(m: MachineState): boolean {
@@ -51,20 +62,24 @@ export function transition(m: MachineState, event: MachineEvent, rng: () => numb
 
     case 'sleepy':
       // A reminder or an animation in progress wins over falling asleep.
-      if (state === 'remind' || state === 'happy' || state === 'inspect') return m
+      if (isBusy(state)) return m
       if (state === 'sleep') return m
       // On the way to a reminder: arriving there matters more than a nap.
       if (state === 'walk' && m.after === 'remind') return m
       return { state: 'walk', after: 'sleep' }
 
     case 'wander':
-      return state === 'idle' ? { state: 'walk', after: 'idle' } : m
+      if (state !== 'idle') return m
+      {
+        const r = rng()
+        return { state: 'walk', after: r < HIDE_CHANCE ? 'hide' : r < HIDE_CHANCE + TOY_CHANCE ? 'toy' : 'idle' }
+      }
 
     case 'arrived':
       return state === 'walk' ? { state: m.after, after: 'idle' } : m
 
     case 'timeout':
-      return state === 'happy' || state === 'play' || state === 'inspect'
+      return state === 'happy' || state === 'play' || state === 'inspect' || state === 'toy' || state === 'hide'
         ? { state: 'idle', after: 'idle' }
         : m
 

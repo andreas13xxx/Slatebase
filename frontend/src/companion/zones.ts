@@ -13,11 +13,11 @@ import { getTodayDateString, loadDailyNotesConfigFromServer, recallDailyNoteForm
 import type { CompanionEnv, EnvSources } from './companionController'
 import { updateCompanionSettings } from '../hooks/useCompanionSettings'
 import { getVaultSettings } from '../state/vaultSettingsStore'
-import { inflate } from './movement'
+import { hideSpotsFor, inflate } from './movement'
 import { emptyRuntime, type ReminderRuntime } from './reminders'
 import { playCue } from './sounds'
 import { findOpenTasks, type OpenTasks } from './tasks'
-import type { Point, Rect } from './types'
+import type { HideSpot, Point, Rect } from './types'
 import type { WordCounterState } from './wordCounter'
 
 /** Horizontal and vertical margin kept free around the text cursor, in pixels. */
@@ -61,6 +61,19 @@ export function cursorAvoidRects(): Rect[] {
 export function floorY(): number {
   const bar = document.querySelector('.status-bar')
   return bar === null ? window.innerHeight : bar.getBoundingClientRect().top
+}
+
+/** Window parts the creature may hide behind: the toolbar, the side panels and the status bar. */
+const HIDE_PART_SELECTOR = '.app-toolbar, .side-panel, .status-bar'
+
+/** Places to hide behind the visible toolbar, side panels and status bar. */
+export function hideSpotsOfPage(size: number): HideSpot[] {
+  const parts: Rect[] = []
+  document.querySelectorAll(HIDE_PART_SELECTOR).forEach((el) => {
+    const r = el.getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) parts.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+  })
+  return hideSpotsFor(parts, { w: window.innerWidth, h: window.innerHeight }, size, floorY())
 }
 
 /** Whether the point lies over editor text. */
@@ -140,6 +153,8 @@ export function createDomEnv(base: DailyNoteLookup): CompanionEnv {
     rng: () => Math.random(),
     viewport: () => ({ w: window.innerWidth, h: window.innerHeight }),
     floorY,
+    hideSpots: hideSpotsOfPage,
+    props: true,
     avoidRects: cursorAvoidRects,
     isOverEditor,
     isDailyNoteMissing: () => isDailyNoteMissing(lookup),
