@@ -1,12 +1,28 @@
 import { indentLess, indentMore, moveLineDown, moveLineUp } from '@codemirror/commands'
 import { indentUnit } from '@codemirror/language'
-import { EditorSelection, type ChangeSpec, type EditorState, type Line, type StateCommand } from '@codemirror/state'
+import { EditorSelection, Facet, type ChangeSpec, type EditorState, type Line, type StateCommand } from '@codemirror/state'
 
 /**
  * Smart lists (Obsidian 1.15): indenting, outdenting and moving a list item
  * takes its child items (more deeply indented lines below it) along.
- * Anything that is not a plain cursor on a list line falls back to the CodeMirror default.
+ * Anything that is not a plain cursor on a list line falls back to the CodeMirror default:
+ * several cursors, a selection (shortcut: a multi-line selection keeps the old behaviour, so the
+ * children of its last line do not follow; upgrade when selections should be smart too),
+ * list-like lines inside a ``` / ~~~ fence, and everything when `smartListsEnabled` is false.
  */
+
+/** Switch for the logic in this file; `editorPrefsExtension` feeds it from the `smartIndentList` setting. */
+export const smartListsEnabled = Facet.define<boolean, boolean>({
+  combine: (values) => (values.length ? values[values.length - 1]! : true),
+})
+
+const FENCE = /^[ \t]*(?:`{3,}|~{3,})/
+
+function insideFence(state: EditorState, lineNo: number): boolean {
+  let open = false
+  for (let n = 1; n < lineNo; n++) if (FENCE.test(state.doc.line(n).text)) open = !open
+  return open
+}
 
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
 
@@ -39,10 +55,11 @@ function blockEnd(state: EditorState, startNo: number): number {
 
 /** The item the cursor is on, as a cursor-only list context; null when the command should fall back. */
 function itemAtCursor(state: EditorState): { first: number; last: number } | null {
+  if (!state.facet(smartListsEnabled) || state.selection.ranges.length > 1) return null
   const sel = state.selection.main
   if (!sel.empty) return null
   const line = state.doc.lineAt(sel.head)
-  if (!isListLine(line)) return null
+  if (!isListLine(line) || insideFence(state, line.number)) return null
   return { first: line.number, last: blockEnd(state, line.number) }
 }
 
@@ -76,6 +93,8 @@ export const indentListItem: StateCommand = ({ state, dispatch }) => {
 export const outdentListItem: StateCommand = ({ state, dispatch }) => {
   const item = itemAtCursor(state)
   if (!item) return indentLess({ state, dispatch })
+  // An item without indentation cannot go further left, and neither may its children.
+  if (columns(state, state.doc.line(item.first).text) === 0) return true
   const changes = shiftBlock(state, item.first, item.last, -1)
   if (changes.length === 0) return true
   dispatch(state.update({ changes, userEvent: 'delete.dedent' }))
@@ -92,9 +111,9 @@ function moveListItem(dir: 1 | -1): StateCommand {
     let sibLast: number
     if (dir === 1) {
       sibFirst = item.last + 1
-      if (sibFirst > state.doc.lines) return true
+      if (sibFirst > state.doc.lines) return fallback({ state, dispatch })
       const l = state.doc.line(sibFirst)
-      if (!isListLine(l) || columns(state, l.text) !== here) return true
+      if (!isListLine(l) || columns(state, l.text) !== here) return fallback({ state, dispatch })
       sibLast = blockEnd(state, sibFirst)
     } else {
       sibFirst = 0
@@ -105,7 +124,7 @@ function moveListItem(dir: 1 | -1): StateCommand {
         if (isListLine(l) && c === here) { sibFirst = n; break }
         if (c < here) break
       }
-      if (!sibFirst) return true
+      if (!sibFirst) return fallback({ state, dispatch })
       sibLast = item.first - 1
     }
     const [aFirst, aLast, bFirst, bLast] = dir === 1
