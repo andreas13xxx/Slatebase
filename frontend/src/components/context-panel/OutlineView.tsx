@@ -14,6 +14,7 @@ import type { OutlineHeading } from '../../state/documentPanelData'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { useLongPress } from '../../hooks/useLongPress'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
+import { foldForSearch, foldQuery } from '../../utils/searchFold'
 import './OutlineView.css'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -49,14 +50,14 @@ export function OutlineView({ headings, activeAnchor, onHeadingClick, onHeadingJ
 
   /** Headings still shown: matches while searching, otherwise all but those under a folded one. */
   const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const needle = foldQuery(query.trim())
     const entries: Array<{ heading: OutlineHeading; index: number; hasChildren: boolean }> = []
     let hiddenBelowLevel: number | null = null
     headings.forEach((heading, index) => {
       const next = headings[index + 1]
       const hasChildren = next !== undefined && next.level > heading.level
       if (needle !== '') {
-        if (heading.text.toLowerCase().includes(needle)) entries.push({ heading, index, hasChildren: false })
+        if (foldForSearch(heading.text).text.includes(needle)) entries.push({ heading, index, hasChildren: false })
         return
       }
       if (hiddenBelowLevel !== null) {

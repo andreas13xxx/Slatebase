@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { installObsidianGlobals } from '../../plugins/compat/install-globals'
 import { BasesView } from './BasesView'
+import { I18nProvider } from '../../i18n'
 import type { IApiClient } from '../../api'
 import type { BaseQueryResultWire } from '@slatebase/shared-contracts'
 
@@ -40,6 +41,15 @@ describe('BasesView limit hint (Obsidian 1.15)', () => {
   it('says how many of the matches are shown when the view limit hides some', async () => {
     mount(source(true))
     expect(await screen.findByText('Zeigt 2 von 3 (Limit der Ansicht)')).toBeTruthy()
+  })
+
+  it('translates the hint into English', async () => {
+    render(
+      <I18nProvider initialLocale="en">
+        <BasesView apiClient={api()} vaultId="v1" source={source(true)} readOnly={false} onOpenNote={() => {}} onSaveSource={() => {}} />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText('Showing 2 of 3 (view limit)')).toBeTruthy()
   })
 
   it('shows no hint when the view has no limit', async () => {

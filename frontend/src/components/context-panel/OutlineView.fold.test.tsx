@@ -23,6 +23,17 @@ describe('OutlineView search, jump and fold', () => {
     expect(screen.getByText('Unter')).toBeInTheDocument()
   })
 
+  it('ignores accents in the search text (cafe finds Café, both ways)', async () => {
+    render(<OutlineView headings={[{ text: 'Café Crème', level: 1 as const, anchor: 'cafe' }, { text: 'Tee', level: 1 as const, anchor: 'tee' }]} activeAnchor={null} onHeadingClick={vi.fn()} />)
+    const box = screen.getByRole('searchbox')
+    await userEvent.type(box, 'cafe creme')
+    expect(screen.getByText('Café Crème')).toBeInTheDocument()
+    expect(screen.queryByText('Tee')).toBeNull()
+    await userEvent.clear(box)
+    await userEvent.type(box, 'CAFÉ')
+    expect(screen.getByText('Café Crème')).toBeInTheDocument()
+  })
+
   it('jumps on double click with the original index', async () => {
     const props = setup()
     await userEvent.dblClick(screen.getByText('Zwei'))

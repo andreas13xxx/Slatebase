@@ -498,7 +498,7 @@ export const BasesView = memo(function BasesView({
       )}
       {!queryError && activeView?.limit !== undefined && totalMatches > rows.length && (
         <div className="bases-view__hint" role="status" aria-live="polite">
-          {`Zeigt ${String(rows.length)} von ${String(totalMatches)} (Limit der Ansicht)`}
+          {t('basesUi.limitHint', { shown: String(rows.length), total: String(totalMatches) })}
         </div>
       )}
       {pluginViewError && (

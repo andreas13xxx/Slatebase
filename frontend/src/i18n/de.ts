@@ -1704,6 +1704,7 @@ export const de = {
     kanbanNoGroupBy2: '-Feld. Füge im Quelltext',
     kanbanNoGroupBy3: 'zur Ansicht hinzu.',
     noApiClient: 'Kein API-Client verfügbar',
+    limitHint: 'Zeigt {shown} von {total} (Limit der Ansicht)',
     invalidBase: 'Ungültige Base: {errors}',
     loadFailed: 'Fehler beim Laden: {name}',
     loading: 'Laden…',
