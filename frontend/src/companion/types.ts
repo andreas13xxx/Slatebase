@@ -84,6 +84,8 @@ export interface CompanionSnapshot {
   mood: 'low' | 'ok' | 'high'
   /** Whether the creature lies in its basket (the front rim is then drawn over it). */
   inBasket: boolean
+  /** Whether the basket is shown: only while the creature sleeps or walks to sleep. */
+  basketVisible: boolean
 }
 
 /** A place where the creature can hide behind a part of the window. */

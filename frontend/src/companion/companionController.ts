@@ -911,7 +911,8 @@ export class CompanionController {
       prev.bubble === next.bubble &&
       prev.focus === next.focus &&
       prev.mood === next.mood &&
-      prev.inBasket === next.inBasket
+      prev.inBasket === next.inBasket &&
+      prev.basketVisible === next.basketVisible
     ) {
       return
     }
@@ -933,6 +934,8 @@ export class CompanionController {
       focus: this.focus?.phase ?? null,
       mood: moodLevel(this.progress.mood),
       inBasket: this.isInBasket(),
+      basketVisible:
+        this.machine.state === 'sleep' || (this.machine.state === 'walk' && this.machine.after === 'sleep'),
     }
   }
 

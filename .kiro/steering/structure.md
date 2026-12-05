@@ -464,6 +464,7 @@ src/
 │   ├── zones.ts              — `createDomEnv()`: window size, status-bar floor, the cursor area to keep clear (CM6 `coordsAtPos`), per-vault localStorage for reminder runtime + word counter
 │   ├── CompanionOverlay.tsx  — Fixed click-through layer (pointer events only on the resting creature and the bubble), rAF loop (~30 fps, paused while the tab is hidden), page listeners, drag, wiring of bridge/SSE/file-count/word polling; mounted in App.tsx keyed by vault
 │   ├── CompanionSprite.tsx   — Inline-SVG drawings (cat, ghost) animated by CSS via `data-state`
+│   ├── CompanionProps.tsx    — Basket (`BasketBack`/`BasketFront`, the creature lies between them) and `YarnBall`; main creature only. The basket is shown only while the creature sleeps or walks to sleep (`snapshot.basketVisible`)
 │   ├── CompanionBubble.tsx   — Speech bubble (text from i18n, answer buttons, Escape = later); never takes focus
 │   └── companion.css         — `--z-companion` (above panels, below modals/menus), animations, reduced-motion
 ├── plugins/

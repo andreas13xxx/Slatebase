@@ -260,7 +260,9 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   return (
     <div className="companion-layer">
       {/* The basket is drawn in two parts so the creature can lie "in" it: back rim, creature, front rim. */}
-      <div ref={basketBackRef} className="companion-basket companion-basket--back" aria-hidden="true">
+      <div ref={basketBackRef} className="companion-basket companion-basket--back"
+        data-visible={snapshot.basketVisible}
+        aria-hidden="true">
         <BasketBack />
       </div>
       <div ref={toyRef} className="companion-toy" aria-hidden="true">
@@ -297,6 +299,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
         ref={basketFrontRef}
         className="companion-basket companion-basket--front"
         data-occupied={snapshot.inBasket}
+        data-visible={snapshot.basketVisible}
         aria-hidden="true"
       >
         <BasketFront />
