@@ -9,6 +9,7 @@ import { EditorSelection, EditorState, Prec, type Extension } from '@codemirror/
 import { EditorView, keymap } from '@codemirror/view'
 import { indentUnit } from '@codemirror/language'
 import { insertNewlineAndIndent } from '@codemirror/commands'
+import { smartListsEnabled } from './smart-lists'
 import { closeBrackets, closeBracketsKeymap, completionStatus } from '@codemirror/autocomplete'
 import { indentGuides } from './indent-guides'
 
@@ -61,6 +62,7 @@ export function editorPrefsExtension(prefs: EditorPrefs): Extension {
   const extensions: Extension[] = [
     EditorState.tabSize.of(prefs.tabSize),
     indentUnit.of(prefs.useTab ? '\t' : ' '.repeat(prefs.tabSize)),
+    smartListsEnabled.of(prefs.smartIndentList),
   ]
   // The keymap makes Backspace between an auto-inserted pair remove both characters
   if (prefs.autoPairBrackets) extensions.push(closeBrackets(), keymap.of(closeBracketsKeymap))

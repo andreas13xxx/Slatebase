@@ -32,6 +32,7 @@ import { toggleFold, foldAll, unfoldAll } from '@codemirror/language'
 import { recordGapRead, recordGapCall } from './api-gap-registry'
 import { warnOnce } from './log'
 import { getActiveEditorContainerEl } from '../../editor/plugin-extensions'
+import { indentListItem, outdentListItem } from '../../editor/smart-lists'
 
 // Note: We import the getter function from plugin-extensions to access
 // the active CM6 EditorView without creating a circular dependency.
@@ -824,7 +825,7 @@ export class EditorShim implements IEditor {
   /** Indent the selected lines by one level. */
   indentList(): void {
     const cm = this.getCM6()
-    if (cm) { CmCommands.indentMore(cm); return }
+    if (cm) { indentListItem(cm); return }
     const fromLine = this.getCursor('from').line
     const toLine = this.getCursor('to').line
     for (let i = fromLine; i <= toLine; i++) {
@@ -835,7 +836,7 @@ export class EditorShim implements IEditor {
   /** Unindent the selected lines by one level. */
   unindentList(): void {
     const cm = this.getCM6()
-    if (cm) { CmCommands.indentLess(cm); return }
+    if (cm) { outdentListItem(cm); return }
     const fromLine = this.getCursor('from').line
     const toLine = this.getCursor('to').line
     for (let i = fromLine; i <= toLine; i++) {
