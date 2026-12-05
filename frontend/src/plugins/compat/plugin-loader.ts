@@ -53,6 +53,13 @@ export interface PluginRecord {
   instance: PluginInstance;
   status: PluginLoaderStatus;
   manifest: PluginManifest;
+  /** The plugin's own `onload()` promise while it is still running (cleared once settled). */
+  pendingOnload?: Promise<void>;
+  /**
+   * Set as soon as deactivation starts. `status` only becomes 'deactivated' at the very end (deactivation may wait
+   * for onload/onunload), so a still-running activation checks this flag to know it must not resurrect or fail it.
+   */
+  deactivating?: boolean;
 }
 
 /**
@@ -257,6 +264,14 @@ export class PluginLoader implements IPluginLoader {
         }
       });
 
+      // Park a never-rejecting view of the running onload() so deactivatePlugin() can wait for it:
+      // Excalidraw's async onload() sets `stylesManager` late, and its onunload() dereferences it.
+      const settledOnload: Promise<void> = onloadPromise.then(() => {}, () => {});
+      record.pendingOnload = settledOnload;
+      void settledOnload.then(() => {
+        if (record.pendingOnload === settledOnload) delete record.pendingOnload;
+      });
+
       // LiveSync (and similar plugins) do `void this._startUp()` in onload — fire-and-forget.
       // Add a temporary unhandledrejection listener to catch any async errors during startup.
       const startupErrors: Error[] = [];
@@ -277,7 +292,7 @@ export class PluginLoader implements IPluginLoader {
 
       // The plugin may have been unloaded while its asynchronous onload was
       // still pending (for example during a vault switch). Never resurrect it.
-      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated') {
+      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated' || record.deactivating) {
         return;
       }
 
@@ -285,7 +300,7 @@ export class PluginLoader implements IPluginLoader {
       this.deps.onStatusChange(pluginId, 'active');
       console.info(`[PluginLoader] Plugin "${pluginId}" activated`);
     } catch (err) {
-      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated') {
+      if (this.plugins.get(pluginId) !== record || record.status === 'deactivated' || record.deactivating) {
         return;
       }
       const detail = err instanceof Error ? err.message : String(err);
@@ -305,6 +320,25 @@ export class PluginLoader implements IPluginLoader {
   }
 
   /**
+   * Wait for a never-rejecting promise, at most ONUNLOAD_TIMEOUT_MS; `onTimeout` runs if the limit hits first.
+   * Promise.race never cancels the loser, so the timer is cleared explicitly — otherwise a promise that
+   * settled in time would still trigger `onTimeout` later.
+   */
+  private async waitBounded(work: Promise<void>, onTimeout: () => void): Promise<void> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      work,
+      new Promise<void>(resolve => {
+        timeoutId = setTimeout(() => {
+          onTimeout();
+          resolve();
+        }, ONUNLOAD_TIMEOUT_MS);
+      }),
+    ]);
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+
+  /**
    * Deactivate a plugin by calling its onunload() method and performing full cleanup.
    *
    * The cleanup is performed regardless of whether onunload() throws an exception.
@@ -317,6 +351,20 @@ export class PluginLoader implements IPluginLoader {
     const record = this.plugins.get(pluginId);
     if (!record) {
       return; // Plugin not loaded, nothing to deactivate
+    }
+
+    // Tell a still-running activatePlugin() right away that this plugin is going away (see PluginRecord.deactivating).
+    record.deactivating = true;
+
+    // Unloading a plugin whose async onload() is still running calls onunload() on a half-built
+    // instance (fields still undefined). Let onload() finish first — bounded, so a hung onload()
+    // cannot block a vault switch.
+    if (record.pendingOnload) {
+      await this.waitBounded(record.pendingOnload, () => {
+        console.warn(
+          `[PluginLoader] Plugin "${pluginId}" onload() did not settle within ${ONUNLOAD_TIMEOUT_MS}ms before unload — unloading anyway`
+        );
+      });
     }
 
     // Late errors from the plugin's own fire-and-forget work are logged as warnings, not left uncaught.
@@ -349,22 +397,11 @@ export class PluginLoader implements IPluginLoader {
     // contained and logged by containAsyncUnload(); this never throws.
     const pendingUnload = takePendingUnload(instance);
     if (pendingUnload) {
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        pendingUnload,
-        new Promise<void>(resolve => {
-          timeoutId = setTimeout(() => {
-            console.warn(
-              `[PluginLoader] Plugin "${pluginId}" async onunload() did not settle within ${ONUNLOAD_TIMEOUT_MS}ms — continuing cleanup`
-            );
-            resolve();
-          }, ONUNLOAD_TIMEOUT_MS);
-        }),
-      ]);
-      // The loser of the race is never cancelled by Promise.race itself: leave
-      // the timer running and a teardown that finished in time still gets a
-      // "did not settle" warning three seconds later.
-      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      await this.waitBounded(pendingUnload, () => {
+        console.warn(
+          `[PluginLoader] Plugin "${pluginId}" async onunload() did not settle within ${ONUNLOAD_TIMEOUT_MS}ms — continuing cleanup`
+        );
+      });
     }
 
     // Full resource cleanup via sandbox — regardless of onunload exceptions

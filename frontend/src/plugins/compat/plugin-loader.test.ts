@@ -436,6 +436,106 @@ describe('PluginLoader', () => {
       vi.useRealTimers();
     });
 
+    it('should let a still-running async onload() finish before calling onunload()', async () => {
+      const order: string[] = [];
+      let finishOnload: () => void = () => {};
+      const onloadFn = () => new Promise<void>(resolve => {
+        finishOnload = () => { order.push('onload done'); resolve(); };
+      });
+      const onunloadFn = () => { order.push('onunload'); };
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn, onunloadFn }) });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const activation = loader.activatePlugin('test-plugin');
+      await Promise.resolve();
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      await Promise.resolve();
+      expect(order).toEqual([]); // onunload must not run on a half-built plugin
+
+      finishOnload();
+      await activation;
+      await deactivation;
+
+      expect(order).toEqual(['onload done', 'onunload']);
+      expect(loader.getStatus('test-plugin')).toBe('deactivated');
+    });
+
+    it('should not report active when a slow onunload() outlasts the activation settle delay', async () => {
+      vi.useFakeTimers();
+      let finishOnload: () => void = () => {};
+      const onloadFn = () => new Promise<void>(resolve => { finishOnload = resolve; });
+      const onunloadFn = () => new Promise<void>(resolve => { setTimeout(resolve, 1_000); });
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn, onunloadFn }) });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const activation = loader.activatePlugin('test-plugin');
+      await vi.advanceTimersByTimeAsync(0);
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      finishOnload();
+      // Past activatePlugin's 100 ms settle delay while onunload() is still running
+      await vi.advanceTimersByTimeAsync(500);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await activation;
+      await deactivation;
+
+      expect(deps.onStatusChange).not.toHaveBeenCalledWith('test-plugin', 'active');
+      expect(loader.getStatus('test-plugin')).toBe('deactivated');
+      vi.useRealTimers();
+    });
+
+    it('should not unload twice or report an error when onload() fails during deactivation', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let failOnload: (err: Error) => void = () => {};
+      const onloadFn = () => new Promise<void>((_resolve, reject) => { failOnload = reject; });
+      const onunloadFn = vi.fn();
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn, onunloadFn }) });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const activation = loader.activatePlugin('test-plugin');
+      await Promise.resolve();
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      await Promise.resolve();
+      failOnload(new Error('onload exploded'));
+      await activation; // returns quietly: the plugin is being unloaded on purpose
+      await deactivation;
+
+      expect(onunloadFn).toHaveBeenCalledTimes(1);
+      expect(deps.onStatusChange).not.toHaveBeenCalledWith('test-plugin', 'error', expect.anything());
+      expect(loader.getStatus('test-plugin')).toBe('deactivated');
+      consoleError.mockRestore();
+    });
+
+    it('should stop waiting on a hung async onload() and unload anyway', async () => {
+      vi.useFakeTimers();
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const onunloadFn = vi.fn();
+      deps = createMockDeps({
+        bundleEvaluator: createMockBundleEvaluator({ onloadFn: () => new Promise<void>(() => {}), onunloadFn }),
+      });
+      loader = new PluginLoader(deps);
+
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      void loader.activatePlugin('test-plugin').catch(() => {});
+      await Promise.resolve();
+
+      const deactivation = loader.deactivatePlugin('test-plugin');
+      await vi.advanceTimersByTimeAsync(3_001);
+      await deactivation;
+
+      expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining('onload() did not settle'));
+      expect(onunloadFn).toHaveBeenCalled();
+      expect(deps.sandbox.cleanup).toHaveBeenCalledWith('test-plugin');
+
+      consoleWarn.mockRestore();
+      vi.useRealTimers();
+    });
+
     it('should stop waiting on a hung async onunload() and clean up anyway', async () => {
       vi.useFakeTimers();
       const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
