@@ -45,6 +45,7 @@ const VISIBILITY_TIMEOUT_MS = 5 * 60 * 1000
 const SSE_EVENT_TYPES = [
   'chat:message',
   'chat:unread',
+  'call:signal',
   'presence:update',
   'presence:init',
   'vault:change',

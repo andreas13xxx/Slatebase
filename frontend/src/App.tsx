@@ -84,6 +84,7 @@ import { getAppearanceValue, useAppearanceValue } from './state/vaultAppearanceS
 import { resolveColorScheme } from '@slatebase/shared-contracts'
 import { DictationIndicator } from './components/DictationIndicator'
 import { CompanionOverlay } from './companion'
+import { CallOverlay } from './call/CallOverlay'
 import { PluginViewPanel } from './components/PluginViewPanel'
 import { VersionBrowser } from './components/VersionBrowser'
 import { PublicShareDialog } from './public-share/PublicShareDialog'
@@ -1634,6 +1635,9 @@ function AppContent() {
               })
             }}
           />
+        )}
+        {isEnabled('chat') && isEnabled('chat-video') && (
+          <CallOverlay apiClient={apiClient} />
         )}
         {isEnabled('voice-transcription') && (
           <DictationIndicator vaultId={state.selectedVaultId} apiClient={apiClient} />

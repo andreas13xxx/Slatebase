@@ -158,6 +158,7 @@ const featureRegistry = new FeatureRegistry()
 featureRegistry.register({ name: 'obsidian-plugin-compat', description: 'Obsidian Community Plugin Compatibility Layer', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'obsidian-theme-store', description: 'Community-Store für Obsidian-Themes (Katalog, Installation, Updates; lädt von GitHub)', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'chat', description: 'Echtzeit-Chat zwischen Benutzern', defaultEnabled: true, type: 'hot' })
+featureRegistry.register({ name: 'chat-video', description: 'Video-Anrufe im Chat (Eins-zu-eins, direkt zwischen den Browsern per WebRTC, ohne Speicherung; im eigenen Netz ohne TURN-Server)', defaultEnabled: false, type: 'hot' })
 featureRegistry.register({ name: 'mcp', description: 'AI Context Server (MCP Integration)', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'mcp-oauth', description: 'OAuth-Anmeldung für MCP-Clients (z. B. claude.ai) statt manueller Tokens (benötigt MCP und eine Issuer-URL)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'git-sync', description: 'Git-Synchronisation von Vaults mit externen Remotes', defaultEnabled: true, type: 'cold' })
@@ -787,6 +788,7 @@ app.use('/api/v1/vaults/:vaultId/*', createVaultAuthorizationMiddleware({ vaultR
 
 // Feature guards for route protection
 app.use('/api/v1/chat/*', createFeatureGuard('chat', featureToggleService))
+app.use('/api/v1/chat/conversations/:conversationId/call/*', createFeatureGuard('chat-video', featureToggleService))
 app.use('/api/v1/theme-store/*', createFeatureGuard('obsidian-theme-store', featureToggleService))
 app.use('/api/v1/theme-store', createFeatureGuard('obsidian-theme-store', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/theme-store/*', createFeatureGuard('obsidian-theme-store', featureToggleService))

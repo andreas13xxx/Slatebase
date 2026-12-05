@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Video } from 'lucide-react'
 import { ChatProvider, useChatContext } from '../state/chatContext'
 import { useAppContext } from '../state'
+import { useAuthContext } from '../state/authContext'
+import { useFeatureContext } from '../state/featureContext'
+import { requestStartCall } from '../call/callBridge'
+import '../call/call.css'
 import { useRealtimeContext } from '../state/realtimeContext'
 import { useTranslation } from '../i18n'
 import { loadConversations } from '../state/chatActions'
@@ -35,6 +39,8 @@ function ChatPageContent() {
   const { apiClient } = useAppContext()
   const { state: realtimeState } = useRealtimeContext()
   const { t } = useTranslation()
+  const { authState } = useAuthContext()
+  const { isEnabled } = useFeatureContext()
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(() => getOnlineUserIds())
 
   useEffect(() => {
@@ -121,6 +127,15 @@ function ChatPageContent() {
   const currentConv = state.conversations.find(c => c.id === state.currentConversation)
   const isArchived = currentConv?.archived === true
 
+  // Video calls are one-to-one: the other person is the one participant that is not me.
+  const myId = authState.user?.userId
+  const peerIndex = currentConv && currentConv.participants.length === 2
+    ? currentConv.participants.findIndex((id) => id !== myId)
+    : -1
+  const peerId = currentConv && peerIndex >= 0 ? currentConv.participants[peerIndex] : undefined
+  const peerName = currentConv && peerIndex >= 0 ? currentConv.participantNames[peerIndex] : undefined
+  const canCall = isEnabled('chat-video') && !isArchived && peerId !== undefined && peerName !== undefined
+
   return (
     <div className={`chat-page${state.currentConversation ? ' chat-page--detail' : ''}`}>
       <div className="chat-sidebar">
@@ -139,6 +154,22 @@ function ChatPageContent() {
               <ChevronLeft size={18} aria-hidden="true" />
               {t('chat.title')}
             </button>
+            {canCall && currentConv && (
+              <div className="chat-call-bar">
+                <button
+                  type="button"
+                  className="chat-call-btn"
+                  onClick={() => {
+                    requestStartCall({ conversationId: currentConv.id, peerId, peerName })
+                  }}
+                  aria-label={t('chat.call.start')}
+                  title={t('chat.call.start')}
+                >
+                  <Video size={16} aria-hidden="true" />
+                  {t('chat.call.start')}
+                </button>
+              </div>
+            )}
             <MessageView />
             {isArchived ? (
               <div className="chat-archived-notice">
