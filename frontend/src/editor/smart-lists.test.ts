@@ -86,8 +86,7 @@ describe('smart lists', () => {
   })
 
   it('does nothing smart when smartListsEnabled is false', () => {
-    const doc = '- a|\n  - b'
-    const state = EditorState.create({ doc: doc.replace('|', ''), selection: { anchor: 3 }, extensions: [smartListsEnabled.of(false)] })
+    const state = EditorState.create({ doc: '- a\n  - b', selection: { anchor: 3 }, extensions: [smartListsEnabled.of(false)] })
     const view = new EditorView({ state })
     indentListItem(view)
     expect(view.state.doc.toString()).toBe('  - a\n  - b')
@@ -113,7 +112,7 @@ describe('smart lists', () => {
   })
 
   it('uses the indent unit (spaces, two-space and tab)', () => {
-    const view = new EditorView({ state: EditorState.create({ doc: '- a|\n  - b'.replace('|', ''), selection: { anchor: 3 }, extensions: [indentUnit.of('    ')] }) })
+    const view = new EditorView({ state: EditorState.create({ doc: '- a\n  - b', selection: { anchor: 3 }, extensions: [indentUnit.of('    ')] }) })
     indentListItem(view)
     expect(view.state.doc.toString()).toBe('    - a\n      - b')
     view.destroy()
