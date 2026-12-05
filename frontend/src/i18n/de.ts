@@ -1241,6 +1241,7 @@ export const de = {
   },
 
   statusBar: {
+    pluginsLoading: 'Plugins werden geladen…',
     ariaLabel: 'Statusleiste',
     clock: 'Aktuelle Uhrzeit',
     pluginItems: 'Plugin-Statusanzeigen',
