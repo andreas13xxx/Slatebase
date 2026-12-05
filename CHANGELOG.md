@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.102.0](https://github.com/andreas13xxx/Slatebase/compare/v0.101.0...v0.102.0) (2026-12-05)
+
+
+### Features
+
+* **chat:** add one-to-one video calls over WebRTC ([#505](https://github.com/andreas13xxx/Slatebase/issues/505)) ([aa7c273](https://github.com/andreas13xxx/Slatebase/commit/aa7c27320d95327b72eea7dc70c2633668494668))
+
 ## [0.101.0](https://github.com/andreas13xxx/Slatebase/compare/v0.100.0...v0.101.0) (2026-12-05)
 
 
