@@ -25,7 +25,8 @@ const markdownLanguageWithProps: typeof markdownLanguage = Object.create(markdow
   parser: { value: markdownParserWithProps, configurable: true },
 })
 import { search, selectNextOccurrence } from '@codemirror/search'
-import { undo as cmUndo, redo as cmRedo, defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { indentListItem, outdentListItem, moveListItemUp, moveListItemDown } from './smart-lists'
+import { undo as cmUndo, redo as cmRedo, defaultKeymap, historyKeymap } from '@codemirror/commands'
 import { autocompletion, type CompletionSource } from '@codemirror/autocomplete'
 import { createMetadataCompletions, createApiMetadataSource } from './suggest/metadata-complete'
 import { createLinkCompletions, createEditorLinkSource } from './suggest/link-complete'
@@ -505,10 +506,13 @@ export function CodeMirrorEditor({
       // own search/replace panel.
       keymap.of([
         { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
+        // Smart lists: indenting/moving a list item takes its child items along
+        { key: 'Tab', run: indentListItem, shift: outdentListItem },
+        { key: 'Alt-ArrowUp', run: moveListItemUp },
+        { key: 'Alt-ArrowDown', run: moveListItemDown },
         // Mod-i is Obsidian's key for italic (editor:toggle-italics), not "select parent syntax"
         ...defaultKeymap.filter((binding) => binding.key !== 'Mod-i'),
         ...historyKeymap,
-        indentWithTab,
       ]),
     ]
 
