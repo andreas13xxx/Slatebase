@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.101.0](https://github.com/andreas13xxx/Slatebase/compare/v0.100.0...v0.101.0) (2026-12-05)
+
+
+### Features
+
+* **admin:** split server configuration into tabs ([#496](https://github.com/andreas13xxx/Slatebase/issues/496)) ([44b3807](https://github.com/andreas13xxx/Slatebase/commit/44b3807b12da45ecf3cfce15e50bca7fe1a26dd1))
+* **companion:** side view, hiding, basket and yarn ([#501](https://github.com/andreas13xxx/Slatebase/issues/501)) ([2001397](https://github.com/andreas13xxx/Slatebase/commit/2001397d271720d25a942be9882748efba39988d))
+* **editor:** smart lists move child items with indent, outdent and move ([#502](https://github.com/andreas13xxx/Slatebase/issues/502)) ([71add92](https://github.com/andreas13xxx/Slatebase/commit/71add92ca0840f5dacecf44584a188396feaa8aa))
+* **frontend:** accent-insensitive outline filter, translate Bases limit hint ([#503](https://github.com/andreas13xxx/Slatebase/issues/503)) ([06a8ec1](https://github.com/andreas13xxx/Slatebase/commit/06a8ec159aa7d8883ebe5ebef35142100d9066c9))
+* remove expired and revoked MCP tokens ([#492](https://github.com/andreas13xxx/Slatebase/issues/492)) ([0b99a70](https://github.com/andreas13xxx/Slatebase/commit/0b99a70f50c8784721bd65d6859627ff95ab6526))
+* show plugin loading indicator in status bar ([#504](https://github.com/andreas13xxx/Slatebase/issues/504)) ([b7d76b0](https://github.com/andreas13xxx/Slatebase/commit/b7d76b0d1ab4db72a8e6018e7794df34f1139445))
+
+
+### Bugfixes
+
+* **deps:** pin minimatch override to 11.0.8 in frontend ([#497](https://github.com/andreas13xxx/Slatebase/issues/497)) ([532fea8](https://github.com/andreas13xxx/Slatebase/commit/532fea8a62d40c384e1e832449a644ea51bc4c20))
+* drop unused ts-expect-error for webkitdirectory ([899a506](https://github.com/andreas13xxx/Slatebase/commit/899a5069876c2a2b847ac5d144a62eea833cb11b))
+* **oauth:** compare allowed origins normalized ([#495](https://github.com/andreas13xxx/Slatebase/issues/495)) ([37fd3c6](https://github.com/andreas13xxx/Slatebase/commit/37fd3c6ff9450f22030f29e3109f4f267ccb649c))
+* **plugins:** let a running async onload finish before unloading ([b2d6b3c](https://github.com/andreas13xxx/Slatebase/commit/b2d6b3c1cb8945f835d23c141b15b6d0d522a498))
+* **plugins:** let a running async onload finish before unloading ([bacf05c](https://github.com/andreas13xxx/Slatebase/commit/bacf05c599e73da9a2bcc2778d5deba2a9b9825d))
+* **plugins:** stop a running activation from fighting a deactivation ([b6812cb](https://github.com/andreas13xxx/Slatebase/commit/b6812cb44ac32abd67f1f8d01cca5b15b85753a4))
+
+
+### Sonstige Änderungen
+
+* bump minimatch from 11.0.5 to 11.0.10 in /backend ([#494](https://github.com/andreas13xxx/Slatebase/issues/494)) ([f12d056](https://github.com/andreas13xxx/Slatebase/commit/f12d0565b38171f091592ba35088d29bbad0884a))
+* bump the minor-patch group in /backend with 8 updates ([#498](https://github.com/andreas13xxx/Slatebase/issues/498)) ([5db93b5](https://github.com/andreas13xxx/Slatebase/commit/5db93b5158554596173f11f679ad57728229ac04))
+* bump the minor-patch group in /frontend with 13 updates ([53af5cd](https://github.com/andreas13xxx/Slatebase/commit/53af5cd984e6eeffa7409b6ba6bf1707dc07aecb))
+* bump the minor-patch group in /frontend with 13 updates ([8db33ae](https://github.com/andreas13xxx/Slatebase/commit/8db33aed512107a89a2ee87b0c01308d922c1727))
+* **welcome-vault:** add MCP OAuth to the MCP Context Server guides ([#491](https://github.com/andreas13xxx/Slatebase/issues/491)) ([14a79a3](https://github.com/andreas13xxx/Slatebase/commit/14a79a359c2cd06c8ba8b120bcc0821eb5934d23))
+
 ## [0.100.0](https://github.com/andreas13xxx/Slatebase/compare/v0.99.0...v0.100.0) (2026-12-01)
 
 
