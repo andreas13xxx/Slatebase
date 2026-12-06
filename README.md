@@ -97,6 +97,17 @@ slatebase.example.com {
 
 For detailed reverse proxy setup (Nginx Proxy Manager, Traefik, etc.), see [CONTRIBUTING.md](CONTRIBUTING.md#reverse-proxy).
 
+### Mail sign-in with Google or Microsoft
+
+Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **you** register once; Slatebase ships none.
+
+1. Set the address Slatebase is reachable at: Admin → Server configuration → *Email* → link base (one of your `allowedOrigins`, HTTPS). The redirect address is `<that address>/mail-oauth/callback`; the same tab shows it ready to copy.
+2. **Google:** Google Cloud Console → create a project → enable the Gmail API → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address above. IMAP access needs the restricted scope `https://mail.google.com/`. An app in *Testing* mode works for up to 100 named test users, but Google expires its refresh tokens after 7 days (the account then shows "Sign in again"); for lasting use make the app *Internal* (Google Workspace) or go through Google's verification.
+3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
+4. Enter client ID and secret under Admin → Server configuration → *Email* → *Mail sign-in*. The secret is stored encrypted and never shown again. A provider's button appears for vault owners as soon as both values are set.
+
+A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
+
 ### Passkeys, password reset by mail, and the reverse proxy
 
 Two features, both on by default (`passkeys`, `mail-recovery`); their UI appears only when the prerequisites are met.
@@ -221,7 +232,7 @@ oversight — but it means:
 | 🔒 **Authentication** | Session-based auth with argon2id hashing, CSRF protection, rate limiting. Optional **passkeys** (WebAuthn) next to the password, and **password reset by mail** with confirmed addresses; see [Passkeys, password reset by mail, and the reverse proxy](#passkeys-password-reset-by-mail-and-the-reverse-proxy) |
 | 🔄 **Vault Sync** | Via Obsidian LiveSync plugin (running in plugin compat layer with server-side CORS proxy) |
 | 🗃️ **Git-Sync** | Sync a vault with one or more git remotes — HTTPS token or SSH deploy key, shared branch, per-remote interval, manual sync; a pull acts like a normal edit — deleted files go to the trash, changed files get a version, every file shows up in the activity timeline; credentials encrypted at rest |
-| 📧 **Mail-Import** | Poll IMAP mailboxes server-side and file unread mails as Markdown notes with attachments — mailbox tree picker, target folder, per-config interval |
+| 📧 **Mail-Import** | Poll IMAP mailboxes server-side and file unread mails as Markdown notes with attachments — mailbox tree picker, target folder, per-config interval. An Outlook-style **mail view** (folders, messages, reading pane) lets the vault owner read a mailbox without marking anything read and import single mails or a selection by click; accounts can be added with **Google or Microsoft sign-in** (see [Mail sign-in with Google or Microsoft](#mail-sign-in-with-google-or-microsoft)) |
 | 🤖 **MCP Context Server** | AI assistants (Claude, Cursor, etc.) read and write your vaults via MCP — with an API token or, for remote clients such as claude.ai, via OAuth (`mcp-oauth` toggle); see [MCP.md](MCP.md) |
 | 🎨 **Canvas** | Open and edit Obsidian `.canvas` whiteboards: text, file, link, and group nodes with edges, drag, resize, zoom/pan, minimap, file-path search, and auto-save |
 | 🕸️ **Knowledge Graph** | Interactive visualization of vault link structure with zoom, pan, drag, and search; a time-lapse replays how the vault grew |
