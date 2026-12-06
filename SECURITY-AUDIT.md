@@ -47,31 +47,22 @@ erzwingt jetzt für jede Route mindestens `write`, sofern keine explizite Ausnah
 Methode als Default (`GET`/`HEAD` → `read`, sonst → `write`), Ausnahmen in einer
 Tabelle (`VAULT_ROUTE_LEVEL_EXCEPTIONS`), aus demselben vollständigen Routeninventar
 gezogen wie der Test, der jede Route automatisch durchgeht
-(`vault-authorization-middleware.test.ts`, `VAULT-ROUTE-AUTHORIZATION.md`). Bestehende
-Handler-Checks bleiben in diesem Schritt bewusst zusätzlich bestehen (Sicherheitsgurt beim
-Umbau); ihr Abbau ist ein separater, nachgelagerter Schritt.
+(`vault-authorization-middleware.test.ts`, `VAULT-ROUTE-AUTHORIZATION.md`). Die früheren
+Handler-Checks blieben zunächst als Sicherheitsgurt bestehen und sind inzwischen abgebaut: die
+Middleware ist die einzige Stelle, die die Berechtigungsstufe einer Vault-Route entscheidet.
 
 `IVaultAccessControl` hat dabei eine dritte Stufe bekommen (`checkOwnerAccess`), auf die die
 beiden bisherigen Inline-Owner-Vergleiche (`vaultConfigRoutes.ts`, `vaultShareRoutes.ts`)
 jetzt umgestellt sind — die Entscheidungslogik liegt an einer Stelle statt an zweien.
 
-Der Umbau ist ausdrücklich verhaltensneutral — keine Route hat heute eine andere effektive
-Berechtigungsstufe als vorher. Dabei aufgefallene, nicht behobene Einzelbefunde:
+Der Umbau war ausdrücklich verhaltensneutral. Seitdem verlangen Installieren und Aktualisieren
+von Plugins Schreibzugriff (Plugin-Code liegt im Vault); nur `check-updates` bleibt bei
+Lesezugriff. Weil die Middleware jetzt allein entscheidet, sind die Antwortcodes einheitlich (404 für einen unbekannten Vault, 403 für
+einen bekannten ohne Zugriff, auch bei `DELETE /vaults/:vaultId`). Weiter offener Einzelbefund:
 
-- **Vier `pluginStoreRoutes.ts`-Routen** (`store-install`, `check-updates`, `update-all`,
-  `:pluginId/update`) mutieren Plugin-Zustand, prüfen aber nur Lesezugriff. Sieht zu
-  schwach aus, wurde in diesem Umbau aber bewusst nicht verschärft (verhaltensneutral
-  bleibt Priorität; eine Verschärfung als Nebeneffekt eines Autorisierungsumbaus ist nicht
-  mehr risikoarm zurückzunehmen, falls sie etwas kaputt macht).
 - **`GET /vaults/:vaultId/mail-import/:configId/mailbox-tree`** verlangt nur Lesezugriff,
   entschlüsselt aber das gespeicherte IMAP-Passwort und baut eine ausgehende Verbindung
   auf — Nutzung eines Secrets auf Read-Niveau.
-- **404 vs. 403** bleibt uneinheitlich: `checkVaultReadAccess()` und die beiden
-  Owner-Checks liefern 404 für einen unbekannten Vault und 403 für einen bekannten ohne
-  Zugriff; `DELETE /vaults/:vaultId` liefert dagegen 404 für beide Fälle (delegiert an
-  `deleteVaultWithChecks()`, das Nichteigentümer und unbekannten Vault nicht
-  unterscheidet). Eine Vereinheitlichung würde das heutige Antwortverhalten ändern, auf das
-  das Frontend gebaut haben könnte — bewusst nicht angefasst.
 
 Details, vollständiges Routeninventar und die Begründung jeder Ausnahme:
 `VAULT-ROUTE-AUTHORIZATION.md`.

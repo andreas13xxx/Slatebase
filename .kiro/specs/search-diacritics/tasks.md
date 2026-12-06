@@ -24,13 +24,13 @@ Zuerst die Fold-Funktion mit Tests, dann Stelle für Stelle anbinden. Jede Phase
   - [x] 3.4 Tests je Stelle (neue Dateien), inkl. Highlighting-Offsets
   - _Requirements: 3.1–3.3, 3.6_
 
-- [ ] 4. Filter in Seitenpanels und Bases
+- [x] 4. Filter in Seitenpanels und Bases
   - [x] 4.1 Filter gesucht: Backlinks, Outline, Bookmarks und Tags haben kein Textfilter-Feld; angebunden wurden stattdessen `MoveTargetDialog` und `TemplateSelector`
   - [x] 4.2 Bases-Schnellsuche (`base-row-search.ts`, seit Master #354) akzent-unabhängig
   - [x] 4.3 Tests (`MoveTargetDialog.accents.test.tsx`)
   - _Requirements: 3.4–3.5_
 
-- [ ] 5. Abgrenzung und Doku
+- [x] 5. Abgrenzung und Doku
   - [x] 5.1 Backend-Suche (`search-service.ts`, `scoped-match.ts`) faltet jetzt ebenfalls (Fold-Funktion nach `shared-contracts` verschoben); Suchen & Ersetzen bleibt bewusst exakt
   - [x] 5.2 Doku in `product.md` und `structure.md`
   - [x] 5.3 Verbraucher-Tests laufen lassen (nur betroffene Ordner, `--testTimeout=60000`)

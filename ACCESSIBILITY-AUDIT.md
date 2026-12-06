@@ -22,8 +22,9 @@ Queries und proportionale Skalierung verhindern Unbedienbarkeit.
 | `eslint-plugin-jsx-a11y-x` | Statische JSX-Lint-Regeln. Der `-x`-Fork von `es-tooling` statt des Originals, weil dessen `peerDependency` bei ESLint 9 endet — gleiche Regeln, gleiche API |
 
 axe-Tests laufen als Teil von `npm run test:coverage`, kein separater CI-Schritt.
-Vorhandene Suites: `ConfirmModal`, `CommandPalette`, `SettingsPanel`, `FileExplorer`,
-`TabBar`, `ContextMenu` (je `*.a11y.test.tsx`). Neue Kern-Komponenten (Modals, Panels,
+Vorhandene Suites (je `*.a11y.test.tsx`): `ActivityStatPanel`, `AvatarEditor`,
+`BasesFilterEditor`, `CardTables`, `CommandPalette`, `ConfirmModal`, `ContextMenu`,
+`DictationIndicator`, `FileExplorer`, `SettingsPanel`, `TabBar`, `ThemeManager`. Neue Kern-Komponenten (Modals, Panels,
 Listen) sollen eine bekommen.
 
 Acht jsx-a11y-Regeln stehen auf `warn` statt `error`, weil sie an über 20 Stellen
@@ -57,7 +58,7 @@ anschlagen würden — sie sollen schrittweise auf `error` hochgezogen werden:
 
 | ID | Schwere | Komponente | Beschreibung |
 |----|---------|-----------|--------------|
-| F1 | Mittel | FileExplorer/TreeNode | Kein `role="treeitem"` auf den interaktiven Elementen — NVDA sagt „Schaltfläche" statt „Baumelement". Fix: das Attribut auf die `<button>`-Elemente in `TreeNode.tsx` setzen |
+| F1 | Mittel | FileExplorer/TreeNode | Dateizeilen tragen inzwischen `role="treeitem"`, Ordnerzeilen noch nicht — NVDA sagt dort „Schaltfläche" statt „Baumelement". Fix: den Ordner-`<button>` in `TreeNode.tsx` (bzw. seinen Wrapper) als `treeitem` auszeichnen |
 | C1 | Mittel | CanvasView | `role="application"` entzieht die Browse-Mode-Navigation. Tab-Navigation zwischen Nodes ist implementiert, aber per-Node-ARIA (Position, Verbindungen) fehlt |
 | T1 | Niedrig | TabBar | Kein `aria-controls` auf den Tabs. Fix: `aria-controls="tabpanel-{id}"` plus passende `id` am `role="tabpanel"` |
 | T2 | Niedrig | TabBar | Tab-Reihenfolge nur per Drag-and-Drop änderbar, keine Tastatur-Alternative (z.B. Ctrl+Shift+Pfeil) |
@@ -67,7 +68,6 @@ anschlagen würden — sie sollen schrittweise auf `error` hochgezogen werden:
 | F2 | Niedrig | TreeNode | Favoriten-Stern nur per Maus erreichbar (`tabIndex={-1}` auf einem `<span>`) |
 | Z1 | Niedrig | TabBar | `overflow: hidden` schneidet bei vielen Tabs und 200 % Zoom ab. Kein Datenverlust (Tabs sind per Tastatur erreichbar). Fix: `overflow-x: auto` mit versteckter Scrollbar |
 | Z2 | Niedrig | Chat-Seite | Chat-Sidebar ist nicht einklappbar (`min-width: 240px`); bei 200 % Zoom unter 1440 px bleibt wenig Raum für Nachrichten |
-| Z3 | Niedrig | Gesamt-App | Keine Media-Query-Breakpoints in der Haupt-App — Nutzer müssen Panels manuell einklappen. Wird von der `responsive-mobile`-Spec abgedeckt |
 
 Offen ist außerdem ein **manueller NVDA-Durchlauf** auf der laufenden App: die
 Screenreader-Bewertung beruht bislang auf statischer Analyse.

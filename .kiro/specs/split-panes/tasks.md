@@ -8,7 +8,7 @@ Dies ist die größte einzelne Architekturänderung am Layout-System — die bes
 
 ## Tasks
 
-- [ ] 0. Design-Spike (verbindliche Vorarbeit, Wegwerf-Prototyp)
+- [x] 0. Design-Spike (verbindliche Vorarbeit, Wegwerf-Prototyp)
   - [x] 0.1 Zustandsform entscheiden: Pane-gebundener `TabProvider` vs. globaler Baum-Reducer mit Selektoren (Re-Render-Kosten gegen bestehende `useTabContext()`-Aufrufmenge) — ENTSCHIEDEN: Pane-gebundener `TabProvider` (Design-Befunde #1)
   - [x] 0.2 Aktiver-Tab-Ableitung prototypisch an EINEN Wert hängen und gegen Breadcrumb/Context-Panel/Status-Bar/Navigationsverlauf/Auto-Reveal gegenprüfen — BESTÄTIGT: heute ein Pfad über `tabState.activeTabId` (Design-Befund #3)
   - [x] 0.3 Canvas/Graph/Plugin-File-View (TextFileView) in einem schmalen Split testen (Fullscreen-Annahmen, Resize-Observer) — container-relativ, Prüfpunkt in Phase 2 (Design-Befund #4)
@@ -48,7 +48,7 @@ Dies ist die größte einzelne Architekturänderung am Layout-System — die bes
   Teil von Phase 6 vorgezogen (gehört logisch zu „Splits erzeugen"):
   - [x] 6.1 `core-commands-app.ts` — `workspace:split-vertical`/`split-horizontal` auf echte Pane-Ops (`onSplitPane` → `SPLIT_PANE_WITH_TAB copy:true`, in `CommandPaletteContainer` verdrahtet). Fokus-Wechsel-Befehle (`editor:focus-*`) jetzt ebenfalls umgesetzt (siehe 2.5)
   - [x] 6.2 `core-command-i18n.ts` — DE/EN-Labels „Rechts teilen"/„Unten teilen" (bereits vorhanden)
-  - [ ] 6.3 `keybindingsStore.ts` — Defaults für Split: bewusst KEINE (Obsidian liefert Split ohne Default-Hotkey; vermeidet Browser-Kollisionen). Über Command Palette erreichbar.
+  - [x] 6.3 `keybindingsStore.ts` — Defaults für Split: bewusst KEINE (Obsidian liefert Split ohne Default-Hotkey; vermeidet Browser-Kollisionen). Über Command Palette erreichbar.
 
 - [x] 4. Persistenz + Migration
   - [x] 4.1 `workspaceStore.ts` — `PersistedPaneTree` serialisieren (Struktur, Größen, Tabs/aktiv pro Pane, `activePaneId`), optionales `paneTree`-Feld (content-frei), `updatePaneTree`-Updater; Serialisierung in `paneTreeState.ts` (`serializePaneTree`/`rehydratePaneTree`)
@@ -66,10 +66,10 @@ Dies ist die größte einzelne Architekturänderung am Layout-System — die bes
   - [x] 5.5 Wiring-Test `pane-split-bridge.test.ts`: Bridge-Kontrakt (subscribe/dispatch/unsubscribe), Shim `createLeafBySplit`/`splitActiveLeaf`/`getLeaf('split')` → `requestPaneSplit` mit korrektem Richtungs-Mapping, Plain-Tab-Fallback ohne Host; zwei bestehende Shim-Tests auf die neue Fallback-Meldung aktualisiert
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5_
 
-- [ ] 6. Befehle + Keybindings
-  - [ ] 6.1 `core-commands-app.ts` — `workspace:split-right`/`split-down`/`close-tab-group`/`close-others-tab-group` auf echte Pane-Ops; Fokus-Wechsel-Befehle
-  - [ ] 6.2 `core-command-i18n.ts` — DE/EN-Labels
-  - [ ] 6.3 `keybindingsStore.ts` — Defaults für Split + Pane-Fokus (Browser-Reservierungen meiden)
+- [x] 6. Befehle + Keybindings
+  - [x] 6.1 `core-commands-app.ts` — `workspace:split-vertical`/`split-horizontal` (Obsidian-IDs)/`close-tab-group`/`close-others-tab-group` auf echte Pane-Ops; Fokus-Wechsel-Befehle
+  - [x] 6.2 `core-command-i18n.ts` — DE/EN-Labels
+  - [x] 6.3 `keybindingsStore.ts` — entschieden: keine Defaults für Split und Pane-Fokus (wie Obsidian, siehe Phase-3-Task 6.3 oben); über die Command Palette erreichbar
   - _Requirements: 2.1, 2.4, 3.3_
 
 - [x] 7. Dokumentation & Steering

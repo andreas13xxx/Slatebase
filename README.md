@@ -217,18 +217,19 @@ oversight — but it means:
 | 📱 **Touch & iPad** | Works with a finger: long-press opens the context menus (canvas, explorer, reading-mode links), the graph pans, drags and pinch-zooms, split and panel dividers can be dragged, and targets are 44 px on touch screens. Everything you can drag has a menu alternative ("Move to…" for files and folders, move tabs left/right/to another pane, move bookmarks up/down). Add it to the Home Screen on iPad for a full-screen app; Cmd works as the primary key with a hardware keyboard |
 | 👥 **Multi-User & Sharing** | Invite others to your vaults with read or write access, transfer ownership |
 | 🔗 **Public Links** | Share a single note read-only with people who have no account: a link with optional password and expiry that always shows the current note, embedded notes and media included. Off by default (`public-shares` toggle); see [Public links and the reverse proxy](#public-links-and-the-reverse-proxy) |
-| 💬 **Real-time Chat** | Messaging between users with unread badges, archiving, and pagination |
+| 💬 **Real-time Chat** | Messaging between users with unread badges, archiving, and pagination. Optional one-to-one **video calls** in direct conversations (WebRTC, browser to browser; the server only relays signaling; no TURN server yet, so calls work inside one network). Off by default (`chat-video` toggle) |
 | 🔒 **Authentication** | Session-based auth with argon2id hashing, CSRF protection, rate limiting. Optional **passkeys** (WebAuthn) next to the password, and **password reset by mail** with confirmed addresses; see [Passkeys, password reset by mail, and the reverse proxy](#passkeys-password-reset-by-mail-and-the-reverse-proxy) |
 | 🔄 **Vault Sync** | Via Obsidian LiveSync plugin (running in plugin compat layer with server-side CORS proxy) |
 | 🗃️ **Git-Sync** | Sync a vault with one or more git remotes — HTTPS token or SSH deploy key, shared branch, per-remote interval, manual sync; a pull acts like a normal edit — deleted files go to the trash, changed files get a version, every file shows up in the activity timeline; credentials encrypted at rest |
 | 📧 **Mail-Import** | Poll IMAP mailboxes server-side and file unread mails as Markdown notes with attachments — mailbox tree picker, target folder, per-config interval |
-| 🤖 **MCP Context Server** | AI assistants (Claude, Cursor, etc.) read and write your vaults via MCP |
+| 🤖 **MCP Context Server** | AI assistants (Claude, Cursor, etc.) read and write your vaults via MCP — with an API token or, for remote clients such as claude.ai, via OAuth (`mcp-oauth` toggle); see [MCP.md](MCP.md) |
 | 🎨 **Canvas** | Open and edit Obsidian `.canvas` whiteboards: text, file, link, and group nodes with edges, drag, resize, zoom/pan, minimap, file-path search, and auto-save |
 | 🕸️ **Knowledge Graph** | Interactive visualization of vault link structure with zoom, pan, drag, and search; a time-lapse replays how the vault grew |
 | 🎞️ **Presentation** | Show a note as full-screen slides (`---` separates slides, `slides:start`) |
 | 📑 **Context Panel** | Right-side panel with document outline, forward/backlinks, unlinked mentions, tags, a footnotes list, and typed frontmatter properties — properties are also editable inline in the link hover preview |
-| 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas and `file.embeds`, but not objects; table row height and list options are not implemented. Off by default (`bases` toggle) |
+| 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas and `file.embeds`, but not objects. Off by default (`bases` toggle) |
 | 🔖 **Bookmarks** | Bookmark files, headings, blocks, or saved searches — reorder by drag and drop, rename, and bookmark all open tabs at once |
+| 🐈 **Companion** | An optional animated creature (cat, ghost, dog, owl, axolotl) that lives over the app, reacts to your work and delivers reminders — breaks, stretching, a missing daily note, an optional daily word goal — with quiet hours and snooze. Per user and vault, stores only numbers and dates, no network access; off below 768 px. On by default (`companion` toggle), configurable under Settings → Integrationen |
 | 📟 **Status Bar** | Clock, vault name, word/character count, and cursor position with click-to-"go to line" — each item toggleable |
 | 🖌️ **Obsidian Themes** | Obsidian themes read straight from the vault's `.obsidian/themes/` folder (the active one is Obsidian's `cssTheme` in `.obsidian/appearance.json`, so the choice applies to everyone using the vault and a vault brought over from Obsidian shows its themes without an import). Works for themes built on Obsidian CSS variables — colors, fonts, headings, line width, plus the editor's Obsidian classes (`mod-cm6`, `HyperMD-*`, `cm-inline-code`, `cm-strong`, `cm-formatting-*`, …) so rules such as Minimal's tables and editor width apply; error/success backgrounds, shadow color, code background, toolbar background, tab divider and the active search match follow the theme's variables too. Themes that restyle Obsidian's own layout (tabs, sidebars, title bars) are only partly applied, and Options a theme offers through the Style Settings plugin work in part: the plugin runs here (variable-based options take full effect, class toggles only where Slatebase has the element — about 11 of 64 for Minimal), and the theme list hints at themes that have such options. Besides "Slatebase (Standard)", the list has a built-in **Obsidian (Standard)** that reproduces the look of Obsidian's default theme (reference: Obsidian 1.14.5, light and dark): its colors, accent, system font, radii, heading scale and the chrome — tab bar, pane header, ribbon, file tree, floating status bar, command palette, dialogs and settings. It ships with Slatebase (no import, not deletable) and is selected per vault like any theme; it is stored as `cssTheme: "builtin:obsidian"`, which Obsidian itself does not know: it shows its own default there and may overwrite the value when it next saves its appearance settings (Slatebase then falls back to "Slatebase (Standard)"; select the theme again). A **community catalog** (Settings → Themes → Discover, about 900 themes from Obsidian's catalog) installs themes with one click and checks for updates on demand; the server fetches everything from `raw.githubusercontent.com`, the browser never contacts GitHub, and an admin can switch it off (feature `obsidian-theme-store`) |
 | 🎨 **CSS Snippets** | Per-vault custom CSS, uploaded or written in an embedded editor, enabled and disabled individually |
@@ -393,11 +394,11 @@ Behind the `public-shares` feature toggle (off by default). The first group need
 |--------|------|-------------|
 | GET | `/chat/conversations` | List conversations |
 | POST | `/chat/conversations` | Create conversation |
-| POST | `/chat/conversations/:id/leave` | Leave conversation |
+| DELETE | `/chat/conversations/:id/participants/me` | Leave conversation |
 | GET | `/chat/conversations/:id/messages` | Get messages |
 | POST | `/chat/conversations/:id/messages` | Send message |
-| GET | `/chat/unread` | Global unread count |
-| POST | `/chat/conversations/:id/read` | Mark as read |
+| POST | `/chat/conversations/:id/call/signal` | Relay a video-call signal to the other member (`chat-video` toggle) |
+| GET | `/chat/unread/total` | Global unread count |
 
 ### Search & Replace
 
@@ -423,6 +424,7 @@ Behind the `public-shares` feature toggle (off by default). The first group need
 | GET | `/vaults/:vaultId/properties` | All frontmatter property keys in use |
 | GET | `/vaults/:vaultId/properties/:key/values` | Distinct values for one key |
 | POST | `/vaults/:vaultId/properties/query` | Files matching property filters |
+| POST | `/vaults/:vaultId/bases/query` | Evaluate a `.base` query against the link index (`bases` toggle) |
 | GET/PUT | `/vaults/:vaultId/property-types` | Per-vault property type registry |
 | PUT | `/vaults/:vaultId/property-types/:key` | Declare the type of one key |
 | GET/POST | `/vaults/:vaultId/spellcheck/words` | The vault's personal spellcheck words / add words |
@@ -514,6 +516,15 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | GET | `/mcp/tokens` | Session | List tokens |
 | POST | `/mcp/tokens` | Session+CSRF | Create token |
 | DELETE | `/mcp/tokens/:tokenId` | Session+CSRF | Revoke token |
+| DELETE | `/mcp/tokens/:tokenId/record` | Session+CSRF | Remove a revoked or expired token from the list |
+| POST | `/oauth/register` | Public | OAuth dynamic client registration (`mcp-oauth` toggle) |
+| GET | `/oauth/authorize/request` | Session | Details of a pending authorization request (consent page) |
+| POST | `/oauth/authorize/decision` | Session+CSRF | Approve or deny an authorization request |
+| POST | `/oauth/token` | Public | Token endpoint (authorization code, refresh) |
+| POST | `/oauth/revoke` | Public | Revoke a token |
+| GET | `/oauth/grants` | Session | Connected apps |
+| DELETE | `/oauth/grants/:grantId` | Session+CSRF | Disconnect an app |
+| GET | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | Public | OAuth discovery metadata |
 
 ### Realtime & Version
 

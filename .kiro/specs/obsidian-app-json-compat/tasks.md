@@ -1,5 +1,7 @@
 # Implementation Plan: app.json-Kompatibilität
 
+> **Status (geprüft 2026-12-06):** weitgehend umgesetzt; Unteraufgaben erledigter Phasen nachträglich abgehakt. Offen bleiben 5.1 (Rest), 5.2 (Rest), 6.2, 9.4, 12.1 und 17 (eigene Spec).
+
 Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Diff), dann Commit, danach die Doku der Phase aktualisieren. Nach allen Phasen: Push, PR, CI grün (höchstens 3 Durchläufe), Sage-Review, alle Funde beheben; Merge entscheidet Andreas. Keine wiederholten Voll-Läufe der Testsuite.
 
 ## Tasks
@@ -14,23 +16,23 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 1, 2, 3, 9, 10, 12, 13, 16_
 
 - [x] 1. Referenzdoku
-  - [ ] 1.1 `docs/app-json.md` (Schlüssel, Typ, Werte, Default, Status, Quelle)
-  - [ ] 1.2 Verweise aus README, AGENTS.md, structure.md; Kommentar in `app-config.ts`
+  - [x] 1.1 `docs/app-json.md` (Schlüssel, Typ, Werte, Default, Status, Quelle)
+  - [x] 1.2 Verweise aus README, AGENTS.md, structure.md; Kommentar in `app-config.ts`
   - _Requirements: 1_
 
 - [x] 2. Schema, Store und Defaults
-  - [ ] 2.1 `KeySpec`-Tabelle, Zod-Schema und Store daraus ableiten; Paritätstest Backend/Frontend
-  - [ ] 2.2 Enum-Werte korrigieren, Typprüfung statt `typeof`
-  - [ ] 2.3 Defaults auf Obsidian_Default; Entscheidung zum offenen Punkt der Migration vorab
-  - [ ] 2.4 Pass-Through-Pfad in der Route für unbekannte Schlüssel
+  - [x] 2.1 `KeySpec`-Tabelle, Zod-Schema und Store daraus ableiten; Paritätstest Backend/Frontend
+  - [x] 2.2 Enum-Werte korrigieren, Typprüfung statt `typeof`
+  - [x] 2.3 Defaults auf Obsidian_Default; Entscheidung zum offenen Punkt der Migration vorab
+  - [x] 2.4 Pass-Through-Pfad in der Route für unbekannte Schlüssel
   - _Requirements: 2, 3, 5.1, 5.3_
 
 - [x] 3. Migration der Defaults
-  - [ ] 3.1 `migrateAppConfigDefaults()`, Marker pro Vault, Start-Hook
-  - [ ] 3.2 `vault:change` nach dem Schreiben, Tests (Slatebase-Vault, Obsidian-Vault, idempotent, schreibgeschützt, kein Objekt)
+  - [x] 3.1 `migrateAppConfigDefaults()`, Marker pro Vault, Start-Hook
+  - [x] 3.2 `vault:change` nach dem Schreiben, Tests (Slatebase-Vault, Obsidian-Vault, idempotent, schreibgeschützt, kein Objekt)
   - _Requirements: 4_
 
-- [ ] 4. Funktion hinter vorhandenen toten Schlüsseln
+- [x] 4. Funktion hinter vorhandenen toten Schlüsseln
   - [x] 4.1 `newFileLocation`/`newFileFolderPath`
   - [x] 4.2 `defaultViewMode` (Abweichung: fehlender Schlüssel = Leseansicht, nicht Obsidians `source`)
   - [x] 4.3 `strictLineBreaks`
@@ -41,8 +43,8 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
 
 - [ ] 5. Neue Schlüssel mit Funktion
   - [x] 5.1 Editor: `useTab`/`tabSize`, `autoPairBrackets`, `autoPairMarkdown` (nur Umschließen einer Auswahl), `rightToLeft`; offen: `showInlineTitle`, `smartIndentList`, `showIndentGuide`
-  - [ ] 5.2 Dateien: `promptDelete` erledigt; offen: `userIgnoreFilters`, `showUnsupportedFiles`, `trashOption`
-  - [ ] 5.3 `spellcheckLanguages` (offen)
+  - [ ] 5.2 Dateien: `promptDelete` und `showUnsupportedFiles` erledigt; offen: `userIgnoreFilters`, `trashOption`
+  - [x] 5.3 `spellcheckLanguages` (Wörterbuch des Vaults, `useSpellcheck.ts`)
   - [x] 5.4 Nicht umsetzbare Schlüssel als Pass-Through dokumentieren (`vimMode`, `nativeMenus`, `mobilePullAction`)
   - _Requirements: 5, 6.7–6.13_
 
@@ -57,10 +59,10 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 7_
 
 - [x] 8. Diagnose und gemeinsame Bausteine
-  - [ ] 8.1 `deviation-reporter.ts` (Server) und `console.warn`-Hilfe (Client); Schemas von `app.json` melden darüber (unbekannter Schlüssel, Enum, Typ, Struktur); Pass-Through-Schlüssel ausnehmen
+  - [x] 8.1 `deviation-reporter.ts` (Server) und `console.warn`-Hilfe (Client); Schemas von `app.json` melden darüber (unbekannter Schlüssel, Enum, Typ, Struktur); Pass-Through-Schlüssel ausnehmen
   - [x] 8.2 `obsidian-config-file.ts` um `types.json` erweitert; appearance.json nutzt weiter den Lock von `appearance-file.ts`, den auch Theme- und Snippet-Dienst haben (ein Lock pro Datei, kein Zusammenführen nötig)
-  - [ ] 8.3 Gemeinsamer Migrations-Hook `migrateUserDataToVaultFiles()` mit Marker je Datei und Vault
-  - [ ] 8.4 Tests (Deduplizierung, Kürzung, keine Notizinhalte im Log)
+  - [x] 8.3 Gemeinsamer Migrations-Hook `migrateUserDataToVaultFiles()` mit Marker je Datei und Vault
+  - [x] 8.4 Tests (Deduplizierung, Kürzung, keine Notizinhalte im Log)
   - _Requirements: 8, 18_
 
 - [x] 9. appearance.json (Abweichung: keine Migration der Hell/Dunkel-Wahl pro User; das Basis-Theme des Vaults gilt nur für Nutzer auf „System“)
@@ -71,16 +73,16 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 9_
 
 - [x] 10. Plugin-Limits
-  - [ ] 10.1 Messung: Obsidian-Verhalten und Größen verbreiteter Community-Plugins (Task 0.4)
-  - [ ] 10.2 `plugin/limits.ts` als einzige Quelle; Werte anheben; Fehlermeldung mit Limit, Größe, Datei
-  - [ ] 10.3 Grenzfalltests in Installer, Store und Validierung
+  - [x] 10.1 Messung: Obsidian-Verhalten und Größen verbreiteter Community-Plugins (Task 0.4)
+  - [x] 10.2 `plugin/limits.ts` als einzige Quelle; Werte anheben; Fehlermeldung mit Limit, Größe, Datei
+  - [x] 10.3 Grenzfalltests in Installer, Store und Validierung
   - _Requirements: 10_
 
 - [x] 11. Tagesnotizen
-  - [ ] 11.1 Formatierer mit Moment-Token-Teilmenge; vorhandenen Moment-Shim in `install-globals.ts` prüfen und wiederverwenden
-  - [ ] 11.2 Tagesnotiz-Befehl, Unterordner, Pfadprüfung, vorhandene Notiz finden
-  - [ ] 11.3 Einstellung `format` mit Vorschau in `VaultConfigSection.tsx`; `autorun`
-  - [ ] 11.4 Plugin-API (Calendar, Daily Notes Interface) auf denselben Formatierer
+  - [x] 11.1 Formatierer mit Moment-Token-Teilmenge; vorhandenen Moment-Shim in `install-globals.ts` prüfen und wiederverwenden
+  - [x] 11.2 Tagesnotiz-Befehl, Unterordner, Pfadprüfung, vorhandene Notiz finden
+  - [x] 11.3 Einstellung `format` mit Vorschau in `VaultConfigSection.tsx`; `autorun`
+  - [x] 11.4 Plugin-API (Calendar, Daily Notes Interface) auf denselben Formatierer
   - _Requirements: 11_
 
 - [x] 12. Workspaces vault-weit (Abweichung: Layoutfelder von Obsidian sind angenommen, nicht an einer echten workspaces.json belegt; Slatebase legt einen `slatebase`-Block für verlustfreies Laden daneben)
@@ -97,7 +99,7 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - [x] 13.4 Migration; Tests inklusive unbekannter Eintragstypen
   - _Requirements: 13_
 
-- [ ] 14. Tastenkürzel
+- [x] 14. Tastenkürzel
   - [x] 14.1 Abgleich Obsidian-Kernbefehle ↔ Slatebase (`docs/hotkeys.md`; gegen die registrierten Befehle, nicht gegen eine echte Obsidian-Installation)
   - [x] 14.2 Fehlende Befehle: ~180 Kernbefehle waren registriert, aber keine Taste löste sie aus; `useRegistryHotkeys` führt sie jetzt aus der Datei aus; nicht umsetzbare sind als "nicht unterstützt" dokumentiert
   - [x] 14.3 `hotkeys.json` Service, Route, Store; ID-Aliase (offen: `app.hotkeyManager` spiegelt die Datei noch nicht)
@@ -112,9 +114,9 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 15_
 
 - [x] 16. Eigenschaftstypen
-  - [ ] 16.1 Format und Typnamen belegen (Task 0.6)
-  - [ ] 16.2 `PropertyTypeStore` auf `types.json`; Limit anheben; reservierte Schlüssel behalten
-  - [ ] 16.3 Migration aus `.slatebase/property-types.json`; Neuladen bei `vault:change`; Tests
+  - [x] 16.1 Format und Typnamen belegen (Task 0.6)
+  - [x] 16.2 `PropertyTypeStore` auf `types.json`; Limit anheben; reservierte Schlüssel behalten
+  - [x] 16.3 Migration aus `.slatebase/property-types.json`; Neuladen bei `vault:change`; Tests
   - _Requirements: 16_
 
 - [ ] 17. Kernplugins
@@ -122,20 +124,20 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 17_
 
 - [x] 17a. Git-Sync (kann vor Task 12 umgesetzt werden, da `workspaces.json` sonst nicht synchronisiert wird)
-  - [ ] 17a.1 `MANAGED_GITIGNORE_LINES`: `.obsidian/workspace*.json` auf `.obsidian/workspace.json` einschränken; Ausnahmen für neue `.slatebase/`-Dateien ergänzen, `property-types.json` nach Task 16 entfernen
-  - [ ] 17a.2 Tests: Muster gegen alle Dateien dieser Spec; Aktualisierung eines alten Blocks; bisher ignorierte `workspaces.json` wird beim nächsten Lauf committet
-  - [ ] 17a.3 Konfliktfall: JSON mit Konfliktmarkierungen wird nicht überschrieben, Warnung erscheint, Konfliktmeldung des Sync nennt die Datei
-  - [ ] 17a.4 Doku: Git-Sync-Abschnitt in `structure.md`, README/Doku des Sync, Hinweis auf LiveSync
+  - [x] 17a.1 `MANAGED_GITIGNORE_LINES`: `.obsidian/workspace*.json` auf `.obsidian/workspace.json` einschränken; Ausnahmen für neue `.slatebase/`-Dateien ergänzen, `property-types.json` nach Task 16 entfernen
+  - [x] 17a.2 Tests: Muster gegen alle Dateien dieser Spec; Aktualisierung eines alten Blocks; bisher ignorierte `workspaces.json` wird beim nächsten Lauf committet
+  - [x] 17a.3 Konfliktfall: JSON mit Konfliktmarkierungen wird nicht überschrieben, Warnung erscheint, Konfliktmeldung des Sync nennt die Datei
+  - [x] 17a.4 Doku: Git-Sync-Abschnitt in `structure.md`, README/Doku des Sync, Hinweis auf LiveSync
   - _Requirements: 19_
 
 - [x] 17b. Automatische Konfliktauflösung im Git-Sync (nach 17a)
-  - [ ] 17b.1 `git-sync/config-merge.ts`: Dreiwege-Merge auf Schlüsselebene (Regeln: verschiedene Schlüssel kombinieren, Löschung respektieren, gleicher Schlüssel: neuerer Commit gewinnt mit Console-Warnung)
-  - [ ] 17b.2 Listenregeln für `bookmarks.json` und `hotkeys.json`; Ganzdatei-Regel für Workspaces und Graph-Farbgruppen
-  - [ ] 17b.3 Einbindung in `sync-engine.ts`: Stände per `git show :1/:2/:3` lesen, schreiben, `git add`, Merge-Commit abschließen; Rückfall auf bisheriges Verhalten bei Fehlern und anderen Dateien
-  - [ ] 17b.4 Tests mit echten Git-Repositories (ein Konflikt je Regel, gemischt mit nicht auflösbarem Konflikt, ungültiges JSON)
-  - [ ] 17b.5 Doku: Sync-Abschnitt in `structure.md`, README
+  - [x] 17b.1 `git-sync/config-merge.ts`: Dreiwege-Merge auf Schlüsselebene (Regeln: verschiedene Schlüssel kombinieren, Löschung respektieren, gleicher Schlüssel: neuerer Commit gewinnt mit Console-Warnung)
+  - [x] 17b.2 Listenregeln für `bookmarks.json` und `hotkeys.json`; Ganzdatei-Regel für Workspaces und Graph-Farbgruppen
+  - [x] 17b.3 Einbindung in `sync-engine.ts`: Stände per `git show :1/:2/:3` lesen, schreiben, `git add`, Merge-Commit abschließen; Rückfall auf bisheriges Verhalten bei Fehlern und anderen Dateien
+  - [x] 17b.4 Tests mit echten Git-Repositories (ein Konflikt je Regel, gemischt mit nicht auflösbarem Konflikt, ungültiges JSON)
+  - [x] 17b.5 Doku: Sync-Abschnitt in `structure.md`, README
   - _Requirements: 19.5, 20_
 
-- [ ] 18. Abschluss
+- [x] 18. Abschluss
   - [x] 18.1 Doku final: `docs/app-json.md`, `docs/hotkeys.md`, README, AGENTS.md, structure.md, `VAULT-ROUTE-AUTHORIZATION.md` (CHANGELOG pflegt release-please)
-  - [ ] 18.2 Push, PR, CI, Sage-Review
+  - [x] 18.2 Push, PR, CI, Sage-Review
