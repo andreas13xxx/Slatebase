@@ -46,6 +46,7 @@ function setup(sources: Record<number, Buffer>, opts: { password?: string | null
   const importedStore = {
     getAll: vi.fn(async () => new Set(stored)),
     addMany: vi.fn(async (_v: string, _c: string, ids: string[]) => { ids.forEach((id) => stored.add(id)) }),
+    clear: vi.fn(async () => { stored.clear() }),
   }
   const writeMail = vi.fn(async () => 'Mail/note.md')
   const engine = new MailImportEngine(
@@ -109,6 +110,33 @@ describe('MailImportEngine.importMessages', () => {
   })
 })
 
+describe('duplicates across paths', () => {
+  it('two selected copies of one mail produce one note', async () => {
+    const t = setup({ 5: raw('A', '<same@x>'), 6: raw('A copy', '<same@x>') })
+    const results = await t.engine.importMessages('v1', 'c1', 'INBOX', [5, 6], { markSeen: false, force: false })
+    expect(results.map((r) => r.status)).toEqual(['imported', 'duplicate'])
+    expect(t.writeMail).toHaveBeenCalledTimes(1)
+  })
+
+  it('still remembers written mails when closing the connection fails', async () => {
+    const t = setup({ 5: raw('A', '<a@x>') })
+    t.connection.close = vi.fn(async () => { throw new Error('socket closed') })
+    const results = await t.engine.importMessages('v1', 'c1', 'INBOX', [5], { markSeen: false, force: false })
+    expect(results[0]?.status).toBe('imported')
+    expect(t.importedStore.addMany).toHaveBeenCalledWith('v1', 'c1', ['<a@x>'])
+  })
+
+  it('the poll import does not write a mail again that a click already imported, but stops it coming back', async () => {
+    const t = setup({ 5: raw('A', '<a@x>'), 6: raw('B', '<b@x>') }, { known: ['<a@x>'] })
+    t.connection.listUnseenUids = async () => [5, 6]
+    const outcome = await t.engine.runOne('v1', 'c1')
+    expect(outcome).toMatchObject({ result: 'success', foundCount: 2, importedCount: 1 })
+    expect(t.writeMail).toHaveBeenCalledTimes(1)
+    expect(t.marked).toEqual([5, 6])
+    expect(t.importedStore.addMany).toHaveBeenCalledWith('v1', 'c1', ['<b@x>'])
+  })
+})
+
 describe('ImportedMessageStore', () => {
   it('persists ids per account and ignores empty ones', async () => {
     const store = new ImportedMessageStore(await mkdtemp(join(tmpdir(), 'imported-')))
@@ -117,6 +145,13 @@ describe('ImportedMessageStore', () => {
     expect([...(await store.getAll('v1', 'c1'))]).toEqual(['<a>', '<b>'])
     expect([...(await store.getAll('v1', 'c2'))]).toEqual(['<z>'])
     expect((await store.getAll('v1', '../../etc')).size).toBe(0)
+  })
+
+  it('forgets an account on clear', async () => {
+    const store = new ImportedMessageStore(await mkdtemp(join(tmpdir(), 'imported-')))
+    await store.addMany('v1', 'c1', ['<a>'])
+    await store.clear('v1', 'c1')
+    expect((await store.getAll('v1', 'c1')).size).toBe(0)
   })
 
   it('keeps only the newest ids beyond the cap', async () => {

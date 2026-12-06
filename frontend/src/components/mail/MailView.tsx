@@ -40,7 +40,7 @@ export function MailView({ onOpenNote }: MailViewProps) {
   const { apiClient, state: appState } = useAppContext()
   const vaultId = appState.selectedVaultId
 
-  const [accounts, setAccounts] = useState<MailImportConfigInfo[] | null>(null)
+  const [accountsState, setAccountsState] = useState<{ vaultId: string; configs: MailImportConfigInfo[] } | null>(null)
   const [accountChoice, setAccountChoice] = useState<string | null>(null)
   const [treeTick, setTreeTick] = useState(0)
   const [treeState, setTreeState] = useState<{ key: string; nodes: MailboxTreeNode[] | null; error: string | null } | null>(null)
@@ -65,6 +65,8 @@ export function MailView({ onOpenNote }: MailViewProps) {
 
   // Everything shown is derived from the current account/folder/search key, so a
   // switch drops the old data without any state being reset inside an effect.
+  // Accounts belong to one vault: after a vault switch nothing of the old one is shown or requested.
+  const accounts = accountsState?.vaultId === vaultId ? accountsState.configs : null
   const accountId = accountChoice && accounts?.some((a) => a.id === accountChoice) ? accountChoice : accounts?.[0]?.id ?? null
   const treeKey = vaultId && accountId ? `${vaultId}\n${accountId}\n${treeTick}` : null
   const tree = treeState?.key === treeKey ? treeState.nodes : null
@@ -96,9 +98,9 @@ export function MailView({ onOpenNote }: MailViewProps) {
     void (async () => {
       try {
         const { configs } = await apiClient.listMailImportConfigs(vaultId)
-        if (!cancelled) setAccounts(configs)
+        if (!cancelled) setAccountsState({ vaultId, configs })
       } catch {
-        if (!cancelled) setAccounts([])
+        if (!cancelled) setAccountsState({ vaultId, configs: [] })
       }
     })()
     return () => { cancelled = true }

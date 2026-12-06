@@ -69,7 +69,9 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   // mailImportRoutes.ts / mailOAuthRoutes.ts — the mail view reads the owner's real mailbox through a
   // stored credential and writes what it finds into the vault. Collaborators, even with write access,
   // must not browse that mailbox, so listing, reading, attachments, click-import and adding an
-  // account by OAuth are owner-only. (The older config routes keep their method defaults.)
+  // account by OAuth are owner-only, and so is the folder tree, which now also connects with an OAuth
+  // token. (The remaining config routes keep their method defaults.)
+  { method: 'GET', pathPattern: '/mail-import/:configId/mailbox-tree', level: 'owner' },
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/messages', level: 'owner' },
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/message', level: 'owner' },
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },

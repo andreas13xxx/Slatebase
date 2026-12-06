@@ -102,8 +102,12 @@ export class MailImportEngine implements IMailImportEngine {
             continue
           }
           const notePath = await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
-          // Remember before the optional flag change: the note exists either way.
-          if (mail.messageId) newIds.push(mail.messageId)
+          // Remember before the optional flag change: the note exists either way. Also for
+          // the rest of this batch, so two selected copies of one mail yield one note.
+          if (mail.messageId) {
+            known.add(mail.messageId)
+            newIds.push(mail.messageId)
+          }
           if (options.markSeen) await connection.markAsRead(uid)
           results.push({ uid, status: 'imported', notePath })
         } catch (error) {
@@ -113,8 +117,12 @@ export class MailImportEngine implements IMailImportEngine {
         }
       }
     } finally {
-      await connection.close()
-      await this.importedStore?.addMany(vaultId, configId, newIds)
+      // Remember what was written even when closing the connection fails.
+      try {
+        await this.importedStore?.addMany(vaultId, configId, newIds)
+      } finally {
+        await connection.close().catch(() => { /* the notes are written; a dead connection changes nothing */ })
+      }
     }
     return results
   }
@@ -133,6 +141,8 @@ export class MailImportEngine implements IMailImportEngine {
       const account = await this.credentials.resolve(vaultId, config)
       const connection = await this.imapClient.connect({ ...account, mailbox: config.mailbox })
 
+      const known = this.importedStore ? await this.importedStore.getAll(vaultId, configId) : new Set<string>()
+      const newIds: string[] = []
       try {
         const uids = await connection.listUnseenUids()
         foundCount = uids.length
@@ -141,8 +151,17 @@ export class MailImportEngine implements IMailImportEngine {
           try {
             const source = await connection.fetchMessage(uid)
             const mail = await convertMailToMarkdown(source)
+            if (mail.messageId && known.has(mail.messageId)) {
+              // Already imported by a click (which leaves the mail unseen unless asked
+              // otherwise): do not write a second note, just stop it from coming back.
+              await connection.markAsRead(uid)
+              continue
+            }
             await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
-            if (mail.messageId) await this.importedStore?.addMany(vaultId, configId, [mail.messageId])
+            if (mail.messageId) {
+              known.add(mail.messageId)
+              newIds.push(mail.messageId)
+            }
             // Mark read only after the note (and any attachments) are safely
             // written — a crash before this point leaves the message unseen,
             // so it's retried rather than lost.
@@ -157,7 +176,11 @@ export class MailImportEngine implements IMailImportEngine {
           }
         }
       } finally {
-        await connection.close()
+        try {
+          await this.importedStore?.addMany(vaultId, configId, newIds)
+        } finally {
+          await connection.close()
+        }
       }
 
       if (failures.length > 0) {

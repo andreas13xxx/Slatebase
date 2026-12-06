@@ -1160,6 +1160,7 @@ const mailImportRoutes = createMailImportRoutes({
   imapClient,
   credentialResolver: mailCredentialResolver,
   importedStore: mailImportedStore,
+  onAccountRemoved: (vaultId, configId) => mailOAuthService.forget(vaultId, configId),
   accessControl: vaultAccessControl,
   vaultRegistry,
   logger,

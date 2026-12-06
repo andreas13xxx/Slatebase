@@ -55,6 +55,8 @@ export interface MailImportRouteDependencies {
   imapClient: IImapClient
   credentialResolver: IMailCredentialResolver
   importedStore: IImportedMessageStore
+  /** Called after an account is removed, to drop what is cached for it (tokens). */
+  onAccountRemoved?: (vaultId: string, configId: string) => void
   accessControl: IVaultAccessControl
   vaultRegistry: IVaultRegistry
   logger: ILogger
@@ -63,7 +65,7 @@ export interface MailImportRouteDependencies {
 // --- Route Factory ---
 
 export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono {
-  const { configStore, statusStore, secretStore, importEngine, imapClient, credentialResolver, importedStore, vaultRegistry, logger } = deps
+  const { configStore, statusStore, secretStore, importEngine, imapClient, credentialResolver, importedStore, onAccountRemoved, vaultRegistry, logger } = deps
   const app = new Hono()
 
   // Access-level enforcement happens in vault-authorization-middleware before
@@ -239,6 +241,8 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
     try {
       await configStore.remove(vaultId, configId)
       await secretStore.deleteSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId)
+      await importedStore.clear(vaultId, configId)
+      onAccountRemoved?.(vaultId, configId)
       logger.info('Mail-import config removed', { vaultId, configId })
       return c.body(null, 204)
     } catch (error) {

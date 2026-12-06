@@ -404,6 +404,11 @@ export function CommandPaletteContainer({
     if (!showRightPanel) onToggleRightPanel()
   }, [leftPanelState.sections, rightPanelState.sections, leftPanelDispatch, rightPanelDispatch, showSidebar, onToggleSidebar, showRightPanel, onToggleRightPanel])
 
+  // App rebuilds its handlers on every render; reading it through a ref keeps the window
+  // listeners below from being re-registered each time.
+  const onOpenMailRef = useRef(onOpenMail)
+  useEffect(() => { onOpenMailRef.current = onOpenMail }, [onOpenMail])
+
   // ─── Custom events for the toolbar buttons ─────────────────────────────────
   // The toolbar buttons and the palette commands must do the same thing, so the
   // buttons dispatch these instead of carrying their own copies of the logic.
@@ -413,7 +418,7 @@ export function CommandPaletteContainer({
     function handleToggleDictation() { toggleDictation() }
     function handleCreateUniqueNote() { createUniqueNoteCmd() }
     function handleOpenActivitySidebar() { openActivitySidebar() }
-    function handleOpenMail() { onOpenMail() }
+    function handleOpenMail() { onOpenMailRef.current() }
 
     window.addEventListener('slatebase:open-random-note', handleRandomNote)
     window.addEventListener('slatebase:insert-template', handleInsertTemplate)
@@ -429,7 +434,7 @@ export function CommandPaletteContainer({
       window.removeEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
       window.removeEventListener('slatebase:open-mail', handleOpenMail)
     }
-  }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar, onOpenMail])
+  }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar])
 
   // ─── Keyboard shortcuts for the toolbar-related commands ───────────────────
   // These ship without a default binding, so nothing fires until the user

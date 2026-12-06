@@ -31,6 +31,8 @@ export interface IMailOAuthService {
   complete(input: { userId: string; state: string; code: string }): Promise<MailImportConfig>
   /** A valid access token for an OAuth account; throws {@link MailAuthExpiredError} when the sign-in is gone. */
   getAccessToken(vaultId: string, config: MailImportConfig): Promise<string>
+  /** Drops cached tokens of a removed account. */
+  forget(vaultId: string, configId: string): void
   /** Providers the operator has set up, and whether a redirect address exists. */
   availableProviders(): Promise<{ provider: MailOAuthProvider; configured: boolean }[]>
   /** The redirect URI the operator must register at the provider, or null without a public address. */
@@ -151,14 +153,23 @@ export class MailOAuthService implements IMailOAuthService {
     }
 
     const def = MAIL_OAUTH_PROVIDER_DEFS[pending.provider]
-    const tokens = await this.postToken(def.tokenUrl, {
-      grant_type: 'authorization_code',
-      code: input.code,
-      redirect_uri: redirectUri,
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret,
-      code_verifier: pending.codeVerifier,
-    })
+    let tokens: TokenResponse
+    try {
+      tokens = await this.postToken(def.tokenUrl, {
+        grant_type: 'authorization_code',
+        code: input.code,
+        redirect_uri: redirectUri,
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret,
+        code_verifier: pending.codeVerifier,
+      })
+    } catch (error) {
+      // `invalid_grant` here means the one-time code was used or expired, not that an account lost access.
+      if (error instanceof MailAuthExpiredError) {
+        throw new MailOAuthError('MAIL_OAUTH_STATE_INVALID', 'The sign-in code is no longer valid, please start again')
+      }
+      throw error
+    }
     if (!tokens.access_token || !tokens.refresh_token) {
       throw new MailOAuthError('MAIL_OAUTH_FAILED', 'The provider did not grant lasting access')
     }
@@ -226,6 +237,10 @@ export class MailOAuthService implements IMailOAuthService {
         throw error
       }
     })
+  }
+
+  forget(vaultId: string, configId: string): void {
+    this.accessTokens.delete(`${vaultId}:${configId}`)
   }
 
   private remember(vaultId: string, configId: string, tokens: TokenResponse): void {

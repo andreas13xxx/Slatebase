@@ -26,14 +26,17 @@ function build() {
     readMessageSource: vi.fn().mockResolvedValue(RAW),
   }
   const credentialResolver = { resolve: vi.fn().mockResolvedValue({ host: 'h', port: 993, secure: true, username: 'u', password: 'p' }) }
-  const importedStore = { getAll: vi.fn().mockResolvedValue(new Set<string>()) }
+  const importedStore = { getAll: vi.fn().mockResolvedValue(new Set<string>()), clear: vi.fn().mockResolvedValue(undefined) }
+  const onAccountRemoved = vi.fn()
+  const secretStore = { deleteSecret: vi.fn().mockResolvedValue(undefined) }
   const importEngine = { importMessages: vi.fn().mockResolvedValue([{ uid: 1, status: 'imported', notePath: 'Mail/a.md' }]) }
-  const configStore = { get: vi.fn().mockResolvedValue(CONFIG) }
+  const configStore = { get: vi.fn().mockResolvedValue(CONFIG), remove: vi.fn().mockResolvedValue(undefined) }
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
   const routes = createMailImportRoutes({
     configStore: configStore as unknown as IMailImportConfigStore,
     statusStore: {} as never,
-    secretStore: {} as never,
+    secretStore: secretStore as never,
+    onAccountRemoved,
     importEngine: importEngine as never,
     imapClient: imapClient as unknown as IImapClient,
     credentialResolver: credentialResolver as unknown as IMailCredentialResolver,
@@ -45,7 +48,7 @@ function build() {
   const app = new Hono<{ Variables: { session: unknown } }>()
   app.use('*', async (c, next) => { c.set('session', { userId: 'u1' }); await next() })
   app.route('/api/v1', routes)
-  return { app, imapClient, credentialResolver, configStore, importedStore, importEngine }
+  return { app, imapClient, credentialResolver, configStore, importedStore, importEngine, onAccountRemoved, secretStore }
 }
 
 const BASE = '/api/v1/vaults/v1/mail-import/c1/folders'
@@ -136,5 +139,17 @@ describe('click-import route', () => {
     ctx.imapClient.listMessages.mockResolvedValue({ nextBefore: null, messages: [{ uid: 1, messageId: '<m1>' }, { uid: 2, messageId: '' }] })
     const body = await (await ctx.app.request(`${BASE}/messages?folder=INBOX`)).json() as { messages: Array<{ imported: boolean }> }
     expect(body.messages.map((m) => m.imported)).toEqual([true, false])
+  })
+})
+
+
+describe('account removal', () => {
+  it('drops the secret, the remembered mails and cached tokens', async () => {
+    const t = build()
+    const res = await t.app.request('/api/v1/vaults/v1/mail-import/c1', { method: 'DELETE' })
+    expect(res.status).toBe(204)
+    expect(t.secretStore.deleteSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1')
+    expect(t.importedStore.clear).toHaveBeenCalledWith('v1', 'c1')
+    expect(t.onAccountRemoved).toHaveBeenCalledWith('v1', 'c1')
   })
 })

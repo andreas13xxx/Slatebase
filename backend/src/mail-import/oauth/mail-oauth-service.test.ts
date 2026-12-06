@@ -214,6 +214,33 @@ describe('access tokens and re-sign-in', () => {
   })
 })
 
+describe('review fixes', () => {
+  it('an expired one-time code is a state problem, not a lost account', async () => {
+    const t = await setup()
+    const url = new URL(await t.service.start({ userId: 'u1', vaultId: 'v1', provider: 'google' }))
+    t.fetchFn.mockResolvedValueOnce(jsonResponse(400, { error: 'invalid_grant' }))
+    await expect(t.service.complete({ userId: 'u1', state: url.searchParams.get('state')!, code: 'USED' }))
+      .rejects.toMatchObject({ code: 'MAIL_OAUTH_STATE_INVALID' })
+  })
+
+  it('does not ask the provider again for an account already flagged as needing a new sign-in', async () => {
+    const t = await setup()
+    const config = await t.service.complete({ userId: 'u1', ...(await signIn(t)), code: 'C' })
+    const flagged = await t.configStore.setNeedsReauth('v1', config.id, true)
+    t.fetchFn.mockClear()
+    await expect(new MailCredentialResolver(t.secrets, t.service).resolve('v1', flagged)).rejects.toBeInstanceOf(MailAuthExpiredError)
+    expect(t.fetchFn).not.toHaveBeenCalled()
+  })
+
+  it('forget drops the cached access token', async () => {
+    const t = await setup()
+    const config = await t.service.complete({ userId: 'u1', ...(await signIn(t)), code: 'C' })
+    t.service.forget('v1', config.id)
+    t.fetchFn.mockResolvedValueOnce(jsonResponse(200, { access_token: 'AT-NEW', expires_in: 3600 }))
+    expect(await t.service.getAccessToken('v1', config)).toBe('AT-NEW')
+  })
+})
+
 describe('readIdTokenEmail', () => {
   it('reads email, falls back to preferred_username and rejects junk', () => {
     expect(readIdTokenEmail(idToken({ email: 'a@b.invalid' }))).toBe('a@b.invalid')

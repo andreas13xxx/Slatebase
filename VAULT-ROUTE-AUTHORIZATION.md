@@ -165,7 +165,7 @@ Same `requireVaultAccess` pattern (`mailImportRoutes.ts:59-91`).
 | PATCH | `/api/v1/vaults/:vaultId/mail-import/:configId` | `mailImportRoutes.ts:144` | write | `mailImportRoutes.ts:154` | |
 | DELETE | `/api/v1/vaults/:vaultId/mail-import/:configId` | `mailImportRoutes.ts:184` | write | `mailImportRoutes.ts:194` | |
 | POST | `/api/v1/vaults/:vaultId/mail-import/:configId/import-now` | `mailImportRoutes.ts:211` | write | `mailImportRoutes.ts:221` | |
-| GET | `/api/v1/vaults/:vaultId/mail-import/:configId/mailbox-tree` | `mailImportRoutes.ts:242` | read | `mailImportRoutes.ts:252` | Matches GET default, **not** an authorization exception. Flagged separately as finding F1 — decrypts and uses the stored IMAP password on a read-level route. Not changed in this PR. |
+| GET | `/api/v1/vaults/:vaultId/mail-import/:configId/mailbox-tree` | `mailImportRoutes.ts:242` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Was read (finding F1: decrypts and uses the stored IMAP password). Tightened to owner together with the mail view, since it now also connects with an OAuth access token. |
 | GET | `/api/v1/vaults/:vaultId/mail-import/:configId/status` | `mailImportRoutes.ts:282` | read | `mailImportRoutes.ts:292` | |
 | GET | `/api/v1/vaults/:vaultId/mail-import/:configId/folders/messages` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Mail view: one page of a folder (read-only IMAP, uses the stored credential). Owner-only so collaborators, even with write access, cannot browse the owner's mailbox. |
 | GET | `/api/v1/vaults/:vaultId/mail-import/:configId/folders/message` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | One mail's content. Same reason. |
@@ -354,7 +354,7 @@ unwired `accessControl` was removed accordingly — it can no longer be unwired.
 not an authorization-level exception — but the handler decrypts the vault's stored IMAP
 password and opens an outbound connection to the mail server with it. No local write occurs,
 but it's a read-level route that spends a write-tier credential. Worth a policy decision
-outside this PR (e.g. whether "connect using stored credentials" deserves its own tier). The mail view's own routes (§11) were added owner-only for exactly this reason; F1 itself is unchanged.
+outside this PR (e.g. whether "connect using stored credentials" deserves its own tier). **Resolved:** the mail view's routes and `mailbox-tree` are owner-only (§11).
 
 **F2 — A fourth plugin-store route shares the anomaly the original brief flagged for three.** *(Resolved: `store-install`, `update-all` and `:pluginId/update` now require write; only `check-updates` stays at read — see §18a. Text below is the original 2026-09 finding.)*
 `POST /vaults/:vaultId/plugins/:pluginId/update` (`pluginStoreRoutes.ts:219-223`) was not in

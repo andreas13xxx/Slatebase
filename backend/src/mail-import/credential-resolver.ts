@@ -5,7 +5,7 @@
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 import type { ImapAccountConfig } from './imap-client.js'
 import type { MailImportConfig } from './types.js'
-import { MailCredentialMissingError } from './errors.js'
+import { MailAuthExpiredError, MailCredentialMissingError } from './errors.js'
 import type { IMailOAuthService } from './oauth/mail-oauth-service.js'
 
 import { MAIL_IMPORT_SECRET_MODULE_ID } from './import-engine.js'
@@ -24,6 +24,8 @@ export class MailCredentialResolver implements IMailCredentialResolver {
 
   async resolve(vaultId: string, config: MailImportConfig): Promise<ImapAccountConfig> {
     if (config.authKind === 'oauth') {
+      // The provider already refused this sign-in: do not ask again every interval.
+      if (config.needsReauth) throw new MailAuthExpiredError()
       if (!this.oauth) throw new MailCredentialMissingError()
       const accessToken = await this.oauth.getAccessToken(vaultId, config)
       return { host: config.host, port: config.port, secure: config.secure, username: config.username, accessToken }

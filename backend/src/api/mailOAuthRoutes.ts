@@ -15,7 +15,7 @@ import { z } from 'zod'
 import type { ILogger } from '../logger/index.js'
 import type { SessionContext } from '../auth/index.js'
 import type { IVaultRegistry } from '../vault/registry.js'
-import { MailOAuthError, mailImportConfigIdParamSchema } from '../mail-import/index.js'
+import { MailAuthExpiredError, MailOAuthError, mailImportConfigIdParamSchema } from '../mail-import/index.js'
 import type { IMailOAuthService } from '../mail-import/oauth/mail-oauth-service.js'
 import type { IMailOAuthProviderStore } from '../mail-import/oauth/provider-settings-store.js'
 import { isMailOAuthProvider } from '../mail-import/oauth/providers.js'
@@ -69,6 +69,9 @@ export function createMailOAuthRoutes(deps: MailOAuthRouteDependencies): Hono {
         : error.code === 'MAIL_OAUTH_FAILED' ? 502
         : 400
       return c.json(createApiError(error.code, error.message), status)
+    }
+    if (error instanceof MailAuthExpiredError) {
+      return c.json(createApiError(error.code, error.message), 409)
     }
     logger.error(`${what} failed unexpectedly`, { message: error instanceof Error ? error.message : String(error) })
     return c.json(createApiError('INTERNAL_ERROR', `${what} failed`), 500)

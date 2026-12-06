@@ -36,7 +36,7 @@ Je Phase: lint + tsc + Tests grün, Review, ein Commit. Danach Doku (`PRODUCT`-Z
 
 ## Abweichungen von der Spec (bewusst)
 
-- **Nur Besitzer:** Alle neuen Mail-Routen (Liste, Lesen, Anhang, Klick-Import, OAuth-Start) sind `owner`-Routen (Anforderung A.8 / D.7); eine Nutzerin mit Schreibrecht darf das Postfach nicht durchsuchen. Die älteren Konfigurations-Routen blieben unverändert (Befund F1).
+- **Nur Besitzer:** Alle neuen Mail-Routen (Liste, Lesen, Anhang, Klick-Import, OAuth-Start) sind `owner`-Routen (Anforderung A.8 / D.7); eine Nutzerin mit Schreibrecht darf das Postfach nicht durchsuchen. Dazu der Ordnerbaum (`mailbox-tree`, früher Befund F1). Die übrigen Konfigurations-Routen blieben unverändert.
 - **Ordnerbaum:** Pfeiltasten nur in der Mailliste; der Baum nutzt Tab/Enter. Ungelesen-Zähler pro Ordner fehlen (nicht billig über IMAP).
 - **Mehr laden:** Knopf statt Nachladen beim Scrollen (barrierefreier, weniger IMAP-Verbindungen).
 - **Neue OAuth-Konten starten mit abgeschaltetem Abruf** (`enabled: false`), damit nach der Anmeldung nicht sofort ungelesene Mails als Notizen landen.

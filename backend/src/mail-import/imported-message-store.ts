@@ -26,6 +26,8 @@ export interface IImportedMessageStore {
   getAll(vaultId: string, configId: string): Promise<Set<string>>
   /** Remembers ids; empty ids are ignored. */
   addMany(vaultId: string, configId: string, messageIds: string[]): Promise<void>
+  /** Forgets everything remembered for an account (the account was removed). */
+  clear(vaultId: string, configId: string): Promise<void>
 }
 
 export class ImportedMessageStore implements IImportedMessageStore {
@@ -50,11 +52,16 @@ export class ImportedMessageStore implements IImportedMessageStore {
   }
 
   async addMany(vaultId: string, configId: string, messageIds: string[]): Promise<void> {
-    const fresh = messageIds.filter((id) => id.length > 0)
+    const fresh = [...new Set(messageIds.filter((id) => id.length > 0))]
     if (fresh.length === 0) return
+    const freshSet = new Set(fresh)
     await this.store.mutate(this.key(vaultId, configId), (current) => {
-      const merged = [...current.messageIds.filter((id) => !fresh.includes(id)), ...fresh]
+      const merged = [...current.messageIds.filter((id) => !freshSet.has(id)), ...fresh]
       return { messageIds: merged.slice(-MAX_REMEMBERED_MESSAGES) }
     })
+  }
+
+  async clear(vaultId: string, configId: string): Promise<void> {
+    await this.store.mutate(this.key(vaultId, configId), () => ({ messageIds: [] }))
   }
 }
