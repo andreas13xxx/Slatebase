@@ -2,13 +2,16 @@
 
 export type { MailImportConfig, MailImportResult, MailImportRunStatus, MailImportStatusMap } from './types.js'
 
-export { MailImportConfigNotFoundError, MailImportConfigLimitExceededError, ImapConnectionError } from './errors.js'
+export { MailImportConfigNotFoundError, MailImportConfigLimitExceededError, ImapConnectionError, MailCredentialMissingError } from './errors.js'
 
 export {
   createMailImportConfigSchema,
   updateMailImportConfigSchema,
   mailImportVaultIdParamSchema,
   mailImportConfigIdParamSchema,
+  mailListQuerySchema,
+  mailMessageQuerySchema,
+  mailAttachmentQuerySchema,
 } from './validation.js'
 export type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from './validation.js'
 
@@ -19,7 +22,7 @@ export { MailImportStatusStore } from './status-store.js'
 export type { IMailImportStatusStore } from './status-store.js'
 
 export { ImapClient } from './imap-client.js'
-export type { IImapClient, IImapConnection, ImapAccountConfig, ImapConnectionConfig, FetchedMessage, MailboxTreeNode } from './imap-client.js'
+export type { IImapClient, IImapConnection, ImapAccountConfig, ImapConnectionConfig, FetchedMessage, MailboxTreeNode, MailSummary, MailListOptions, MailListPage } from './imap-client.js'
 
 export { convertMailToMarkdown } from './mail-to-markdown.js'
 export type { ConvertedMail, ConvertedAttachment } from './mail-to-markdown.js'
@@ -31,3 +34,9 @@ export { MailImportEngine, MAIL_IMPORT_SECRET_MODULE_ID } from './import-engine.
 export type { IMailImportEngine, MailImportRunOutcome } from './import-engine.js'
 
 export { MailImportScheduler } from './mail-import-scheduler.js'
+
+export { MailCredentialResolver } from './credential-resolver.js'
+export type { IMailCredentialResolver } from './credential-resolver.js'
+
+export { parseMailDetail, extractMailAttachment } from './mail-reader.js'
+export type { MailDetail, MailAttachmentInfo, MailAttachmentContent } from './mail-reader.js'

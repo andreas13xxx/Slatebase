@@ -136,7 +136,7 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver } from './mail-import/index.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
 import { loadTranscriptionConfig, TranscriptionService, WhisperClient } from './transcription/index.js'
@@ -1143,6 +1143,7 @@ const mailImportRoutes = createMailImportRoutes({
   secretStore: moduleSecretStore,
   importEngine: mailImportEngine,
   imapClient,
+  credentialResolver: new MailCredentialResolver(moduleSecretStore),
   accessControl: vaultAccessControl,
   vaultRegistry,
   logger,

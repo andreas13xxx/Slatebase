@@ -72,6 +72,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: MINUTE,
   },
   {
+    // Each call opens its own IMAP connection to a third-party server.
+    name: 'mail-read',
+    methods: ['GET'],
+    pattern: new RegExp(`^${V}/mail-import/[^/]+/(?:mailbox-tree|folders/.+)$`),
+    limit: 120,
+    windowMs: MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

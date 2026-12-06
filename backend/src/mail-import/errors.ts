@@ -27,3 +27,13 @@ export class ImapConnectionError extends Error {
     this.name = 'ImapConnectionError'
   }
 }
+
+/** Thrown when an account has no stored credential. */
+export class MailCredentialMissingError extends Error {
+  public readonly code = 'NO_CREDENTIAL'
+
+  constructor() {
+    super('No password stored for this account')
+    this.name = 'MailCredentialMissingError'
+  }
+}

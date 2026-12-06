@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Hono } from 'hono'
+import { createMailImportRoutes } from './mailImportRoutes.js'
+import { ImapConnectionError, MailCredentialMissingError } from '../mail-import/index.js'
+import type { IImapClient, IMailCredentialResolver, IMailImportConfigStore, MailImportConfig } from '../mail-import/index.js'
+import type { ILogger } from '../logger/index.js'
+
+const CONFIG: MailImportConfig = {
+  id: 'c1', vaultId: 'v1', name: 'Inbox', host: 'imap.example.invalid', port: 993, secure: true,
+  username: 'u', mailbox: 'INBOX', targetFolder: '', intervalMinutes: 15, enabled: true,
+  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const RAW = Buffer.from([
+  'From: a@example.invalid', 'Subject: Hi', 'Date: Mon, 05 Jan 2026 10:30:00 +0000',
+  'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="X"', '',
+  '--X', 'Content-Type: text/plain', '', 'body',
+  '--X', 'Content-Type: text/html; name="e.html"', 'Content-Disposition: attachment; filename="../e<>.html"', '', '<script>x</script>',
+  '--X--', '',
+].join('\r\n'))
+
+function build() {
+  const imapClient = {
+    listMailboxTree: vi.fn().mockResolvedValue([]),
+    listMessages: vi.fn().mockResolvedValue({ messages: [], nextBefore: null }),
+    readMessageSource: vi.fn().mockResolvedValue(RAW),
+  }
+  const credentialResolver = { resolve: vi.fn().mockResolvedValue({ host: 'h', port: 993, secure: true, username: 'u', password: 'p' }) }
+  const configStore = { get: vi.fn().mockResolvedValue(CONFIG) }
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
+  const routes = createMailImportRoutes({
+    configStore: configStore as unknown as IMailImportConfigStore,
+    statusStore: {} as never,
+    secretStore: {} as never,
+    importEngine: {} as never,
+    imapClient: imapClient as unknown as IImapClient,
+    credentialResolver: credentialResolver as unknown as IMailCredentialResolver,
+    accessControl: {} as never,
+    vaultRegistry: { findById: () => ({ id: 'v1' }) } as never,
+    logger,
+  })
+  const app = new Hono<{ Variables: { session: unknown } }>()
+  app.use('*', async (c, next) => { c.set('session', { userId: 'u1' }); await next() })
+  app.route('/api/v1', routes)
+  return { app, imapClient, credentialResolver, configStore }
+}
+
+const BASE = '/api/v1/vaults/v1/mail-import/c1/folders'
+
+describe('mail read routes', () => {
+  let ctx: ReturnType<typeof build>
+  beforeEach(() => { ctx = build() })
+
+  it('lists messages with parsed query values', async () => {
+    const res = await ctx.app.request(`${BASE}/messages?folder=INBOX&before=40&limit=20&q=abc`)
+    expect(res.status).toBe(200)
+    expect(ctx.imapClient.listMessages).toHaveBeenCalledWith(expect.anything(), 'INBOX', { before: 40, limit: 20, query: 'abc' })
+  })
+
+  it('rejects a missing folder, a bad uid and an oversized limit with 400', async () => {
+    expect((await ctx.app.request(`${BASE}/messages`)).status).toBe(400)
+    expect((await ctx.app.request(`${BASE}/message?folder=INBOX&uid=abc`)).status).toBe(400)
+    expect((await ctx.app.request(`${BASE}/message?folder=INBOX&uid=-1`)).status).toBe(400)
+    expect((await ctx.app.request(`${BASE}/messages?folder=INBOX&limit=1000`)).status).toBe(400)
+    expect(ctx.imapClient.listMessages).not.toHaveBeenCalled()
+  })
+
+  it('returns the parsed message', async () => {
+    const res = await ctx.app.request(`${BASE}/message?folder=INBOX&uid=7`)
+    expect(res.status).toBe(200)
+    const body = await res.json() as { subject: string; attachments: unknown[] }
+    expect(body.subject).toBe('Hi')
+    expect(body.attachments).toHaveLength(1)
+    expect(ctx.imapClient.readMessageSource).toHaveBeenCalledWith(expect.anything(), 'INBOX', 7)
+  })
+
+  it('serves an attachment as a download with a sanitized name', async () => {
+    const res = await ctx.app.request(`${BASE}/message/attachment?folder=INBOX&uid=7&index=0`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toBe('application/octet-stream')
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    expect(disposition.startsWith('attachment; filename="')).toBe(true)
+    expect(disposition).not.toMatch(/[<>/]/)
+  })
+
+  it('answers 404 for a missing attachment, 404 for an unknown account', async () => {
+    expect((await ctx.app.request(`${BASE}/message/attachment?folder=INBOX&uid=7&index=9`)).status).toBe(404)
+    ctx.configStore.get.mockResolvedValue(null)
+    expect((await ctx.app.request(`${BASE}/messages?folder=INBOX`)).status).toBe(404)
+  })
+
+  it('answers 409 without a stored credential', async () => {
+    ctx.credentialResolver.resolve.mockRejectedValue(new MailCredentialMissingError())
+    const res = await ctx.app.request(`${BASE}/messages?folder=INBOX`)
+    expect(res.status).toBe(409)
+  })
+
+  it('maps IMAP failures to 502 and others to a generic 500', async () => {
+    ctx.imapClient.listMessages.mockRejectedValueOnce(new ImapConnectionError('Login failed'))
+    expect((await ctx.app.request(`${BASE}/messages?folder=INBOX`)).status).toBe(502)
+    ctx.imapClient.listMessages.mockRejectedValueOnce(new Error('secret internals'))
+    const res = await ctx.app.request(`${BASE}/messages?folder=INBOX`)
+    expect(res.status).toBe(500)
+    expect(JSON.stringify(await res.json())).not.toContain('secret internals')
+  })
+})

@@ -11,12 +11,18 @@ import {
   updateMailImportConfigSchema,
   mailImportVaultIdParamSchema,
   mailImportConfigIdParamSchema,
+  mailListQuerySchema,
+  mailMessageQuerySchema,
+  mailAttachmentQuerySchema,
+  parseMailDetail,
+  extractMailAttachment,
+  MailCredentialMissingError,
   MailImportConfigNotFoundError,
   MailImportConfigLimitExceededError,
   ImapConnectionError,
   MAIL_IMPORT_SECRET_MODULE_ID,
 } from '../mail-import/index.js'
-import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, MailImportConfig } from '../mail-import/index.js'
+import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, IMailCredentialResolver, ImapAccountConfig, MailImportConfig } from '../mail-import/index.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 
 // --- Helper: API Error Response ---
@@ -44,6 +50,7 @@ export interface MailImportRouteDependencies {
   secretStore: IModuleSecretStore
   importEngine: IMailImportEngine
   imapClient: IImapClient
+  credentialResolver: IMailCredentialResolver
   accessControl: IVaultAccessControl
   vaultRegistry: IVaultRegistry
   logger: ILogger
@@ -52,7 +59,7 @@ export interface MailImportRouteDependencies {
 // --- Route Factory ---
 
 export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono {
-  const { configStore, statusStore, secretStore, importEngine, imapClient, vaultRegistry, logger } = deps
+  const { configStore, statusStore, secretStore, importEngine, imapClient, credentialResolver, vaultRegistry, logger } = deps
   const app = new Hono()
 
   // Access-level enforcement happens in vault-authorization-middleware before
@@ -70,6 +77,43 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
     }
 
     return { session }
+  }
+
+  function parseIds(c: Context): { vaultId: string; configId: string } | { response: Response } {
+    const params = mailImportConfigIdParamSchema.safeParse({
+      vaultId: c.req.param('vaultId'),
+      configId: c.req.param('configId'),
+    })
+    if (!params.success) {
+      return { response: c.json(createApiError('VALIDATION_ERROR', params.error.issues[0]?.message ?? 'Invalid parameters'), 400) }
+    }
+    const access = requireVaultContext(c, params.data.vaultId)
+    if ('response' in access) return access
+    return params.data
+  }
+
+  /** Loads the account's config and credentials, or the ready error response. */
+  async function loadAccount(vaultId: string, configId: string): Promise<{ config: MailImportConfig; account: ImapAccountConfig } | { response: Response }> {
+    const config = await configStore.get(vaultId, configId)
+    if (!config) {
+      return { response: new Response(JSON.stringify(createApiError('MAIL_IMPORT_CONFIG_NOT_FOUND', `Mail-import config "${configId}" not found for vault "${vaultId}"`)), { status: 404, headers: { 'Content-Type': 'application/json' } }) }
+    }
+    try {
+      return { config, account: await credentialResolver.resolve(vaultId, config) }
+    } catch (error) {
+      if (error instanceof MailCredentialMissingError) {
+        return { response: new Response(JSON.stringify(createApiError(error.code, error.message)), { status: 409, headers: { 'Content-Type': 'application/json' } }) }
+      }
+      throw error
+    }
+  }
+
+  function mapImapError(c: Context, error: unknown, fallback: string, ctx: { vaultId: string; configId: string }): Response {
+    if (error instanceof ImapConnectionError) {
+      return c.json(createApiError(error.code, error.message), 502)
+    }
+    logger.error(`${fallback} unexpectedly`, { ...ctx, message: error instanceof Error ? error.message : String(error) })
+    return c.json(createApiError('INTERNAL_ERROR', fallback), 500)
   }
 
   // GET /vaults/:vaultId/mail-import — list configs (no passwords)
@@ -234,29 +278,86 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
     const access = requireVaultContext(c, vaultId)
     if ('response' in access) return access.response
 
-    const config = await configStore.get(vaultId, configId)
-    if (!config) {
-      return c.json(createApiError('MAIL_IMPORT_CONFIG_NOT_FOUND', `Mail-import config "${configId}" not found for vault "${vaultId}"`), 404)
-    }
-
-    const password = await secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId)
-    if (password === null) {
-      return c.json(createApiError('NO_CREDENTIAL', 'No password stored for this account'), 409)
-    }
+    const loaded = await loadAccount(vaultId, configId)
+    if ('response' in loaded) return loaded.response
 
     try {
-      const tree = await imapClient.listMailboxTree({
-        host: config.host, port: config.port, secure: config.secure, username: config.username, password,
-      })
+      const tree = await imapClient.listMailboxTree(loaded.account)
       return c.json({ tree }, 200)
     } catch (error) {
-      if (error instanceof ImapConnectionError) {
-        return c.json(createApiError(error.code, error.message), 502)
-      }
-      logger.error('Failed to list IMAP mailboxes unexpectedly', {
-        vaultId, configId, message: error instanceof Error ? error.message : String(error),
+      return mapImapError(c, error, 'Failed to list mailboxes', { vaultId, configId })
+    }
+  })
+
+  // GET .../:configId/folders/messages — one page of a folder, newest first (read-only).
+  app.get('/vaults/:vaultId/mail-import/:configId/folders/messages', async (c: Context) => {
+    const ids = parseIds(c)
+    if ('response' in ids) return ids.response
+    const query = mailListQuerySchema.safeParse(c.req.query())
+    if (!query.success) {
+      return c.json(createApiError('VALIDATION_ERROR', query.error.issues[0]?.message ?? 'Invalid query'), 400)
+    }
+    const loaded = await loadAccount(ids.vaultId, ids.configId)
+    if ('response' in loaded) return loaded.response
+
+    try {
+      const page = await imapClient.listMessages(loaded.account, query.data.folder, {
+        before: query.data.before, limit: query.data.limit, query: query.data.q,
       })
-      return c.json(createApiError('INTERNAL_ERROR', 'Failed to list mailboxes'), 500)
+      return c.json(page, 200)
+    } catch (error) {
+      return mapImapError(c, error, 'Failed to list messages', ids)
+    }
+  })
+
+  // GET .../:configId/folders/message — one message's content (read-only, never marks it read).
+  app.get('/vaults/:vaultId/mail-import/:configId/folders/message', async (c: Context) => {
+    const ids = parseIds(c)
+    if ('response' in ids) return ids.response
+    const query = mailMessageQuerySchema.safeParse(c.req.query())
+    if (!query.success) {
+      return c.json(createApiError('VALIDATION_ERROR', query.error.issues[0]?.message ?? 'Invalid query'), 400)
+    }
+    const loaded = await loadAccount(ids.vaultId, ids.configId)
+    if ('response' in loaded) return loaded.response
+
+    try {
+      const source = await imapClient.readMessageSource(loaded.account, query.data.folder, query.data.uid)
+      return c.json(await parseMailDetail(source), 200)
+    } catch (error) {
+      return mapImapError(c, error, 'Failed to read message', ids)
+    }
+  })
+
+  // GET .../:configId/folders/message/attachment — download one attachment.
+  app.get('/vaults/:vaultId/mail-import/:configId/folders/message/attachment', async (c: Context) => {
+    const ids = parseIds(c)
+    if ('response' in ids) return ids.response
+    const query = mailAttachmentQuerySchema.safeParse(c.req.query())
+    if (!query.success) {
+      return c.json(createApiError('VALIDATION_ERROR', query.error.issues[0]?.message ?? 'Invalid query'), 400)
+    }
+    const loaded = await loadAccount(ids.vaultId, ids.configId)
+    if ('response' in loaded) return loaded.response
+
+    try {
+      const source = await imapClient.readMessageSource(loaded.account, query.data.folder, query.data.uid)
+      const attachment = await extractMailAttachment(source, query.data.index)
+      if (!attachment) {
+        return c.json(createApiError('ATTACHMENT_NOT_FOUND', 'Attachment not found'), 404)
+      }
+      // Always a download, never rendered inline: an attachment is untrusted content.
+      const safeName = attachment.filename.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'attachment'
+      return new Response(new Uint8Array(attachment.content), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
+    } catch (error) {
+      return mapImapError(c, error, 'Failed to read attachment', ids)
     }
   })
 
