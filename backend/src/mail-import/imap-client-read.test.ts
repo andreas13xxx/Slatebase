@@ -107,3 +107,24 @@ describe('structureHasAttachment', () => {
     expect(structureHasAttachment(undefined)).toBe(false)
   })
 })
+
+describe('ImapClient sign-in', () => {
+  beforeEach(() => {
+    connectMock.mockReset().mockResolvedValue(undefined)
+    getMailboxLockMock.mockReset().mockResolvedValue({ release: releaseMock })
+    searchMock.mockReset().mockResolvedValue([])
+    logoutMock.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('uses XOAUTH2 with an access token and a password otherwise', async () => {
+    const { ImapFlow } = await import('imapflow')
+    const ctor = vi.mocked(ImapFlow)
+    ctor.mockClear()
+    const client = new ImapClient()
+    await client.listMessages({ host: 'h', port: 993, secure: true, username: 'me@x.invalid', accessToken: 'AT' }, 'INBOX', { limit: 1 })
+    expect(ctor.mock.calls[0]?.[0]).toMatchObject({ auth: { user: 'me@x.invalid', accessToken: 'AT' } })
+    expect(JSON.stringify(ctor.mock.calls[0]?.[0])).not.toContain('"pass"')
+    await client.listMessages(ACCOUNT, 'INBOX', { limit: 1 })
+    expect(ctor.mock.calls[1]?.[0]).toMatchObject({ auth: { user: 'user', pass: 'pw' } })
+  })
+})

@@ -37,3 +37,24 @@ export class MailCredentialMissingError extends Error {
     this.name = 'MailCredentialMissingError'
   }
 }
+
+/** The provider refused the stored refresh token: the user has to sign in again. */
+export class MailAuthExpiredError extends Error {
+  public readonly code = 'MAIL_REAUTH_REQUIRED'
+
+  constructor() {
+    super('Sign-in expired, please sign in again')
+    this.name = 'MailAuthExpiredError'
+  }
+}
+
+/** A mail OAuth step failed for a reason the user can act on. */
+export class MailOAuthError extends Error {
+  constructor(
+    public readonly code: 'MAIL_OAUTH_NOT_CONFIGURED' | 'MAIL_OAUTH_STATE_INVALID' | 'MAIL_OAUTH_FAILED' | 'MAIL_OAUTH_DUPLICATE' | 'MAIL_OAUTH_ACCOUNT_MISMATCH',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'MailOAuthError'
+  }
+}

@@ -25,7 +25,10 @@ export interface ImapAccountConfig {
   port: number
   secure: boolean
   username: string
-  password: string
+  /** Password sign-in. Exactly one of `password` and `accessToken` is set. */
+  password?: string | undefined
+  /** OAuth sign-in (XOAUTH2). */
+  accessToken?: string | undefined
 }
 
 export interface ImapConnectionConfig extends ImapAccountConfig {
@@ -323,7 +326,9 @@ export class ImapClient implements IImapClient {
       host: account.host,
       port: account.port,
       secure: account.secure,
-      auth: { user: account.username, pass: account.password },
+      auth: account.accessToken !== undefined
+        ? { user: account.username, accessToken: account.accessToken }
+        : { user: account.username, pass: account.password ?? '' },
       logger: false,
     })
 

@@ -18,6 +18,8 @@ import {
   parseMailDetail,
   extractMailAttachment,
   MailCredentialMissingError,
+  MailAuthExpiredError,
+  MailOAuthError,
   MailImportConfigNotFoundError,
   MailImportConfigLimitExceededError,
   ImapConnectionError,
@@ -103,7 +105,7 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
     try {
       return { config, account: await credentialResolver.resolve(vaultId, config) }
     } catch (error) {
-      if (error instanceof MailCredentialMissingError) {
+      if (error instanceof MailCredentialMissingError || error instanceof MailAuthExpiredError || error instanceof MailOAuthError) {
         return { response: new Response(JSON.stringify(createApiError(error.code, error.message)), { status: 409, headers: { 'Content-Type': 'application/json' } }) }
       }
       throw error
@@ -194,6 +196,18 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
     }
 
     try {
+      const existing = await configStore.get(vaultId, configId)
+      if (existing?.authKind === 'oauth') {
+        const { password, host, port, secure, username } = parsed.data
+        const changesSignIn = password !== undefined
+          || (host !== undefined && host !== existing.host)
+          || (port !== undefined && port !== existing.port)
+          || (secure !== undefined && secure !== existing.secure)
+          || (username !== undefined && username !== existing.username)
+        if (changesSignIn) {
+          return c.json(createApiError('VALIDATION_ERROR', 'Server, port and sign-in of an OAuth account cannot be changed'), 400)
+        }
+      }
       const { password, ...rest } = parsed.data
       const config = await configStore.update(vaultId, configId, rest)
       if (password !== undefined) {
@@ -389,7 +403,7 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
       if (error instanceof MailImportConfigNotFoundError) {
         return c.json(createApiError(error.code, error.message), 404)
       }
-      if (error instanceof MailCredentialMissingError) {
+      if (error instanceof MailCredentialMissingError || error instanceof MailAuthExpiredError || error instanceof MailOAuthError) {
         return c.json(createApiError(error.code, error.message), 409)
       }
       return mapImapError(c, error, 'Failed to import messages', ids)

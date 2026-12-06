@@ -9,8 +9,9 @@ import { useTranslation, translateNow } from '../../i18n'
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
 import { RefreshCw, Pencil, Trash2, Plus, FolderTree, Folder } from 'lucide-react'
 import { useAppContext } from '../../state'
-import type { MailImportConfigInfo, MailImportRunStatusInfo, MailboxTreeNode } from '../../api'
+import type { MailImportConfigInfo, MailImportRunStatusInfo, MailOAuthProviderId, MailboxTreeNode } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
+import { isHttpUrl } from '../../oauth/safeRedirect'
 import { ConfirmModal } from '../ConfirmModal'
 import { PasswordInput } from '../PasswordInput'
 import { SettingSection, Button } from './ui'
@@ -86,6 +87,8 @@ export function MailImportSection() {
   const [mailboxTree, setMailboxTree] = useState<MailboxTreeNode[] | null>(null)
   const [mailboxTreeLoading, setMailboxTreeLoading] = useState(false)
   const [mailboxTreeError, setMailboxTreeError] = useState<string | null>(null)
+  const [oauthProviders, setOauthProviders] = useState<MailOAuthProviderId[]>([])
+  const [signingIn, setSigningIn] = useState(false)
 
   // Pure fetch (no state writes) so it can be called both from the mount
   // effect (via a cancellable .then/.catch/.finally chain, since setting
@@ -126,6 +129,30 @@ export function MailImportSection() {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [vaultId, apiClient, fetchData, applyLoaded])
+
+  // Which "sign in with ..." buttons the server can offer. A failed lookup just hides them.
+  useEffect(() => {
+    if (!apiClient) return
+    let cancelled = false
+    apiClient.getMailOAuthProviders()
+      .then(({ providers }) => { if (!cancelled) setOauthProviders(providers.filter((p) => p.configured).map((p) => p.provider)) })
+      .catch(() => { if (!cancelled) setOauthProviders([]) })
+    return () => { cancelled = true }
+  }, [apiClient])
+
+  const handleOAuthSignIn = useCallback(async (provider: MailOAuthProviderId, reauthConfigId?: string) => {
+    if (!vaultId || !apiClient) return
+    setSigningIn(true)
+    setError(null)
+    try {
+      const { authUrl } = await apiClient.startMailOAuth(vaultId, provider, reauthConfigId)
+      if (!isHttpUrl(authUrl)) throw new Error('Invalid sign-in address')
+      window.location.assign(authUrl)
+    } catch (err) {
+      setError(extractErrorMessage(err, translateNow('mailOAuth.startFailed')))
+      setSigningIn(false)
+    }
+  }, [vaultId, apiClient])
 
   const handleToggleEnabled = useCallback(async (config: MailImportConfigInfo) => {
     if (!vaultId || !apiClient) return
@@ -268,13 +295,16 @@ export function MailImportSection() {
           enabled: form.enabled,
         })
       } else {
+        const isOAuth = configs.find((c) => c.id === editingId)?.authKind === 'oauth'
         await apiClient.updateMailImportConfig(vaultId, editingId, {
           name: form.name.trim(),
-          host: form.host.trim(),
-          port,
-          secure: form.secure,
-          username: form.username.trim(),
-          ...(form.password.trim() !== '' && { password: form.password }),
+          ...(!isOAuth && {
+            host: form.host.trim(),
+            port,
+            secure: form.secure,
+            username: form.username.trim(),
+            ...(form.password.trim() !== '' && { password: form.password }),
+          }),
           mailbox: form.mailbox.trim() || 'INBOX',
           targetFolder: form.targetFolder.trim(),
           intervalMinutes,
@@ -289,7 +319,9 @@ export function MailImportSection() {
     } finally {
       setFormSaving(false)
     }
-  }, [vaultId, apiClient, form, editingId, load])
+  }, [vaultId, apiClient, form, editingId, configs, load])
+
+  const editingOAuth = editingId !== null && configs.find((c) => c.id === editingId)?.authKind === 'oauth'
 
   if (!vaultId) return null
 
@@ -329,8 +361,23 @@ export function MailImportSection() {
                   </div>
 
                   <span className="sync-section__item-detail">
-                    {config.username}@{config.host}:{config.port} ({config.mailbox})
+                    {config.authKind === 'oauth'
+                      ? `${config.username} (${config.mailbox})`
+                      : `${config.username}@${config.host}:${config.port} (${config.mailbox})`}
                   </span>
+                  {config.authKind === 'oauth' && config.provider && (
+                    <span className="sync-section__item-detail">
+                      {t('mailOAuth.oauthAccount', { provider: t(config.provider === 'google' ? 'mailOAuth.providerGoogle' : 'mailOAuth.providerMicrosoft') })}
+                    </span>
+                  )}
+                  {config.needsReauth && config.provider && (
+                    <p className="sync-section__item-error" role="alert">
+                      {t('mailOAuth.reauthHint')}{' '}
+                      <Button size="sm" onClick={() => void handleOAuthSignIn(config.provider!, config.id)} disabled={signingIn}>
+                        {t('mailOAuth.reauth')}
+                      </Button>
+                    </p>
+                  )}
 
                   <div className="sync-section__item-meta">
                     <span>{config.secure ? t('settingsUi.tls') : t('settingsUi.noTls')}</span>
@@ -371,8 +418,20 @@ export function MailImportSection() {
           </ul>
         )}
 
+        {!formOpen && oauthProviders.length > 0 && (
+          <div className="settings-actions" role="group" aria-label={t('mailOAuth.signInHint')}>
+            <span className="settings-field-hint">{t('mailOAuth.signInHint')}</span>
+            {oauthProviders.map((provider) => (
+              <Button key={provider} variant="secondary" disabled={signingIn} onClick={() => void handleOAuthSignIn(provider)}>
+                {signingIn ? t('mailOAuth.redirecting') : t(provider === 'google' ? 'mailOAuth.signInGoogle' : 'mailOAuth.signInMicrosoft')}
+              </Button>
+            ))}
+          </div>
+        )}
+
         {!formOpen && (
           <div className="settings-actions">
+            {oauthProviders.length > 0 && <span className="settings-field-hint">{t('mailOAuth.orPassword')}</span>}
             <Button variant="secondary" onClick={openCreateForm}>
               <Plus size={14} aria-hidden="true" /> {t('settingsUi.addMailbox')}
             </Button>
@@ -396,6 +455,10 @@ export function MailImportSection() {
               />
             </div>
 
+            {editingOAuth ? (
+              <p className="settings-field-hint">{t('mailOAuth.serverFixed')}</p>
+            ) : (
+              <>
             <div className="sync-section__form-row">
               <div className="settings-field">
                 <label htmlFor="mail-import-form-host" className="settings-field-label">{t('settingsUi.host')}</label>
@@ -464,6 +527,8 @@ export function MailImportSection() {
                 ? t('settingsUi.passwordKeep')
                 : t('settingsUi.credEncrypted')}
             </p>
+              </>
+            )}
 
             <div className="sync-section__form-row">
               <div className="settings-field">

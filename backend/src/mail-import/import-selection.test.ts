@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MailImportEngine } from './import-engine.js'
+import { MailCredentialResolver } from './credential-resolver.js'
 import { ImportedMessageStore, MAX_REMEMBERED_MESSAGES } from './imported-message-store.js'
 import type { IMailImportConfigStore } from './config-store.js'
 import type { IMailImportStatusStore } from './status-store.js'
@@ -50,7 +51,7 @@ function setup(sources: Record<number, Buffer>, opts: { password?: string | null
   const engine = new MailImportEngine(
     { get: async () => CONFIG } as unknown as IMailImportConfigStore,
     { setStatus: async () => {} } as unknown as IMailImportStatusStore,
-    { getSecret: async () => (opts.password === undefined ? 'pw' : opts.password) } as unknown as IModuleSecretStore,
+    new MailCredentialResolver({ getSecret: async () => (opts.password === undefined ? 'pw' : opts.password) } as unknown as IModuleSecretStore),
     { connect } as unknown as IImapClient,
     { writeMail } as unknown as IMailNoteWriter,
     logger,

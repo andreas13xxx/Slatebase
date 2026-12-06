@@ -1,0 +1,82 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
+import { AppProvider, useAppContext } from '../../state'
+import { MailImportSection } from './MailImportSection'
+import type { IApiClient } from '../../api'
+
+function VaultSeeder() {
+  const { dispatch } = useAppContext()
+  useEffect(() => {
+    dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'My Vault' }] })
+    dispatch({ type: 'VAULT_SELECTED', payload: 'v1' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
+const BASE = { vaultId: 'v1', host: 'imap.gmail.com', port: 993, secure: true, mailbox: 'INBOX', targetFolder: 'Mail', intervalMinutes: 15, enabled: false, createdAt: '', updatedAt: '' }
+const OAUTH = { ...BASE, id: 'o1', name: 'me@example.invalid', username: 'me@example.invalid', authKind: 'oauth' as const, provider: 'google' as const }
+
+function createApi(configs: unknown[], providers: Array<{ provider: string; configured: boolean }>) {
+  return {
+    listMailImportConfigs: vi.fn(async () => ({ configs })),
+    getMailImportStatus: vi.fn(async (_v: string, id: string) => ({ configId: id, lastRunAt: null, lastResult: null, lastError: null, lastFoundCount: 0, lastImportedCount: 0 })),
+    getMailOAuthProviders: vi.fn(async () => ({ providers })),
+    startMailOAuth: vi.fn(async () => ({ authUrl: 'javascript:alert(1)' })),
+    updateMailImportConfig: vi.fn(async () => OAUTH),
+  }
+}
+
+function renderSection(api: ReturnType<typeof createApi>) {
+  return render(
+    <AppProvider apiClient={api as unknown as IApiClient}>
+      <VaultSeeder />
+      <MailImportSection />
+    </AppProvider>,
+  )
+}
+
+describe('MailImportSection OAuth', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('offers a sign-in button only for providers the server has set up', async () => {
+    renderSection(createApi([], [{ provider: 'google', configured: true }, { provider: 'microsoft', configured: false }]))
+    expect(await screen.findByRole('button', { name: 'Mit Google anmelden' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mit Microsoft anmelden' })).not.toBeInTheDocument()
+  })
+
+  it('shows no sign-in buttons when nothing is set up', async () => {
+    renderSection(createApi([], []))
+    await screen.findByText('Postfach hinzufügen', { exact: false })
+    expect(screen.queryByRole('button', { name: /anmelden/ })).not.toBeInTheDocument()
+  })
+
+  it('never navigates to a non-http sign-in address', async () => {
+    const api = createApi([], [{ provider: 'google', configured: true }])
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mit Google anmelden' }))
+    await waitFor(() => expect(api.startMailOAuth).toHaveBeenCalledWith('v1', 'google', undefined))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('offers a re-sign-in for an account whose sign-in expired', async () => {
+    const api = createApi([{ ...OAUTH, needsReauth: true }], [{ provider: 'google', configured: true }])
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu anmelden' }))
+    await waitFor(() => expect(api.startMailOAuth).toHaveBeenCalledWith('v1', 'google', 'o1'))
+  })
+
+  it('edits an OAuth account without sending server or sign-in fields', async () => {
+    const api = createApi([OAUTH], [])
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/ }))
+    expect(screen.queryByLabelText('Passwort')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+    await waitFor(() => expect(api.updateMailImportConfig).toHaveBeenCalled())
+    const payload = api.updateMailImportConfig.mock.calls[0] as unknown as [string, string, Record<string, unknown>]
+    expect(Object.keys(payload[2])).not.toEqual(expect.arrayContaining(['host']))
+    expect(payload[2]).not.toHaveProperty('password')
+    expect(payload[2]).not.toHaveProperty('username')
+  })
+})

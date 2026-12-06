@@ -12,13 +12,13 @@
 
 import { KeyedMutex } from '../shared/async-mutex.js'
 import type { ILogger } from '../logger/index.js'
-import type { IModuleSecretStore } from '../shared-secrets/index.js'
+import type { IMailCredentialResolver } from './credential-resolver.js'
 import type { IMailImportConfigStore } from './config-store.js'
 import type { IMailImportStatusStore } from './status-store.js'
 import type { IImapClient } from './imap-client.js'
 import type { IMailNoteWriter } from './note-writer.js'
 import { convertMailToMarkdown } from './mail-to-markdown.js'
-import { MailCredentialMissingError, MailImportConfigNotFoundError } from './errors.js'
+import { MailImportConfigNotFoundError } from './errors.js'
 import type { IImportedMessageStore } from './imported-message-store.js'
 import type { MailImportResult } from './types.js'
 
@@ -60,7 +60,7 @@ export class MailImportEngine implements IMailImportEngine {
   constructor(
     private readonly configStore: IMailImportConfigStore,
     private readonly statusStore: IMailImportStatusStore,
-    private readonly secretStore: IModuleSecretStore,
+    private readonly credentials: IMailCredentialResolver,
     private readonly imapClient: IImapClient,
     private readonly noteWriter: IMailNoteWriter,
     private readonly logger: ILogger,
@@ -85,19 +85,13 @@ export class MailImportEngine implements IMailImportEngine {
     if (!config) {
       throw new MailImportConfigNotFoundError(vaultId, configId)
     }
-    const password = await this.secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId)
-    if (password === null) {
-      throw new MailCredentialMissingError()
-    }
+    const account = await this.credentials.resolve(vaultId, config)
 
     const known = options.force || !this.importedStore ? new Set<string>() : await this.importedStore.getAll(vaultId, configId)
     const results: MailImportItemResult[] = []
     const newIds: string[] = []
 
-    const connection = await this.imapClient.connect({
-      host: config.host, port: config.port, secure: config.secure,
-      username: config.username, password, mailbox: folder,
-    })
+    const connection = await this.imapClient.connect({ ...account, mailbox: folder })
     try {
       for (const uid of uids) {
         try {
@@ -136,15 +130,8 @@ export class MailImportEngine implements IMailImportEngine {
     const failures: string[] = []
 
     try {
-      const password = await this.secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId)
-      if (password === null) {
-        return this.finish(vaultId, configId, { result: 'error', importedCount: 0, foundCount: 0, error: 'No password stored for this account' })
-      }
-
-      const connection = await this.imapClient.connect({
-        host: config.host, port: config.port, secure: config.secure,
-        username: config.username, password, mailbox: config.mailbox,
-      })
+      const account = await this.credentials.resolve(vaultId, config)
+      const connection = await this.imapClient.connect({ ...account, mailbox: config.mailbox })
 
       try {
         const uids = await connection.listUnseenUids()

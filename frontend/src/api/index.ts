@@ -407,6 +407,11 @@ export interface MailImportConfigInfo {
   targetFolder: string
   intervalMinutes: number
   enabled: boolean
+  /** Absent = password account. */
+  authKind?: 'password' | 'oauth'
+  provider?: 'google' | 'microsoft'
+  /** True once the provider refused the stored sign-in. */
+  needsReauth?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -483,6 +488,15 @@ export interface MailImportItemResultInfo {
   status: 'imported' | 'duplicate' | 'error'
   notePath?: string
   error?: string
+}
+
+export type MailOAuthProviderId = 'google' | 'microsoft'
+
+/** Admin view of one provider's app credentials; the secret itself is never returned. */
+export interface MailOAuthProviderAdminInfo {
+  provider: MailOAuthProviderId
+  clientId: string
+  secretSet: boolean
 }
 
 export interface CreateMailImportConfigInput {
@@ -1025,6 +1039,16 @@ export interface IApiClient {
   getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
   /** Downloads one attachment of a mail. */
   downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob>
+  /** Which "sign in with ..." buttons the server can offer. */
+  getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }>
+  /** Starts a provider sign-in; the browser then goes to the returned URL. */
+  startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }>
+  /** Finishes a sign-in with the code the provider sent back. */
+  completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }>
+  /** Admin: the providers' client ids and the redirect URI to register. */
+  getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }>
+  /** Admin: sets a provider's client id (and secret, when given). An empty client id removes the provider. */
+  setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo>
   /** Imports chosen mails of one folder as notes. */
   importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
 
@@ -2013,6 +2037,26 @@ export class ApiClient implements IApiClient {
 
   async importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
     return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import`, { folder, uids, ...options })
+  }
+
+  async getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }> {
+    return this.request('GET', '/api/v1/mail-oauth/providers')
+  }
+
+  async startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }> {
+    return this.request('POST', `/api/v1/vaults/${vaultId}/mail-oauth/start`, { provider, ...(reauthConfigId ? { reauthConfigId } : {}) })
+  }
+
+  async completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }> {
+    return this.request('POST', '/api/v1/mail-oauth/complete', { state, code })
+  }
+
+  async getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }> {
+    return this.request('GET', '/api/v1/admin/mail-oauth/providers')
+  }
+
+  async setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo> {
+    return this.request('PUT', `/api/v1/admin/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
   /** GET with an abort signal (the mail view cancels stale requests when the user clicks on). */
