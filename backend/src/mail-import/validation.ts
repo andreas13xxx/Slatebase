@@ -66,3 +66,10 @@ export const mailMessageQuerySchema = z.object({
 export const mailAttachmentQuerySchema = mailMessageQuerySchema.extend({
   index: z.coerce.number().int().min(0).max(999),
 })
+
+export const mailImportSelectionSchema = z.object({
+  folder: folderPathSchema,
+  uids: z.array(z.number().int().min(1).max(4_294_967_295)).min(1).max(50),
+  markSeen: z.boolean().optional().default(false),
+  force: z.boolean().optional().default(false),
+})

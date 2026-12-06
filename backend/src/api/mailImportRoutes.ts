@@ -14,6 +14,7 @@ import {
   mailListQuerySchema,
   mailMessageQuerySchema,
   mailAttachmentQuerySchema,
+  mailImportSelectionSchema,
   parseMailDetail,
   extractMailAttachment,
   MailCredentialMissingError,
@@ -22,7 +23,7 @@ import {
   ImapConnectionError,
   MAIL_IMPORT_SECRET_MODULE_ID,
 } from '../mail-import/index.js'
-import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, IMailCredentialResolver, ImapAccountConfig, MailImportConfig } from '../mail-import/index.js'
+import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, IMailCredentialResolver, IImportedMessageStore, ImapAccountConfig, MailImportConfig } from '../mail-import/index.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 
 // --- Helper: API Error Response ---
@@ -51,6 +52,7 @@ export interface MailImportRouteDependencies {
   importEngine: IMailImportEngine
   imapClient: IImapClient
   credentialResolver: IMailCredentialResolver
+  importedStore: IImportedMessageStore
   accessControl: IVaultAccessControl
   vaultRegistry: IVaultRegistry
   logger: ILogger
@@ -59,7 +61,7 @@ export interface MailImportRouteDependencies {
 // --- Route Factory ---
 
 export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono {
-  const { configStore, statusStore, secretStore, importEngine, imapClient, credentialResolver, vaultRegistry, logger } = deps
+  const { configStore, statusStore, secretStore, importEngine, imapClient, credentialResolver, importedStore, vaultRegistry, logger } = deps
   const app = new Hono()
 
   // Access-level enforcement happens in vault-authorization-middleware before
@@ -304,7 +306,9 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
       const page = await imapClient.listMessages(loaded.account, query.data.folder, {
         before: query.data.before, limit: query.data.limit, query: query.data.q,
       })
-      return c.json(page, 200)
+      const known = await importedStore.getAll(ids.vaultId, ids.configId)
+      const messages = page.messages.map((m) => ({ ...m, imported: m.messageId !== '' && known.has(m.messageId) }))
+      return c.json({ ...page, messages }, 200)
     } catch (error) {
       return mapImapError(c, error, 'Failed to list messages', ids)
     }
@@ -358,6 +362,37 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
       })
     } catch (error) {
       return mapImapError(c, error, 'Failed to read attachment', ids)
+    }
+  })
+
+  // POST /vaults/:vaultId/mail-import/:configId/import — click-import selected mails of one folder
+  app.post('/vaults/:vaultId/mail-import/:configId/import', async (c: Context) => {
+    const ids = parseIds(c)
+    if ('response' in ids) return ids.response
+
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Invalid JSON body'), 400)
+    }
+    const parsed = mailImportSelectionSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
+    }
+
+    try {
+      const { folder, uids, markSeen, force } = parsed.data
+      const results = await importEngine.importMessages(ids.vaultId, ids.configId, folder, [...new Set(uids)], { markSeen, force })
+      return c.json({ results }, 200)
+    } catch (error) {
+      if (error instanceof MailImportConfigNotFoundError) {
+        return c.json(createApiError(error.code, error.message), 404)
+      }
+      if (error instanceof MailCredentialMissingError) {
+        return c.json(createApiError(error.code, error.message), 409)
+      }
+      return mapImapError(c, error, 'Failed to import messages', ids)
     }
   })
 

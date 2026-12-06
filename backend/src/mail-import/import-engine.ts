@@ -18,7 +18,8 @@ import type { IMailImportStatusStore } from './status-store.js'
 import type { IImapClient } from './imap-client.js'
 import type { IMailNoteWriter } from './note-writer.js'
 import { convertMailToMarkdown } from './mail-to-markdown.js'
-import { MailImportConfigNotFoundError } from './errors.js'
+import { MailCredentialMissingError, MailImportConfigNotFoundError } from './errors.js'
+import type { IImportedMessageStore } from './imported-message-store.js'
 import type { MailImportResult } from './types.js'
 
 export const MAIL_IMPORT_SECRET_MODULE_ID = 'mail-import'
@@ -32,8 +33,25 @@ export interface MailImportRunOutcome {
   importedCount: number
 }
 
+export interface MailImportItemResult {
+  uid: number
+  status: 'imported' | 'duplicate' | 'error'
+  /** Vault path of the written note (status `imported`). */
+  notePath?: string
+  error?: string
+}
+
+export interface ImportSelectionOptions {
+  /** Also set \\Seen on the server after a successful import. */
+  markSeen: boolean
+  /** Import even when the Message-ID was imported before. */
+  force: boolean
+}
+
 export interface IMailImportEngine {
   runOne(vaultId: string, configId: string): Promise<MailImportRunOutcome>
+  /** Imports the given messages of one folder (a click-import from the mail view). */
+  importMessages(vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions): Promise<MailImportItemResult[]>
 }
 
 export class MailImportEngine implements IMailImportEngine {
@@ -46,11 +64,65 @@ export class MailImportEngine implements IMailImportEngine {
     private readonly imapClient: IImapClient,
     private readonly noteWriter: IMailNoteWriter,
     private readonly logger: ILogger,
+    private readonly importedStore?: IImportedMessageStore,
   ) {}
 
   /** Serialized per config so a manual trigger can't overlap a scheduled run for the same account. */
   async runOne(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
     return this.locks.runExclusive(configId, () => this.runOneUnlocked(vaultId, configId))
+  }
+
+  async importMessages(
+    vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
+  ): Promise<MailImportItemResult[]> {
+    return this.locks.runExclusive(configId, () => this.importMessagesUnlocked(vaultId, configId, folder, uids, options))
+  }
+
+  private async importMessagesUnlocked(
+    vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
+  ): Promise<MailImportItemResult[]> {
+    const config = await this.configStore.get(vaultId, configId)
+    if (!config) {
+      throw new MailImportConfigNotFoundError(vaultId, configId)
+    }
+    const password = await this.secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId)
+    if (password === null) {
+      throw new MailCredentialMissingError()
+    }
+
+    const known = options.force || !this.importedStore ? new Set<string>() : await this.importedStore.getAll(vaultId, configId)
+    const results: MailImportItemResult[] = []
+    const newIds: string[] = []
+
+    const connection = await this.imapClient.connect({
+      host: config.host, port: config.port, secure: config.secure,
+      username: config.username, password, mailbox: folder,
+    })
+    try {
+      for (const uid of uids) {
+        try {
+          const source = await connection.fetchMessage(uid)
+          const mail = await convertMailToMarkdown(source)
+          if (mail.messageId && known.has(mail.messageId)) {
+            results.push({ uid, status: 'duplicate' })
+            continue
+          }
+          const notePath = await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
+          // Remember before the optional flag change: the note exists either way.
+          if (mail.messageId) newIds.push(mail.messageId)
+          if (options.markSeen) await connection.markAsRead(uid)
+          results.push({ uid, status: 'imported', notePath })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          this.logger.error('Mail click-import failed for one message', { vaultId, configId, uid, message })
+          results.push({ uid, status: 'error', error: message })
+        }
+      }
+    } finally {
+      await connection.close()
+      await this.importedStore?.addMany(vaultId, configId, newIds)
+    }
+    return results
   }
 
   private async runOneUnlocked(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
@@ -83,6 +155,7 @@ export class MailImportEngine implements IMailImportEngine {
             const source = await connection.fetchMessage(uid)
             const mail = await convertMailToMarkdown(source)
             await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
+            if (mail.messageId) await this.importedStore?.addMany(vaultId, configId, [mail.messageId])
             // Mark read only after the note (and any attachments) are safely
             // written — a crash before this point leaves the message unseen,
             // so it's retried rather than lost.

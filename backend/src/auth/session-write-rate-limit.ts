@@ -80,6 +80,13 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: MINUTE,
   },
   {
+    name: 'mail-click-import',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/mail-import/[^/]+/import$`),
+    limit: 20,
+    windowMs: MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

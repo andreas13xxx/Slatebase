@@ -136,7 +136,7 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore } from './mail-import/index.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
 import { loadTranscriptionConfig, TranscriptionService, WhisperClient } from './transcription/index.js'
@@ -1135,7 +1135,8 @@ const mailNoteWriter = new MailNoteWriter(
     linkIndexHook.onFileSaved(vaultId, notePath, content)
   },
 )
-const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, moduleSecretStore, imapClient, mailNoteWriter, logger)
+const mailImportedStore = new ImportedMessageStore(serverConfig.dataDir)
+const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, moduleSecretStore, imapClient, mailNoteWriter, logger, mailImportedStore)
 const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
@@ -1144,6 +1145,7 @@ const mailImportRoutes = createMailImportRoutes({
   importEngine: mailImportEngine,
   imapClient,
   credentialResolver: new MailCredentialResolver(moduleSecretStore),
+  importedStore: mailImportedStore,
   accessControl: vaultAccessControl,
   vaultRegistry,
   logger,

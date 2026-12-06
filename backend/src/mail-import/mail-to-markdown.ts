@@ -15,6 +15,8 @@ export interface ConvertedMail {
   attachments: ConvertedAttachment[]
   subject: string
   date: Date
+  /** RFC 5322 Message-ID, empty when the mail has none. */
+  messageId: string
 }
 
 const turndownService = new TurndownService()
@@ -84,5 +86,5 @@ export async function convertMailToMarkdown(raw: Buffer): Promise<ConvertedMail>
       contentType: attachment.mimeType,
     }))
 
-  return { markdown: `${frontmatter}${body}\n`, attachments, subject, date }
+  return { markdown: `${frontmatter}${body}\n`, attachments, subject, date, messageId }
 }

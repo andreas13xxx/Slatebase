@@ -43,7 +43,7 @@ import type { IEventBus } from '../realtime/index.js'
 import type { ITrashService } from '../trash/index.js'
 import type { IGitSyncConfigStore, IGitSyncStatusStore, IGitSyncEngine, ISshKeyGenerator } from '../git-sync/index.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
-import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, IMailCredentialResolver } from '../mail-import/index.js'
+import type { IMailImportConfigStore, IMailImportStatusStore, IMailImportEngine, IImapClient, IMailCredentialResolver, IImportedMessageStore } from '../mail-import/index.js'
 import type { ITranscriptionService } from '../transcription/index.js'
 import type { ITemplateService } from '../template/index.js'
 import type { IVaultStatisticsService } from '../statistics/index.js'
@@ -275,6 +275,7 @@ const mailImportRoutes = createMailImportRoutes({
   importEngine: stub<IMailImportEngine>('mailImportEngine'),
   imapClient: stub<IImapClient>('imapClient'),
   credentialResolver: stub<IMailCredentialResolver>('mailCredentialResolver'),
+  importedStore: stub<IImportedMessageStore>('importedMessageStore'),
   accessControl,
   vaultRegistry,
   logger: silentLogger,

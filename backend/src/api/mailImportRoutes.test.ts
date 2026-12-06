@@ -26,15 +26,18 @@ function build() {
     readMessageSource: vi.fn().mockResolvedValue(RAW),
   }
   const credentialResolver = { resolve: vi.fn().mockResolvedValue({ host: 'h', port: 993, secure: true, username: 'u', password: 'p' }) }
+  const importedStore = { getAll: vi.fn().mockResolvedValue(new Set<string>()) }
+  const importEngine = { importMessages: vi.fn().mockResolvedValue([{ uid: 1, status: 'imported', notePath: 'Mail/a.md' }]) }
   const configStore = { get: vi.fn().mockResolvedValue(CONFIG) }
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
   const routes = createMailImportRoutes({
     configStore: configStore as unknown as IMailImportConfigStore,
     statusStore: {} as never,
     secretStore: {} as never,
-    importEngine: {} as never,
+    importEngine: importEngine as never,
     imapClient: imapClient as unknown as IImapClient,
     credentialResolver: credentialResolver as unknown as IMailCredentialResolver,
+    importedStore: importedStore as never,
     accessControl: {} as never,
     vaultRegistry: { findById: () => ({ id: 'v1' }) } as never,
     logger,
@@ -42,7 +45,7 @@ function build() {
   const app = new Hono<{ Variables: { session: unknown } }>()
   app.use('*', async (c, next) => { c.set('session', { userId: 'u1' }); await next() })
   app.route('/api/v1', routes)
-  return { app, imapClient, credentialResolver, configStore }
+  return { app, imapClient, credentialResolver, configStore, importedStore, importEngine }
 }
 
 const BASE = '/api/v1/vaults/v1/mail-import/c1/folders'
@@ -103,5 +106,35 @@ describe('mail read routes', () => {
     const res = await ctx.app.request(`${BASE}/messages?folder=INBOX`)
     expect(res.status).toBe(500)
     expect(JSON.stringify(await res.json())).not.toContain('secret internals')
+  })
+})
+
+describe('click-import route', () => {
+  let ctx: ReturnType<typeof build>
+  beforeEach(() => { ctx = build() })
+
+  const post = (body: unknown) => ctx.app.request('/api/v1/vaults/v1/mail-import/c1/import', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+
+  it('imports the selection, de-duplicating uids and defaulting the flags', async () => {
+    const res = await post({ folder: 'INBOX', uids: [1, 1, 2] })
+    expect(res.status).toBe(200)
+    expect(ctx.importEngine.importMessages).toHaveBeenCalledWith('v1', 'c1', 'INBOX', [1, 2], { markSeen: false, force: false })
+  })
+
+  it('rejects an empty or oversized selection and a bad uid with 400', async () => {
+    expect((await post({ folder: 'INBOX', uids: [] })).status).toBe(400)
+    expect((await post({ folder: 'INBOX', uids: Array.from({ length: 51 }, (_, i) => i + 1) })).status).toBe(400)
+    expect((await post({ folder: 'INBOX', uids: [0] })).status).toBe(400)
+    expect((await post({ uids: [1] })).status).toBe(400)
+    expect(ctx.importEngine.importMessages).not.toHaveBeenCalled()
+  })
+
+  it('marks already imported messages in the list', async () => {
+    ctx.importedStore.getAll.mockResolvedValue(new Set(['<m1>']))
+    ctx.imapClient.listMessages.mockResolvedValue({ nextBefore: null, messages: [{ uid: 1, messageId: '<m1>' }, { uid: 2, messageId: '' }] })
+    const body = await (await ctx.app.request(`${BASE}/messages?folder=INBOX`)).json() as { messages: Array<{ imported: boolean }> }
+    expect(body.messages.map((m) => m.imported)).toEqual([true, false])
   })
 })

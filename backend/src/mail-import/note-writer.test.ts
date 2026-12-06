@@ -34,6 +34,7 @@ function makeMail(overrides: Partial<ConvertedMail> = {}): ConvertedMail {
     attachments: [],
     subject: 'Test',
     date: MAIL_DATE,
+    messageId: '<test@example.invalid>',
     ...overrides,
   }
 }

@@ -99,6 +99,8 @@ export interface MailSummary {
   seen: boolean
   hasAttachment: boolean
   size: number
+  /** RFC 5322 Message-ID from the envelope, empty when absent. */
+  messageId: string
 }
 
 export interface MailListOptions {
@@ -267,6 +269,7 @@ export class ImapClient implements IImapClient {
           seen: m.flags?.has('\\Seen') ?? false,
           hasAttachment: structureHasAttachment(m.bodyStructure),
           size: m.size ?? 0,
+          messageId: m.envelope?.messageId ?? '',
         })
       }
       messages.sort((a, b) => b.uid - a.uid)

@@ -5,6 +5,7 @@ export type { MailImportConfig, MailImportResult, MailImportRunStatus, MailImpor
 export { MailImportConfigNotFoundError, MailImportConfigLimitExceededError, ImapConnectionError, MailCredentialMissingError } from './errors.js'
 
 export {
+  mailImportSelectionSchema,
   createMailImportConfigSchema,
   updateMailImportConfigSchema,
   mailImportVaultIdParamSchema,
@@ -31,7 +32,7 @@ export { MailNoteWriter } from './note-writer.js'
 export type { IMailNoteWriter } from './note-writer.js'
 
 export { MailImportEngine, MAIL_IMPORT_SECRET_MODULE_ID } from './import-engine.js'
-export type { IMailImportEngine, MailImportRunOutcome } from './import-engine.js'
+export type { IMailImportEngine, MailImportRunOutcome, MailImportItemResult, ImportSelectionOptions } from './import-engine.js'
 
 export { MailImportScheduler } from './mail-import-scheduler.js'
 
@@ -40,3 +41,6 @@ export type { IMailCredentialResolver } from './credential-resolver.js'
 
 export { parseMailDetail, extractMailAttachment } from './mail-reader.js'
 export type { MailDetail, MailAttachmentInfo, MailAttachmentContent } from './mail-reader.js'
+
+export { ImportedMessageStore, MAX_REMEMBERED_MESSAGES } from './imported-message-store.js'
+export type { IImportedMessageStore } from './imported-message-store.js'
