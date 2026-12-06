@@ -1,5 +1,7 @@
 # Obsidian Feature Gaps — Requirements
 
+> **Status (geprüft 2026-12-06):** abgeschlossen — R1–R5 und R7 umgesetzt, R6 (Map-View) bewusst entfernt.
+
 Ergebnis des Abgleichs der Obsidian-Hilfeseiten (obsidian.md/de/help, 179 Seiten) gegen
 Slatebases implementierte Features (Stand 2026-10-21). Hier stehen nur die Lücken, die
 Andreas zur Umsetzung freigegeben hat. Entscheidungen des Abgleichs:

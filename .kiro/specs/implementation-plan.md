@@ -7,7 +7,7 @@ und in der jeweiligen Spec unter `.kiro/specs/<feature>/`.
 **Bereits ausgeliefert (nicht mehr im Backlog unten):** **Bases** inkl. Karten-/Kanban-View,
 `registerBasesView()`-Plugin-API und MCP-`query_base` — der Rest sind bewusst zurückgestellte
 Grenzen, siehe „Ausgelieferte Features mit zurückgestellten Resten" unten. **Workspaces &
-Split-Panes** (Phasen 0–5 auf `master`) — offen sind nur die zwei zurückgestellten Reste. **Voice
+Split-Panes** (Phasen 0–5 auf `master`) inklusive gespeicherter, benannter Workspace-Layouts (`workspaces.json`). **Voice
 Transcription** ist ausgeliefert (Feature-Toggle `voice-transcription`, siehe `product.md`).
 
 **Strategie:** Features mit vorhandener Spec direkt umsetzen, komplexe Features erst
@@ -26,13 +26,12 @@ Specs gebündelt statt einzeln spezifiziert.
 | 6 | Fremdformat-Importer | I | ~20–30h | Keine Spec |
 | 7 | Semantische Suche / AI-Embeddings | E | ~38–58h | Keine Spec |
 | 8 | Collaborative Editing | D | ~68–88h | Nur Requirements |
-| — | Obsidian-Feature-Gaps (Aliases, Workspaces, Web Viewer, Unique Note, Bases List/Map; optional Format Converter, Slides, Audio Recorder; Multi-Cursor-Rest) | — | tbd | Backlog-Skizze (`obsidian-feature-gaps/requirements.md`) |
+| — | ~~Obsidian-Feature-Gaps (Aliases, Workspaces, Web Viewer, Unique Note, Bases List, Multi-Cursor)~~ | — | ✅ ausgeliefert | `obsidian-feature-gaps/requirements.md` (Map-View bewusst entfernt; Format Converter, Audio Recorder siehe Abschnitt „Stand des Obsidian-Abgleichs“) |
 
 **Summe:** ~262–367h.
 
 > **Zurückgestellte Reste ausgelieferter Features** (nicht in der Summe oben, siehe eigenen
-> Abschnitt unten): Split-Panes — gespeicherte, benannte Workspace-Layouts + Workspace-Switcher;
-> Bases — nur noch kleine Reste (`map` beim Einbetten; Tabellen-Zeilenhöhe und Listen-Optionen sind seit 2026-11-14 umgesetzt, Objekt-Typ ebenfalls); Lambdas, Regexp, custom `summaries`, `file.embeds`, Cards-Optionen, `groupOrder` und Einbettung mit eigenem Ansichtstyp + Live-Update sind in `bases-obsidian-parity` umgesetzt.
+> Abschnitt unten): Bases — nur noch kleine Reste (`map` beim Einbetten; Tabellen-Zeilenhöhe und Listen-Optionen sind seit 2026-11-14 umgesetzt, Objekt-Typ ebenfalls); Lambdas, Regexp, custom `summaries`, `file.embeds`, Cards-Optionen, `groupOrder` und Einbettung mit eigenem Ansichtstyp + Live-Update sind in `bases-obsidian-parity` umgesetzt.
 
 ## Abhängigkeiten
 
@@ -180,9 +179,10 @@ bewusst zurückgestellten Reste, damit sie nicht aus dem Blick geraten.
 Spec: `.kiro/specs/split-panes/` (+ `slash-commands/`). Umgesetzt: Pane-Baum-Reducer,
 Rendering/Resize, Splits + Tab-Drag + Kanten-Split, Persistenz/Migration pro Vault,
 Plugin-Workspace-Shim (`createLeafBySplit`/`splitActiveLeaf`/`getLeaf('split')` erzeugen echte
-Panes). **Zurückgestellt:** Keyboard-Pane-Fokus und „in Split öffnen" per Modifikator sind
-inzwischen ebenfalls vorhanden (`pane-focus-direction.ts`, `openInSplitBridge.ts`); offen bleiben
-nur gespeicherte, benannte Workspace-Layouts + Workspace-Switcher.
+Panes). **Früher zurückgestellt, inzwischen erledigt:** Keyboard-Pane-Fokus und „in Split öffnen" per Modifikator sind
+inzwischen ebenfalls vorhanden (`pane-focus-direction.ts`, `openInSplitBridge.ts`), ebenso
+gespeicherte, benannte Workspace-Layouts samt Switcher (Spec `workspaces/`, vault-weit in
+`.obsidian/workspaces.json`). Nichts mehr offen.
 
 ### Bases (Track H) — ausgeliefert
 

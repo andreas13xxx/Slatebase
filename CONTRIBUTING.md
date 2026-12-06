@@ -96,16 +96,23 @@ backend/           — Node.js REST API (Hono + TypeScript, ESM)
 │   ├── vault/     — Data access (filesystem)
 │   ├── business/  — Business logic orchestration
 │   ├── auth/      — Authentication, sessions, CSRF
+│   ├── account/   — Passkeys and password reset by mail
+│   ├── oauth/     — OAuth authorization server for the MCP endpoint
 │   ├── user/      — User management, roles
 │   ├── api/       — HTTP controllers + routes
 │   ├── chat/      — Messaging system
 │   ├── mcp/       — MCP server (AI integration)
+│   ├── activity/  — Per-vault activity log for the activity timeline
 │   ├── search/    — Full-text search + replace
 │   ├── link-index/— Knowledge graph indexing, backlinks, link migration on rename/move
 │   ├── property-type/ — Per-vault frontmatter property type registry
-│   ├── plugin/    — Installed-plugin management (per vault)
+│   ├── plugin/    — Installed-plugin management (plugins live in the vault's `.obsidian/plugins/`)
+│   ├── keychain/  — Vault keychain: named secrets shared by all plugins of a vault
 │   ├── plugin-store/ — Community plugin marketplace (browse/install/update from GitHub)
-│   ├── snippets/  — Per-vault user CSS snippets
+│   ├── snippets/  — Per-vault user CSS snippets (`.obsidian/snippets/`)
+│   ├── themes/    — Obsidian themes (vault content in `.obsidian/themes/`)
+│   ├── theme-store/ — Community theme catalog (browse/install/update)
+│   ├── obsidian-config/ — Typed access to the vault's `.obsidian/*.json` config files
 │   ├── feature-toggle/ — Feature flag system
 │   ├── realtime/  — SSE connections + event bus
 │   ├── audit/     — Audit logging
@@ -115,9 +122,13 @@ backend/           — Node.js REST API (Hono + TypeScript, ESM)
 │   ├── statistics/ — Vault file/folder/size statistics
 │   ├── cleanup/   — Periodic trash purge + version pruning job
 │   ├── preferences/ — Per-user preferences (recent files, favorites, keybindings)
-│   ├── vault-config/ — Per-vault configuration (templates, daily notes, attachments directory)
+│   ├── vault-config/ — Per-vault configuration (template and daily-note folders, read from `.obsidian/templates.json` / `daily-notes.json`; attachments directory)
+│   ├── spellcheck-dictionary/ — Per-vault personal spellcheck words
+│   ├── public-share/ — Public read-only links for single notes
+│   ├── transcription/ — Voice dictation via a self-hosted Whisper backend
+│   ├── release-info/ — Release list for the release notes dialog
 │   ├── welcome-vault/ — Tutorial vault creation
-│   ├── shared-secrets/ — Encrypted at-rest credentials shared by git-sync and mail-import
+│   ├── shared-secrets/ — Encrypted at-rest credentials shared by git-sync, mail-import and the vault keychain
 │   ├── git-sync/  — Per-vault git remotes (sync engine, scheduler, SSH keygen)
 │   ├── mail-import/ — IMAP polling → Markdown notes (client, converter, writer, scheduler)
 │   ├── upload/    — File upload handling
@@ -156,7 +167,7 @@ Config → Logger → Vault (Data Access) → Business → API (Controller)
 
 **Frontend:** React with useReducer + Context.
 
-- Separate providers per concern: `AuthProvider → I18nBridge → FeatureProvider → RealtimeBridge → AppProvider → SearchProvider → TabProvider → NavigationHistoryProvider → LeftPanelProvider → RightPanelProvider`
+- Separate providers per concern: `AuthProvider → I18nBridge → FeatureProvider → RealtimeBridge → AppProvider → SearchProvider → PaneTreeProvider → TabProvider → NavigationHistoryProvider → LeftPanelProvider → RightPanelProvider`
 - Action creators are standalone async functions (not hooks)
 - Singleton `IApiClient` — never instantiate in components
 
@@ -299,7 +310,7 @@ Express/Fastify, Redux/Zustand, ORMs, DI containers, Tailwind/CSS frameworks, JW
 
 Zugangsdaten gehören ausschließlich in Umgebungsvariablen - **auch in
 Beispielaufrufen, Docstrings und Kommentaren**. Genau dort ist schon einmal ein
-echtes Admin-Passwort gelandet (`frontend/e2e/demo-recording.spec.ts`), weil es
+echtes Admin-Passwort gelandet (`frontend/e2e/manual/demo-recording.spec.ts`), weil es
 kein Code, sondern ein Kommentar war und deshalb niemandem auffiel.
 
 Wenn ein Skript Zugangsdaten braucht:
@@ -451,19 +462,20 @@ All data is filesystem-based under `backend/data/`:
 ```
 data/
 ├── vaults.json           — Vault registry
-├── vaults/<vaultId>/     — Vault files (Markdown, images, etc.)
+├── vaults/<vaultId>/     — Vault files (Markdown, images, etc.); also holds `.obsidian/`
+│                           (plugins, themes, CSS snippets, app.json & co.) and `.slatebase/`
+│                           (trash, versions, link index, activity log)
 ├── users/                — User accounts (one JSON per user)
 ├── sessions/             — Active sessions
 ├── shares.json           — Vault sharing
 ├── audit/                — Append-only audit logs (JSONL, daily rotation)
 ├── chat/                 — Conversations, messages, unread counts
 ├── mcp/tokens/            — API tokens (SHA-256 hashes)
-├── plugins/<vaultId>/     — Plugin files (manifest, bundle, styles, settings, secrets)
+├── plugins/<vaultId>/     — `_registry.json` only (approval, permissions); plugin files live in the vault
 ├── plugin-store/          — Cached community plugin list and manifests
-├── snippets/<vaultId>/    — User CSS snippets + registry
 ├── git-sync/              — Remote configs, run status, known-hosts
 ├── mail-import/           — IMAP configs and run status
-├── module-secrets/        — Encrypted git-sync / mail-import credentials
+├── module-secrets/        — Encrypted git-sync / mail-import credentials and the vault keychain
 ├── features.json          — Feature toggle overrides
 └── server-config.json     — Admin overrides from PUT /admin/config
 ```
