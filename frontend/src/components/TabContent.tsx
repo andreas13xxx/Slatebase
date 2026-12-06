@@ -21,6 +21,7 @@ const CREATING_COMMANDS: ReadonlySet<string> = new Set(['file-explorer:new-file'
 const GraphView = lazy(() => import('./GraphView').then((m) => ({ default: m.GraphView })))
 const CanvasView = lazy(() => import('./canvas/CanvasView').then((m) => ({ default: m.CanvasView })))
 const BasesView = lazy(() => import('./bases/BasesView').then((m) => ({ default: m.BasesView })))
+const MailView = lazy(() => import('./mail/MailView').then((m) => ({ default: m.MailView })))
 const ActivityTimelineView = lazy(() => import('./activity/ActivityTimelineView').then((m) => ({ default: m.ActivityTimelineView })))
 const WebViewer = lazy(() => import('./WebViewer').then((m) => ({ default: m.WebViewer })))
 import { useTranslation } from '../i18n'
@@ -465,6 +466,24 @@ export function TabContent() {
             <ActivityTimelineView
               variant="full"
               onOpenFile={(vId, path) => {
+                const fileName = path.split('/').pop() ?? path
+                void openTab(tabDispatch, appDispatch, apiClient!, vId, path, fileName)
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    )
+  }
+
+  // Mail view tab — Outlook-style client over the vault's mail-import accounts
+  if (activeTab.filePath === '__view::mail') {
+    return (
+      <div className="tab-content tab-content--mail" role="tabpanel" aria-label={activeTab.fileName}>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <MailView
+              onOpenNote={(vId, path) => {
                 const fileName = path.split('/').pop() ?? path
                 void openTab(tabDispatch, appDispatch, apiClient!, vId, path, fileName)
               }}

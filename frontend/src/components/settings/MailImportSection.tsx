@@ -297,6 +297,12 @@ export function MailImportSection() {
     <div className="mail-import-section">
       {error && <p className="settings-error" role="alert">{error}</p>}
 
+      <div className="settings-actions">
+        <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-mail'))}>
+          {t('mailView.openFromSettings')}
+        </Button>
+      </div>
+
       <SettingSection title={t('settingsUi.mailboxes')} description={t('settingsUi.mailboxesDesc')}>
         {loading && <p className="settings-loading">{t('settingsUi.loadingShort')}</p>}
 

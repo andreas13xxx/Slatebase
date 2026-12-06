@@ -151,6 +151,7 @@ export interface CommandPaletteContainerProps {
   onExportVault: () => void
   onOpenGraph: () => void
   onOpenActivity: () => void
+  onOpenMail: () => void
   onOpenLocalGraph: (filePath: string) => void
   onDailyNote: () => void
   onDailyNoteOffset: (offsetDays: number) => void
@@ -186,6 +187,7 @@ export function CommandPaletteContainer({
   onExportVault,
   onOpenGraph,
   onOpenActivity,
+  onOpenMail,
   onOpenLocalGraph,
   onDailyNote,
   onDailyNoteOffset,
@@ -411,20 +413,23 @@ export function CommandPaletteContainer({
     function handleToggleDictation() { toggleDictation() }
     function handleCreateUniqueNote() { createUniqueNoteCmd() }
     function handleOpenActivitySidebar() { openActivitySidebar() }
+    function handleOpenMail() { onOpenMail() }
 
     window.addEventListener('slatebase:open-random-note', handleRandomNote)
     window.addEventListener('slatebase:insert-template', handleInsertTemplate)
     window.addEventListener('slatebase:toggle-dictation', handleToggleDictation)
     window.addEventListener('slatebase:create-unique-note', handleCreateUniqueNote)
     window.addEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
+    window.addEventListener('slatebase:open-mail', handleOpenMail)
     return () => {
       window.removeEventListener('slatebase:open-random-note', handleRandomNote)
       window.removeEventListener('slatebase:insert-template', handleInsertTemplate)
       window.removeEventListener('slatebase:toggle-dictation', handleToggleDictation)
       window.removeEventListener('slatebase:create-unique-note', handleCreateUniqueNote)
       window.removeEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
+      window.removeEventListener('slatebase:open-mail', handleOpenMail)
     }
-  }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar])
+  }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar, onOpenMail])
 
   // ─── Keyboard shortcuts for the toolbar-related commands ───────────────────
   // These ship without a default binding, so nothing fires until the user
@@ -1044,6 +1049,15 @@ export function CommandPaletteContainer({
           id: 'slatebase:public-share',
           name: t('commonUi.c_cmd_33'),
           callback: () => openPublicShareDialog(vaultId, filePath),
+          pluginId: 'slatebase',
+        })
+      }
+
+      if (isEnabled('mail-import')) {
+        commands.push({
+          id: 'slatebase:open-mail',
+          name: t('mailView.cmdOpen'),
+          callback: onOpenMail,
           pluginId: 'slatebase',
         })
       }
