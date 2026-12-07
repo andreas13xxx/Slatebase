@@ -93,7 +93,7 @@ describe('MailOAuthService.complete', () => {
     const { state } = await signIn(t)
     const config = await t.service.complete({ userId: 'u1', state, code: 'CODE' })
 
-    expect(config).toMatchObject({ authKind: 'oauth', provider: 'google', username: 'Me@Example.invalid', host: 'imap.gmail.com', port: 993, secure: true, enabled: false })
+    expect(config).toMatchObject({ authKind: 'oauth', provider: 'google', username: 'Me@Example.invalid', host: 'imap.gmail.com', port: 993, secure: true, enabled: true })
     expect(JSON.stringify(config)).not.toMatch(/RT1|AT1/)
     expect(JSON.parse(t.secrets.data.get(`v1|mail-import|${config.id}`)!)).toEqual({ kind: 'oauth', refreshToken: 'RT1' })
 

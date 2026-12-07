@@ -2848,7 +2848,7 @@ export const en: TranslationShape = {
     startFailed: 'The sign-in could not be started.',
     pageTitle: 'Connect mail account',
     working: 'Connecting the account …',
-    done: 'The account {name} is connected. Fetching new mail is still off; turn it on in settings.',
+    done: 'The account {name} is connected.',
     doneReauth: 'The account {name} is signed in again.',
     denied: 'The sign-in was cancelled.',
     failed: 'The sign-in failed.',

@@ -82,6 +82,22 @@ Obsidian-Plugins nutzen `requestUrl()` für CORS-freie Anfragen. Slatebase leite
 
 ---
 
+### Mail-Anmeldung (Google und Microsoft)
+
+Damit Nutzer ein Mail-Konto per **Mit Google anmelden** bzw. **Mit Microsoft anmelden** verbinden können (siehe [[Features/Mail-Import]]), legst du beim Anbieter eine App an und trägst ihre Zugangsdaten unter **Administration → Server-Konfiguration → E-Mail** ein.
+
+| Einstellung | Beschreibung |
+|-------------|--------------|
+| Weiterleitungs-Adresse | Wird angezeigt; beim Anbieter als erlaubte Weiterleitung eintragen |
+| Client-ID | Aus der App bei Google bzw. Microsoft |
+| Client-Geheimnis | Wird verschlüsselt gespeichert; leer lassen, um es zu behalten |
+
+- Ohne Eintrag fehlt der jeweilige Anmelde-Knopf.
+- Die Weiterleitungs-Adresse entsteht aus der Adresse für Links (ebenfalls unter **E-Mail**). Setze sie zuerst, sonst ist keine Anmeldung möglich.
+- Berechtigung: Google `https://mail.google.com/`, Microsoft `IMAP.AccessAsUser.All` und `offline_access`.
+
+---
+
 ## Server neustarten
 
 In den Einstellungen unter "Administration" findest du die Option "Server neustarten":

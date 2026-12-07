@@ -82,6 +82,22 @@ Obsidian plugins use `requestUrl()` for CORS-free requests. Slatebase forwards t
 
 ---
 
+### Mail sign-in (Google and Microsoft)
+
+So users can connect a mail account with **Sign in with Google** or **Sign in with Microsoft** (see [[Features/Mail Import]]), register an app with the provider and enter its credentials under **Administration → Server Configuration → Email**.
+
+| Setting | Description |
+|---------|-------------|
+| Redirect address | Shown for you; register it with the provider as an allowed redirect |
+| Client ID | From the app at Google or Microsoft |
+| Client secret | Stored encrypted; leave empty to keep it |
+
+- Without an entry the matching sign-in button is missing.
+- The redirect address is built from the link address (also under **Email**). Set that first, otherwise no sign-in is possible.
+- Permission: Google `https://mail.google.com/`, Microsoft `IMAP.AccessAsUser.All` and `offline_access`.
+
+---
+
 ## Server Restart
 
 In the Settings under "Administration" you'll find the "Restart Server" option:

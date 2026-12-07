@@ -106,8 +106,8 @@ export class MailImportConfigStore implements IMailImportConfigStore {
       mailbox: 'INBOX',
       targetFolder: input.targetFolder,
       intervalMinutes: input.intervalMinutes,
-      // Off until the user has looked at the account: polling is opt-in for new accounts here.
-      enabled: false,
+      // Same default as a password account (see createMailImportConfigSchema).
+      enabled: true,
       authKind: 'oauth',
       provider: input.provider,
       createdAt: now,

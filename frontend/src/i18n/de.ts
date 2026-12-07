@@ -2842,7 +2842,7 @@ export const de = {
     startFailed: 'Die Anmeldung konnte nicht gestartet werden.',
     pageTitle: 'Mail-Konto verbinden',
     working: 'Konto wird verbunden …',
-    done: 'Das Konto {name} ist verbunden. Der Abruf neuer Mails ist noch aus; schalte ihn in den Einstellungen ein.',
+    done: 'Das Konto {name} ist verbunden.',
     doneReauth: 'Das Konto {name} ist wieder angemeldet.',
     denied: 'Die Anmeldung wurde abgebrochen.',
     failed: 'Die Anmeldung ist fehlgeschlagen.',
