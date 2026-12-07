@@ -16,6 +16,8 @@ export {
   formatPlace,
 } from './geocoder.js'
 export type { IGeocoder, PlaceName, GeocodeFetch } from './geocoder.js'
+export { TimelineEditor, TimelineConflictError, TimelineNotFoundError, NO_FILE_ETAG } from './timeline-edit.js'
+export type { ITimelineEditor, TimelineDayView, TimelineEntryView, TimelinePlaceChoice, TimelineEditorDeps } from './timeline-edit.js'
 export { TimelineTooLargeError, TimelineTooManyDaysError, TimelineConfigError } from './errors.js'
 export {
   MAX_IMPORT_BYTES,
@@ -24,6 +26,12 @@ export {
   timelineVaultIdParamSchema,
   updateTimelineConfigSchema,
   googleKeyBodySchema,
+  dayParamsSchema,
+  entryKeySchema,
+  patchEntryBodySchema,
+  addEntryBodySchema,
+  deleteEntryQuerySchema,
+  nearbyQuerySchema,
 } from './validation.js'
 export type { UpdateTimelineConfigInput } from './validation.js'
 export { DEFAULT_TIMELINE_CONFIG } from './types.js'

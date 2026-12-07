@@ -366,6 +366,22 @@ export class TimelineService implements ITimelineService {
     return out
   }
 
+  /** Rebuilds the overview. Call it while holding the vault's lock (`withLock`). */
+  rebuildOverview(vaultId: string, folder: string): Promise<void> {
+    return this.writeOverview(vaultId, folder)
+  }
+
+  /** The geocoder the vault chose, or null for none (or when the key is gone). */
+  async getGeocoder(vaultId: string): Promise<IGeocoder | null> {
+    const deps = this.namingDeps
+    if (!deps) return null
+    const cfg = await this.config.get(vaultId)
+    if (cfg.geocoder === 'none') return null
+    const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
+    if (cfg.geocoder === 'google' && key === null) return null
+    return deps.createGeocoder(cfg.geocoder, key)
+  }
+
   /** Rebuilds the overview from every readable day file below the folder. */
   private async writeOverview(vaultId: string, folder: string): Promise<void> {
     const summaries: DaySummary[] = (await this.readDays(vaultId, folder)).map(({ day }) => summarizeDay(day.date, day.entries))

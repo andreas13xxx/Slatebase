@@ -117,7 +117,7 @@ import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
 import { KeychainService } from './keychain/index.js'
-import { TimelineService, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
+import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
@@ -1243,13 +1243,15 @@ app.route('/api/v1', createSpellcheckDictionaryRoutes({
 
 // Timeline: Google Maps export → one markdown file per day (feature-gated on `timeline`).
 // Closures for the hooks: `linkIndexHook` is a `const` declared further down, only read at import time.
+const timelineConfigStore = new TimelineConfigStore((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger)
+const timelineVault = createTimelineVaultAccess({
+  vaultService,
+  getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
+  logger,
+})
 const timelineService = new TimelineService(
-  new TimelineConfigStore((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger),
-  createTimelineVaultAccess({
-    vaultService,
-    getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
-    logger,
-  }),
+  timelineConfigStore,
+  timelineVault,
   {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     imported: (vaultId, result, folder, actor) => {
@@ -1295,7 +1297,30 @@ const timelineService = new TimelineService(
     onError: (vaultId, error) => { logger.error('Timeline place naming failed', { vaultId, error: String(error) }) },
   },
 )
-app.route('/api/v1', createTimelineRoutes({ service: timelineService, logger }))
+const timelineEditor = new TimelineEditor({
+  config: timelineConfigStore,
+  vault: timelineVault,
+  withLock: (vaultId, fn) => timelineService.withLock(vaultId, fn),
+  rebuildOverview: (vaultId, folder) => timelineService.rebuildOverview(vaultId, folder),
+  getGeocoder: (vaultId) => timelineService.getGeocoder(vaultId),
+  hooks: {
+    fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+    // The editing tab has the answer already; every other client of the vault hears about the file.
+    dayEdited: (vaultId, filePath, actor) => {
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        eventBus.publish({
+          type: 'vault:change',
+          payload: { vaultId, action: 'saved', path: filePath, userId: actor.userId, username: actor.username },
+          target: { kind: 'users', userIds },
+          excludeUserId: actor.userId,
+        })
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish timeline vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+})
+app.route('/api/v1', createTimelineRoutes({ service: timelineService, editor: timelineEditor, logger }))
 
 // Property metadata route registration (auth middleware applies via /api/v1/* pattern)
 const propertyRoutes = createPropertyRoutes({

@@ -111,6 +111,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Each call asks a third-party geocoder.
+    name: 'timeline-nearby',
+    methods: ['GET'],
+    pattern: new RegExp(`^${V}/timeline/nearby$`),
+    limit: 60,
+    windowMs: MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

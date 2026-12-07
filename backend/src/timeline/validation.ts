@@ -39,3 +39,53 @@ export const googleKeyBodySchema = z.strictObject({
 })
 
 export type UpdateTimelineConfigInput = z.infer<typeof updateTimelineConfigSchema>
+
+// ─── Editing a day ──────────────────────────────────────────────────────────
+
+const pointSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+})
+
+const modeSchema = z.enum(['car', 'walk', 'bike', 'train', 'bus', 'plane', 'metro', 'tram', 'ferry', 'moto', 'other'])
+const etagSchema = z.string().min(1, 'Die Version des Tags fehlt').max(64)
+const timeSchema = z.string().regex(/^\d{2}:\d{2}$/, 'Die Zeit muss die Form HH:mm haben')
+
+/** `:date` and `:key` of the day routes. The key is kind and start to the minute, e.g. `v,2026-09-01T18:55`. */
+export const dayParamsSchema = z.object({
+  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Das Datum muss die Form JJJJ-MM-TT haben'),
+})
+
+export const entryKeySchema = z.string().regex(/^[vt],\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Ungültiger Eintrag')
+
+/** Change of one entry. `name` and `point` belong to stays, `mode` to trips. */
+export const patchEntryBodySchema = z.strictObject({
+  etag: etagSchema,
+  name: z.string().max(200).optional(),
+  point: pointSchema.optional(),
+  mode: modeSchema.optional(),
+}).refine((b) => b.name !== undefined || b.point !== undefined || b.mode !== undefined, 'Es gibt nichts zu ändern')
+
+/** A new entry typed by hand. */
+export const addEntryBodySchema = z.strictObject({
+  etag: etagSchema,
+  kind: z.enum(['visit', 'trip']),
+  startTime: timeSchema,
+  endTime: timeSchema,
+  endNextDay: z.boolean().optional(),
+  name: z.string().max(200).optional(),
+  point: pointSchema.optional(),
+  mode: modeSchema.optional(),
+  from: pointSchema.optional(),
+  to: pointSchema.optional(),
+  distanceM: z.number().min(0).max(40_000_000).optional(),
+})
+
+export const deleteEntryQuerySchema = z.object({ etag: etagSchema })
+
+export const nearbyQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lon: z.coerce.number().min(-180).max(180),
+  q: z.string().max(100).optional(),
+})
