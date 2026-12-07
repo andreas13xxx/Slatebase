@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.102.0](https://github.com/andreas13xxx/Slatebase/compare/v0.101.0...v0.102.0) (2026-12-07)
+
+
+### Features
+
+* **chat:** add one-to-one video calls over WebRTC ([#505](https://github.com/andreas13xxx/Slatebase/issues/505)) ([aa7c273](https://github.com/andreas13xxx/Slatebase/commit/aa7c27320d95327b72eea7dc70c2633668494668))
+* **mail:** Mail-Ansicht mit Klick-Import und Google/Microsoft-Anmeldung ([#508](https://github.com/andreas13xxx/Slatebase/issues/508)) ([8b18b84](https://github.com/andreas13xxx/Slatebase/commit/8b18b847a34f221ee4e19b6f2ffc84333b3862be))
+
+
+### Sonstige Änderungen
+
+* bring project documents in line with the code ([#507](https://github.com/andreas13xxx/Slatebase/issues/507)) ([6d683b0](https://github.com/andreas13xxx/Slatebase/commit/6d683b0c8e235752a43c6d02ea2007df725a55df))
+
 ## [0.101.0](https://github.com/andreas13xxx/Slatebase/compare/v0.100.0...v0.101.0) (2026-12-05)
 
 
