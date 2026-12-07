@@ -8,15 +8,15 @@ Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
 
 ## Phase 2 — Import und Zusammenführen
 
-- [ ] 2.1 `shared-contracts/src/timeline/`: Typen, `parseGoogleTimeline`, `parseDay`, `renderDay`, `mergeEntries`, Tests (Property-Test: zweimal importieren ändert nichts)
-- [ ] 2.2 Format prüfen: Array-Format (`visit`/`activity`) und `semanticSegments`; sonst klarer Fehler
-- [ ] 2.3 `backend/src/timeline/`: Config-Store, `TimelineService.import()`, Mutex, Schreiben über `VaultService.saveFile`
-- [ ] 2.4 Feature `timeline` registrieren (kalt, aus), Guard, `timelineRoutes.ts` (Config, Import), Zod, Fehlerabbildung
-- [ ] 2.5 Aktivität: `timeline.imported` (Backend-Union, Frontend-Union, Meta, Lanes, `EVENT_TYPES`), Origin `timeline`
-- [ ] 2.6 `EXPENSIVE_ROUTE_RULES` für den Import
-- [ ] 2.7 Übersichtsdatei
-- [ ] 2.8 Frontend: `IApiClient`, Typen, `TimelineSection` (Zielordner, Upload, Ergebnisanzeige), i18n DE/EN, `settingsRegistry`
-- [ ] 2.9 Tests: Pfad-Traversal, 400er, Größenlimit, kaputte Tagesdatei bleibt unberührt
+- [x] 2.1 `shared-contracts/src/timeline/`: Typen, `parseGoogleTimeline`, `parseDay`, `renderDay`, `mergeEntries`, Tests (zweimal importieren ändert nichts, geprüft auch mit dem echten Export: 88 Tage)
+- [x] 2.2 Format prüfen: Array-Format (`visit`/`activity`) und `semanticSegments`; sonst klarer Fehler
+- [x] 2.3 `backend/src/timeline/`: Config-Store, `TimelineService.import()`, Mutex, Schreiben über `VaultService.saveFile`
+- [x] 2.4 Feature `timeline` registrieren (kalt, aus), Guard, `timelineRoutes.ts` (Config, Import), Zod, Fehlerabbildung
+- [x] 2.5 Aktivität: ein `sync.completed` je Import mit Origin `timeline` (Backend- und Frontend-Union, Badge)
+- [x] 2.6 `EXPENSIVE_ROUTE_RULES` für den Import
+- [x] 2.7 Übersichtsdatei
+- [x] 2.8 Frontend: `IApiClient`, Typen, `TimelineSection` (Zielordner, Upload, Ergebnisanzeige), i18n DE/EN, `settingsRegistry`
+- [x] 2.9 Tests: Pfad-Traversal, 400er, Größenlimit, kaputte Tagesdatei bleibt unberührt
 
 ## Phase 3 — Ortsnamen
 

@@ -13,7 +13,7 @@ backend/src/timeline/
 ├── geojson.ts            Routen → GeoJSON
 ├── overview.ts           Übersichtsdatei rendern
 ├── config-store.ts       TimelineConfigStore (KeyedJsonFileStore, `.slatebase/timeline.json`)
-├── place-cache.ts        PlaceCache (KeyedJsonFileStore, `.slatebase/timeline-places.json`)
+├── place-cache.ts        (Phase 3) PlaceCache (KeyedJsonFileStore, `.slatebase/timeline-places.json`)
 ├── geocoder.ts           IGeocoder; NominatimGeocoder, GooglePlacesGeocoder (über shared/guarded-fetch.ts)
 ├── geocode-job.ts        GeocodeJob: Warteschlange, 1 Anfrage/s bei OSM, Status je Vault
 └── timeline-service.ts   TimelineService: import(), setConfig(), status()
@@ -55,8 +55,8 @@ places: 4
 
 | Zeit | Was | Dauer | Details |
 |---|---|---:|---|
-| 18:35–18:55 | 🚗 Auto | 20 Min | 10.4 km · [50.1357, 8.5104](…) → [50.0665, 8.4920](…) <!--tl:t|2026-09-01T18:35--> |
-| 18:55–18:58 | 📍 Ort ✎ | 2 Min | [50.0667, 8.4911](…) <!--tl:v|2026-09-01T18:55--> |
+| 18:35–18:55 | 🚗 Auto | 20 Min | 10.4 km · [50.1357, 8.5104](…) → [50.0665, 8.4920](…) <!--tl:t,2026-09-01T18:35:21+02:00,2026-09-01T18:55:53+02:00--> |
+| 18:55–18:58 | 📍 Ort ✎ | 3 Min | [50.0667, 8.4911](…) <!--tl:v,2026-09-01T18:55:53+02:00,2026-09-01T18:58:10+02:00--> |
 
 ```leaflet
 id: timeline-2026-09-01
@@ -68,11 +68,15 @@ marker: default, 50.0667, 8.4911, , 18:55 Ort
 geojson: [[Timeline/2026/09/2026-09-01.geojson]]
 ```
 
-<!--tl:deleted v|2026-09-01T19:10-->
+<!--tl:deleted v,2026-09-01T19:10-->
 ````
 
-- Den Eintragsschlüssel trägt der Kommentar am Zeilenende. `parseDay()` liest nur Tabellenzeilen mit diesem Kommentar.
-  Zeilen ohne Kommentar (von Hand eingefügt) bleiben unverändert erhalten und zählen als eigener Eintrag mit `edited`.
+- Der Kommentar am Zeilenende trägt Art, Beginn und Ende (`<!--tl:KIND,START,END-->`). Das Komma ist Absicht: ein `|` im
+  Kommentar würde die Tabellenzelle trennen. Schlüssel eines Eintrags: Art + Beginn auf die Minute (`v,2026-09-01T18:55`).
+- **Vorhandene Zeilen werden nie neu gerendert.** Beim Lesen bleibt der Originaltext (`raw`) erhalten und wird unverändert
+  zurückgeschrieben. Nur neue Zeilen entstehen aus Daten. So geht keine Handarbeit verloren.
+- Zeilen ohne Kommentar (von Hand eingefügt) bleiben erhalten und zählen als Eintrag mit `edited`.
+- Die Summen im Kopf (`km`) addieren die gerundeten Zehntel je Fahrt, damit eine gelesene Datei dieselbe Summe ergibt.
 - **Grabsteine** (Anforderung 2.4): `<!--tl:deleted KEY-->` am Dateiende, eine Zeile je gelöschtem Eintrag. Der Import
   überspringt Schlüssel mit Grabstein. Die Ansicht aus Phase 5 schreibt sie.
 - Den Block `leaflet` erzeugt der Dienst neu (immer aus der Tabelle abgeleitet), alles, was außerhalb von Tabelle,
@@ -99,17 +103,17 @@ Pro Tag in dieser Reihenfolge, unter einem `KeyedMutex` je Vault (2.6):
 1. Datei lesen (falls vorhanden) → `parseDay`.
 2. `mergeEntries` → `renderDay`.
 3. Über `VaultService.saveFile()` schreiben. Das liefert Versionen, Link-Index und `vault:change` wie überall sonst.
-   `recordActivity` mit `origin: 'timeline'` (neuer Ursprungstyp, Frontend-Badge ergänzen, siehe Aktivitätsleiste).
+   `recordActivity` einmal je Import als `sync.completed` mit `origin: 'timeline'`, `remoteName: 'Timeline-Import'`,
+   `pulledFiles` = geschriebene Tage. Neu ist nur der Ursprung `timeline` (Backend- und Frontend-Union, Badge).
 4. `.geojson` über denselben Weg (Binär/Text, über `saveFile`).
 
 Der Lock umschließt den **ganzen** Import. Tagesdateien liegen unter `<Ziel>/<JJJJ>/<MM>/<JJJJ-MM-TT>.md`.
 Viele Tage (Import eines Jahres) erzeugen bis zu ~370 Dateien. Obergrenze je Aufruf: 1000 Tage. Mehr wird abgelehnt
 mit Grund.
 
-Die Aktivitätsleiste würde bei vielen Dateien geflutet: Der Import schreibt höchstens **ein** `sync`-artiges Ereignis
-pro Aufruf (`timeline.imported`), keine Einzelereignisse je Tag (gleiche Regel wie bei git-sync ab 500 Dateien). Der
-`ActivityEventType` ist ein Mehrdateien-Vertrag (siehe lessons-learned): Backend-Union, Frontend-Union,
-`ACTIVITY_EVENT_META`, `ALL_LANES`, `EVENT_TYPES` in `activityRoutes.ts` werden zusammen angefasst.
+Die Aktivitätsleiste würde bei vielen Dateien geflutet: Der Import schreibt **ein** Ereignis pro Aufruf, keine
+Einzelereignisse je Tag. Es nutzt den vorhandenen Typ `sync.completed`, damit der Mehrdateien-Vertrag des
+`ActivityEventType` (Union, `ACTIVITY_EVENT_META`, `ALL_LANES`, `EVENT_TYPES`) unberührt bleibt.
 
 ## Ortsnamen
 

@@ -117,6 +117,8 @@ import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
 import { KeychainService } from './keychain/index.js'
+import { TimelineService, TimelineConfigStore, createTimelineVaultAccess } from './timeline/index.js'
+import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService } from './obsidian-config/index.js'
 import { createAppConfigRoutes } from './api/appConfigRoutes.js'
@@ -168,6 +170,7 @@ featureRegistry.register({ name: 'mail-import', description: 'IMAP-Mail-Import a
 featureRegistry.register({ name: 'voice-transcription', description: 'Diktieren / Spracherkennung via self-hosted Whisper (rechenintensiv, GPU empfohlen)', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, editierbare Tabellen über die Vault-Metadaten', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
+featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })
@@ -807,6 +810,8 @@ app.use('/api/v1/mcp/tokens', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/mcp/tokens/*', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/timeline/*', createFeatureGuard('timeline', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/timeline', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
@@ -1234,6 +1239,44 @@ app.route('/api/v1', createSpellcheckDictionaryRoutes({
   spellcheckDictionaryService: spellcheckDictionaryStore,
   logger,
 }))
+
+// Timeline: Google Maps export → one markdown file per day (feature-gated on `timeline`).
+// Closures for the hooks: `linkIndexHook` is a `const` declared further down, only read at import time.
+const timelineService = new TimelineService(
+  new TimelineConfigStore((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger),
+  createTimelineVaultAccess({
+    vaultService,
+    getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
+    logger,
+  }),
+  {
+    fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+    imported: (vaultId, result, folder, actor) => {
+      if (activityEnabled) {
+        void activityStore.record(vaultId, {
+          type: 'sync.completed',
+          path: '/',
+          user: actor.username,
+          origin: 'timeline',
+          pulledFiles: result.daysCreated + result.daysUpdated,
+          pushedFiles: 0,
+          remoteName: 'Timeline-Import',
+        }).catch(() => { /* recording is a side effect; swallow */ })
+      }
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        eventBus.publish({
+          type: 'vault:change',
+          payload: { vaultId, action: 'saved', path: `${folder}/`, userId: actor.userId, username: actor.username },
+          target: { kind: 'users', userIds },
+          excludeUserId: actor.userId,
+        })
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish timeline vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+)
+app.route('/api/v1', createTimelineRoutes({ service: timelineService, logger }))
 
 // Property metadata route registration (auth middleware applies via /api/v1/* pattern)
 const propertyRoutes = createPropertyRoutes({

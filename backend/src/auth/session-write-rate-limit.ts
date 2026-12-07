@@ -95,6 +95,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 15 * MINUTE,
   },
   {
+    // Parses up to 50 MB and writes up to hundreds of files.
+    name: 'timeline-import',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/timeline/import$`),
+    limit: 5,
+    windowMs: 10 * MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

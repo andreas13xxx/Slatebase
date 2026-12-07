@@ -77,6 +77,8 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-import/:configId/import', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-oauth/start', level: 'owner' },
+  // timelineRoutes.ts — the target folder and the place-name service decide where files go and what leaves the server.
+  { method: 'PUT', pathPattern: '/timeline/config', level: 'owner' },
   // vaultConfigRoutes.ts:71 — only the owner may change vault configuration.
   { method: 'PUT', pathPattern: '/config', level: 'owner' },
   // index.ts:925 — deleteVaultWithChecks() requires ownership (business/index.ts:818).

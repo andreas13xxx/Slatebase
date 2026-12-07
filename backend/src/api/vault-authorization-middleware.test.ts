@@ -464,3 +464,11 @@ describe('bases query route (read-only despite POST)', () => {
     expect((await post()).status).toBe(403)
   })
 })
+
+describe('timeline routes', () => {
+  it('reads with read access, imports with write access, and changes the settings as owner', () => {
+    expect(resolveRequiredLevel('GET', '/timeline/config')).toBe('read')
+    expect(resolveRequiredLevel('PUT', '/timeline/config')).toBe('owner')
+    expect(resolveRequiredLevel('POST', '/timeline/import')).toBe('write')
+  })
+})

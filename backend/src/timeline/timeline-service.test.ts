@@ -1,0 +1,186 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { TimelineFormatError } from '@slatebase/shared-contracts'
+import { OVERVIEW_FILE_NAME, TimelineService, dayPath } from './timeline-service.js'
+import { DEFAULT_TIMELINE_CONFIG } from './types.js'
+import type { ITimelineConfigStore, ITimelineVaultAccess, TimelineConfig, TimelineImportResult } from './types.js'
+import { TimelineConfigError, TimelineTooManyDaysError } from './errors.js'
+
+const VAULT = 'abcdef012345'
+const ACTOR = { userId: 'u1', username: 'andreas' }
+
+function createMockConfigStore(initial: Partial<TimelineConfig> = {}): ITimelineConfigStore {
+  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, ...initial }
+  return {
+    get: async () => current,
+    patch: async (_v, patch) => { current = { ...current, ...patch }; return current },
+  }
+}
+
+interface MockVault extends ITimelineVaultAccess {
+  files: Map<string, string>
+  writes: string[]
+}
+
+function createMockVault(): MockVault {
+  const files = new Map<string, string>()
+  const writes: string[] = []
+  return {
+    files,
+    writes,
+    readText: async (_v, p) => files.get(p) ?? null,
+    writeText: async (_v, p, content) => { files.set(p, content); writes.push(p) },
+    listFiles: async (_v, folder) => [...files.keys()].filter((k) => k.startsWith(`${folder}/`)).sort(),
+  }
+}
+
+function exportRows(day = '2026-09-01', hour = 18): unknown[] {
+  const t = (h: number, m: number) => `${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000+02:00`
+  return [
+    {
+      startTime: t(hour, 0), endTime: t(hour, 20),
+      activity: { start: 'geo:50.1,8.5', end: 'geo:50.2,8.6', distanceMeters: '12345', topCandidate: { type: 'in passenger vehicle' } },
+    },
+    {
+      startTime: t(hour, 20), endTime: t(hour + 1, 30),
+      visit: { topCandidate: { semanticType: 'Unknown', placeID: 'p', placeLocation: 'geo:50.2,8.6' } },
+    },
+  ]
+}
+
+describe('TimelineService', () => {
+  let vault: MockVault
+  let imported: Array<{ folder: string; result: TimelineImportResult }>
+  let written: string[]
+  let service: TimelineService
+
+  beforeEach(() => {
+    vault = createMockVault()
+    imported = []
+    written = []
+    service = new TimelineService(createMockConfigStore(), vault, {
+      fileWritten: (_v, p) => { written.push(p) },
+      imported: (_v, result, folder) => { imported.push({ folder, result }) },
+    })
+  })
+
+  it('writes one file per day and an overview', async () => {
+    const rows = [...exportRows('2026-09-01'), ...exportRows('2026-09-02')]
+    const r = await service.importExport(VAULT, rows, ACTOR)
+    expect(r).toMatchObject({ daysCreated: 2, daysUpdated: 0, daysUnchanged: 0, entriesAdded: 4, rowsInvalidTotal: 0 })
+    expect(vault.files.has('Timeline/2026/09/2026-09-01.md')).toBe(true)
+    expect(vault.files.has('Timeline/2026/09/2026-09-02.md')).toBe(true)
+    const overview = vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)
+    expect(overview).toContain('Tage mit Daten: **2**')
+    expect(overview).toContain('[[Timeline/2026/09/2026-09-01|')
+    expect(written).toContain(`Timeline/${OVERVIEW_FILE_NAME}`)
+    expect(imported).toHaveLength(1)
+  })
+
+  it('a second import of the same export changes nothing', async () => {
+    const rows = exportRows()
+    await service.importExport(VAULT, rows, ACTOR)
+    const before = new Map(vault.files)
+    vault.writes.length = 0
+    const r = await service.importExport(VAULT, rows, ACTOR)
+    expect(r).toMatchObject({ daysCreated: 0, daysUpdated: 0, daysUnchanged: 1, entriesAdded: 0, entriesSkipped: 2 })
+    expect(vault.writes).toEqual([])
+    expect(vault.files).toEqual(before)
+    expect(imported).toHaveLength(1)
+  })
+
+  it('adds only the new entries to an existing day', async () => {
+    await service.importExport(VAULT, exportRows('2026-09-01', 8), ACTOR)
+    const r = await service.importExport(VAULT, [...exportRows('2026-09-01', 8), ...exportRows('2026-09-01', 14)], ACTOR)
+    expect(r).toMatchObject({ daysUpdated: 1, entriesAdded: 2, entriesSkipped: 2 })
+    const md = vault.files.get(dayPath('Timeline', '2026-09-01')) ?? ''
+    expect(md).toContain('places: 2')
+    expect(md.match(/<!--tl:/g)).toHaveLength(4)
+  })
+
+  it('does not touch what a person changed', async () => {
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    const file = dayPath('Timeline', '2026-09-01')
+    vault.files.set(file, (vault.files.get(file) ?? '').replace('📍 Ort', '📍 Bei Oma ✎'))
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(vault.files.get(file)).toContain('📍 Bei Oma ✎')
+  })
+
+  it('leaves a day file it cannot read alone and says why', async () => {
+    const file = dayPath('Timeline', '2026-09-01')
+    vault.files.set(file, '# Mein eigener Text, keine Timeline')
+    const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
+    expect(vault.files.get(file)).toBe('# Mein eigener Text, keine Timeline')
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: expect.stringContaining('Frontmatter') }])
+    expect(r.daysCreated).toBe(1)
+  })
+
+  it('does not treat a read failure as a missing file', async () => {
+    vault.readText = async () => { throw new Error('EBUSY') }
+    await expect(service.importExport(VAULT, exportRows(), ACTOR)).rejects.toThrow('EBUSY')
+    expect(vault.writes).toEqual([])
+  })
+
+  it('writes route files when routes are on', async () => {
+    service = new TimelineService(createMockConfigStore({ routes: true }), vault)
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    const geo = vault.files.get('Timeline/2026/09/2026-09-01.geojson')
+    expect(JSON.parse(geo ?? '{}').features).toHaveLength(1)
+    expect(vault.files.get(dayPath('Timeline', '2026-09-01'))).toContain('geojson: [[Timeline/2026/09/2026-09-01.geojson]]')
+  })
+
+  it('uses the configured folder', async () => {
+    service = new TimelineService(createMockConfigStore({ targetFolder: 'Reisen/Verlauf' }), vault)
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    expect([...vault.files.keys()]).toContain('Reisen/Verlauf/2026/09/2026-09-01.md')
+  })
+
+  it('reports unusable rows and keeps going', async () => {
+    const r = await service.importExport(VAULT, [...exportRows(), { startTime: 'x' }, 5], ACTOR)
+    expect(r.rowsInvalidTotal).toBe(2)
+    expect(r.rowsInvalid.map((i) => i.row)).toEqual([3, 4])
+    expect(r.daysCreated).toBe(1)
+  })
+
+  it('caps the reported invalid rows', async () => {
+    const r = await service.importExport(VAULT, [...exportRows(), ...Array.from({ length: 80 }, () => 1)], ACTOR)
+    expect(r.rowsInvalidTotal).toBe(80)
+    expect(r.rowsInvalid).toHaveLength(50)
+  })
+
+  it('refuses a format it cannot read before writing anything', async () => {
+    await expect(service.importExport(VAULT, { foo: 1 }, ACTOR)).rejects.toThrow(TimelineFormatError)
+    expect(vault.writes).toEqual([])
+  })
+
+  it('refuses too many days', async () => {
+    const rows: unknown[] = []
+    const start = Date.UTC(2020, 0, 1)
+    for (let i = 0; i < 1001; i++) {
+      const d = new Date(start + i * 86400000).toISOString().slice(0, 10)
+      rows.push(...exportRows(d).slice(1))
+    }
+    await expect(service.importExport(VAULT, rows, ACTOR)).rejects.toThrow(TimelineTooManyDaysError)
+    expect(vault.writes).toEqual([])
+  })
+
+  it('runs two imports on one vault one after the other', async () => {
+    const [a, b] = await Promise.all([
+      service.importExport(VAULT, exportRows(), ACTOR),
+      service.importExport(VAULT, exportRows(), ACTOR),
+    ])
+    expect(a.daysCreated + b.daysCreated).toBe(1)
+    expect(a.daysUnchanged + b.daysUnchanged).toBe(1)
+    expect((vault.files.get(dayPath('Timeline', '2026-09-01')) ?? '').match(/<!--tl:/g)).toHaveLength(2)
+  })
+
+  describe('setConfig', () => {
+    it('cleans the folder and keeps the other fields', async () => {
+      const cfg = await service.setConfig(VAULT, { targetFolder: ' /Reisen/Verlauf/ ', routes: true })
+      expect(cfg).toEqual({ targetFolder: 'Reisen/Verlauf', geocoder: 'none', routes: true })
+    })
+
+    it.each(['', '..', 'a/../b', '.hidden', 'a/.git', 'a:b', 'x'.repeat(300)])('refuses the folder %j', async (folder) => {
+      await expect(service.setConfig(VAULT, { targetFolder: folder })).rejects.toThrow(TimelineConfigError)
+    })
+  })
+})
