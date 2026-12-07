@@ -5,6 +5,9 @@ import type { ITokenStore } from './token-store.js'
 import type { TokenRecord, ApiTokenInfo, TokenCreateResult, McpTokenContext, McpConfig } from './types.js'
 import { McpAuthenticationError, TokenLimitError, TokenValidationError, TokenNotFoundError } from './errors.js'
 
+/** "Last used" is persisted at most this often per token (same interval as OAuth grants). */
+const LAST_USED_WRITE_INTERVAL_MS = 60_000
+
 /** A token is invalid once it is revoked or past its expiry date. */
 function isInvalidRecord(record: TokenRecord): boolean {
   return record.revokedAt !== null || new Date(record.expiresAt).getTime() <= Date.now()
@@ -49,6 +52,9 @@ export interface IMcpTokenService {
  * It orchestrates token creation, validation, listing, revocation, and usage tracking.
  */
 export class McpTokenService implements IMcpTokenService {
+  /** tokenId → time of the last persisted lastUsedAt; throttles the per-request disk write. */
+  private readonly lastUsedWritten = new Map<string, number>()
+
   constructor(
     private readonly tokenStore: ITokenStore,
     private readonly mcpConfig: McpConfig,
@@ -244,13 +250,16 @@ export class McpTokenService implements IMcpTokenService {
       throw new TokenNotFoundError(tokenId)
     }
 
-    // Mark as revoked
-    const updatedRecord: TokenRecord = {
-      ...record,
-      revokedAt: new Date().toISOString(),
+    // Mark as revoked inside the record lock, so a concurrent lastUsedAt write
+    // cannot put back the old, unrevoked record (which loadIndex would revive).
+    const revokedAt = new Date().toISOString()
+    const updated = await this.tokenStore.mutate(tokenId, (current) =>
+      current.revokedAt === null ? { ...current, revokedAt } : null,
+    )
+    if (updated === null) {
+      throw new TokenNotFoundError(tokenId)
     }
-
-    await this.tokenStore.update(updatedRecord)
+    this.lastUsedWritten.delete(tokenId)
 
     // Remove from in-memory index
     this.tokenStore.removeFromIndex(record.tokenHash)
@@ -294,6 +303,7 @@ export class McpTokenService implements IMcpTokenService {
       const record = await this.tokenStore.findById(tokenId)
       if (record === null || record.userId !== userId || !isInvalidRecord(record)) continue
       await this.tokenStore.deleteRecord(userId, tokenId)
+      this.lastUsedWritten.delete(tokenId)
       removed++
     }
 
@@ -330,6 +340,7 @@ export class McpTokenService implements IMcpTokenService {
     }
 
     await this.tokenStore.deleteRecord(userId, tokenId)
+    this.lastUsedWritten.delete(tokenId)
 
     this.auditService?.log({
       userId,
@@ -355,19 +366,21 @@ export class McpTokenService implements IMcpTokenService {
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 
   /**
-   * Asynchronously updates the lastUsedAt field for a token.
+   * Asynchronously updates the lastUsedAt field for a token, at most once per
+   * LAST_USED_WRITE_INTERVAL_MS. Runs as a locked read-modify-write and never
+   * touches a revoked record, so it cannot undo a concurrent revocation.
    * Errors are caught and logged to prevent unhandled rejections.
    */
   private async updateLastUsedAt(tokenId: string): Promise<void> {
+    const nowMs = Date.now()
+    const last = this.lastUsedWritten.get(tokenId) ?? 0
+    if (nowMs - last < LAST_USED_WRITE_INTERVAL_MS) return
+    this.lastUsedWritten.set(tokenId, nowMs)
     try {
-      const record = await this.tokenStore.findById(tokenId)
-      if (record === null) return
-
-      const updatedRecord: TokenRecord = {
-        ...record,
-        lastUsedAt: new Date().toISOString(),
-      }
-      await this.tokenStore.update(updatedRecord)
+      const lastUsedAt = new Date(nowMs).toISOString()
+      await this.tokenStore.mutate(tokenId, (current) =>
+        current.revokedAt === null ? { ...current, lastUsedAt } : null,
+      )
     } catch (err) {
       this.logger.warn('Failed to update token lastUsedAt', { tokenId, error: String(err) })
     }

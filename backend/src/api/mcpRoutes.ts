@@ -46,6 +46,27 @@ export interface McpRouteDependencies {
    * of a 401. Returns null while OAuth is unavailable; the header then carries no pointer.
    */
   getResourceMetadataUrl?: () => Promise<string | null>
+  /**
+   * Upper bound for a POST body in bytes. The body is read here (the SDK's own
+   * limit only applies when it reads the body itself), so this is the only cap.
+   * Use `mcpBodyLimit(maxFileSize)` so a base64 `write_file` of the largest file still fits.
+   */
+  maxBodyBytes: number
+}
+
+/** Room for the JSON-RPC envelope and the other tool arguments next to the file content. */
+const BODY_OVERHEAD_BYTES = 1024 * 1024
+
+/**
+ * Body limit that still admits a `write_file` of `maxFileSize` bytes sent as base64 (4/3 larger).
+ * shortcut: assumes content is base64 or plain text; text that is mostly JSON escapes (\n, \uXXXX)
+ * can exceed it — raise the overhead if users hit 413 with large text files.
+ *
+ * @param maxFileSize - The MCP file size limit (`mcpConfig.maxFileSize`).
+ * @returns The maximum accepted POST body size in bytes.
+ */
+export function mcpBodyLimit(maxFileSize: number): number {
+  return Math.ceil(maxFileSize * 4 / 3) + BODY_OVERHEAD_BYTES
 }
 
 /** Prefix of OAuth access tokens; manually created tokens are plain hex and never start with it. */
@@ -66,7 +87,7 @@ export type McpHttpHandler = (req: IncomingMessage, res: ServerResponse) => Prom
  * @returns A raw HTTP handler function, or null if MCP is disabled.
  */
 export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthenticated?: (userId: string) => void }): McpHttpHandler | null {
-  const { tokenService, rateLimiter, serverFactory, logger, onAuthenticated, allowedOrigins, validateOAuthToken, getResourceMetadataUrl } = deps
+  const { tokenService, rateLimiter, serverFactory, logger, onAuthenticated, allowedOrigins, validateOAuthToken, getResourceMetadataUrl, maxBodyBytes } = deps
 
   /** In-memory map of active sessions for this handler. */
   const httpSessions = new Map<string, {
@@ -134,6 +155,48 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     return true
   }
 
+  /** Answers 413 and drops the connection, so the rest of an oversized upload is never read. */
+  function sendTooLarge(req: IncomingMessage, res: ServerResponse): void {
+    res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' })
+    res.end(JSON.stringify({ code: 'PAYLOAD_TOO_LARGE', message: `Request body exceeds ${maxBodyBytes} bytes`, timestamp: new Date().toISOString() }), () => req.destroy())
+  }
+
+  /**
+   * Reads and parses the JSON body, refusing more than `maxBodyBytes`: first by the declared
+   * Content-Length, then while streaming (chunked or lying clients). Invalid JSON yields
+   * `undefined`, which the SDK answers with a JSON-RPC parse error.
+   *
+   * @returns `{ body }` on success, or null after a 413 was sent.
+   */
+  async function readBody(req: IncomingMessage, res: ServerResponse): Promise<{ body: unknown } | null> {
+    const declared = Number(req.headers['content-length'])
+    if (Number.isFinite(declared) && declared > maxBodyBytes) {
+      sendTooLarge(req, res)
+      return null
+    }
+    const chunks: Buffer[] = []
+    let size = 0
+    try {
+      for await (const chunk of req) {
+        const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer)
+        size += buf.length
+        if (size > maxBodyBytes) {
+          sendTooLarge(req, res)
+          return null
+        }
+        chunks.push(buf)
+      }
+    } catch {
+      return { body: undefined }
+    }
+    try {
+      const raw = Buffer.concat(chunks).toString('utf-8')
+      return { body: raw ? JSON.parse(raw) : undefined }
+    } catch {
+      return { body: undefined }
+    }
+  }
+
   /**
    * This endpoint bypasses Hono (see the raw-handler comment at the top of this
    * file), so it doesn't get the app-wide `cors()` middleware from index.ts —
@@ -198,17 +261,9 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
         logger.info('MCP request (existing session)', { userId: tokenContext.userId, tokenId: tokenContext.tokenId, tokenName: tokenContext.tokenName, sessionId })
 
         // Parse body
-        let body: unknown
-        try {
-          const chunks: Buffer[] = []
-          for await (const chunk of req) {
-            chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
-          }
-          const raw = Buffer.concat(chunks).toString('utf-8')
-          body = raw ? JSON.parse(raw) : undefined
-        } catch {
-          body = undefined
-        }
+        const parsed = await readBody(req, res)
+        if (parsed === null) return
+        const body = parsed.body
 
         try {
           await session.transport.handleRequest(req, res, body)
@@ -226,17 +281,9 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
       logger.info('MCP request (new session)', { userId: tokenContext.userId, tokenId: tokenContext.tokenId, tokenName: tokenContext.tokenName, method: 'POST' })
 
       // Parse body
-      let body: unknown
-      try {
-        const chunks: Buffer[] = []
-        for await (const chunk of req) {
-          chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
-        }
-        const raw = Buffer.concat(chunks).toString('utf-8')
-        body = raw ? JSON.parse(raw) : undefined
-      } catch {
-        body = undefined
-      }
+      const parsed = await readBody(req, res)
+      if (parsed === null) return
+      const body = parsed.body
 
       // Create transport + server
       try {
