@@ -6,6 +6,7 @@
 import { ExternalLink, X } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
+import { isHttpUrl } from '../../oauth/safeRedirect'
 import { dayLong, eventTimeText } from './calendarFormat'
 import type { NormalizedEvent } from './calendarMath'
 
@@ -37,7 +38,7 @@ export function EventDialog({ item, calendarName, onClose }: EventDialogProps) {
           {calendarName && (<><dt>{t('calendar.eventCalendar')}</dt><dd>{calendarName}</dd></>)}
           {event.description && (<><dt>{t('calendar.eventDescription')}</dt><dd className="cal-dialog__text">{event.description}</dd></>)}
         </dl>
-        {event.htmlLink && (
+        {isHttpUrl(event.htmlLink) && (
           <a className="cal-dialog__link" href={event.htmlLink} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={14} aria-hidden="true" /> {t('calendar.openInProvider')}
           </a>

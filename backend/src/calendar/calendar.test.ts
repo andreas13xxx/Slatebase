@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,6 +59,13 @@ describe('GoogleCalendarProvider', () => {
       ['1', false, 'https://calendar.google.com/e/1'],
       ['2', true, ''],
     ])
+  })
+
+  it('refuses dot-segment calendar ids without calling Google', async () => {
+    const fetchFn = vi.fn()
+    const provider = new GoogleCalendarProvider(fetchFn as unknown as typeof fetch)
+    await expect(provider.listEvents('t', '..', 'a', 'b')).rejects.toThrow(/Invalid calendar id/)
+    expect(fetchFn).not.toHaveBeenCalled()
   })
 
   it('follows page tokens', async () => {

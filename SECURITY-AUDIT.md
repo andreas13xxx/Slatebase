@@ -364,6 +364,15 @@ Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeichert
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `mail-read` 120/min, `mail-click-import` 20/min, `mail-oauth` 10 pro 15 min.
 - **Bekannte Grenze:** Das ID-Token wird nur gelesen (Adresse), nicht kryptografisch geprüft; es kommt direkt vom Token-Endpunkt über TLS. Der IMAP-Zugang nutzt eine neue Verbindung pro Aufruf.
 
+### Kalender (Google Calendar, nur lesen)
+
+- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos sind nur für die Besitzerin des Vaults erreichbar (`VAULT_ROUTE_LEVEL_EXCEPTIONS`); Mitnutzende sehen nichts davon, auch mit Schreibrecht.
+- **Nur lesen:** Der Scope ist `calendar.readonly`; es gibt keine Schreibroute zum Anbieter.
+- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an Nutzerin und Vault gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
+- **Anbieter-Antworten sind Daten:** Titel, Ort und Beschreibung werden als Text angezeigt, nie als HTML; der Link zum Termin wird nur bei `https://` übernommen und mit `noopener noreferrer` geöffnet. Die Kalender-ID wird in den Pfad kodiert (`encodeURIComponent`), nie als URL benutzt; der Host ist fest.
+- **Grenzen:** Zeitfenster höchstens 400 Tage, höchstens 40 Kalender je Anfrage, 4 Seiten je Kalender; Antworten 2 Minuten im Speicher gepuffert.
+- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `calendar-read` 120/min, `calendar-oauth` 10 pro 15 min.
+
 ## A08 Software and Data Integrity Failures
 
 `PluginSandbox` uses JavaScript Proxy objects to intercept plugin access to network APIs,

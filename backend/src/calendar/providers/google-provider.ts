@@ -74,6 +74,8 @@ export class GoogleCalendarProvider implements ICalendarProvider {
   }
 
   async listEvents(accessToken: string, calendarId: string, fromIso: string, toIso: string): Promise<ProviderEvent[]> {
+    // A dot segment would be resolved by the URL parser and leave the `/calendars/<id>/events` path.
+    if (calendarId === '.' || calendarId === '..') throw new CalendarProviderError('Invalid calendar id')
     const out: ProviderEvent[] = []
     let pageToken = ''
     for (let page = 0; page < MAX_PAGES; page += 1) {

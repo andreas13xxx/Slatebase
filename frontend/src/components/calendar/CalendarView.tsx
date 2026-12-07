@@ -236,7 +236,7 @@ export function CalendarView() {
           </div>
         ))}
         {loading && <div className="cal-banner" role="status">{t('calendar.loading')}</div>}
-        {loadedCalendars && loadedCalendars.error === null && refsKey === '' && <div className="cal-banner" role="status">{t('calendar.noCalendarsSelected')}</div>}
+        {loadedCalendars && loadedCalendars.error === null && calendars.length > 0 && refsKey === '' && <div className="cal-banner" role="status">{t('calendar.noCalendarsSelected')}</div>}
 
         <div className="cal-view__body">
           {view === 'day' && (

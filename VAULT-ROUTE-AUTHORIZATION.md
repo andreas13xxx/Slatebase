@@ -172,6 +172,11 @@ Same `requireVaultAccess` pattern (`mailImportRoutes.ts:59-91`).
 | GET | `/api/v1/vaults/:vaultId/mail-import/:configId/folders/message/attachment` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Attachment download (always `attachment`, `nosniff`). |
 | POST | `/api/v1/vaults/:vaultId/mail-import/:configId/import` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Click-import of up to 50 mails into the vault. |
 | POST | `/api/v1/vaults/:vaultId/mail-oauth/start` | `mailOAuthRoutes.ts` (feature `mail-import`) | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Starts a Google/Microsoft sign-in that adds a mailbox. The finishing call `POST /api/v1/mail-oauth/complete` is not vault-scoped; it is bound to the starting user by the single-use `state`. Admin routes `/api/v1/admin/mail-oauth/providers*` check the admin role in the handler. |
+| GET | `/api/v1/vaults/:vaultId/calendar/accounts` | `calendarRoutes.ts` (feature `calendar`) | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Connected calendar accounts (names only, never tokens). A calendar is the owner's private data. |
+| DELETE | `/api/v1/vaults/:vaultId/calendar/accounts/:accountId` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Disconnects an account and deletes its stored sign-in. |
+| GET | `/api/v1/vaults/:vaultId/calendar/calendars` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Lists the calendars of all accounts through the stored sign-in (read-only scope). |
+| GET | `/api/v1/vaults/:vaultId/calendar/events` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Events in a window of at most 400 days, at most 40 calendars. |
+| POST | `/api/v1/vaults/:vaultId/calendar-oauth/start` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Starts a Google sign-in that adds a calendar account. `POST /api/v1/calendar-oauth/complete` is not vault-scoped; it is bound to the starting user by the single-use `state`. `GET /api/v1/calendar-oauth/providers` needs only a session. Admin routes `/api/v1/admin/calendar-oauth/providers*` check the admin role in the handler. |
 
 ## 12. `backend/src/api/transcriptionRoutes.ts` (feature-gated: `voice-transcription`)
 

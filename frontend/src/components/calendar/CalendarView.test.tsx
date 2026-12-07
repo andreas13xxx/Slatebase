@@ -146,6 +146,25 @@ describe('CalendarView', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('drops an event link that is not http(s)', async () => {
+    renderView(createApi({
+      listCalendarEvents: vi.fn(async () => ({
+        events: [event('1', 'Evil', new Date(2026, 11, 8, 9, 0).toISOString(), new Date(2026, 11, 8, 10, 0).toISOString(), { htmlLink: 'javascript:alert(1)' })],
+        errors: [],
+      })),
+    }))
+    fireEvent.click(await screen.findByText('Evil'))
+    expect(within(screen.getByRole('dialog')).queryByRole('link')).toBeNull()
+  })
+
+  it('does not claim "no calendar selected" when the calendars could not be read', async () => {
+    renderView(createApi({
+      listCalendars: vi.fn(async () => ({ calendars: [], errors: [{ accountId: ACCOUNT.id, code: 'CALENDAR_PROVIDER_FAILED', message: 'Google Calendar refused the request: HTTP 403' }] })),
+    }))
+    expect(await screen.findByText(/HTTP 403/)).toBeInTheDocument()
+    expect(screen.queryByText('Kein Kalender ausgewählt.')).toBeNull()
+  })
+
   it('hides a calendar and asks only for the shown ones', async () => {
     const api = createApi()
     renderView(api)
