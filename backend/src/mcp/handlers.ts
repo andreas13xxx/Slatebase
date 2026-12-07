@@ -3,8 +3,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
-import type { ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js'
 import type { McpConfig } from './config.js'
 import type { ILogger } from '../logger/index.js'
 import type { IVaultService, IVaultAccessControl } from '../business/index.js'
@@ -26,8 +24,13 @@ import {
  * Each handler delegates to existing Slatebase services.
  */
 export interface IMcpHandlers {
-  /** Register all resources and tools on the given McpServer. */
-  register(server: McpServer): void
+  /**
+   * Register all resources on the given McpServer.
+   *
+   * @param server - The per-session server.
+   * @param userId - The authenticated user of that session (from the token context).
+   */
+  register(server: McpServer, userId: string): void
 }
 
 // ─── Helper Types ────────────────────────────────────────────────────────────
@@ -40,9 +43,6 @@ export interface McpHandlersDeps {
   logger: ILogger
   mcpConfig: McpConfig
 }
-
-/** Shorthand for the extra parameter passed to MCP handler callbacks. */
-type HandlerExtra = RequestHandlerExtra<ServerRequest, ServerNotification>
 
 /**
  * One entry of a `resources/read` response: text files carry `text`, binary
@@ -82,8 +82,8 @@ export class McpHandlers implements IMcpHandlers {
    * Registers all MCP resource handlers on the given McpServer instance.
    * Tool handlers are registered separately in Task 6.2.
    */
-  register(server: McpServer): void {
-    this.registerResourceHandlers(server)
+  register(server: McpServer, userId: string): void {
+    this.registerResourceHandlers(server, userId)
   }
 
   // ─── Resource Handlers ───────────────────────────────────────────────────
@@ -94,10 +94,10 @@ export class McpHandlers implements IMcpHandlers {
    * - vault://<vaultId>/ → directory tree as JSON
    * - vault://<vaultId>/<path> → file content (text, or base64 blob if binary)
    */
-  private registerResourceHandlers(server: McpServer): void {
+  private registerResourceHandlers(server: McpServer, sessionUserId: string): void {
     const template = new ResourceTemplate('vault://{vaultId}/{+path}', {
-      list: async (extra) => {
-        return await this.handleResourcesList(extra)
+      list: async () => {
+        return await this.handleResourcesList(sessionUserId)
       },
     })
 
@@ -108,8 +108,8 @@ export class McpHandlers implements IMcpHandlers {
         description: 'Access vault files and directory structures',
         mimeType: 'text/plain',
       },
-      async (uri, variables, extra) => {
-        return await this.handleResourceRead(uri, variables, extra)
+      async (uri, variables) => {
+        return await this.handleResourceRead(uri, variables, sessionUserId)
       },
     )
   }
@@ -119,8 +119,8 @@ export class McpHandlers implements IMcpHandlers {
    * Each vault is listed with its root URI for directory tree access.
    * Filters vaults by the authenticated user's permissions.
    */
-  private async handleResourcesList(extra: HandlerExtra): Promise<{ resources: Array<{ uri: string; name: string; description?: string; mimeType?: string }> }> {
-    const userId = this.extractUserId(extra)
+  private async handleResourcesList(sessionUserId: string): Promise<{ resources: Array<{ uri: string; name: string; description?: string; mimeType?: string }> }> {
+    const userId = requireUserId(sessionUserId)
 
     const vaults = await this.vaultService.getVaultList(userId)
 
@@ -144,9 +144,9 @@ export class McpHandlers implements IMcpHandlers {
   private async handleResourceRead(
     uri: URL,
     variables: Record<string, string | string[]>,
-    extra: HandlerExtra,
+    sessionUserId: string,
   ): Promise<ResourceReadResult> {
-    const userId = this.extractUserId(extra)
+    const userId = requireUserId(sessionUserId)
 
     const vaultId = typeof variables['vaultId'] === 'string'
       ? variables['vaultId']
@@ -277,25 +277,22 @@ export class McpHandlers implements IMcpHandlers {
     }
   }
 
-  // ─── Utilities ─────────────────────────────────────────────────────────────
-
-  /**
-   * Extracts the userId from the MCP request handler extra context.
-   * The userId is set by the transport layer (mcpRoutes) after token validation
-   * and stored in authInfo.extra.userId.
-   *
-   * @throws McpError with -32001 if no userId is available
-   */
-  private extractUserId(extra: HandlerExtra): string {
-    const userId = extra.authInfo?.extra?.['userId']
-    if (typeof userId !== 'string' || userId === '') {
-      throw new McpError(MCP_ERROR_ACCESS_DENIED, 'Access denied: no authenticated user')
-    }
-    return userId
-  }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * Fails closed when the session carries no user (never expected: the transport only builds a
+ * server after token validation).
+ *
+ * @throws McpError with -32001 if no userId is available
+ */
+function requireUserId(userId: string): string {
+  if (userId === '') {
+    throw new McpError(MCP_ERROR_ACCESS_DENIED, 'Access denied: no authenticated user')
+  }
+  return userId
+}
 
 /**
  * Determines the MIME type for a file based on its extension.

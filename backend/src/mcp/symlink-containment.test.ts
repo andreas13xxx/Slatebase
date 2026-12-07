@@ -132,15 +132,15 @@ describe('unresolvable paths do not leak the server path', () => {
   })
 
   it('resources/read: symlink loop gives a generic error', async () => {
-    let cb!: (uri: URL, vars: Record<string, string>, extra: unknown) => Promise<unknown>
+    let cb!: (uri: URL, vars: Record<string, string>) => Promise<unknown>
     new McpHandlers({
       vaultService: vaultService(),
       vaultAccessControl: { checkReadAccess: vi.fn().mockResolvedValue(undefined) } as unknown as IVaultAccessControl,
       vaultReader: {} as IVaultReader,
       logger,
       mcpConfig: { maxFileSize: 1024 * 1024 } as McpConfig,
-    }).register({ resource: (...a: unknown[]) => { cb = a[a.length - 1] as typeof cb } } as never)
-    const err = await cb(new URL('vault://v1/loop-a/x.md'), { vaultId: 'v1', path: 'loop-a/x.md' }, { authInfo: { extra: { userId: 'user-1' } } }).catch((e: Error) => e)
+    }).register({ resource: (...a: unknown[]) => { cb = a[a.length - 1] as typeof cb } } as never, 'user-1')
+    const err = await cb(new URL('vault://v1/loop-a/x.md'), { vaultId: 'v1', path: 'loop-a/x.md' }).catch((e: Error) => e)
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).not.toContain(baseDir)
   })
@@ -201,7 +201,7 @@ describe('query_base', () => {
 })
 
 describe('resources/read', () => {
-  type ReadCb = (uri: URL, vars: Record<string, string>, extra: unknown) => Promise<{ contents: Array<Record<string, unknown>> }>
+  type ReadCb = (uri: URL, vars: Record<string, string>) => Promise<{ contents: Array<Record<string, unknown>> }>
 
   function reader(): (p: string) => ReturnType<ReadCb> {
     let cb!: ReadCb
@@ -211,8 +211,8 @@ describe('resources/read', () => {
       vaultReader: {} as IVaultReader,
       logger,
       mcpConfig: { maxFileSize: 1024 * 1024 } as McpConfig,
-    }).register({ resource: (...a: unknown[]) => { cb = a[a.length - 1] as ReadCb } } as never)
-    return (p) => cb(new URL(`vault://v1/${p}`), { vaultId: 'v1', path: p }, { authInfo: { extra: { userId: 'user-1' } } })
+    }).register({ resource: (...a: unknown[]) => { cb = a[a.length - 1] as ReadCb } } as never, 'user-1')
+    return (p) => cb(new URL(`vault://v1/${p}`), { vaultId: 'v1', path: p })
   }
 
   it('refuses symlinks leaving the vault', async () => {
