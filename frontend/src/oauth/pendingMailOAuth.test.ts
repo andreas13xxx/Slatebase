@@ -5,7 +5,7 @@ import {
 } from './pendingMailOAuth'
 
 describe('pendingMailOAuth', () => {
-  beforeEach(() => window.sessionStorage.clear())
+  beforeEach(() => clearPendingMailOAuth())
 
   it('parses code, state and error and ignores empty or oversized values', () => {
     expect(parseMailOAuthQuery('?code=abc&state=xyz')).toEqual({ code: 'abc', state: 'xyz', error: null })
@@ -36,8 +36,9 @@ describe('pendingMailOAuth', () => {
     expect(readPendingMailOAuth()).toBeNull()
   })
 
-  it('ignores corrupt storage', () => {
-    window.sessionStorage.setItem('slatebase:pending-mail-oauth', '{not json')
-    expect(readPendingMailOAuth()).toBeNull()
+  it('does not write to web storage', () => {
+    storePendingMailOAuth({ code: 'a', state: 'b', error: null })
+    expect(window.sessionStorage.length).toBe(0)
+    expect(window.localStorage.length).toBe(0)
   })
 })
