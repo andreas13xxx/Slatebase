@@ -211,6 +211,18 @@ export function createGitSyncRoutes(deps: GitSyncRouteDependencies): Hono {
     const { credential, ...rest } = parsed.data
     const effectiveAuthMethod = parsed.data.authMethod ?? existing.authMethod
 
+    // The stored credential belongs to the old method and URL. An HTTPS token
+    // is handed to whatever host the URL names, and a stored SSH private key
+    // would be sent as the HTTPS password after a method switch, so both
+    // changes need the credential entered again. (An SSH key alone may follow
+    // a URL change: key auth never hands the key itself to the server.)
+    const changesMethod = effectiveAuthMethod !== existing.authMethod
+    const changesTokenUrl = effectiveAuthMethod === 'https-token'
+      && parsed.data.remoteUrl !== undefined && parsed.data.remoteUrl !== existing.remoteUrl
+    if (credential === undefined && (changesMethod || changesTokenUrl)) {
+      return c.json(createApiError('GIT_SYNC_CREDENTIAL_REQUIRED', 'Changing the remote URL or the auth method requires entering the credential again'), 400)
+    }
+
     let publicKey: string | null | undefined
     if (effectiveAuthMethod === 'ssh-key') {
       if (credential !== undefined) {
@@ -222,9 +234,7 @@ export function createGitSyncRoutes(deps: GitSyncRouteDependencies): Hono {
           }
           throw error
         }
-      } else if (existing.authMethod !== 'ssh-key') {
-        return c.json(createApiError('VALIDATION_ERROR', 'credential is required when switching to ssh-key auth'), 400)
-      } // else: staying on ssh-key without a new credential -> leave the stored publicKey as-is (undefined)
+      } // else: staying on ssh-key without a new credential (a switch was refused above) -> leave the stored publicKey as-is (undefined)
     } else {
       publicKey = null // switched to (or staying on) https-token -> clear any stored SSH public key
     }

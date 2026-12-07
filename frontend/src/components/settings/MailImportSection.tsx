@@ -277,6 +277,14 @@ export function MailImportSection() {
       setFormError(translateNow('settingsUi.passwordRequired'))
       return
     }
+    // The server refuses to keep the stored password for a different server or
+    // sign-in (it would otherwise be sent there), so ask for it up front.
+    const stored = editingId === null ? undefined : configs.find((c) => c.id === editingId)
+    if (stored && stored.authKind !== 'oauth' && form.password.trim() === ''
+      && (form.host.trim() !== stored.host || port !== stored.port || form.secure !== stored.secure || form.username.trim() !== stored.username)) {
+      setFormError(translateNow('settingsUi.passwordReenter'))
+      return
+    }
 
     setFormSaving(true)
     setFormError(null)

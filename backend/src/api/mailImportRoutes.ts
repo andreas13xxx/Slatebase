@@ -199,15 +199,19 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
 
     try {
       const existing = await configStore.get(vaultId, configId)
-      if (existing?.authKind === 'oauth') {
+      if (existing) {
         const { password, host, port, secure, username } = parsed.data
-        const changesSignIn = password !== undefined
-          || (host !== undefined && host !== existing.host)
+        const changesServer = (host !== undefined && host !== existing.host)
           || (port !== undefined && port !== existing.port)
           || (secure !== undefined && secure !== existing.secure)
           || (username !== undefined && username !== existing.username)
-        if (changesSignIn) {
+        if (existing.authKind === 'oauth' && (changesServer || password !== undefined)) {
           return c.json(createApiError('VALIDATION_ERROR', 'Server, port and sign-in of an OAuth account cannot be changed'), 400)
+        }
+        // The stored password belongs to the old server and sign-in: never let
+        // it follow a changed host/port/TLS/user to a server of the caller's choice.
+        if (changesServer && password === undefined) {
+          return c.json(createApiError('MAIL_PASSWORD_REQUIRED', 'Changing server, port, encryption or username requires entering the password again'), 400)
         }
       }
       const { password, ...rest } = parsed.data
