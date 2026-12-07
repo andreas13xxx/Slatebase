@@ -1,0 +1,45 @@
+# Timeline — Tasks
+
+Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
+
+## Phase 1 — Spec
+
+- [x] 1.1 requirements.md, design.md, tasks.md
+
+## Phase 2 — Import und Zusammenführen
+
+- [ ] 2.1 `shared-contracts/src/timeline/`: Typen, `parseGoogleTimeline`, `parseDay`, `renderDay`, `mergeEntries`, Tests (Property-Test: zweimal importieren ändert nichts)
+- [ ] 2.2 Format prüfen: Array-Format (`visit`/`activity`) und `semanticSegments`; sonst klarer Fehler
+- [ ] 2.3 `backend/src/timeline/`: Config-Store, `TimelineService.import()`, Mutex, Schreiben über `VaultService.saveFile`
+- [ ] 2.4 Feature `timeline` registrieren (kalt, aus), Guard, `timelineRoutes.ts` (Config, Import), Zod, Fehlerabbildung
+- [ ] 2.5 Aktivität: `timeline.imported` (Backend-Union, Frontend-Union, Meta, Lanes, `EVENT_TYPES`), Origin `timeline`
+- [ ] 2.6 `EXPENSIVE_ROUTE_RULES` für den Import
+- [ ] 2.7 Übersichtsdatei
+- [ ] 2.8 Frontend: `IApiClient`, Typen, `TimelineSection` (Zielordner, Upload, Ergebnisanzeige), i18n DE/EN, `settingsRegistry`
+- [ ] 2.9 Tests: Pfad-Traversal, 400er, Größenlimit, kaputte Tagesdatei bleibt unberührt
+
+## Phase 3 — Ortsnamen
+
+- [ ] 3.1 `IGeocoder`, Nominatim, Google Places über `guarded-fetch.ts`, Hosts in der Allowlist
+- [ ] 3.2 `PlaceCache`, `GeocodeJob`, Status, Neustart-Route
+- [ ] 3.3 Schlüsselbund: `PUT google-key` mit Testanfrage, Schlüssel nie in Antwort oder Log
+- [ ] 3.4 Home/Work werden nicht abgefragt (Test)
+- [ ] 3.5 Frontend: Dienstwahl, Warnung, Schlüsselfeld (write-only), Fortschrittsanzeige
+- [ ] 3.6 Tests mit Mock-Geocoder (`createMock*`), Rate-Limit, Fehlerpfade (Netz, Limit, Schlüssel)
+
+## Phase 4 — Karte
+
+- [ ] 4.1 `leaflet`-Block mit Markern, Maskierung
+- [ ] 4.2 `.geojson` je Tag, Farbe je Verkehrsmittel, Option „Routen“
+- [ ] 4.3 Prüfen im echten Slatebase mit Leaflet-Plugin (isolierte Instanz, Screenshot)
+
+## Phase 5 — Bearbeiten (optional)
+
+- [ ] 5.1 Grabsteine, `edited`-Markierung in `renderDay`
+- [ ] 5.2 `GET nearby`, Nähe-Suche in beiden Diensten
+- [ ] 5.3 Ansicht `__view::timeline`: Liste, Ort ändern, Eintrag löschen/hinzufügen, Verkehrsmittel ändern
+- [ ] 5.4 Konflikterkennung, a11y-Test, Tastaturbedienung
+
+## Phase 6 — Dokumentation
+
+- [ ] 6.1 `structure.md`, `product.md`, README (Routen), Welcome-Vault-Anleitung DE/EN, `SECURITY-AUDIT.md` (neue externe Hosts)
