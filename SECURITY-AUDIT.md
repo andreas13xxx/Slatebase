@@ -60,9 +60,8 @@ von Plugins Schreibzugriff (Plugin-Code liegt im Vault); nur `check-updates` ble
 Lesezugriff. Weil die Middleware jetzt allein entscheidet, sind die Antwortcodes einheitlich (404 für einen unbekannten Vault, 403 für
 einen bekannten ohne Zugriff, auch bei `DELETE /vaults/:vaultId`). Weiter offener Einzelbefund:
 
-- **`GET /vaults/:vaultId/mail-import/:configId/mailbox-tree`** verlangt nur Lesezugriff,
-  entschlüsselt aber das gespeicherte IMAP-Passwort und baut eine ausgehende Verbindung
-  auf — Nutzung eines Secrets auf Read-Niveau.
+- ~~`GET /vaults/:vaultId/mail-import/:configId/mailbox-tree` verlangt nur Lesezugriff~~ —
+  behoben: die Route ist jetzt `owner`-only (siehe Nachtrag zur Mail-Ansicht unter A07).
 
 Details, vollständiges Routeninventar und die Begründung jeder Ausnahme:
 `VAULT-ROUTE-AUTHORIZATION.md`.
@@ -335,6 +334,18 @@ secret such as a CSRF token or MFA) needs its own rate limit. The threat is sess
 and CSRF bypass, not just the original login.
 
 ---
+
+### Nachtrag: Mail-Ansicht und OAuth für Mail-Konten — Status: **Implemented**
+
+Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeicherten Zugang und schreibt Mails in den Vault; die Anmeldung per Google/Microsoft gibt Zugriff auf ein Postfach. Schutzmaßnahmen:
+
+- **Nur Besitzer.** Mail-Liste, Mail lesen, Anhang, Klick-Import, Ordnerbaum und der Start einer OAuth-Anmeldung sind `owner`-Routen (`VAULT-ROUTE-AUTHORIZATION.md` §11); damit ist auch der frühere Einzelbefund zu `mailbox-tree` (Secret auf Read-Niveau) behoben. Die übrigen Konfigurations-Routen behalten ihre Methoden-Defaults.
+- **Nur lesen.** Postfächer werden für die Ansicht schreibgeschützt geöffnet (kein `\Seen`, kein Flag-Befehl); nur der Import markiert auf ausdrücklichen Wunsch als gelesen.
+- **Mail-HTML ist nicht vertrauenswürdig.** Drei unabhängige Schichten: DOMPurify mit Allowlist (kein `style`, kein Skript, keine Formulare, nur `http(s)`/`mailto`-Links mit `noopener noreferrer`), ein `sandbox`-iframe ohne `allow-scripts`, und eine CSP im iframe-Dokument (`default-src 'none'`). Fremdbilder (Tracking) sind aus, bis die Leserin sie für diese eine Mail zulässt.
+- **Anhänge** laufen nur als Download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), Dateiname bereinigt. Ordnerpfade und UIDs sind IMAP-Daten, nie Dateipfade; UIDs sind ganze Zahlen, die Auswahl ist auf 50 begrenzt.
+- **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Client-Secret und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
+- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `mail-read` 120/min, `mail-click-import` 20/min, `mail-oauth` 10 pro 15 min.
+- **Bekannte Grenze:** Das ID-Token wird nur gelesen (Adresse), nicht kryptografisch geprüft; es kommt direkt vom Token-Endpunkt über TLS. Der IMAP-Zugang nutzt eine neue Verbindung pro Aufruf.
 
 ## A08 Software and Data Integrity Failures
 

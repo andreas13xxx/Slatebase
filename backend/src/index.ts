@@ -108,7 +108,7 @@ import { AccountSettingsStore } from './account/settings-store.js'
 import { MailService } from './account/mail-service.js'
 import { AccountRecoveryService } from './account/account-recovery-service.js'
 import { PasskeyService } from './account/passkey-service.js'
-import { isAllowedOrigin, resolveRelyingParty } from './account/origin.js'
+import { isAllowedOrigin, resolveRelyingParty, resolveMailBaseUrl } from './account/origin.js'
 import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
@@ -136,7 +136,8 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore } from './mail-import/index.js'
+import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
 import { loadTranscriptionConfig, TranscriptionService, WhisperClient } from './transcription/index.js'
@@ -802,6 +803,8 @@ app.use('/api/v1/mcp/tokens/*', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/transcribe', createFeatureGuard('voice-transcription', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/bases/*', createFeatureGuard('bases', featureToggleService))
@@ -1135,7 +1138,19 @@ const mailNoteWriter = new MailNoteWriter(
     linkIndexHook.onFileSaved(vaultId, notePath, content)
   },
 )
-const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, moduleSecretStore, imapClient, mailNoteWriter, logger)
+const mailImportedStore = new ImportedMessageStore(serverConfig.dataDir)
+const mailOAuthProviders = new MailOAuthProviderStore(serverConfig.dataDir, moduleSecretStore)
+const mailOAuthService = new MailOAuthService({
+  providers: mailOAuthProviders,
+  states: new MailOAuthStateStore(),
+  configStore: mailImportConfigStore,
+  secretStore: moduleSecretStore,
+  // Same rule as mailed links: the configured (or first HTTPS) allowed origin, never a request header.
+  getRedirectBase: async () => resolveMailBaseUrl((await accountSettingsStore.get()).mailBaseUrl, getAllowedOrigins()),
+  logger,
+})
+const mailCredentialResolver = new MailCredentialResolver(moduleSecretStore, mailOAuthService)
+const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, mailCredentialResolver, imapClient, mailNoteWriter, logger, mailImportedStore)
 const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
@@ -1143,11 +1158,15 @@ const mailImportRoutes = createMailImportRoutes({
   secretStore: moduleSecretStore,
   importEngine: mailImportEngine,
   imapClient,
+  credentialResolver: mailCredentialResolver,
+  importedStore: mailImportedStore,
+  onAccountRemoved: (vaultId, configId) => mailOAuthService.forget(vaultId, configId),
   accessControl: vaultAccessControl,
   vaultRegistry,
   logger,
 })
 app.route('/api/v1', mailImportRoutes)
+app.route('/api/v1', createMailOAuthRoutes({ service: mailOAuthService, providers: mailOAuthProviders, vaultRegistry, logger }))
 
 // Voice-Transcription route registration (auth middleware applies via /api/v1/* pattern; feature-gated above).
 // The Whisper backend URL is env-only (SLATEBASE_TRANSCRIPTION_BACKEND_URL); without it the

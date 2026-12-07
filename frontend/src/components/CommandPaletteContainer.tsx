@@ -151,6 +151,7 @@ export interface CommandPaletteContainerProps {
   onExportVault: () => void
   onOpenGraph: () => void
   onOpenActivity: () => void
+  onOpenMail: () => void
   onOpenLocalGraph: (filePath: string) => void
   onDailyNote: () => void
   onDailyNoteOffset: (offsetDays: number) => void
@@ -186,6 +187,7 @@ export function CommandPaletteContainer({
   onExportVault,
   onOpenGraph,
   onOpenActivity,
+  onOpenMail,
   onOpenLocalGraph,
   onDailyNote,
   onDailyNoteOffset,
@@ -402,6 +404,11 @@ export function CommandPaletteContainer({
     if (!showRightPanel) onToggleRightPanel()
   }, [leftPanelState.sections, rightPanelState.sections, leftPanelDispatch, rightPanelDispatch, showSidebar, onToggleSidebar, showRightPanel, onToggleRightPanel])
 
+  // App rebuilds its handlers on every render; reading it through a ref keeps the window
+  // listeners below from being re-registered each time.
+  const onOpenMailRef = useRef(onOpenMail)
+  useEffect(() => { onOpenMailRef.current = onOpenMail }, [onOpenMail])
+
   // ─── Custom events for the toolbar buttons ─────────────────────────────────
   // The toolbar buttons and the palette commands must do the same thing, so the
   // buttons dispatch these instead of carrying their own copies of the logic.
@@ -411,18 +418,21 @@ export function CommandPaletteContainer({
     function handleToggleDictation() { toggleDictation() }
     function handleCreateUniqueNote() { createUniqueNoteCmd() }
     function handleOpenActivitySidebar() { openActivitySidebar() }
+    function handleOpenMail() { onOpenMailRef.current() }
 
     window.addEventListener('slatebase:open-random-note', handleRandomNote)
     window.addEventListener('slatebase:insert-template', handleInsertTemplate)
     window.addEventListener('slatebase:toggle-dictation', handleToggleDictation)
     window.addEventListener('slatebase:create-unique-note', handleCreateUniqueNote)
     window.addEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
+    window.addEventListener('slatebase:open-mail', handleOpenMail)
     return () => {
       window.removeEventListener('slatebase:open-random-note', handleRandomNote)
       window.removeEventListener('slatebase:insert-template', handleInsertTemplate)
       window.removeEventListener('slatebase:toggle-dictation', handleToggleDictation)
       window.removeEventListener('slatebase:create-unique-note', handleCreateUniqueNote)
       window.removeEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
+      window.removeEventListener('slatebase:open-mail', handleOpenMail)
     }
   }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar])
 
@@ -1044,6 +1054,15 @@ export function CommandPaletteContainer({
           id: 'slatebase:public-share',
           name: t('commonUi.c_cmd_33'),
           callback: () => openPublicShareDialog(vaultId, filePath),
+          pluginId: 'slatebase',
+        })
+      }
+
+      if (isEnabled('mail-import')) {
+        commands.push({
+          id: 'slatebase:open-mail',
+          name: t('mailView.cmdOpen'),
+          callback: onOpenMail,
           pluginId: 'slatebase',
         })
       }

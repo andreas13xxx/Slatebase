@@ -407,6 +407,11 @@ export interface MailImportConfigInfo {
   targetFolder: string
   intervalMinutes: number
   enabled: boolean
+  /** Absent = password account. */
+  authKind?: 'password' | 'oauth'
+  provider?: 'google' | 'microsoft'
+  /** True once the provider refused the stored sign-in. */
+  needsReauth?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -437,6 +442,61 @@ export interface MailImportRunOutcome {
   error?: string
   foundCount: number
   importedCount: number
+}
+
+/** One row of a mailbox listing in the mail view. */
+export interface MailSummaryInfo {
+  uid: number
+  subject: string
+  from: string
+  date: string | null
+  seen: boolean
+  hasAttachment: boolean
+  size: number
+  messageId: string
+  /** True when this mail was already written to the vault. */
+  imported: boolean
+}
+
+export interface MailListPageInfo {
+  messages: MailSummaryInfo[]
+  /** UID cursor for the next page; null on the last page. */
+  nextBefore: number | null
+}
+
+export interface MailAttachmentInfo {
+  index: number
+  filename: string
+  contentType: string
+  size: number
+}
+
+/** One mail's content for the reading pane. `html` is raw and must be sanitized before display. */
+export interface MailDetailInfo {
+  subject: string
+  from: string
+  to: string
+  cc: string
+  date: string
+  text: string
+  html: string
+  attachments: MailAttachmentInfo[]
+}
+
+export interface MailImportItemResultInfo {
+  uid: number
+  status: 'imported' | 'duplicate' | 'error'
+  notePath?: string
+  error?: string
+}
+
+export type MailOAuthProviderId = 'google' | 'microsoft'
+
+/** Admin view of one provider's app credentials; the secret itself is never returned. */
+export interface MailOAuthProviderAdminInfo {
+  provider: MailOAuthProviderId
+  clientId: string
+  secretSet: boolean
 }
 
 export interface CreateMailImportConfigInput {
@@ -973,6 +1033,24 @@ export interface IApiClient {
   triggerMailImportNow(vaultId: string, configId: string): Promise<MailImportRunOutcome>
   /** Load the last-run status for one config. */
   getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo>
+  /** One page of a mail folder, newest first. Read-only: never marks a mail as read. */
+  listMailMessages(vaultId: string, configId: string, folder: string, options?: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined }): Promise<MailListPageInfo>
+  /** One mail's content. Read-only. */
+  getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
+  /** Downloads one attachment of a mail. */
+  downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob>
+  /** Which "sign in with ..." buttons the server can offer. */
+  getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }>
+  /** Starts a provider sign-in; the browser then goes to the returned URL. */
+  startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }>
+  /** Finishes a sign-in with the code the provider sent back. */
+  completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }>
+  /** Admin: the providers' client ids and the redirect URI to register. */
+  getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }>
+  /** Admin: sets a provider's client id (and secret, when given). An empty client id removes the provider. */
+  setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo>
+  /** Imports chosen mails of one folder as notes. */
+  importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
 
   // --- Plugin Store methods ---
   /** Get community plugin list from store. */
@@ -1930,6 +2008,61 @@ export class ApiClient implements IApiClient {
   /** Load the last-run status for one config. */
   async getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo> {
     return this.request<MailImportRunStatusInfo>('GET', `/api/v1/vaults/${vaultId}/mail-import/${configId}/status`)
+  }
+
+  async listMailMessages(vaultId: string, configId: string, folder: string, options: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailListPageInfo> {
+    const params = new URLSearchParams({ folder })
+    if (options.before !== undefined) params.set('before', String(options.before))
+    if (options.query) params.set('q', options.query)
+    return this.requestSignal<MailListPageInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/messages?${params.toString()}`, options.signal)
+  }
+
+  async getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo> {
+    const params = new URLSearchParams({ folder, uid: String(uid) })
+    return this.requestSignal<MailDetailInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message?${params.toString()}`, signal)
+  }
+
+  async downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob> {
+    const params = new URLSearchParams({ folder, uid: String(uid), index: String(index) })
+    const url = `/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message/attachment?${params.toString()}`
+    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    if (response.status === 401) {
+      await this.handleAuthFailure()
+    }
+    if (!response.ok) {
+      await handleErrorResponse(response)
+    }
+    return response.blob()
+  }
+
+  async importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
+    return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import`, { folder, uids, ...options })
+  }
+
+  async getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }> {
+    return this.request('GET', '/api/v1/mail-oauth/providers')
+  }
+
+  async startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }> {
+    return this.request('POST', `/api/v1/vaults/${vaultId}/mail-oauth/start`, { provider, ...(reauthConfigId ? { reauthConfigId } : {}) })
+  }
+
+  async completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }> {
+    return this.request('POST', '/api/v1/mail-oauth/complete', { state, code })
+  }
+
+  async getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }> {
+    return this.request('GET', '/api/v1/admin/mail-oauth/providers')
+  }
+
+  async setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo> {
+    return this.request('PUT', `/api/v1/admin/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
+  }
+
+  /** GET with an abort signal (the mail view cancels stale requests when the user clicks on). */
+  private async requestSignal<T>(url: string, signal?: AbortSignal): Promise<T> {
+    const init = (): RequestInit => ({ method: 'GET', headers: this.buildHeaders('GET', false), ...(signal ? { signal } : {}) })
+    return this.handleResponse<T>(await fetch(url, init()), () => fetch(url, init()))
   }
 
   // --- Plugin Store methods ---

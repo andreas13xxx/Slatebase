@@ -14,6 +14,12 @@ export interface MailImportConfig {
   targetFolder: string
   intervalMinutes: number
   enabled: boolean
+  /** How the account signs in. Absent = password (accounts created before OAuth existed). */
+  authKind?: 'password' | 'oauth'
+  /** Set for OAuth accounts: which provider issued the sign-in. */
+  provider?: 'google' | 'microsoft'
+  /** True once the provider refused the stored sign-in; the user has to sign in again. */
+  needsReauth?: boolean
   createdAt: string
   updatedAt: string
 }

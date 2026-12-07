@@ -132,6 +132,8 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { useWorkspaceRestore, LAST_VAULT_KEY, getInitialPaneTree } from './hooks/useWorkspaceRestore'
 import { captureDeepLinkFromLocation } from './deep-link/captureDeepLink'
 import { captureConnectFromLocation, readPendingConnect } from './oauth/pendingConnect'
+import { captureMailOAuthFromLocation, readPendingMailOAuth, clearPendingMailOAuth } from './oauth/pendingMailOAuth'
+import { MailOAuthCallbackPage } from './components/mail/MailOAuthCallbackPage'
 import { ConnectPage } from './oauth/ConnectPage'
 import { useDeepLink } from './deep-link/useDeepLink'
 import { captureProtocolActionFromLocation } from './deep-link/protocolAction'
@@ -159,6 +161,8 @@ initializeWorkspace()
 captureDeepLinkFromLocation()
 // An MCP client's OAuth request (`/connect?client_id=…`) waits across the login for the user's decision.
 captureConnectFromLocation()
+// A mail provider's sign-in redirect (`/mail-oauth/callback?code=…&state=…`) waits for the signed-in app.
+captureMailOAuthFromLocation()
 // Likewise an `obsidian://` call (`/obsidian?action=…`); it runs a plugin handler only after the user confirms.
 captureProtocolActionFromLocation()
 
@@ -783,6 +787,26 @@ function AppContent() {
     }
   }
 
+  function handleOpenMail() {
+    if (!state.selectedVaultId) return
+    const existing = tabState.tabs.find((t) => t.filePath === '__view::mail' && t.vaultId === state.selectedVaultId)
+    setActiveSettingsPage(null)
+    if (existing) {
+      tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId: existing.id } })
+    } else {
+      const vault = state.vaults.find((v) => v.id === state.selectedVaultId)
+      const tabName = vault ? translateNow('mailView.tabVault', { vault: vault.name }) : translateNow('mailView.tab')
+      tabDispatch({
+        type: 'OPEN_TAB',
+        payload: { vaultId: state.selectedVaultId, filePath: '__view::mail', fileName: tabName },
+      })
+      tabDispatch({
+        type: 'TAB_CONTENT_LOADED',
+        payload: { tabId: `${state.selectedVaultId}::__view::mail`, content: '', isBinary: false },
+      })
+    }
+  }
+
   /** Opens (or activates) a Lokaler_Graph tab centered on the given note. */
   function handleOpenLocalGraph(filePath: string) {
     if (!state.selectedVaultId) return
@@ -1249,6 +1273,7 @@ function AppContent() {
         onExportVault={handleExportVault}
         onOpenGraph={handleOpenGraph}
         onOpenActivity={handleOpenActivity}
+        onOpenMail={handleOpenMail}
         onOpenLocalGraph={handleOpenLocalGraph}
         onDailyNote={handleDailyNote}
         onDailyNoteOffset={handleDailyNoteOffset}
@@ -1733,6 +1758,7 @@ function AuthGuard() {
   const { authState, authDispatch } = useAuthContext()
   // An OAuth consent request an MCP client started (captured from `/connect` before the first render).
   const [connectRequest, setConnectRequest] = useState(() => readPendingConnect())
+  const [mailOAuthRequest, setMailOAuthRequest] = useState(() => readPendingMailOAuth())
 
   useEffect(() => {
     apiClient.setOnSessionExpired(() => {
@@ -1808,6 +1834,16 @@ function AuthGuard() {
 
   if (authState.mustChangePassword) {
     return <ChangePasswordPage apiClient={apiClient} />
+  }
+
+  if (mailOAuthRequest !== null) {
+    return (
+      <MailOAuthCallbackPage
+        apiClient={apiClient}
+        pending={mailOAuthRequest}
+        onDone={() => { clearPendingMailOAuth(); setMailOAuthRequest(null) }}
+      />
+    )
   }
 
   if (connectRequest !== null) {

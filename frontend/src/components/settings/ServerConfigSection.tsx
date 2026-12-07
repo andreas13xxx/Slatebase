@@ -14,6 +14,7 @@ import type { IApiClient } from '../../api'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { AdminAccountSettingsSection } from '../../account/AdminAccountSettingsSection'
+import { AdminMailOAuthSection } from '../../account/AdminMailOAuthSection'
 import './ServerConfigSection.css'
 
 const AdminConfigPage = lazy(() => import('../AdminConfigPage').then((m) => ({ default: m.AdminConfigPage })))
@@ -90,7 +91,12 @@ export function ServerConfigSection({ apiClient }: ServerConfigSectionProps) {
           </Suspense>
         )}
         {tab === 'signin' && <AdminAccountSettingsSection apiClient={apiClient} part="signin" />}
-        {tab === 'mail' && <AdminAccountSettingsSection apiClient={apiClient} part="mail" />}
+        {tab === 'mail' && (
+          <>
+            <AdminAccountSettingsSection apiClient={apiClient} part="mail" />
+            <AdminMailOAuthSection apiClient={apiClient} />
+          </>
+        )}
         {tab === 'mcp' && <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />}
       </div>
     </div>

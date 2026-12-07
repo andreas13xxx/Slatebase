@@ -6,7 +6,10 @@ import type { AccountSettingsView } from '../../account/accountApi'
 import { routeFetch } from '../../account/test-helpers'
 import { ServerConfigSection } from './ServerConfigSection'
 
-const apiClient = { getCsrfToken: () => 'csrf-1' } as unknown as IApiClient
+const apiClient = {
+  getCsrfToken: () => 'csrf-1',
+  getAdminMailOAuthProviders: () => Promise.resolve({ providers: [], redirectUri: null }),
+} as unknown as IApiClient
 
 const view: AccountSettingsView = {
   smtp: { host: 'smtp.example.org', port: 587, encryption: 'starttls', username: '', from: '' },

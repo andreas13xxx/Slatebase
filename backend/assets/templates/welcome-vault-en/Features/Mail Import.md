@@ -66,6 +66,39 @@ The file-level collision protection (see above) still applies either way: if a m
 
 ---
 
+## Signing in with Google or Microsoft
+
+Instead of a password you can connect an account by signing in with **Google** or **Microsoft** (OAuth). Afterwards it behaves exactly like a password account: only unread mail from the chosen folder is imported.
+
+1. Settings → Integrations → Mail Import
+2. Click **Sign in with Google** or **Sign in with Microsoft**
+3. Sign in at the provider and allow access
+4. You return to Slatebase and the account is set up
+
+Server, port and sign-in are set by the provider. If the sign-in expires, the account shows **Sign in again**.
+
+> [!note] One-time setup by the administrator
+> The buttons only appear once an administrator has entered the client ID and client secret of an app registered with Google or Microsoft under **Server Configuration → Email**. The redirect address shown there must be registered with the provider. See [[Admin/Server Configuration]].
+
+---
+
+## Mail view
+
+The **mail view** shows your mailbox like a mail client: folders on the left, the mails of the folder in the middle, the content of the selected mail on the right.
+
+- Open it: command palette → **Open mail view**, or Settings → Mail Import → Open mail view
+- Pick the account at the top; search mails (subject, sender) and load more page by page
+- Attachments can be downloaded
+- Viewing is **read-only**: mails are not marked as read
+- HTML mails are cleaned and shown isolated. Remote images stay blocked until you click **Load images**, so the sender cannot tell you opened the mail
+- Only the owner of the vault sees the mail view
+
+### Import by click
+
+Select one or more mails and click **Import** or **Import selection**. They become notes in the target folder, just like the automatic import. Optionally mark them as read on the server at the same time. Already imported mails carry an **Imported** badge; importing them again asks first, so no duplicate note appears.
+
+---
+
 ## Practical example
 
 1. Open Settings → Integrations → Mail Import → **Add mailbox**

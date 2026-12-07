@@ -14,6 +14,17 @@ import type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from '.
 
 export const MAX_CONFIGS_PER_VAULT = 20
 
+export interface CreateOAuthConfigInput {
+  name: string
+  provider: 'google' | 'microsoft'
+  username: string
+  host: string
+  port: number
+  secure: boolean
+  targetFolder: string
+  intervalMinutes: number
+}
+
 function parseConfigs(value: unknown): MailImportConfig[] | null {
   return Array.isArray(value) ? (value as MailImportConfig[]) : null
 }
@@ -24,6 +35,10 @@ export interface IMailImportConfigStore {
   create(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfig>
   update(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig>
   remove(vaultId: string, configId: string): Promise<void>
+  /** Creates an account that signs in with OAuth (no password; the token lives in the secret store). */
+  createOAuth(vaultId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig>
+  /** Flags (or clears) that the account's sign-in has to be renewed. */
+  setNeedsReauth(vaultId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig>
   /** All vaults that have at least one mail-import config — used by the scheduler. */
   listVaultIdsWithConfigs(): Promise<string[]>
 }
@@ -76,6 +91,49 @@ export class MailImportConfigStore implements IMailImportConfigStore {
     })
 
     return config
+  }
+
+  async createOAuth(vaultId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig> {
+    const now = new Date().toISOString()
+    const config: MailImportConfig = {
+      id: randomBytes(6).toString('hex'),
+      vaultId,
+      name: input.name,
+      host: input.host,
+      port: input.port,
+      secure: input.secure,
+      username: input.username,
+      mailbox: 'INBOX',
+      targetFolder: input.targetFolder,
+      intervalMinutes: input.intervalMinutes,
+      // Same default as a password account (see createMailImportConfigSchema).
+      enabled: true,
+      authKind: 'oauth',
+      provider: input.provider,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await this.store.mutate(vaultId, (current) => {
+      if (current.length >= MAX_CONFIGS_PER_VAULT) {
+        throw new MailImportConfigLimitExceededError(vaultId, MAX_CONFIGS_PER_VAULT)
+      }
+      return [...current, config]
+    })
+    return config
+  }
+
+  async setNeedsReauth(vaultId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig> {
+    let updated: MailImportConfig | undefined
+    await this.store.mutate(vaultId, (current) => {
+      const index = current.findIndex((c) => c.id === configId)
+      if (index === -1) throw new MailImportConfigNotFoundError(vaultId, configId)
+      const { needsReauth: _old, ...rest } = current[index]!
+      updated = needsReauth ? { ...rest, needsReauth: true } : rest
+      const next = [...current]
+      next[index] = updated
+      return next
+    })
+    return updated!
   }
 
   async update(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig> {

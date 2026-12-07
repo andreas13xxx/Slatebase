@@ -15,6 +15,8 @@ export interface ConvertedMail {
   attachments: ConvertedAttachment[]
   subject: string
   date: Date
+  /** RFC 5322 Message-ID, empty when the mail has none. */
+  messageId: string
 }
 
 const turndownService = new TurndownService()
@@ -24,7 +26,7 @@ function formatMailbox(name: string, address: string): string {
   return name ? `"${name.replaceAll('"', '\\"')}" <${address}>` : address
 }
 
-function formatAddress(address: Address | Address[] | undefined): string {
+export function formatAddress(address: Address | Address[] | undefined): string {
   if (!address) return ''
   const list = Array.isArray(address) ? address : [address]
   return list
@@ -38,14 +40,14 @@ function yamlQuoted(value: string): string {
 }
 
 /** postal-mime returns `date` as an ISO string (or the raw header value if parsing failed) rather than a Date. */
-function parseDate(value: string | undefined): Date {
+export function parseDate(value: string | undefined): Date {
   if (!value) return new Date()
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? new Date() : parsed
 }
 
 /** postal-mime's `content` is a string only when `attachmentEncoding` is set (we don't set it), otherwise an ArrayBuffer/Uint8Array. */
-function attachmentContentToBuffer(content: ArrayBuffer | Uint8Array | string): Buffer {
+export function attachmentContentToBuffer(content: ArrayBuffer | Uint8Array | string): Buffer {
   if (typeof content === 'string') return Buffer.from(content, 'utf-8')
   return content instanceof Uint8Array ? Buffer.from(content) : Buffer.from(content)
 }
@@ -84,5 +86,5 @@ export async function convertMailToMarkdown(raw: Buffer): Promise<ConvertedMail>
       contentType: attachment.mimeType,
     }))
 
-  return { markdown: `${frontmatter}${body}\n`, attachments, subject, date }
+  return { markdown: `${frontmatter}${body}\n`, attachments, subject, date, messageId }
 }

@@ -317,6 +317,8 @@ src/
 │   ├── passkey-service.ts     — PasskeyService (@simplewebauthn/server): register with password re-auth, discoverable login, single-use 2-min challenges bound to origin+rpId, counter check, in-memory credentialId→userId index rebuilt at startup
 │   └── test-support.ts        — In-memory user repository and a software ES256 authenticator for tests
 ├── mail-import/               — IMAP polling that writes unread mails into a vault as Markdown notes. Feature toggle `mail-import` (cold).
+│   ├── (mail view) imap-client.ts `listMessages`/`readMessageSource` open the mailbox read-only; `mail-reader.ts` parses a message for display; `credential-resolver.ts` is the one place that turns an account into IMAP credentials (password or OAuth access token); `imported-message-store.ts` remembers imported Message-IDs (cap 20 000); `import-engine.ts` also has `importMessages()` for click-import
+│   ├── oauth/                 — `providers.ts` (Google/Microsoft endpoints, scopes, IMAP servers), `provider-settings-store.ts` (operator's client id + encrypted secret), `oauth-state-store.ts` (in-memory, single-use state + PKCE verifier), `mail-oauth-service.ts` (start/complete/getAccessToken, refresh under a per-account mutex, `invalid_grant` -> needsReauth)
 │   ├── index.ts               — Barrel export for mail-import module
 │   ├── types.ts               — MailImportConfig (host/port/secure/username/mailbox/targetFolder/interval), MailImportRunStatus
 │   ├── errors.ts              — MailImportConfigNotFoundError, MailImportConfigLimitExceededError, ImapConnectionError

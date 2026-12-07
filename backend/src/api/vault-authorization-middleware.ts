@@ -66,6 +66,17 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'PUT', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'DELETE', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'POST', pathPattern: '/transfer', level: 'owner' },
+  // mailImportRoutes.ts / mailOAuthRoutes.ts — the mail view reads the owner's real mailbox through a
+  // stored credential and writes what it finds into the vault. Collaborators, even with write access,
+  // must not browse that mailbox, so listing, reading, attachments, click-import and adding an
+  // account by OAuth are owner-only, and so is the folder tree, which now also connects with an OAuth
+  // token. (The remaining config routes keep their method defaults.)
+  { method: 'GET', pathPattern: '/mail-import/:configId/mailbox-tree', level: 'owner' },
+  { method: 'GET', pathPattern: '/mail-import/:configId/folders/messages', level: 'owner' },
+  { method: 'GET', pathPattern: '/mail-import/:configId/folders/message', level: 'owner' },
+  { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },
+  { method: 'POST', pathPattern: '/mail-import/:configId/import', level: 'owner' },
+  { method: 'POST', pathPattern: '/mail-oauth/start', level: 'owner' },
   // vaultConfigRoutes.ts:71 — only the owner may change vault configuration.
   { method: 'PUT', pathPattern: '/config', level: 'owner' },
   // index.ts:925 — deleteVaultWithChecks() requires ownership (business/index.ts:818).

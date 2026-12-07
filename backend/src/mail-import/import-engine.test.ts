@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { MailImportEngine } from './import-engine.js'
+import { MailCredentialResolver } from './credential-resolver.js'
 import type { IMailImportConfigStore } from './config-store.js'
 import type { IMailImportStatusStore } from './status-store.js'
 import type { IImapClient, IImapConnection } from './imap-client.js'
@@ -73,7 +74,7 @@ describe('MailImportEngine', () => {
     const writeMail = vi.fn(async () => 'Mail/note.md')
     const noteWriter = { writeMail } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     const outcome = await engine.runOne('vault-1', 'config-1')
 
     expect(outcome).toEqual({ result: 'success', importedCount: 2, foundCount: 2 })
@@ -99,7 +100,7 @@ describe('MailImportEngine', () => {
     const imapClient = { connect: vi.fn(async () => connection) } as unknown as IImapClient
     const noteWriter = { writeMail: vi.fn(async () => 'Mail/note.md') } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     const outcome = await engine.runOne('vault-1', 'config-1')
 
     expect(outcome.result).toBe('error')
@@ -120,7 +121,7 @@ describe('MailImportEngine', () => {
     const imapClient = { connect: vi.fn(async () => connection) } as unknown as IImapClient
     const noteWriter = { writeMail: vi.fn(async () => { throw new Error('disk full') }) } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     const outcome = await engine.runOne('vault-1', 'config-1')
 
     expect(outcome.result).toBe('error')
@@ -144,7 +145,7 @@ describe('MailImportEngine', () => {
     const imapClient = { connect: vi.fn(async () => connection) } as unknown as IImapClient
     const noteWriter = { writeMail: vi.fn() } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     const outcome = await engine.runOne('vault-1', 'config-1')
 
     expect(outcome.result).toBe('error')
@@ -159,7 +160,7 @@ describe('MailImportEngine', () => {
     const imapClient = { connect } as unknown as IImapClient
     const noteWriter = { writeMail: vi.fn() } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     const outcome = await engine.runOne('vault-1', 'config-1')
 
     expect(outcome.result).toBe('error')
@@ -174,7 +175,7 @@ describe('MailImportEngine', () => {
     const imapClient = { connect: vi.fn() } as unknown as IImapClient
     const noteWriter = { writeMail: vi.fn() } as unknown as IMailNoteWriter
 
-    const engine = new MailImportEngine(configStore, statusStore, secretStore, imapClient, noteWriter, createMockLogger())
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     await expect(engine.runOne('vault-1', 'missing')).rejects.toThrow(MailImportConfigNotFoundError)
   })
 })
