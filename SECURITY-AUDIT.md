@@ -11,8 +11,14 @@ still open. It is not a change log — resolved findings are removed once they a
 | 1 | Per-user rate limiter on `POST /vaults/:vaultId/shares` (20/hour) | A01 Access Control | Low | When share notifications are added (there is no notification channel today) |
 | 2 | Per-user rate limiter + timeout for `GET /search` and `GET /vaults/:vaultId/search` | A05 Misconfiguration | Low | If DoS via complex regex queries becomes a concern; add the `SearchService` timeout first |
 | 3 | Real plugin sandbox isolation (Worker / VM / iframe) | A08 Data Integrity | Low | Scoped in the `server-side-plugins` spec — do not attempt without it |
+| 4 | MCP transport reads the request body without a size limit (`api/mcpRoutes.ts` collects all chunks, then `JSON.parse`; passing `parsedBody` skips the SDK's own 4 MB limit, and the raw handler bypasses Hono). Any valid token, even read-only, can exhaust the single process's heap | A04 Insecure Design | High | Fix in progress (separate PR) |
+| 5 | MCP token revocation can be undone by a concurrent `recordUsage`: `updateLastUsedAt` reads the record and writes it back outside a lock, so a revoke (or the user-delete/suspend invalidation) landing in between is overwritten. The in-memory index is cleaned, but after a restart `loadIndex()` loads the token as valid again | A07 Authentication | High | Fix in progress (separate PR) |
+| 6 | MCP sessions have no cap and no idle timeout: every POST without a known `mcp-session-id` creates a transport + `McpServer` kept in `httpSessions` until `onclose`; revoking a token does not close its sessions | A04 Insecure Design | Medium | Fix in progress (separate PR) |
+| 7 | ReDoS through regex literals in `.base` formulas: `toRegExp` (`shared-contracts/src/bases/formula/functions.ts`) limits only the source length (200), not backtracking. MCP `query_base` evaluates them server-side on up to 5000 candidates in the single Node process — a user with write access to a vault can block the event loop for everyone | A04 Insecure Design | Medium | Fix in progress (separate PR) |
+| 8 | Absolute server paths leak in error texts: `saveFile` wraps the Node error message into `StorageError` (`business/index.ts`), which MCP (`Storage error: …`) and REST return to the client | A05 Misconfiguration | Medium | Fix in progress (separate PR) |
 
-Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. The `POST /proxy`
+Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. Items 4–8 come from the
+MCP module review of 2026-12 (state `e828027`). The `POST /proxy`
 rate limiter formerly listed here is implemented (`proxyRoutes.ts`, 60 req/min per userId).
 The manual browser CSP regression pass formerly listed here happened — against production,
 via real plugin usage rather than a staged pre-deploy check — and found three gaps, since
@@ -342,7 +348,10 @@ The attack surface and the decisions behind it:
 - **Scope is enforced twice:** `mcp:write` on the grant *and* `checkWriteAccess` on the vault.
 - **Per-session identity:** the MCP server now binds user and scope per session. The previous
   process-wide `currentUserId` was overwritten by every request, so two concurrent sessions of
-  different users could act as the same user.
+  different users could act as the same user. The variable and its setter still exist in
+  `backend/src/index.ts` (`getUserId: () => currentUserId`, `onAuthenticated`), but are unused:
+  `mcpRoutes.ts` always calls `createServer(tokenContext)`, and the session context overrides the
+  fallback. A future call of `createServer()` without a context would bring the race back.
 - **Audit:** `OAUTH_CLIENT_REGISTERED`, `OAUTH_GRANT_APPROVED`, `OAUTH_GRANT_DENIED`,
   `OAUTH_GRANT_REVOKED`, `OAUTH_REFRESH_REUSE_DETECTED`. No token, code or verifier is logged.
 
@@ -397,7 +406,8 @@ Real process-level isolation is scoped in the `server-side-plugins` spec.
 - **Audit log:** append-only JSONL (`data/audit/YYYY-MM-DD.jsonl`), daily rotation.
   Mandatory fields: ISO-8601 timestamp, userId, action, target, IP, success/failure.
 - **Coverage:** login attempts, session lifecycle, vault CRUD, shares, user management,
-  config changes, MCP token operations.
+  config changes, MCP token operations. MCP tool calls and failed MCP token authentications
+  are not audited; they appear only in the Pino server log.
 - **Tamper resistance:** never overwritten or deleted; admins can read via `GET
   /admin/audit` but not modify.
 - **Server logs:** Pino JSON with request-ID correlation. Every response carries
@@ -441,7 +451,7 @@ Remaining gap: no per-user rate limit on the proxy (open item 1).
 | `SlidingWindowRateLimiter` | Per-userId | `PUT /users/me/password` | 5 / 15 min |
 | `SlidingWindowRateLimiter` | Per-userId | `POST /mcp/tokens` | 10 / 15 min |
 | `ChatRateLimiter` | Per-userId | `POST /chat/.../messages` | 30 / 60 s |
-| `McpRateLimiter` | Per-tokenId | `POST /mcp` | 60 / 60 s (configurable) |
+| `McpRateLimiter` | Per-tokenId | `POST /mcp` | 60 HTTP requests / 60 s (configurable); a JSON-RPC batch of up to 100 messages counts as one request |
 | SSE rate limiter (`realtime/`) | Per-userId, per-event-type | Event publish | 10 / s / type |
 | Inline | Per-userId | `POST /welcome-vault` | 3 / 60 min |
 | `SseTicketStore` | Per-userId cap | `POST /auth/sse-ticket` | Max 5 pending tickets (oldest evicted) |

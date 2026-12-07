@@ -89,7 +89,7 @@ Manual API tokens keep working exactly as before.
 | `read_file` | Read | Read the content of a specific file — text, or binary base64-encoded (see below) |
 | `write_file` | Write | Create or overwrite a file — UTF-8 text, or binary passed base64-encoded (supports ETag conflict detection) |
 | `create_directory` | Write | Create a directory (with intermediate directories) |
-| `delete_file` | Write | Delete a file or folder recursively |
+| `delete_file` | Write | Delete a file or folder (with its contents) — moved to the vault's trash when trash retention is on (`retentionDays > 0`, same as the web UI and REST API), deleted permanently only when it is `0` |
 | `move_file` | Write | Move a file or folder to a new location (rewrites wikilinks elsewhere in the vault that pointed at the old path — see below) |
 | `rename_file` | Write | Rename a file or folder, stays in same directory (rewrites wikilinks elsewhere in the vault that pointed at the old path — see below) |
 
@@ -116,9 +116,11 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 
 `search_vault` skips binary files — full-text search only covers text. The size limit (`mcp.maxFileSize`, 16 MB by default) applies to both reads and writes and is measured on the raw bytes, before base64 inflates the payload by ~⅓. It is deliberately higher than the server-wide `maxFileSize` (5 MB), which guards text files loaded into the editor — vault attachments such as screenshots and scans are routinely larger than a note.
 
-**Bases** (`query_base`): evaluates a `.base` file server-side with the same expression engine the web UI uses. Arguments: `vaultId`, `path` (must end in `.base`), optional `view` (name; defaults to the first view) and `limit` (default 100, max 1000, applied on top of the view's own `limit`). The result lists `columns`, one row per matching note (`path` + `cells`), `total` (rows the view shows, i.e. after the view's own `limit`), `matches` (before that limit), `returned` and `truncated` (true only when the call's `limit` cut further rows). Formula cells come back as text (`#ERR: …` when a formula fails). Known limits: the link index supplies at most 1000 candidate notes and filtering runs after that cut, so very large vaults can miss matches; formula columns are not sorted; `summaries` are not computed. The tool is only registered when the link index is available.
+**Bases** (`query_base`): evaluates a `.base` file server-side with the same expression engine the web UI uses. Arguments: `vaultId`, `path` (must end in `.base`), optional `view` (name; defaults to the first view) and `limit` (default 100, max 1000, applied on top of the view's own `limit`). The result lists `columns`, one row per matching note (`path` + `cells`), `total` (rows the view shows, i.e. after the view's own `limit`), `matches` (before that limit), `returned` and `truncated` (true only when the call's `limit` cut further rows). Formula cells come back as text (`#ERR: …` when a formula fails). The view's `summaries` are computed over all matching rows (not only the returned page) and come back as `summaries: { <column>: { summary, value } }` when the view defines any. Known limits: the link index supplies at most 5000 candidate notes; a conservative prefilter (property equality, `file.hasTag`, `file.inFolder`) narrows the candidates before that cut and the full filter runs after it. When the cut is still hit, the result carries `candidateCapHit: true` and `truncated: true`, so matches beyond it are never silently lost. Sorting by a formula column is not applied (property and `file.*` sorts are). The tool is only registered when the link index is available.
 
 ## Available Resources
+
+> ⚠️ **Known limitation:** the resources below are registered, but `resources/list` and `resources/read` currently always fail with `Access denied: no authenticated user`. The resource handlers read the user from the SDK's `authInfo`, which the transport does not fill in (the tools get the user from the session context instead). This is fail-closed, not a security gap. Use the tools (`get_vault_structure`, `read_file`) instead until it is fixed.
 
 | URI Pattern | Description |
 |-------------|-------------|
@@ -128,7 +130,7 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 ## Token Management
 
 - Each user can have up to **10 active tokens**
-- Tokens expire after the configured period (7–365 days, default: 90)
+- Tokens expire after the chosen period: 7–365 days. The API requires `expiryDays` (no server-side default); the web UI pre-fills 90
 - Tokens can be revoked immediately via the web UI or API; revoked and expired tokens can be removed from the list one by one ("Remove") or all at once ("Remove revoked")
 - Token usage is logged (last used timestamp visible in token list)
 - Tokens are automatically invalidated when a user is deleted or suspended
@@ -139,7 +141,7 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 |----------|---------|-------------|
 | `SLATEBASE_FEATURE_MCP` | `true` | Enable/disable the MCP server (overrides the `mcp` feature toggle) |
 | `SLATEBASE_MCP_MAX_FILE_SIZE` | `16777216` | Max file size for MCP reads and writes (16 MB) — overrides `mcp.maxFileSize` in the config file |
-| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max requests per minute per token — overrides `mcp.rateLimit` (an OAuth connection counts as one token) |
+| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max HTTP requests per minute per token — overrides `mcp.rateLimit` (an OAuth connection counts as one token). Counted per HTTP request, not per tool call: a JSON-RPC batch of up to 100 messages counts once |
 | `SLATEBASE_FEATURE_MCP_OAUTH` | `true` | Enable/disable OAuth for MCP (`mcp-oauth` toggle, hot). Needs the public address set by the admin |
 
 Both limits can also be set in the config file without environment variables:
@@ -159,8 +161,8 @@ MCP is controlled by the `mcp` feature toggle, a `cold` toggle (requires a serve
 
 - Tokens are stored as **SHA-256 hashes** — the raw value is never persisted
 - Each token is scoped to the creating user's vault permissions (read-only shares = read-only MCP access)
-- **Rate limiting** prevents abuse (HTTP 429 with `Retry-After` header)
-- All MCP access is logged in the **audit trail**
+- **Rate limiting** per token and HTTP request (HTTP 429 with `Retry-After` header); a JSON-RPC batch (up to 100 messages) counts as one request
+- **Audit trail:** token management (create, revoke, remove) and OAuth events are written to the audit log. Individual tool calls and failed token authentications are not audited — they appear only in the server log (Pino)
 - Path traversal protection on all file operations
 - Write tools check `checkWriteAccess()` — read-only shares cannot write via MCP
 - OAuth connections: authorization code with **PKCE (S256, mandatory)**, exact redirect-URI matching (`https`, or `http` on loopback only), single-use codes (60 s), access and refresh tokens stored only as SHA-256 hashes, refresh-token rotation with replay detection (a reused old token ends the connection), `mcp:write` enforced in addition to the vault permission
