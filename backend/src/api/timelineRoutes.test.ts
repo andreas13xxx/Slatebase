@@ -5,10 +5,11 @@ import { Hono } from 'hono'
 import { TimelineFormatError } from '@slatebase/shared-contracts'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
-import { DEFAULT_TIMELINE_CONFIG, TimelineConfigError, TimelineTooManyDaysError } from '../timeline/index.js'
+import { DEFAULT_TIMELINE_CONFIG as BASE_CONFIG, TimelineConfigError, TimelineTooManyDaysError } from '../timeline/index.js'
 import type { ITimelineService, TimelineImportResult } from '../timeline/index.js'
 import { createTimelineRoutes } from './timelineRoutes.js'
 
+const DEFAULT_TIMELINE_CONFIG = { ...BASE_CONFIG, googleKeySet: false }
 const VAULT = 'abcdef012345'
 const EMPTY_RESULT: TimelineImportResult = {
   daysCreated: 1, daysUpdated: 0, daysUnchanged: 0, daysSkipped: [], entriesAdded: 2, entriesSkipped: 0,
@@ -24,6 +25,10 @@ function createMockService(overrides: Partial<ITimelineService> = {}): ITimeline
     getConfig: async () => DEFAULT_TIMELINE_CONFIG,
     setConfig: async (_v, patch) => ({ ...DEFAULT_TIMELINE_CONFIG, ...patch }),
     importExport: async () => EMPTY_RESULT,
+    setGoogleKey: async () => {},
+    removeGoogleKey: async () => {},
+    getNamingStatus: () => ({ state: 'idle', done: 0, total: 0, failed: 0, filesChanged: 0 }),
+    startNaming: async () => ({ state: 'running', done: 0, total: 0, failed: 0, filesChanged: 0 }),
     ...overrides,
   }
 }
@@ -155,5 +160,64 @@ describe('timelineRoutes — import', () => {
     const res = await upload(app, '[]')
     expect(res.status).toBe(500)
     expect(JSON.stringify(await res.json())).not.toContain('secret')
+  })
+})
+
+describe('timelineRoutes — place names', () => {
+  const put = (app: Hono, body: unknown) => app.request(`/api/v1/vaults/${VAULT}/timeline/google-key`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+
+  it('stores a key and answers without it', async () => {
+    let seen = ''
+    const app = createTestApp(createMockService({
+      setGoogleKey: async (_v, key) => { seen = key },
+      getConfig: async () => ({ ...DEFAULT_TIMELINE_CONFIG, googleKeySet: true }),
+    }))
+    const res = await put(app, { key: 'KEY' })
+    expect(res.status).toBe(200)
+    expect(seen).toBe('KEY')
+    const text = await res.text()
+    expect(text).not.toContain('KEY"')
+    expect(JSON.parse(text)).toMatchObject({ googleKeySet: true })
+  })
+
+  it('refuses a missing, empty or unknown key field', async () => {
+    const app = createTestApp(createMockService())
+    expect((await put(app, {})).status).toBe(400)
+    expect((await put(app, { key: '' })).status).toBe(400)
+    expect((await put(app, { key: 'k', extra: 1 })).status).toBe(400)
+    expect((await put(app, { key: 'x'.repeat(500) })).status).toBe(400)
+  })
+
+  it('says why Google refuses the key', async () => {
+    const app = createTestApp(createMockService({ setGoogleKey: async () => { throw new TimelineConfigError('Der Schlüssel funktioniert nicht: (403)') } }))
+    const res = await put(app, { key: 'BAD' })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { message: string }).message).toContain('funktioniert nicht')
+  })
+
+  it('removes the key', async () => {
+    let removed = false
+    const app = createTestApp(createMockService({ removeGoogleKey: async () => { removed = true } }))
+    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/google-key`, { method: 'DELETE' })
+    expect(res.status).toBe(200)
+    expect(removed).toBe(true)
+  })
+
+  it('reads the naming status and starts a run with 202', async () => {
+    const app = createTestApp(createMockService())
+    const status = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`)
+    expect(await status.json()).toMatchObject({ state: 'idle' })
+    const start = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`, { method: 'POST' })
+    expect(start.status).toBe(202)
+    expect(await start.json()).toMatchObject({ state: 'running' })
+  })
+
+  it('says why a run cannot start', async () => {
+    const app = createTestApp(createMockService({ startNaming: async () => { throw new TimelineConfigError('Ortsnamen sind ausgeschaltet') } }))
+    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`, { method: 'POST' })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { message: string }).message).toBe('Ortsnamen sind ausgeschaltet')
   })
 })

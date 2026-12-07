@@ -332,6 +332,18 @@ export interface TimelineConfigInfo {
   targetFolder: string
   geocoder: 'none' | 'osm' | 'google'
   routes: boolean
+  /** Whether a Google Places key is stored. The key itself never comes back. */
+  googleKeySet: boolean
+}
+
+/** Progress of naming the places of a vault. */
+export interface TimelineNamingStatus {
+  state: 'idle' | 'running' | 'done' | 'error'
+  done: number
+  total: number
+  failed: number
+  filesChanged: number
+  error?: string
 }
 
 /** Outcome of a timeline import. */
@@ -1169,7 +1181,15 @@ export interface IApiClient {
   /** Timeline settings of a vault. */
   getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo>
   /** Change timeline settings (owner); returns the new settings. */
-  saveTimelineConfig(vaultId: string, patch: Partial<TimelineConfigInfo>): Promise<TimelineConfigInfo>
+  saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo>
+  /** Check a Google Places key and store it encrypted (owner). */
+  saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo>
+  /** Remove the stored Google Places key (owner). */
+  removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo>
+  /** Progress of naming places. */
+  getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
+  /** Start naming the unnamed places in the background. */
+  startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
   /** Upload a Google Maps `Timeline.json`; writes or merges one markdown file per day. */
   importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo>
 
@@ -1541,8 +1561,24 @@ export class ApiClient implements IApiClient {
     return this.request<TimelineConfigInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/config`)
   }
 
-  async saveTimelineConfig(vaultId: string, patch: Partial<TimelineConfigInfo>): Promise<TimelineConfigInfo> {
+  async saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo> {
     return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/config`, patch)
+  }
+
+  async saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/google-key`, { key })
+  }
+
+  async removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('DELETE', `/api/v1/vaults/${vaultId}/timeline/google-key`)
+  }
+
+  async getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('GET', `/api/v1/vaults/${vaultId}/timeline/names`)
+  }
+
+  async startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('POST', `/api/v1/vaults/${vaultId}/timeline/names`)
   }
 
   async importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo> {

@@ -103,6 +103,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Each call may reach a third-party geocoder (a key check, or a run of lookups).
+    name: 'timeline-naming',
+    methods: ['POST', 'PUT', 'DELETE'],
+    pattern: new RegExp(`^${V}/timeline/(?:google-key|names)$`),
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

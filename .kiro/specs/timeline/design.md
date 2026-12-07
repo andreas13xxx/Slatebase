@@ -130,8 +130,8 @@ interface IGeocoder {
   Nähe-Suche: `search` mit `viewbox` + `bounded=1`.
 - `GooglePlacesGeocoder`: Places API (New), `places:searchNearby` mit `locationRestriction` (Kreis, 30 m) und
   Feldmaske `places.displayName,places.formattedAddress`. Schlüssel im Header `X-Goog-Api-Key`, nicht in der URL.
-  Der Schlüssel kommt aus `KeychainService.get(vaultId, 'timeline-google-places-key')` bei jedem Lauf (nie im
-  Speicher gehalten, nie geloggt).
+  Der Schlüssel kommt aus dem Modul-Geheimnisspeicher (`timeline` / `google-places-key`) bei jedem Lauf (nie
+  länger gehalten, nie geloggt). Nicht der Vault-Schlüsselbund: den kann jedes Plugin lesen.
 - Beide über `shared/guarded-fetch.ts` (Host-Allowlist je Weiterleitung, Größenlimit, keine Anmeldedaten außer dem
   Google-Header). Neue Hosts: `nominatim.openstreetmap.org`, `places.googleapis.com`.
 - `GeocodeJob`: eine Warteschlange je Vault, Zustand `idle | running | done | error`, `done/total`, `lastError`.
@@ -146,10 +146,11 @@ interface IGeocoder {
 |---|---|---|---|
 | GET | `/vaults/:id/timeline/config` | lesen | Einstellungen (Schlüssel nur als `googleKeySet: boolean`) |
 | PUT | `/vaults/:id/timeline/config` | schreiben (Eigentümer) | Einstellungen speichern |
-| PUT | `/vaults/:id/timeline/google-key` | schreiben (Eigentümer) | Schlüssel in den Schlüsselbund, prüft ihn mit einer Testanfrage |
+| PUT | `/vaults/:id/timeline/google-key` | Eigentümer | Schlüssel prüfen (Testanfrage) und verschlüsselt speichern |
+| DELETE | `/vaults/:id/timeline/google-key` | Eigentümer | Schlüssel entfernen (Google-Wahl fällt auf `none`) |
 | POST | `/vaults/:id/timeline/import` | schreiben | Upload + Merge |
 | GET | `/vaults/:id/timeline/status` | lesen | Fortschritt der Benennung |
-| POST | `/vaults/:id/timeline/names` | schreiben | Benennung neu starten |
+| POST | `/vaults/:id/timeline/names` | schreiben | Benennung starten (202), läuft im Hintergrund |
 | GET | `/vaults/:id/timeline/nearby?lat&lon` | schreiben | Phase 5 |
 
 Feature-Guard `timeline` auf allen. Zod auf Params/Query/Body. Fehlerformat `{ code, message, timestamp }`.

@@ -176,7 +176,7 @@ describe('TimelineService', () => {
   describe('setConfig', () => {
     it('cleans the folder and keeps the other fields', async () => {
       const cfg = await service.setConfig(VAULT, { targetFolder: ' /Reisen/Verlauf/ ', routes: true })
-      expect(cfg).toEqual({ targetFolder: 'Reisen/Verlauf', geocoder: 'none', routes: true })
+      expect(cfg).toEqual({ targetFolder: 'Reisen/Verlauf', geocoder: 'none', routes: true, googleKeySet: false })
     })
 
     it.each(['', '..', 'a/../b', '.hidden', 'a/.git', 'a:b', 'x'.repeat(300)])('refuses the folder %j', async (folder) => {

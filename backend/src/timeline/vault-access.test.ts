@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import { TimelineConfigStore } from './config-store.js'
+import { PlaceCache } from './place-cache.js'
 import { createTimelineVaultAccess, MAX_DAY_FILE_BYTES } from './vault-access.js'
 import type { ITimelineVaultAccess } from './types.js'
 
@@ -104,5 +105,28 @@ describe('TimelineConfigStore', () => {
     await fs.mkdir(path.join(root, '.slatebase'), { recursive: true })
     await fs.writeFile(path.join(root, '.slatebase/timeline.json'), '{kaputt')
     expect((await new TimelineConfigStore(() => root, logger).get(VAULT)).targetFolder).toBe('Timeline')
+  })
+})
+
+describe('PlaceCache', () => {
+  let root: string
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'timeline-places-'))
+  })
+
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  it('keeps names, including an empty one, across instances', async () => {
+    await new PlaceCache(() => root, logger).merge(VAULT, { 'osm:50.1000,8.5000': 'Café', 'osm:1.0000,2.0000': '' })
+    expect(await new PlaceCache(() => root, logger).load(VAULT)).toEqual({ 'osm:50.1000,8.5000': 'Café', 'osm:1.0000,2.0000': '' })
+  })
+
+  it('drops entries with an unknown key shape or a non-text value', async () => {
+    await fs.mkdir(path.join(root, '.slatebase'), { recursive: true })
+    await fs.writeFile(path.join(root, '.slatebase/timeline-places.json'), JSON.stringify({ 'osm:1.0000,2.0000': 'ok', '../x': 'bad', 'osm:3.0000,4.0000': 5 }))
+    expect(await new PlaceCache(() => root, logger).load(VAULT)).toEqual({ 'osm:1.0000,2.0000': 'ok' })
   })
 })

@@ -23,8 +23,12 @@ const RESULT: TimelineImportResultInfo = {
 
 function createApi() {
   return {
-    getTimelineConfig: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false })),
-    saveTimelineConfig: vi.fn(async (_v: string, patch: object) => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, ...patch })),
+    getTimelineConfig: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
+    saveTimelineConfig: vi.fn(async (_v: string, patch: object) => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false, ...patch })),
+    saveTimelineGoogleKey: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: true })),
+    removeTimelineGoogleKey: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
+    getTimelineNaming: vi.fn(async () => ({ state: 'idle' as const, done: 0, total: 0, failed: 0, filesChanged: 0 })),
+    startTimelineNaming: vi.fn(async () => ({ state: 'running' as const, done: 1, total: 5, failed: 0, filesChanged: 0 })),
     importTimeline: vi.fn(async () => RESULT),
     fetchVaultTree: vi.fn(async () => ({ name: 'My Vault', path: '', type: 'directory', children: [] })),
   }
@@ -115,6 +119,63 @@ describe('TimelineSection', () => {
     pickFile()
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('JSON-Liste')
+  })
+
+  it('chooses a service at once and warns that coordinates leave the server', async () => {
+    const api = createApi()
+    renderSection(api)
+    const select = (await screen.findByLabelText('Dienst')) as HTMLSelectElement
+    await waitFor(() => expect(select).toBeEnabled())
+    expect(screen.getByText(/Koordinaten deiner Aufenthaltsorte an Dritte/)).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'osm' } })
+    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith('v1', { geocoder: 'osm' }))
+  })
+
+  it('shows the reason when Google refuses the key and clears nothing it did not store', async () => {
+    const api = createApi()
+    api.saveTimelineGoogleKey.mockRejectedValueOnce(new Error('Der Schlüssel funktioniert nicht: (403)'))
+    renderSection(api)
+    const field = (await screen.findByLabelText('Google-Schlüssel')) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'BAD-KEY' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Schlüssel prüfen und speichern' }))
+    expect(await screen.findByText(/funktioniert nicht/)).toBeInTheDocument()
+    expect(field.value).toBe('BAD-KEY')
+  })
+
+  it('stores a key, empties the field and never shows the key back', async () => {
+    const api = createApi()
+    renderSection(api)
+    const field = (await screen.findByLabelText('Google-Schlüssel')) as HTMLInputElement
+    fireEvent.change(field, { target: { value: ' GOOD ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Schlüssel prüfen und speichern' }))
+    await waitFor(() => expect(api.saveTimelineGoogleKey).toHaveBeenCalledWith('v1', 'GOOD'))
+    await waitFor(() => expect(field.value).toBe(''))
+    expect(await screen.findByText('Ein Schlüssel ist gespeichert.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Schlüssel entfernen' })).toBeInTheDocument()
+  })
+
+  it('hides the key field from a writer who is not the owner', async () => {
+    renderSection(createApi(), 'write')
+    await screen.findByLabelText('Dienst')
+    expect(screen.queryByLabelText('Google-Schlüssel')).toBeNull()
+    expect(screen.getByLabelText('Dienst')).toBeDisabled()
+  })
+
+  it('starts naming and shows the progress', async () => {
+    const api = createApi()
+    api.getTimelineConfig.mockResolvedValue({ targetFolder: 'Timeline', geocoder: 'osm' as never, routes: false, googleKeySet: false } as never)
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: 'Fehlende Namen jetzt ergänzen' }))
+    await waitFor(() => expect(api.startTimelineNaming).toHaveBeenCalledWith('v1'))
+    expect(await screen.findByText('Namen werden ergänzt: 1 von 5')).toBeInTheDocument()
+  })
+
+  it('tells why a run stopped', async () => {
+    const api = createApi()
+    api.getTimelineNaming.mockResolvedValue({ state: 'error' as never, done: 2, total: 9, failed: 1, filesChanged: 1, error: 'Limit erreicht' } as never)
+    renderSection(api)
+    expect(await screen.findByText('Der Lauf wurde beendet: Limit erreicht')).toBeInTheDocument()
+    expect(screen.getByText(/1 Orte konnten diesmal nicht abgefragt werden/)).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

@@ -33,4 +33,9 @@ export const updateTimelineConfigSchema = z.strictObject({
   routes: z.boolean().optional(),
 })
 
+/** Body of the key upload. The length is checked again by the service. */
+export const googleKeyBodySchema = z.strictObject({
+  key: z.string().min(1, 'Der Schlüssel fehlt').max(400, 'Der Schlüssel ist zu lang'),
+})
+
 export type UpdateTimelineConfigInput = z.infer<typeof updateTimelineConfigSchema>

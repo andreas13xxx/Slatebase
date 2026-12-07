@@ -3,6 +3,7 @@ import {
   TimelineFormatError, TimelineDayUnreadableError,
   parseGoogleTimeline, parseGeo, parseDay, renderDay, emptyDay, mergeEntries, groupByDay, entryKey,
   sanitizeLabel, buildGeoJson, renderOverview, summarizeDay, toZoned, renderLeafletBlock,
+  applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry,
 } from './index.js'
 import type { TimelineEntry } from './index.js'
 
@@ -270,5 +271,119 @@ describe('geojson and overview', () => {
     expect(md).toContain('| 🚗 Auto | 10.4 km |')
     expect(md).toContain('[[Timeline/2026-09-01|Di, 01.09.2026]]')
     expect(renderOverview([], (d) => d)).toContain('Noch keine Tage')
+  })
+})
+
+describe('naming places', () => {
+  function day() {
+    const d = emptyDay('2026-09-01')
+    d.entries = sample()
+    return renderDay(d)
+  }
+
+  it('names only stays that want a name, never home or work', () => {
+    const entries = parseDay(day()).entries
+    const names: string[] = []
+    const changed = applyNames(entries, (k) => { names.push(k); return 'Café Luise (Hauptstr. 1, Frankfurt)' })
+    expect(changed).toBe(1)
+    expect(names).toEqual([placeKey({ lat: 50.06665, lon: 8.49109 })])
+    expect(entries.find((e) => e.semantic === 'home')?.name).toBe('')
+  })
+
+  it('writes the name, keeps the row unmarked and survives a read', () => {
+    const parsed = parseDay(day())
+    applyNames(parsed.entries, () => 'Café Luise')
+    const md = renderDay(parsed)
+    expect(md).toContain('| 📍 Café Luise |')
+    expect(md).not.toContain('Café Luise ✎')
+    expect(renderDay(parseDay(md))).toBe(md)
+    expect(parseDay(md).entries.some((e) => needsName(e))).toBe(false)
+  })
+
+  it('does not rename a row a person changed or a place without an answer', () => {
+    const parsed = parseDay(day().replace('📍 Ort', '📍 Bei Oma ✎'))
+    expect(applyNames(parsed.entries, () => 'Anderer Name')).toBe(0)
+    const fresh = parseDay(day())
+    expect(applyNames(fresh.entries, () => undefined)).toBe(0)
+  })
+
+  it('cleans a name that would break the file', () => {
+    const parsed = parseDay(day())
+    applyNames(parsed.entries, () => 'Laden | <!--tl:v,x--> [x](y)')
+    expect(parseDay(renderDay(parsed)).entries).toHaveLength(3)
+  })
+})
+
+describe('editing a day', () => {
+  function entries() {
+    const d = emptyDay('2026-09-01')
+    d.entries = sample()
+    return parseDay(renderDay(d))
+  }
+
+  it('changes the name of a stay and marks the row', () => {
+    const parsed = entries()
+    const visit = parsed.entries.find((e) => e.kind === 'visit' && e.semantic === 'other')
+    expect(patchEntry(visit as TimelineEntry, { name: 'Bei Oma' })).toBe(true)
+    const md = renderDay(parsed)
+    expect(md).toContain('📍 Bei Oma ✎')
+    expect(parseDay(md).entries.find((e) => e.name === 'Bei Oma')?.edited).toBe(true)
+  })
+
+  it('moves a stay to another point', () => {
+    const parsed = entries()
+    const visit = parsed.entries.find((e) => e.kind === 'visit' && e.semantic === 'other') as TimelineEntry
+    patchEntry(visit, { point: { lat: 48.1, lon: 11.5 } })
+    expect(renderDay(parsed)).toContain('marker: default, 48.100000, 11.500000')
+  })
+
+  it('changes the means of transport of a trip', () => {
+    const parsed = entries()
+    const trip = parsed.entries.find((e) => e.kind === 'trip') as TimelineEntry
+    expect(patchEntry(trip, { mode: 'train' })).toBe(true)
+    expect(renderDay(parsed)).toContain('🚆 Zug ✎')
+  })
+
+  it('refuses a patch that does not fit the entry', () => {
+    const parsed = entries()
+    const trip = parsed.entries.find((e) => e.kind === 'trip') as TimelineEntry
+    const visit = parsed.entries.find((e) => e.kind === 'visit') as TimelineEntry
+    expect(patchEntry(trip, { name: 'x' })).toBe(false)
+    expect(patchEntry(visit, { mode: 'car' })).toBe(false)
+    expect(trip.edited).toBe(false)
+  })
+
+  it('removes an entry and leaves a tombstone an import respects', () => {
+    const parsed = entries()
+    const trip = parsed.entries.find((e) => e.kind === 'trip') as TimelineEntry
+    const key = entryKey(trip)
+    expect(removeEntry(parsed, key)).toBe(true)
+    expect(removeEntry(parsed, key)).toBe(false)
+    const md = renderDay(parsed)
+    expect(md).toContain(`<!--tl:deleted ${key}-->`)
+    const again = parseDay(md)
+    expect(again.entries).toHaveLength(2)
+    expect(mergeEntries(again.entries, sample(), again.tombstones).added).toBe(0)
+  })
+
+  it('builds an entry typed by hand', () => {
+    const visit = buildEntry('2026-09-01', { kind: 'visit', startTime: '08:00', endTime: '09:30', name: 'Frühstück', point: { lat: 50, lon: 8 } })
+    expect(typeof visit).toBe('object')
+    const parsed = entries()
+    parsed.entries.push(visit as TimelineEntry)
+    const md = renderDay(parsed)
+    expect(md).toContain('| 08:00–09:30 | 📍 Frühstück ✎ | 1 Std 30 Min |')
+    expect(parseDay(md).entries.some((e) => e.name === 'Frühstück' && e.edited)).toBe(true)
+  })
+
+  it('builds a trip over midnight and says why bad data does not work', () => {
+    const trip = buildEntry('2026-09-01', {
+      kind: 'trip', startTime: '23:00', endTime: '01:00', endNextDay: true, mode: 'bus', from: { lat: 1, lon: 2 }, to: { lat: 3, lon: 4 }, distanceM: 5000,
+    }) as TimelineEntry
+    expect(trip.endMs - trip.startMs).toBe(2 * 3600000)
+    expect(buildEntry('2026-09-01', { kind: 'visit', startTime: '8:00', endTime: '09:00', point: { lat: 1, lon: 2 } })).toMatch(/HH:mm/)
+    expect(buildEntry('2026-09-01', { kind: 'visit', startTime: '10:00', endTime: '09:00', point: { lat: 1, lon: 2 } })).toMatch(/Ende/)
+    expect(buildEntry('2026-09-01', { kind: 'visit', startTime: '08:00', endTime: '09:00' })).toMatch(/Ort/)
+    expect(buildEntry('2026-09-01', { kind: 'trip', startTime: '08:00', endTime: '09:00' })).toMatch(/Start und Ziel/)
   })
 })

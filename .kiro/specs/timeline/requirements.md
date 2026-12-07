@@ -14,7 +14,7 @@ und eine Karte über das Leaflet-Plugin zeigt.
 | Zielordner | pro Vault einstellbar, Standard `Timeline` |
 | Quelle der Wahrheit | Die Markdown-Dateien. Es gibt keine zweite Datenbank. Bearbeiten und Zusammenführen lesen und schreiben dieselben Dateien |
 | Ortsnamen | Wahl pro Vault: **keine** (Standard), **OpenStreetMap** (Nominatim), **Google Places** |
-| Google-Schlüssel | im Vault-Schlüsselbund (`keychain/`), nie in einer Vault-Datei, nie in einer Antwort |
+| Google-Schlüssel | verschlüsselt im Modul-Geheimnisspeicher (`module-secrets/<vault>/timeline/`), **nicht** im Vault-Schlüsselbund: der Schlüsselbund ist für alle Plugins des Vaults lesbar. Nie in einer Vault-Datei, nie in einer Antwort |
 | Datenschutz | Ortsnamen schicken Koordinaten an Dritte. Standard ist „keine“. Die Einstellungen warnen vor dem Einschalten |
 | Zuhause/Arbeit | Orte, die Google als `Home` oder `Work` markiert, werden **nie** abgefragt |
 | Karte | Leaflet-Plugin. Marker als `leaflet`-Block, Routen als `.geojson` neben der Tagesdatei |
@@ -73,7 +73,7 @@ und eine Karte über das Leaflet-Plugin zeigt.
     Fortschritt (n von m) und Fehler. Die Dateien werden zeilenweise aktualisiert und melden `vault:change`.
 4.4 OpenStreetMap: höchstens 1 Anfrage pro Sekunde, `User-Agent` mit Slatebase-Namen und Version, nur
     `nominatim.openstreetmap.org`, ohne Anmeldedaten.
-4.5 Google Places: der Schlüssel liegt im Schlüsselbund unter `timeline-google-places-key`. Fehlt er, ist die Wahl
+4.5 Google Places: der Schlüssel liegt im Modul-Geheimnisspeicher (`timeline` / `google-places-key`), nicht im Vault-Schlüsselbund. Fehlt er, ist die Wahl
     `google` nicht speicherbar. Ein Test-Aufruf prüft den Schlüssel beim Speichern.
 4.6 Ergebnisse werden je Vault zwischengespeichert (Koordinate auf 4 Stellen gerundet, rund 11 m). Ein Ort wird nie
     zweimal abgefragt.
@@ -116,5 +116,5 @@ und eine Karte über das Leaflet-Plugin zeigt.
   aus dem Vault zeigen.
 - Der Upload wird als Daten behandelt: keine Auswertung von Feldern als Pfad oder Befehl, Beschriftungen werden für
   Markdown und das `leaflet`-Blockformat maskiert (`|`, Zeilenumbruch, Backticks).
-- Der Google-Schlüssel erscheint in keinem Log und keiner Antwort.
+- Der Google-Schlüssel erscheint in keinem Log und keiner Antwort. Er geht als Header (nicht in der URL) zu `places.googleapis.com`, die Anfrage folgt keiner Weiterleitung.
 - Externe Antworten (Namen) gelten als nicht vertrauenswürdig und werden gekürzt (120 Zeichen) und maskiert.

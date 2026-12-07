@@ -20,12 +20,12 @@ Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
 
 ## Phase 3 — Ortsnamen
 
-- [ ] 3.1 `IGeocoder`, Nominatim, Google Places über `guarded-fetch.ts`, Hosts in der Allowlist
-- [ ] 3.2 `PlaceCache`, `GeocodeJob`, Status, Neustart-Route
-- [ ] 3.3 Schlüsselbund: `PUT google-key` mit Testanfrage, Schlüssel nie in Antwort oder Log
-- [ ] 3.4 Home/Work werden nicht abgefragt (Test)
-- [ ] 3.5 Frontend: Dienstwahl, Warnung, Schlüsselfeld (write-only), Fortschrittsanzeige
-- [ ] 3.6 Tests mit Mock-Geocoder (`createMock*`), Rate-Limit, Fehlerpfade (Netz, Limit, Schlüssel)
+- [x] 3.1 `IGeocoder`, Nominatim, Google Places über `guarded-fetch.ts`, Hosts in der Allowlist
+- [x] 3.2 `PlaceCache`, `GeocodeJob`, Status, Neustart-Route
+- [x] 3.3 Schlüssel im Modul-Geheimnisspeicher (nicht im Vault-Schlüsselbund, den Plugins lesen können): `PUT google-key` mit Testanfrage, Schlüssel nie in Antwort oder Log
+- [x] 3.4 Home/Work werden nicht abgefragt (Test)
+- [x] 3.5 Frontend: Dienstwahl, Warnung, Schlüsselfeld (write-only), Fortschrittsanzeige
+- [x] 3.6 Tests mit Mock-Geocoder (`createMock*`), Rate-Limit, Fehlerpfade (Netz, Limit, Schlüssel)
 
 ## Phase 4 — Karte
 

@@ -117,7 +117,8 @@ import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
 import { KeychainService } from './keychain/index.js'
-import { TimelineService, TimelineConfigStore, createTimelineVaultAccess } from './timeline/index.js'
+import { TimelineService, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
+import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService } from './obsidian-config/index.js'
@@ -1274,6 +1275,24 @@ const timelineService = new TimelineService(
         logger.warn('Failed to publish timeline vault change', { vaultId, error: String(error) })
       })
     },
+    // Names were written by a background run: no client knows about it, so nobody is left out.
+    namesApplied: (vaultId, folder) => {
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        eventBus.publish({
+          type: 'vault:change',
+          payload: { vaultId, action: 'saved', path: `${folder}/`, userId: 'timeline', username: 'Timeline' },
+          target: { kind: 'users', userIds },
+        })
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish timeline vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+  {
+    cache: new PlaceCache((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger),
+    secrets: createTimelineSecrets(moduleSecretStore),
+    createGeocoder: (kind, apiKey) => createGeocoder(kind, apiKey, `Slatebase/${getVersion()}`),
+    onError: (vaultId, error) => { logger.error('Timeline place naming failed', { vaultId, error: String(error) }) },
   },
 )
 app.route('/api/v1', createTimelineRoutes({ service: timelineService, logger }))
@@ -1500,6 +1519,11 @@ vaultController.setVaultDeletionHook({
     pluginStore.deleteAllForVault(vaultId).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Plugin cleanup failed after vault deletion', { vaultId, error: message })
+    })
+
+    // The timeline's Google key lives outside the keychain; drop it too (fire-and-forget)
+    moduleSecretStore.deleteAll(vaultId, TIMELINE_SECRET_MODULE_ID).catch((error: unknown) => {
+      logger.error('Timeline secret cleanup failed after vault deletion', { vaultId, error: String(error) })
     })
 
     // Clean up the vault's keychain entries (fire-and-forget)

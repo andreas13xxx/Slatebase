@@ -19,6 +19,7 @@ import {
   MAX_IMPORT_BYTES,
   TimelineConfigError,
   TimelineTooManyDaysError,
+  googleKeyBodySchema,
   timelineVaultIdParamSchema,
   updateTimelineConfigSchema,
 } from '../timeline/index.js'
@@ -96,6 +97,54 @@ export function createTimelineRoutes(deps: TimelineRoutesDeps): Hono {
       return c.json(await service.setConfig(id.vaultId, patch), 200)
     } catch (error) {
       return handleError(c, error, 'save config of', id.vaultId)
+    }
+  })
+
+  app.put('/vaults/:vaultId/timeline/google-key', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Der Body ist kein gültiges JSON'), 400)
+    }
+    const parsed = googleKeyBodySchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültiger Schlüssel'), 400)
+    }
+    try {
+      await service.setGoogleKey(id.vaultId, parsed.data.key)
+      return c.json(await service.getConfig(id.vaultId), 200)
+    } catch (error) {
+      return handleError(c, error, 'save key of', id.vaultId)
+    }
+  })
+
+  app.delete('/vaults/:vaultId/timeline/google-key', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      await service.removeGoogleKey(id.vaultId)
+      return c.json(await service.getConfig(id.vaultId), 200)
+    } catch (error) {
+      return handleError(c, error, 'remove key of', id.vaultId)
+    }
+  })
+
+  app.get('/vaults/:vaultId/timeline/names', (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    return c.json(service.getNamingStatus(id.vaultId), 200)
+  })
+
+  app.post('/vaults/:vaultId/timeline/names', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      return c.json(await service.startNaming(id.vaultId), 202)
+    } catch (error) {
+      return handleError(c, error, 'start naming of', id.vaultId)
     }
   })
 

@@ -9,7 +9,7 @@
  * @module timeline/day-file
  */
 import { MODE_ICON, MODE_LABEL, modeFromCell } from './modes.js'
-import type { MergeResult, ParsedDay, TimelineEntry, TimelinePoint } from './types.js'
+import type { MergeResult, ParsedDay, TimelineEntry, TimelineEntryKind, TimelineMode, TimelinePoint } from './types.js'
 import { toZoned } from './zone.js'
 
 /** Thrown when a day file has no table Slatebase can manage. The file is then left untouched. */
@@ -332,4 +332,116 @@ export function groupByDay(entries: TimelineEntry[]): Map<string, TimelineEntry[
     else map.set(date, [e])
   }
   return map
+}
+
+// ─── Changing a day ─────────────────────────────────────────────────────────
+
+/** Rounds a point to about 11 m, the grain at which a place name is looked up and cached. */
+export function placeKey(p: TimelinePoint): string {
+  return `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`
+}
+
+/** True for a stay that still wants a name: another place than home or work, not named, not changed by hand. */
+export function needsName(e: TimelineEntry): boolean {
+  return e.kind === 'visit' && e.semantic === 'other' && !e.name && !e.edited && e.point !== undefined
+}
+
+/**
+ * Gives unnamed stays the name `lookup` has for their place. Rows changed by hand, home and work
+ * are left alone, and a naming does not count as a change by hand. Returns how many rows changed.
+ */
+export function applyNames(entries: TimelineEntry[], lookup: (key: string) => string | undefined): number {
+  let changed = 0
+  for (const e of entries) {
+    if (!needsName(e) || !e.point) continue
+    const name = lookup(placeKey(e.point))
+    if (!name) continue
+    const clean = sanitizeLabel(name)
+    if (!clean) continue
+    e.name = clean
+    delete e.raw
+    changed += 1
+  }
+  return changed
+}
+
+/** Edits a person can make to one entry. */
+export interface EntryPatch {
+  name?: string
+  point?: TimelinePoint
+  mode?: TimelineMode
+}
+
+/** Applies an edit. The row is written again from data and marked `✎`. Returns false if the patch does not fit the entry. */
+export function patchEntry(entry: TimelineEntry, patch: EntryPatch): boolean {
+  if (entry.kind === 'visit') {
+    if (patch.mode !== undefined) return false
+    if (patch.name !== undefined) entry.name = sanitizeLabel(patch.name)
+    if (patch.point !== undefined) entry.point = patch.point
+  } else {
+    if (patch.name !== undefined || patch.point !== undefined) return false
+    if (patch.mode !== undefined) entry.mode = patch.mode
+  }
+  entry.edited = true
+  delete entry.raw
+  return true
+}
+
+/** Removes the entry with `key` and leaves a tombstone, so an import does not bring it back. Returns false if there is none. */
+export function removeEntry(day: ParsedDay, key: string): boolean {
+  const at = day.entries.findIndex((e) => entryKey(e) === key)
+  if (at < 0) return false
+  day.entries.splice(at, 1)
+  if (!day.tombstones.includes(key)) day.tombstones.push(key)
+  return true
+}
+
+/** The data of a new entry a person adds by hand. */
+export interface NewEntry {
+  kind: TimelineEntryKind
+  /** Local `HH:mm` of the start and of the end (the end may be on the next day with `endNextDay`). */
+  startTime: string
+  endTime: string
+  endNextDay?: boolean
+  name?: string
+  point?: TimelinePoint
+  mode?: TimelineMode
+  from?: TimelinePoint
+  to?: TimelinePoint
+  distanceM?: number
+}
+
+function localToMs(date: string, time: string, offset: string): number {
+  return Date.parse(`${date}T${time}:00${offset}`)
+}
+
+/**
+ * Builds an entry for `date` from what a person typed. Returns a reason string if the data is not usable.
+ * The offset is the one the zone has at noon of that day.
+ */
+export function buildEntry(date: string, data: NewEntry): TimelineEntry | string {
+  if (!/^\d{2}:\d{2}$/.test(data.startTime) || !/^\d{2}:\d{2}$/.test(data.endTime)) return 'Die Zeit muss die Form HH:mm haben.'
+  const offset = toZoned(Date.parse(`${date}T12:00:00Z`)).iso.slice(-6)
+  const startMs = localToMs(date, data.startTime, offset)
+  let endMs = localToMs(date, data.endTime, offset)
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 'Die Zeit ist ungültig.'
+  if (data.endNextDay) endMs += 86400000
+  if (endMs < startMs) return 'Das Ende liegt vor dem Beginn.'
+  const s = toZoned(startMs)
+  const entry: TimelineEntry = {
+    kind: data.kind, start: s.iso, end: toZoned(endMs).iso, startMs, endMs, sortKey: s.time, edited: true,
+  }
+  if (data.kind === 'visit') {
+    if (!data.point) return 'Ein Aufenthalt braucht einen Ort auf der Karte.'
+    entry.point = data.point
+    entry.semantic = 'other'
+    entry.name = sanitizeLabel(data.name ?? '')
+  } else {
+    if (!data.from || !data.to) return 'Eine Fahrt braucht Start und Ziel.'
+    entry.from = data.from
+    entry.to = data.to
+    entry.mode = data.mode ?? 'other'
+    entry.distanceM = data.distanceM !== undefined && data.distanceM >= 0 ? data.distanceM : 0
+  }
+  return entry
 }

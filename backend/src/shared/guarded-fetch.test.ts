@@ -14,6 +14,13 @@ function handler(req: IncomingMessage, res: ServerResponse): void {
   if (url === '/ok') {
     res.writeHead(200, { 'Content-Type': 'text/plain' })
     res.end('hello')
+  } else if (url === '/echo') {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'X-Method': req.method ?? '' })
+      res.end(Buffer.concat(chunks))
+    })
   } else if (url === '/missing') {
     res.writeHead(404)
     res.end('nope')
@@ -145,5 +152,21 @@ describe('guardedFetch', () => {
     expect(headers?.['cookie']).toBeUndefined()
     expect(headers?.['user-agent']).toBe('Test/1.0')
     expect(headers?.['accept']).toBe('application/json')
+  })
+
+  it('sends a POST body and the headers the caller names', async () => {
+    seenHeaders.length = 0
+    const r = await guardedFetch(`${base}/echo`, { ...options, method: 'POST', body: '{"a":1}', headers: { 'X-Api-Key': 'k1' } })
+    expect(r.headers.get('x-method')).toBe('POST')
+    expect(r.body.toString()).toBe('{"a":1}')
+    expect(seenHeaders[0]?.['x-api-key']).toBe('k1')
+    expect(seenHeaders[0]?.['authorization']).toBeUndefined()
+  })
+
+  it('does not follow a redirect when the caller sent its own headers', async () => {
+    seenHeaders.length = 0
+    const err = await failureOf(guardedFetch(`${base}/redirect-ok`, { ...options, headers: { 'X-Api-Key': 'k1' } }))
+    expect(err.kind).toBe('too-many-redirects')
+    expect(seenHeaders).toHaveLength(1)
   })
 })
