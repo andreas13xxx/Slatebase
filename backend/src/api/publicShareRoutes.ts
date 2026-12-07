@@ -421,6 +421,7 @@ export function createPublicShareReaderRoutes(deps: PublicShareReaderDependencie
       }
       const range = parseByteRange(c.req.header('Range'), asset.size)
       if (range === 'unsatisfiable') {
+        await asset.close()
         return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${asset.size}` } })
       }
       // Only the requested bytes are read from disk, so a Range request never loads the whole file.

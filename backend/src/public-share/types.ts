@@ -106,8 +106,13 @@ export interface PublicAsset {
   /** Size of the file in bytes. */
   size: number
   contentType: string
-  /** Streams the file, or only the inclusive byte range, without loading it into memory. */
+  /**
+   * Streams the file, or only the inclusive byte range, without loading it into memory. Call it at
+   * most once; the stream releases the file when it ends or is destroyed.
+   */
   stream(range?: ByteRange): Readable
+  /** Releases the file without streaming it (e.g. for a 416 answer). No-op after `stream`. */
+  close(): Promise<void>
 }
 
 /** One embed that a link would include, for the sharing dialog preview. */
@@ -136,10 +141,16 @@ export interface ByteRange {
   end: number
 }
 
-/** A readable binary file; nothing is read until `stream` is called. */
+/**
+ * An opened binary file; nothing is read until `stream` is called. The caller must either call
+ * `stream` once or `close`, or the file stays open.
+ */
 export interface PublicBinary {
   size: number
+  /** Streams the file or the inclusive range; at most once. */
   stream(range?: ByteRange): Readable
+  /** Releases the file without streaming it. No-op after `stream`. */
+  close(): Promise<void>
 }
 
 /** Limits applied while resolving embeds. */

@@ -69,11 +69,11 @@ export interface IPublicShareService {
   requiresPassword(token: string): Promise<boolean>
   /**
    * Opaque value that changes whenever the link's password is set, changed or removed, or `null` if
-   * the token is not live or has no password. Callers bind an "unlocked" cookie to it so that a
+   * the token is not live, its creator may no longer publish from the vault, or it has no password. Callers bind an "unlocked" cookie to it so that a
    * password change invalidates earlier unlocks.
    */
   unlockVersion(token: string): Promise<string | null>
-  /** Checks a password for a live link. Unknown/expired tokens yield `false`. */
+  /** Checks a password for a live link. Unknown/expired tokens and unauthorized creators yield `false`. */
   verifyPassword(token: string, password: string): Promise<boolean>
   /** Rendered view of the shared note with its embeds (live state, resolved per call). */
   getNote(token: string, credentials?: PublicShareCredentials): Promise<PublicNoteView>
@@ -103,6 +103,31 @@ export interface PublicShareServiceDeps {
   now?: () => Date
   /** Token generator, injectable for tests. */
   generateToken?: () => string
+}
+
+/** What {@link createCreatorAuthorizer} needs from the application. */
+export interface CreatorAuthorizerDeps {
+  /** Resolves if the user may write to the vault; rejects otherwise (also for an unknown vault). */
+  checkWriteAccess(vaultId: string, userId: string): Promise<void>
+  /** True while the user account still exists. */
+  userExists(userId: string): Promise<boolean>
+}
+
+/**
+ * Builds {@link PublicShareServiceDeps.isCreatorAuthorized}: the creator must still exist and still
+ * have write access to the vault. A deleted account's vault shares are not removed, so write access
+ * alone would keep its links public. Fails closed on any error.
+ */
+export function createCreatorAuthorizer(deps: CreatorAuthorizerDeps): (vaultId: string, userId: string) => Promise<boolean> {
+  return async (vaultId, userId) => {
+    try {
+      if (!(await deps.userExists(userId))) return false
+      await deps.checkWriteAccess(vaultId, userId)
+      return true
+    } catch {
+      return false
+    }
+  }
 }
 
 export function hashToken(token: string): string {
@@ -207,9 +232,10 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     return share
   }
 
-  async function authorize(token: string, credentials: PublicShareCredentials | undefined): Promise<PublicShare> {
+  /** A live share whose creator may still publish from its vault, else `null`. */
+  async function findServable(token: string): Promise<PublicShare | null> {
     const share = await findLive(token)
-    if (share === null) throw new PublicShareNotFoundError()
+    if (share === null) return null
     // A link outlives neither its vault nor its creator's write access.
     if (deps.isCreatorAuthorized !== undefined) {
       let allowed: boolean
@@ -218,8 +244,14 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       } catch {
         allowed = false
       }
-      if (!allowed) throw new PublicShareNotFoundError()
+      if (!allowed) return null
     }
+    return share
+  }
+
+  async function authorize(token: string, credentials: PublicShareCredentials | undefined): Promise<PublicShare> {
+    const share = await findServable(token)
+    if (share === null) throw new PublicShareNotFoundError()
     if (share.passwordHash !== undefined && credentials?.unlocked !== true) {
       if (credentials?.password === undefined || !(await checkPassword(credentials.password, share.passwordHash))) {
         throw new PublicSharePasswordRequiredError()
@@ -381,12 +413,13 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     },
 
     async unlockVersion(token) {
-      const share = await findLive(token)
+      // Same gate as content reads: a dead link must not act as an existence or password oracle.
+      const share = await findServable(token)
       return share?.passwordHash === undefined ? null : (share.unlockVersion ?? share.id)
     },
 
     async verifyPassword(token, password) {
-      const share = await findLive(token)
+      const share = await findServable(token)
       if (share?.passwordHash === undefined) return false
       return checkPassword(password, share.passwordHash)
     },
@@ -410,7 +443,7 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       if (embed?.kind !== 'asset') throw new PublicShareNotFoundError()
       const binary = await vault.openBinary(share.vaultId, embed.path)
       if (binary === null) throw new PublicShareNotFoundError()
-      return { size: binary.size, contentType: embed.contentType, stream: binary.stream }
+      return { size: binary.size, contentType: embed.contentType, stream: binary.stream, close: binary.close }
     },
 
     async previewEmbeds(vaultId, filePath) {

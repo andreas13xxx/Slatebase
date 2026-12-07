@@ -112,7 +112,7 @@ import { isAllowedOrigin, resolveRelyingParty, resolveMailBaseUrl } from './acco
 import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
-import { createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
+import { createCreatorAuthorizer, createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
 import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
@@ -313,14 +313,10 @@ const publicShareService = createPublicShareService({
     getVaultRoot: (vaultId) => vaultManager.getVault(vaultId)?.info.path ?? null,
     logger,
   }),
-  isCreatorAuthorized: async (vaultId, userId) => {
-    try {
-      await vaultAccessControl.checkWriteAccess(vaultId, userId)
-      return true
-    } catch {
-      return false
-    }
-  },
+  isCreatorAuthorized: createCreatorAuthorizer({
+    checkWriteAccess: (vaultId, userId) => vaultAccessControl.checkWriteAccess(vaultId, userId),
+    userExists: async (userId) => (await userRepository.findById(userId)) !== null,
+  }),
 })
 
 // 4a. Welcome Vault Service (wires onUserCreated callback)

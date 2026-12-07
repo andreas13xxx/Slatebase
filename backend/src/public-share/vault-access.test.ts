@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ILogger } from '../logger/index.js'
 import { VaultReader, validateFilePath } from '../vault/index.js'
-import { createPublicShareVaultAccess } from './vault-access.js'
+import { MAX_PUBLIC_ASSET_BYTES, createPublicShareVaultAccess } from './vault-access.js'
 
 const logger: ILogger = { debug() {}, info() {}, warn() {}, error() {} }
 
@@ -64,7 +64,49 @@ describe('createPublicShareVaultAccess', () => {
     expect(binary?.size).toBe(3)
     expect(await collect(binary!.stream())).toEqual(Buffer.from([1, 2, 3]))
     // A range reads only those bytes (inclusive end).
-    expect(await collect(binary!.stream({ start: 1, end: 1 }))).toEqual(Buffer.from([2]))
+    const ranged = await access.openBinary('v1', 'pic.png')
+    expect(await collect(ranged!.stream({ start: 1, end: 1 }))).toEqual(Buffer.from([2]))
+    // Each opened file streams once.
+    expect(() => ranged!.stream()).toThrow()
+  })
+
+  it('serves an empty file', async () => {
+    await fs.writeFile(path.join(root, 'empty.png'), '')
+    const binary = await createAccess().openBinary('v1', 'empty.png')
+    expect(binary?.size).toBe(0)
+    expect(await collect(binary!.stream())).toEqual(Buffer.alloc(0))
+  })
+
+  it('refuses files above MAX_PUBLIC_ASSET_BYTES and serves one at the limit', async () => {
+    // Sparse files: no real 50 MB written.
+    await fs.writeFile(path.join(root, 'max.bin'), '')
+    await fs.truncate(path.join(root, 'max.bin'), MAX_PUBLIC_ASSET_BYTES)
+    await fs.writeFile(path.join(root, 'big.bin'), '')
+    await fs.truncate(path.join(root, 'big.bin'), MAX_PUBLIC_ASSET_BYTES + 1)
+    const access = createAccess()
+    const max = await access.openBinary('v1', 'max.bin')
+    expect(max?.size).toBe(MAX_PUBLIC_ASSET_BYTES)
+    await max!.close()
+    expect(await access.openBinary('v1', 'big.bin')).toBeNull()
+  })
+
+  it('never streams more than the size it announced, even if the file grows (B2)', async () => {
+    const binary = await createAccess().openBinary('v1', 'pic.png')
+    await fs.appendFile(path.join(root, 'pic.png'), Buffer.from([4, 5, 6]))
+    expect(await collect(binary!.stream())).toEqual(Buffer.from([1, 2, 3]))
+  })
+
+  it.skipIf(process.platform === 'win32')('keeps reading the checked file when the path is swapped afterwards (B3/B4)', async () => {
+    const binary = await createAccess().openBinary('v1', 'pic.png')
+    await fs.rm(path.join(root, 'pic.png'))
+    await fs.symlink(path.join(outside, 'secret.png'), path.join(root, 'pic.png'))
+    expect(await collect(binary!.stream())).toEqual(Buffer.from([1, 2, 3]))
+  })
+
+  it('close releases the file without streaming and is idempotent', async () => {
+    const binary = await createAccess().openBinary('v1', 'pic.png')
+    await binary!.close()
+    await binary!.close()
   })
 
   it('returns null for unknown vaults and missing files', async () => {

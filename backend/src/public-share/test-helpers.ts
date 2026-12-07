@@ -31,12 +31,14 @@ export function buildTree(paths: string[]): DirectoryTree {
 export function createMockVaultAccess(
   files: Record<string, string | Buffer>,
   options: { treeOnly?: string[]; unreadable?: string[] } = {},
-): IPublicShareVaultAccess & { reads: string[]; streamed: Array<{ start: number; end: number } | 'all'> } {
+): IPublicShareVaultAccess & { reads: string[]; streamed: Array<{ start: number; end: number } | 'all'>; closed: string[] } {
   const reads: string[] = []
   const streamed: Array<{ start: number; end: number } | 'all'> = []
+  const closed: string[] = []
   return {
     reads,
     streamed,
+    closed,
     async getTree() {
       return buildTree([...Object.keys(files), ...(options.treeOnly ?? [])])
     },
@@ -55,6 +57,9 @@ export function createMockVaultAccess(
         stream: (range) => {
           streamed.push(range ?? 'all')
           return Readable.from([range === undefined ? data : data.subarray(range.start, range.end + 1)])
+        },
+        close: async () => {
+          closed.push(filePath)
         },
       }
     },

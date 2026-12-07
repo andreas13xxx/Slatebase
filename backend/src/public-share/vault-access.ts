@@ -1,7 +1,7 @@
 // ─── Public Share Links — Vault access adapter ───────────────────────────────
 
-import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import type { IVaultService } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 import { assertRealPathInsideVault } from '../vault/index.js'
@@ -56,11 +56,40 @@ export function createPublicShareVaultAccess(deps: PublicShareVaultAccessDeps): 
         if (root === null) return null
         const resolved = vaultService.resolveFilePath(vaultId, filePath)
         await assertRealPathInsideVault(root, resolved, { vaultId, requestedPath: filePath, logger })
-        const stat = await fs.stat(resolved)
-        if (!stat.isFile() || stat.size > MAX_PUBLIC_ASSET_BYTES) return null
+        // Open once, right after the symlink check, and read only through this handle: size, limit
+        // and bytes then all belong to the same file, and a later swap of the path does not matter.
+        const handle = await fs.open(resolved, 'r')
+        let size: number
+        try {
+          const stat = await handle.stat()
+          if (!stat.isFile() || stat.size > MAX_PUBLIC_ASSET_BYTES) {
+            await handle.close()
+            return null
+          }
+          size = stat.size
+        } catch (error) {
+          await handle.close().catch(() => {})
+          throw error
+        }
+        let used = false
         return {
-          size: stat.size,
-          stream: (range) => createReadStream(resolved, range === undefined ? {} : { start: range.start, end: range.end }),
+          size,
+          stream: (range) => {
+            if (used) throw new Error('Public asset stream already consumed')
+            used = true
+            if (size === 0) {
+              void handle.close().catch(() => {})
+              return Readable.from([])
+            }
+            // `end` is inclusive and bounded by the stat size, so a growing file never sends more
+            // bytes than Content-Length announced. autoClose releases the handle on end/abort.
+            return handle.createReadStream({ start: range?.start ?? 0, end: range?.end ?? size - 1, autoClose: true })
+          },
+          close: async () => {
+            if (used) return
+            used = true
+            await handle.close().catch(() => {})
+          },
         }
       } catch {
         return null

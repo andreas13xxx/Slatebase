@@ -4,7 +4,7 @@ import type { Context, Next } from 'hono'
 import type { AuditEntry, IAuditService } from '../audit/index.js'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
-import { createPublicShareService } from '../public-share/index.js'
+import { createCreatorAuthorizer, createPublicShareService } from '../public-share/index.js'
 import { createMockStore, createMockVaultAccess } from '../public-share/test-helpers.js'
 import { createPublicShareManagementRoutes, createPublicShareReaderRoutes, parseByteRange } from './publicShareRoutes.js'
 
@@ -12,7 +12,10 @@ const logger: ILogger = { debug() {}, info() {}, warn() {}, error() {} }
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
 
-function setup(options: { requestsPerMinute?: number; passwordAttempts?: number } = {}) {
+function setup(
+  options: { requestsPerMinute?: number; passwordAttempts?: number } = {},
+  isCreatorAuthorized?: (vaultId: string, userId: string) => Promise<boolean>,
+) {
   const files: Record<string, string | Buffer> = {
     'Note.md': '---\nsecret: 1\n---\n# Hi\n![[pic.png]] ![[drawing.svg]] ![[Inner]]',
     'Inner.md': 'inner text',
@@ -21,7 +24,7 @@ function setup(options: { requestsPerMinute?: number; passwordAttempts?: number 
     'Other.md': 'not embedded',
   }
   const vault = createMockVaultAccess(files)
-  const service = createPublicShareService({ store: createMockStore(), vault })
+  const service = createPublicShareService({ store: createMockStore(), vault, ...(isCreatorAuthorized === undefined ? {} : { isCreatorAuthorized }) })
   const audit: Array<Omit<AuditEntry, 'timestamp'>> = []
   const auditService = { log: async (entry: Omit<AuditEntry, 'timestamp'>) => { audit.push(entry) } } as unknown as IAuditService
 
@@ -298,6 +301,33 @@ describe('reader routes', () => {
   })
 })
 
+describe('creator authorization (M2/B1/B5)', () => {
+  it('answers page, asset and unlock with 404 once the creator lost write access', async () => {
+    let allowed = true
+    const { create, app, json } = setup({}, async () => allowed)
+    const open = await create()
+    const locked = await create({ path: 'Inner.md', password: 'long-enough-password' })
+    expect((await app.request(`/api/v1/public/s/${open.body.token}`)).status).toBe(200)
+    expect((await app.request(`/api/v1/public/s/${open.body.token}/asset?ref=pic.png`)).status).toBe(200)
+    allowed = false
+    expect((await app.request(`/api/v1/public/s/${open.body.token}`)).status).toBe(404)
+    expect((await app.request(`/api/v1/public/s/${open.body.token}/asset?ref=pic.png`)).status).toBe(404)
+    expect((await app.request(`/api/v1/public/s/${locked.body.token}/unlock`, json({ password: 'long-enough-password' }))).status).toBe(404)
+    expect((await app.request(`/api/v1/public/s/${locked.body.token}/unlock`, json({ password: 'wrong-password-123' }))).status).toBe(404)
+  })
+
+  it('answers page and asset with 404 once the creator account is deleted', async () => {
+    const users = new Set(['u1'])
+    // Write access stays granted: a deleted account's vault shares are not removed.
+    const { create, app } = setup({}, createCreatorAuthorizer({ checkWriteAccess: async () => {}, userExists: async (u) => users.has(u) }))
+    const { body } = await create()
+    expect((await app.request(`/api/v1/public/s/${body.token}`)).status).toBe(200)
+    users.delete('u1')
+    expect((await app.request(`/api/v1/public/s/${body.token}`)).status).toBe(404)
+    expect((await app.request(`/api/v1/public/s/${body.token}/asset?ref=pic.png`)).status).toBe(404)
+  })
+})
+
 describe('asset ranges', () => {
   const MEDIA = Buffer.from('0123456789')
 
@@ -343,10 +373,12 @@ describe('asset ranges', () => {
   })
 
   it('answers a range beyond the file with 416', async () => {
-    const { get } = await setupMedia()
+    const { get, vault } = await setupMedia()
     const res = await get('bytes=10-20')
     expect(res.status).toBe(416)
     expect(res.headers.get('content-range')).toBe('bytes */10')
+    // Nothing is streamed, so the opened file must be released explicitly.
+    expect(vault.closed).toEqual(['clip.mp4'])
   })
 
   it('ignores malformed and multi-range headers and sends the whole file', async () => {

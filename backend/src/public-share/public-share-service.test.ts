@@ -5,7 +5,7 @@ import {
   PublicSharePasswordRequiredError,
   PublicShareValidationError,
 } from './errors.js'
-import { createPublicShareService, hashToken } from './public-share-service.js'
+import { createCreatorAuthorizer, createPublicShareService, hashToken } from './public-share-service.js'
 import { createMockStore, createMockVaultAccess } from './test-helpers.js'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
@@ -512,11 +512,58 @@ describe('creator and vault (M2)', () => {
     expect(calls).toEqual([['v1', 'u1']])
   })
 
+  it('gates unlockVersion and verifyPassword like content reads (B5)', async () => {
+    let allowed = true
+    const { service } = setup(undefined, async () => allowed)
+    const { token } = await service.create({ ...input, password: 'long-enough-password' })
+    expect(await service.unlockVersion(token)).not.toBeNull()
+    expect(await service.verifyPassword(token, 'long-enough-password')).toBe(true)
+    allowed = false
+    expect(await service.unlockVersion(token)).toBeNull()
+    expect(await service.verifyPassword(token, 'long-enough-password')).toBe(false)
+  })
+
   it('removes all links of a deleted vault and keeps other vaults', async () => {
     const { service, store } = setup({ 'A.md': 'x', 'B.md': 'y' })
     await service.create({ ...input, filePath: 'A.md' })
     await service.create({ ...input, vaultId: 'v2', filePath: 'B.md' })
     await service.onVaultDeleted('v1')
     expect(store.shares.map((s) => s.vaultId)).toEqual(['v2'])
+  })
+})
+
+describe('createCreatorAuthorizer (B1)', () => {
+  const deps = (over: { exists?: boolean | Error; write?: boolean | Error } = {}) => ({
+    userExists: async () => {
+      if (over.exists instanceof Error) throw over.exists
+      return over.exists ?? true
+    },
+    checkWriteAccess: async () => {
+      if (over.write instanceof Error) throw over.write
+      if (over.write === false) throw new Error('forbidden')
+    },
+  })
+
+  it('allows an existing creator with write access', async () => {
+    expect(await createCreatorAuthorizer(deps())('v1', 'u1')).toBe(true)
+  })
+
+  it('refuses a deleted creator even if a vault share still grants write access', async () => {
+    expect(await createCreatorAuthorizer(deps({ exists: false }))('v1', 'u1')).toBe(false)
+  })
+
+  it('refuses without write access and fails closed on errors', async () => {
+    expect(await createCreatorAuthorizer(deps({ write: false }))('v1', 'u1')).toBe(false)
+    expect(await createCreatorAuthorizer(deps({ exists: new Error('io') }))('v1', 'u1')).toBe(false)
+  })
+
+  it('passes vault and user through', async () => {
+    const calls: string[] = []
+    const authorize = createCreatorAuthorizer({
+      userExists: async (u) => (calls.push(`user:${u}`), true),
+      checkWriteAccess: async (v, u) => void calls.push(`write:${v}:${u}`),
+    })
+    await authorize('v1', 'u1')
+    expect(calls).toEqual(['user:u1', 'write:v1:u1'])
   })
 })
