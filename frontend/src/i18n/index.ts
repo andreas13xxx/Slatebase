@@ -1,10 +1,8 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import React from 'react'
 import { de } from './de'
-import { en } from './en'
 
 export { de } from './de'
-export { en } from './en'
 
 /** Supported locale codes. */
 export type Locale = 'de' | 'en'
@@ -12,8 +10,54 @@ export type Locale = 'de' | 'en'
 /** Translation object type derived from the German (source) translations. */
 export type Translations = typeof de
 
-/** All available translations keyed by locale. */
-const translations: Record<Locale, Record<string, unknown>> = { de, en }
+/**
+ * Loaded translations keyed by locale. German is the source and every key's
+ * fallback, so it ships with the app; English loads on demand
+ * ({@link loadLocale}) and keeps about 100 KB out of the startup download for
+ * everyone who uses German.
+ */
+const translations: Partial<Record<Locale, Record<string, unknown>>> = { de }
+
+const pendingLoads = new Map<Locale, Promise<void>>()
+
+/** True once a locale's translations are available. */
+export function isLocaleLoaded(locale: Locale): boolean {
+  return translations[locale] !== undefined
+}
+
+/**
+ * Loads a locale's translations once. Until they are there, text falls back to
+ * German. A failed load is retried on the next call.
+ */
+export function loadLocale(locale: Locale): Promise<void> {
+  if (isLocaleLoaded(locale)) return Promise.resolve()
+  let pending = pendingLoads.get(locale)
+  if (!pending) {
+    pending = import('./en')
+      .then((mod) => {
+        translations.en = mod.en as unknown as Record<string, unknown>
+      })
+      .finally(() => pendingLoads.delete(locale))
+    pendingLoads.set(locale, pending)
+  }
+  return pending
+}
+
+/**
+ * The locale the app will most likely start in: the last one the app used
+ * (`localStorage("language")`, written by `ObsidianLocaleSync`), else the
+ * browser's. `main.tsx` loads it before the first render, so a returning
+ * English user does not see German for a moment.
+ */
+export function guessStartupLocale(): Locale {
+  try {
+    const stored = localStorage.getItem('language')
+    if (stored === 'de' || stored === 'en') return stored
+  } catch {
+    // storage may be unavailable (private mode)
+  }
+  return detectBrowserLocale()
+}
 
 /** Default locale (German, as per product spec). */
 const DEFAULT_LOCALE: Locale = 'de'
@@ -102,9 +146,9 @@ interface I18nProviderProps {
 
 /** Looks a key up in a locale, falling back to German when the key is missing there. */
 function translateWith(locale: Locale, key: TranslationKey, params?: Record<string, string | number>): string {
-  const value = resolve(translations[locale] as unknown as Record<string, unknown>, key)
+  const value = resolve(translations[locale] ?? de, key)
   if (value === undefined) {
-    const fallback = resolve(translations.de as unknown as Record<string, unknown>, key)
+    const fallback = resolve(de, key)
     if (fallback === undefined) return key
     return interpolate(fallback, params)
   }
@@ -144,7 +188,24 @@ export function I18nProvider({ children, userLocale, initialLocale }: I18nProvid
     setLocaleState(newLocale)
   }, [])
 
-  const t = useCallback((key: TranslationKey, params?: Record<string, string | number>): string => translateWith(locale, key, params), [locale])
+  // Counts finished locale loads, so `t` changes and consumers re-render once
+  // a lazily loaded locale has arrived.
+  const [loadedVersion, setLoadedVersion] = useState(0)
+  useEffect(() => {
+    if (isLocaleLoaded(locale)) return
+    let cancelled = false
+    loadLocale(locale)
+      .then(() => { if (!cancelled) setLoadedVersion((v) => v + 1) })
+      .catch(() => { /* stays on the German fallback */ })
+    return () => { cancelled = true }
+  }, [locale])
+
+  const t = useCallback(
+    (key: TranslationKey, params?: Record<string, string | number>): string => translateWith(locale, key, params),
+    // loadedVersion is not read, but a new value must produce a new `t`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, loadedVersion],
+  )
 
   // Mirror the active locale for code that runs outside React (command handlers, menu builders).
   useEffect(() => {
@@ -161,7 +222,7 @@ export function I18nProvider({ children, userLocale, initialLocale }: I18nProvid
 /** Standalone translation function using German locale (for use outside provider). */
 function createStandaloneT() {
   return (key: TranslationKey, params?: Record<string, string | number>): string => {
-    const value = resolve(translations.de as unknown as Record<string, unknown>, key)
+    const value = resolve(de, key)
     if (value === undefined) return key
     return interpolate(value, params)
   }

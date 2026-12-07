@@ -7,7 +7,7 @@
  * @module state/dailyNoteFormat
  */
 
-import moment from 'moment/min/moment-with-locales'
+import { moment } from '../utils/momentLocales'
 import { translateNow } from '../i18n'
 
 /** Obsidian's default, used when the file has no `format`. */

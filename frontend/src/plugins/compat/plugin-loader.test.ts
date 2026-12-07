@@ -9,6 +9,13 @@ import type { PluginManifest } from './manifest-parser';
 import type { IAppShim, IPluginSandbox } from './types';
 import { BundleEvaluationError, LifecycleError } from './errors';
 
+// Loading all ~130 Moment locales takes seconds under a busy test run and is
+// covered by utils/momentLocales.test.ts; here it only has to resolve.
+vi.mock('../../utils/momentLocales', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/momentLocales')>()),
+  loadAllMomentLocales: () => Promise.resolve(),
+}));
+
 // ─── Test Helpers ──────────────────────────────────────────────────────────────
 
 function createMockAppShim(): IAppShim {

@@ -8,7 +8,7 @@ import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import { parse as parseYaml } from 'yaml'
-import hljs from 'highlight.js'
+import { useHighlighter } from './highlight-loader'
 import DOMPurify from 'dompurify'
 import {
   Hash, Pencil as PencilIcon, Info, Lightbulb, AlertTriangle, Zap, Bug, List as ListIcon,
@@ -1086,6 +1086,16 @@ function renderCodeBlock(code: string, lang: string | null | undefined, key: str
     return createElement(MermaidRenderer, { code, diagramKey: key, key })
   }
 
+  return createElement(HighlightedCodeBlock, { code, lang: lang ?? null, key })
+}
+
+/**
+ * A code block highlighted by highlight.js. The library loads on the first
+ * code block (see `highlight-loader.ts`); until then the block is plain
+ * monospace, then it re-renders highlighted.
+ */
+function HighlightedCodeBlock({ code, lang }: { code: string; lang: string | null }): ReactNode {
+  const hljs = useHighlighter()
   let highlighted: string | null = null
 
   // hljs.getLanguage() gate avoids calling highlight() for a fence tag it
@@ -1093,7 +1103,7 @@ function renderCodeBlock(code: string, lang: string | null | undefined, key: str
   // (Tasks' `tasks`, LiveSync's `compressed-json`, ...) as their fenced-code
   // marker, and highlight() logs its own console warning before throwing for
   // those, on top of the catch below already handling the fallback.
-  if (lang && hljs.getLanguage(lang)) {
+  if (hljs && lang && hljs.getLanguage(lang)) {
     try {
       const result = hljs.highlight(code, { language: lang, ignoreIllegals: true })
       highlighted = result.value
@@ -1104,7 +1114,7 @@ function renderCodeBlock(code: string, lang: string | null | undefined, key: str
   }
 
   if (highlighted !== null) {
-    return createElement('pre', { key, className: 'view-mode-code' },
+    return createElement('pre', { className: 'view-mode-code' },
       createElement('code', {
         className: `hljs language-${lang}`,
         dangerouslySetInnerHTML: { __html: highlighted },
@@ -1112,8 +1122,8 @@ function renderCodeBlock(code: string, lang: string | null | undefined, key: str
     )
   }
 
-  // No language or unsupported language — render as plain monospace
-  return createElement('pre', { key, className: 'view-mode-code' },
+  // No language, unsupported language or library not loaded yet — plain monospace
+  return createElement('pre', { className: 'view-mode-code' },
     createElement('code', null, code)
   )
 }

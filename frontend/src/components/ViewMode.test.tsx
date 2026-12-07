@@ -281,12 +281,13 @@ describe('ViewMode', () => {
   })
 
   describe('Code blocks (Req 5.5)', () => {
-    it('renders code block with syntax highlighting for known language', () => {
+    it('renders code block with syntax highlighting for known language', async () => {
       const { container } = render(
         <ViewMode {...defaultProps} content={'```javascript\nconst x = 1;\n```'} />
       )
+      // highlight.js loads on the first code block, so the block turns highlighted a moment later
+      await waitFor(() => expect(container.querySelector('code.hljs.language-javascript')).not.toBeNull())
       const code = container.querySelector('code.hljs.language-javascript')
-      expect(code).not.toBeNull()
       // Should have highlighted HTML (spans with hljs classes)
       expect(code?.innerHTML).toContain('hljs-')
     })
