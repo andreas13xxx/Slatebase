@@ -37,6 +37,7 @@ import {
 } from './editor/spellcheck/personal-dictionary'
 import { useZoom } from './state/zoomStore'
 import { I18nProvider, useTranslation, translateNow } from './i18n'
+import { setMomentLocale } from './utils/momentLocales'
 import { setViewTabHandler } from './state/viewTabBridge'
 import { generateTabId } from './state/tabState'
 import { EMPTY_TAB_PATH, RECOVERY_TAB_PREFIX } from './plugins/compat/pane-layout'
@@ -1725,9 +1726,9 @@ function ObsidianLocaleSync() {
     localStorage.setItem('language', locale)
 
     // Also update the global moment locale so new moment() calls use it
-    if (window.moment) {
-      window.moment.locale(locale)
-    }
+    // (through setMomentLocale, which re-applies it once the lazy locales are in).
+    // It is the same Moment instance as window.moment, so no global check is needed.
+    setMomentLocale(locale)
   }, [locale])
 
   return null

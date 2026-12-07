@@ -30,7 +30,7 @@ import { containAsyncLoad, containAsyncUnload } from './async-lifecycle'
 import { forgetResolvedIcon, getBuiltInIconIds, getLucideIconElement, renderLucideIconInto } from './lucide-icons'
 import { clearSizedIconCache, getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import { sanitizeSvg } from './sanitize-rendered-html'
-import moment from 'moment/min/moment-with-locales'
+import { moment, setMomentLocale } from '../../utils/momentLocales'
 
 // Real CM6 modules — used to provide functional extensions to plugins
 import * as CmState from '@codemirror/state'
@@ -2491,9 +2491,9 @@ export function installObsidianGlobals(): void {
   // (e.g. `window.moment.weekdays()`) and via `require('obsidian').moment`.
   // We import the real moment library to ensure full API compatibility.
 
-  // Register locale data directly on our moment instance.
-  // We use moment/min/moment-with-locales which includes all ~130 locales,
-  // just like Obsidian does. This ensures any locale a plugin requests is available.
+  // Obsidian ships all ~130 Moment locales. Ours has German built in and loads
+  // the rest before the first plugin bundle evaluates (`loadAllMomentLocales`
+  // in plugin-loader.ts), so any locale a plugin requests is available.
 
   // Set the active locale from the app's chosen language (localStorage("language"),
   // kept in sync with the user's profile setting by ObsidianLocaleSync in App.tsx),
@@ -2502,7 +2502,7 @@ export function installObsidianGlobals(): void {
   const storedLang = localStorage.getItem('language')
   const browserLang = (navigator.language ?? 'en').toLowerCase()
   const desiredLocale = storedLang || (browserLang.startsWith('de') ? 'de' : browserLang.split('-')[0])
-  moment.locale(desiredLocale)
+  setMomentLocale(desiredLocale)
 
   ;(window as unknown as { moment: typeof moment }).moment = moment
 

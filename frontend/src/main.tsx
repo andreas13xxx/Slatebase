@@ -6,22 +6,30 @@ import './plugins/appearance/builtin/obsidian.css'
 import { App } from './App.tsx'
 import { tokenFromPath } from './public-share/publicVault'
 import { installDomMutationGuard } from './utils/domMutationGuard'
+import { guessStartupLocale, loadLocale } from './i18n'
 
 installDomMutationGuard()
 
 const root = createRoot(document.getElementById('root')!)
 const shareToken = tokenFromPath(window.location.pathname)
 
+// English translations load on demand. Wait for the likely startup locale
+// first, so an English user does not see German text for a moment. A failed
+// load renders anyway (German fallback).
+const startupLocaleReady = loadLocale(guessStartupLocale()).catch(() => undefined)
+
 if (shareToken === null) {
-  root.render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
+  void startupLocaleReady.then(() => {
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+  })
 } else {
   // A public share link (/s/<token>) is a standalone page: no app shell, no session, no providers.
   // Loaded on demand so the page's code stays out of the app's entry chunk and vice versa.
-  void import('./public-share/PublicSharePage').then(({ PublicSharePage }) => {
+  void Promise.all([import('./public-share/PublicSharePage'), startupLocaleReady]).then(([{ PublicSharePage }]) => {
     root.render(
       <StrictMode>
         <PublicSharePage token={shareToken} />

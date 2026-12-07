@@ -22,6 +22,13 @@ import type { PluginLoaderDeps } from './plugin-loader'
 // Import setting-tab module to register the Plugin class on window.obsidian
 import './setting-tab'
 
+// Loading all ~130 Moment locales takes seconds under a busy test run and is
+// covered by utils/momentLocales.test.ts; here it only has to resolve.
+vi.mock('../../utils/momentLocales', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/momentLocales')>()),
+  loadAllMomentLocales: () => Promise.resolve(),
+}))
+
 /**
  * Creates a minimal PluginLoader with the onPluginInstantiated callback from plugin-context.ts.
  * This simulates how plugins are loaded in the real application.

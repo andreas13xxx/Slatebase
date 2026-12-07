@@ -38,6 +38,7 @@ import { containAsyncUnload, takePendingUnload } from './async-lifecycle';
 import { createBrowserPathShim } from './browser-path-shim';
 import { bundleUsesBrotli, loadBrotliDecoder } from './brotli-decoder';
 import { preloadAllBuiltInIcons } from './lucide-icons';
+import { loadAllMomentLocales } from '../../utils/momentLocales';
 // Node's Buffer — plugins that bundle git/crypto tooling (e.g. obsidian-git's
 // isomorphic-git dependency) reference it directly at module top level, not
 // just inside onload(), so it must exist before the bundle evaluates.
@@ -151,7 +152,9 @@ export class PluginLoader implements IPluginLoader {
       // React tree at module top level via getIcon() — see
       // preloadAllBuiltInIcons's docs for why that needs the icon cache
       // warmed *before* the bundle's own code runs, not just before onload().
-      await preloadAllBuiltInIcons();
+      // Moment's locales beyond German load lazily too and must be in place
+      // before a plugin reads them (see utils/momentLocales.ts).
+      await Promise.all([preloadAllBuiltInIcons(), loadAllMomentLocales()]);
       module = await this.evaluateBundle(bundle, pluginId);
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
