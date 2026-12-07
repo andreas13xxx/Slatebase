@@ -1,4 +1,6 @@
 import { updateCompanionSettings } from '../hooks/useCompanionSettings'
+import { dateOfDayNote, todayLocal } from './timeline/timelineTab'
+import { openTimelineDay } from './timeline/openTimelineDay'
 import { notifyCompanion } from '../companion/companionBridge'
 import { getVaultSettings } from '../state/vaultSettingsStore'
 import { useState, useEffect, useCallback, useRef, type Dispatch } from 'react'
@@ -1063,6 +1065,18 @@ export function CommandPaletteContainer({
           id: 'slatebase:open-mail',
           name: t('mailView.cmdOpen'),
           callback: onOpenMail,
+          pluginId: 'slatebase',
+        })
+      }
+
+      if (isEnabled('timeline') && state.selectedVaultId) {
+        const timelineVaultId = state.selectedVaultId
+        // On a day note the command edits that day, anywhere else today.
+        const noteDate = activeNote ? dateOfDayNote(activeNote.filePath) : null
+        commands.push({
+          id: 'slatebase:timeline-edit-day',
+          name: t('timeline.cmdEditDay'),
+          callback: () => openTimelineDay(tabDispatch, timelineVaultId, noteDate ?? todayLocal(), { tabs: tabState.tabs }),
           pluginId: 'slatebase',
         })
       }

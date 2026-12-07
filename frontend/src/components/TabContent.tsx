@@ -21,6 +21,7 @@ const CREATING_COMMANDS: ReadonlySet<string> = new Set(['file-explorer:new-file'
 const GraphView = lazy(() => import('./GraphView').then((m) => ({ default: m.GraphView })))
 const CanvasView = lazy(() => import('./canvas/CanvasView').then((m) => ({ default: m.CanvasView })))
 const BasesView = lazy(() => import('./bases/BasesView').then((m) => ({ default: m.BasesView })))
+const TimelineDayView = lazy(() => import('./timeline/TimelineDayView').then((m) => ({ default: m.TimelineDayView })))
 const MailView = lazy(() => import('./mail/MailView').then((m) => ({ default: m.MailView })))
 const ActivityTimelineView = lazy(() => import('./activity/ActivityTimelineView').then((m) => ({ default: m.ActivityTimelineView })))
 const WebViewer = lazy(() => import('./WebViewer').then((m) => ({ default: m.WebViewer })))
@@ -44,6 +45,8 @@ import { useAnchorJump } from '../hooks/useAnchorJump'
 import { findAnchorOffset } from '../utils/findAnchorOffset'
 import { scrollToBlockAnchor, scrollToHeadingAnchor } from '../utils/scrollToAnchor'
 import type { DeepLinkAnchor } from '../deep-link/deepLink'
+import { dateOfTimelineTab } from './timeline/timelineTab'
+import { openTimelineDay } from './timeline/openTimelineDay'
 import './TabContent.css'
 
 /**
@@ -466,6 +469,27 @@ export function TabContent() {
             <ActivityTimelineView
               variant="full"
               onOpenFile={(vId, path) => {
+                const fileName = path.split('/').pop() ?? path
+                void openTab(tabDispatch, appDispatch, apiClient!, vId, path, fileName)
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    )
+  }
+
+  // Timeline tab — one day of the timeline, editable (`__timeline::YYYY-MM-DD`)
+  const timelineDate = dateOfTimelineTab(activeTab.filePath)
+  if (timelineDate !== null) {
+    return (
+      <div className="tab-content tab-content--timeline" role="tabpanel" aria-label={activeTab.fileName}>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <TimelineDayView
+              date={timelineDate}
+              onNavigate={(date) => openTimelineDay(tabDispatch, activeTab.vaultId, date, { tabs: tabState.tabs, replace: activeTab })}
+              onOpenNote={(vId, path) => {
                 const fileName = path.split('/').pop() ?? path
                 void openTab(tabDispatch, appDispatch, apiClient!, vId, path, fileName)
               }}

@@ -29,17 +29,17 @@ Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
 
 ## Phase 4 — Karte
 
-- [ ] 4.1 `leaflet`-Block mit Markern, Maskierung
-- [ ] 4.2 `.geojson` je Tag, Farbe je Verkehrsmittel, Option „Routen“
-- [ ] 4.3 Prüfen im echten Slatebase mit Leaflet-Plugin (isolierte Instanz, Screenshot)
+- [x] 4.1 `leaflet`-Block mit Markern, Maskierung
+- [x] 4.2 `.geojson` je Tag, Farbe je Verkehrsmittel, Option „Routen“
+- [ ] 4.3 **Offen:** Prüfen im echten Slatebase mit Leaflet-Plugin (isolierte Instanz, Screenshot). Das Format der `marker:`-Zeilen und des `geojson:`-Schlüssels folgt der Beispielkarte des Welcome-Vaults, ist aber noch nicht im laufenden Plugin gesehen worden
 
 ## Phase 5 — Bearbeiten (optional)
 
-- [ ] 5.1 Grabsteine, `edited`-Markierung in `renderDay`
-- [ ] 5.2 `GET nearby`, Nähe-Suche in beiden Diensten
-- [ ] 5.3 Ansicht `__view::timeline`: Liste, Ort ändern, Eintrag löschen/hinzufügen, Verkehrsmittel ändern
-- [ ] 5.4 Konflikterkennung, a11y-Test, Tastaturbedienung
+- [x] 5.1 Grabsteine, `edited`-Markierung in `renderDay`
+- [x] 5.2 `GET nearby`, Nähe-Suche in beiden Diensten
+- [x] 5.3 Ansicht `__timeline::<Datum>` (nicht `__view::`, das gehört den Plugin-Ansichten): Liste, Ort ändern, Eintrag löschen/hinzufügen, Verkehrsmittel ändern; Befehl „Timeline: Tag bearbeiten“
+- [x] 5.4 Konflikterkennung, a11y-Test, Tastaturbedienung
 
 ## Phase 6 — Dokumentation
 
-- [ ] 6.1 `structure.md`, `product.md`, README (Routen), Welcome-Vault-Anleitung DE/EN, `SECURITY-AUDIT.md` (neue externe Hosts)
+- [x] 6.1 `structure.md`, `product.md`, README (Routen), Welcome-Vault-Anleitung DE/EN, `SECURITY-AUDIT.md` (neue externe Hosts)

@@ -43,6 +43,7 @@ export function viewTypeForTab(tab: Pick<TabEntry, 'filePath'>): string {
   if (path.startsWith('__webview::')) return 'webview'
   if (path.startsWith(RECOVERY_TAB_PREFIX)) return 'file-recovery'
   if (path.startsWith('__local-graph::')) return 'localgraph'
+  if (path.startsWith('__timeline::')) return 'timeline'
   const ext = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : ''
   return nativeViewTypeForExtension(ext) ?? 'markdown'
 }

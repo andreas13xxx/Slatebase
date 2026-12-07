@@ -159,7 +159,7 @@ Feature-Guard `timeline` auf allen. Zod auf Params/Query/Body. Fehlerformat `{ c
 
 - `components/settings/TimelineSection.tsx` (Integrationen, `feature: 'timeline'` in `settingsRegistry.ts`).
 - API-Methoden in `IApiClient` + `ApiClient`, Typen in `types.ts`, i18n `timeline.*` in `de.ts` und `en.ts`.
-- Phase 5: Tab `__view::timeline` (`components/timeline/TimelineDayView.tsx`) mit Liste, Dialogen (`useFocusTrap`),
+- Phase 5: Tab `__timeline::<Datum>` (`components/timeline/TimelineDayView.tsx`) mit Liste, Dialogen (`useFocusTrap`),
   gemeinsamer Parser über `shared-contracts/` (`parseDay`/`renderDay` dort ablegen, damit Backend und Ansicht
   dieselbe Datei gleich lesen). Daher liegen `day-file.ts`, `types` und `geojson.ts` ab Phase 2 in
   `shared-contracts/src/timeline/` (nach AGENTS.md: dort `build`, in Backend und Frontend `npm install`).

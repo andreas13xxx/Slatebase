@@ -103,7 +103,7 @@ und eine Karte über das Leaflet-Plugin zeigt.
 
 ### 7. Bearbeiten (optional, Phase 5)
 
-7.1 Eigene Ansicht `__view::timeline` für einen Tag: Liste der Einträge mit Karte.
+7.1 Eigene Ansicht `__timeline::<Datum>` für einen Tag: Liste der Einträge. (Die Karte zeigt das Leaflet-Plugin in der Tagesnotiz; die Ansicht selbst zeichnet keine Karte.)
 7.2 Ort ändern mit Suche in der Nähe (Dienst aus 4.1, bei `none` nur Freitext), Eintrag löschen, Eintrag hinzufügen,
     Verkehrsmittel ändern.
 7.3 Jede Änderung schreibt in die Markdown-Datei (Anforderung 3) und setzt `✎`. Die Ansicht hält keinen eigenen Stand.

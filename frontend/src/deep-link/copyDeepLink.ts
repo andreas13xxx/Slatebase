@@ -8,7 +8,7 @@ import { showToast } from '../components/ToastNotification'
 import { translateNow } from '../i18n'
 
 /** Tab paths that stand for a view, not a file in the vault (graph, plugin view, web page, local graph). */
-const NON_FILE_TAB_PREFIXES = ['__graph__', '__view::', '__webview::', '__local-graph::']
+const NON_FILE_TAB_PREFIXES = ['__graph__', '__view::', '__webview::', '__local-graph::', '__timeline::']
 
 /** Whether a tab path names a real vault file. */
 export function isVaultFileTabPath(filePath: string): boolean {

@@ -92,6 +92,7 @@ src/
 │   ├── workspacesConfigRoutes.ts — `/vaults/:vaultId/workspaces-config`: `.obsidian/workspaces.json` via the shared factory
 │   ├── keychainRoutes.ts     — Vault keychain routes at `/vaults/:vaultId/keychain` (list IDs = read access; get value, put, delete = write access)
 │   ├── mailImportRoutes.ts   — Per-vault IMAP config routes (CRUD, mailbox-tree, status, import-now); feature-gated on `mail-import`
+│   ├── timelineRoutes.ts     — Timeline: config (owner writes), Google key (owner, write-only), import (multipart, 50 MB body limit), naming status/start, day read/list, entry add/patch/delete (409 on a stale `etag`), nearby search; feature-gated on `timeline`
 │   ├── accountRoutes.ts      — Public `/auth/capabilities`, `/auth/password-reset/{request,confirm}`, `/auth/email/verify`; signed-in `/users/me/security` and `PUT /users/me/email`. The public ones are listed in `isPublicAuthPath` (auth/middleware.ts) and bypass session auth + CSRF
 │   ├── passkeyRoutes.ts      — WebAuthn: public `/auth/passkey/login/{options,verify}` (the `Origin` header is the gate, sets the session cookie), signed-in `/auth/passkey/register/*`, `/users/me/passkeys/:id`, admin `DELETE /admin/users/:userId/passkeys`; feature-gated on `passkeys`
 │   ├── accountSettingsRoutes.ts — Admin `/admin/account-settings` (SMTP, link base, shared passkey rpId; the SMTP password is write-only) and `/test` mail
@@ -330,6 +331,15 @@ src/
 │   ├── note-writer.ts         — MailNoteWriter (writes the note + attachments atomically via `fs.writeFile`, unique-filename resolution; after each write it fires the optional `recordActivity` hook — `note.created` with `origin='mail-import'`, gated on the activity-timeline feature — AND the always-on `linkIndexHook`, so an imported mail appears in the timeline and the graph. Both hooks are injected in the composition root, mirroring the MCP/trashRoutes side-effect shape)
 │   ├── import-engine.ts       — MailImportEngine (one run: fetch → convert → write → mark seen, per-message error isolation)
 │   └── mail-import-scheduler.ts — MailImportScheduler (per-config interval timer, lifecycle owned by the composition root)
+├── timeline/                 — Google Maps timeline (`Timeline.json`) as one markdown file per day. Feature toggle `timeline` (cold, default off). Spec: `.kiro/specs/timeline/`. The pure code (parse the export, read/write/merge a day, GeoJSON, overview, edit operations) lives in `shared-contracts/src/timeline/` and is shared with the frontend.
+│   ├── timeline-service.ts   — TimelineService: `importExport()` (one lock per vault, merge into existing days, overview), settings, background naming of places (`startNaming()`), Google key check. A day file that cannot be read is skipped, a read failure is never "file missing"
+│   ├── timeline-edit.ts      — TimelineEditor: read a day as rows, patch/remove/add an entry, nearby search; every change names the file version (`etag`) and is refused with `TimelineConflictError` if it moved
+│   ├── geocoder.ts           — IGeocoder: NominatimGeocoder (OpenStreetMap) and GooglePlacesGeocoder (key in a header, no redirects); fixed hosts via `shared/guarded-fetch.ts`; auth/quota errors end a run, transient ones skip one place
+│   ├── place-cache.ts        — PlaceCache (`.slatebase/timeline-places.json`, keyed `osm:`/`google:` + coordinates to 4 decimals; an empty name is cached too)
+│   ├── secrets.ts            — The Google key in the `ModuleSecretStore` (module `timeline`), deliberately not the vault keychain (plugins can read that)
+│   ├── config-store.ts       — TimelineConfigStore (`.slatebase/timeline.json`: targetFolder, geocoder, routes)
+│   ├── vault-access.ts       — Read (ENOENT = missing, everything else throws), write via `VaultService.saveFile`, list; symlinks never followed
+│   └── validation.ts         — Zod schemas, `checkTargetFolder()`, limits (50 MB, 1000 days)
 ├── transcription/            — Voice-to-text (dictation) via a self-hosted Whisper HTTP backend. Feature toggle `voice-transcription` (cold, default off). Audio is forwarded to the operator-configured backend and never persisted here.
 │   ├── index.ts              — Barrel export for transcription module
 │   ├── types.ts              — ITranscriptionService, IWhisperClient, TranscriptionRequest/Result/Config, SUPPORTED_TRANSCRIPTION_LANGUAGES (['de','en'])
@@ -452,6 +462,7 @@ src/
 │       ├── slash-trigger.ts         — `detectSlashTrigger()`: `/` at line start / after whitespace, outside code/wikilink/math (syntax tree + cheap same-line scan); returns replacement range + filter query
 │       ├── slash-suggest-source.ts  — `createSlashSuggestSource()`: the internal `EditorSuggestInstance` (onTrigger/getSuggestions/renderSuggestion/selectSuggestion). On select, deletes the `/…` trigger text FIRST, then runs the action; filters out entries whose core command does not resolve (never a silent no-op)
 │       └── slash-*.test.ts          — Trigger positive/negative + suggest filtering/execution/date-insert tests
+├── components/timeline/      — Timeline editing view: `TimelineDayView` (tab `__timeline::YYYY-MM-DD`, opened by the command "Timeline: Tag bearbeiten"; keeps no data of its own), `EntryDialog` (change place with search nearby, add entry), `timelineTab.ts`, `openTimelineDay.ts`. The settings section is `components/settings/TimelineSection.tsx` (Integrationen)
 ├── companion/                — Companion feature (virtual creature, toggle `companion`, per user *and* vault). Spec `.kiro/specs/companion/`.
 │   ├── index.ts              — Barrel export
 │   ├── types.ts              — CompanionState, Point/Rect, bubble + snapshot types, machine events

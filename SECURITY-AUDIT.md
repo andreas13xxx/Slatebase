@@ -431,6 +431,17 @@ allowlist.
 
 Remaining gap: no per-user rate limit on the proxy (open item 1).
 
+### Nachtrag: Timeline — Ortsnamen über Dritte — Status: **Implemented**
+
+Die Timeline (Feature `timeline`, aus als Standard) kann Ortsnamen bei OpenStreetMap oder Google Places abfragen. Dabei verlassen Koordinaten den Server. Schutzmaßnahmen:
+
+- **Feste Ziele.** Nur `nominatim.openstreetmap.org` und `places.googleapis.com`, über `shared/guarded-fetch.ts` (Host-Liste auf jedem Sprung, Größenlimit 256 KB, Timeout). Es gibt keine einstellbare URL.
+- **Google-Schlüssel.** Geht als Header, nie in der URL, und die Anfrage folgt **keiner Weiterleitung** (`guardedFetch` erzwingt das bei eigenen Headern). Er liegt verschlüsselt im `ModuleSecretStore` (`timeline`), **nicht** im Vault-Schlüsselbund, den jedes Plugin lesen kann. Er erscheint in keiner Antwort, keinem Log und keiner Fehlermeldung; die Einstellung zeigt nur `googleKeySet`. Setzen und Entfernen sind `owner`-Routen.
+- **Einwilligung.** Standard ist „keine“. Die Einstellungen warnen vor dem Einschalten. Zuhause und Arbeit (von Google markiert) werden nie abgefragt; ein Ort wird je Vault und Dienst nur einmal abgefragt (Cache `.slatebase/timeline-places.json`).
+- **Antworten sind nicht vertrauenswürdig.** Namen werden gekürzt (120 Zeichen) und von `|`, Backticks, `<`, `>` und eckigen Klammern bereinigt, bevor sie in eine Markdown-Datei kommen; ein Name kann den Zeilenkommentar nicht schließen (Test).
+- **Dateien.** Der Zielordner läuft durch eine eigene Prüfung (kein `..`, kein Punkt-Segment, keine Sonderzeichen) und das Schreiben durch `VaultService.saveFile` (`validateFilePath`, Symlink-Prüfung, Version, atomar). Eine nicht lesbare Tagesdatei wird nie überschrieben; ein Lesefehler gilt nie als „Datei fehlt“.
+- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `timeline-import` 5 pro 10 min, `timeline-naming` 10 pro 10 min, `timeline-nearby` 60/min. Der Upload ist auf 50 MB begrenzt (Body-Limit vor dem Lesen), ein Import auf 1000 Tage.
+
 ---
 
 ## Rate-Limit Coverage
