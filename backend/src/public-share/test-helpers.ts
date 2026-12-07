@@ -1,5 +1,6 @@
 // Test doubles for the public share module (hand-written, no mocking library).
 
+import { Readable } from 'node:stream'
 import type { DirectoryTree } from '../vault/index.js'
 import type { IPublicShareStore } from './public-share-store.js'
 import type { IPublicShareVaultAccess, PublicShare } from './types.js'
@@ -30,10 +31,12 @@ export function buildTree(paths: string[]): DirectoryTree {
 export function createMockVaultAccess(
   files: Record<string, string | Buffer>,
   options: { treeOnly?: string[]; unreadable?: string[] } = {},
-): IPublicShareVaultAccess & { reads: string[] } {
+): IPublicShareVaultAccess & { reads: string[]; streamed: Array<{ start: number; end: number } | 'all'> } {
   const reads: string[] = []
+  const streamed: Array<{ start: number; end: number } | 'all'> = []
   return {
     reads,
+    streamed,
     async getTree() {
       return buildTree([...Object.keys(files), ...(options.treeOnly ?? [])])
     },
@@ -43,9 +46,17 @@ export function createMockVaultAccess(
       const value = files[filePath]
       return typeof value === 'string' ? value : null
     },
-    async readBinary(_vaultId, filePath) {
+    async openBinary(_vaultId, filePath) {
       const value = files[filePath]
-      return Buffer.isBuffer(value) ? value : typeof value === 'string' ? Buffer.from(value) : null
+      const data = Buffer.isBuffer(value) ? value : typeof value === 'string' ? Buffer.from(value) : null
+      if (data === null) return null
+      return {
+        size: data.length,
+        stream: (range) => {
+          streamed.push(range ?? 'all')
+          return Readable.from([range === undefined ? data : data.subarray(range.start, range.end + 1)])
+        },
+      }
     },
   }
 }

@@ -313,6 +313,14 @@ const publicShareService = createPublicShareService({
     getVaultRoot: (vaultId) => vaultManager.getVault(vaultId)?.info.path ?? null,
     logger,
   }),
+  isCreatorAuthorized: async (vaultId, userId) => {
+    try {
+      await vaultAccessControl.checkWriteAccess(vaultId, userId)
+      return true
+    } catch {
+      return false
+    }
+  },
 })
 
 // 4a. Welcome Vault Service (wires onUserCreated callback)
@@ -1459,6 +1467,12 @@ vaultController.setVaultDeletionHook({
     keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Keychain cleanup failed after vault deletion', { vaultId, error: message })
+    })
+
+    // Public links of the deleted vault must not linger in public-shares.json
+    publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.error('Public share cleanup failed after vault deletion', { vaultId, error: message })
     })
 
     // Clean up link index for the deleted vault

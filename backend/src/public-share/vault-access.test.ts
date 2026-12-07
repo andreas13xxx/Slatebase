@@ -29,6 +29,12 @@ afterEach(async () => {
   await fs.rm(base, { recursive: true, force: true })
 })
 
+async function collect(stream: AsyncIterable<Buffer | string>): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
+  return Buffer.concat(chunks)
+}
+
 function createAccess(maxFileSize = 1024) {
   const reader = new VaultReader(logger)
   return createPublicShareVaultAccess({
@@ -54,15 +60,19 @@ describe('createPublicShareVaultAccess', () => {
     const access = createAccess()
     expect((await access.getTree('v1'))?.children?.map((c) => c.name).sort()).toEqual(['Note.md', 'bin.md', 'pic.png', 'sub'])
     expect(await access.readText('v1', 'Note.md')).toBe('# Hi')
-    expect(await access.readBinary('v1', 'pic.png')).toEqual(Buffer.from([1, 2, 3]))
+    const binary = await access.openBinary('v1', 'pic.png')
+    expect(binary?.size).toBe(3)
+    expect(await collect(binary!.stream())).toEqual(Buffer.from([1, 2, 3]))
+    // A range reads only those bytes (inclusive end).
+    expect(await collect(binary!.stream({ start: 1, end: 1 }))).toEqual(Buffer.from([2]))
   })
 
   it('returns null for unknown vaults and missing files', async () => {
     const access = createAccess()
     expect(await access.getTree('nope')).toBeNull()
     expect(await access.readText('v1', 'Missing.md')).toBeNull()
-    expect(await access.readBinary('v1', 'missing.png')).toBeNull()
-    expect(await access.readBinary('nope', 'pic.png')).toBeNull()
+    expect(await access.openBinary('v1', 'missing.png')).toBeNull()
+    expect(await access.openBinary('nope', 'pic.png')).toBeNull()
   })
 
   it('returns null for binary content and truncated notes as text', async () => {
@@ -73,8 +83,8 @@ describe('createPublicShareVaultAccess', () => {
   it('refuses path traversal', async () => {
     const access = createAccess()
     expect(await access.readText('v1', '../outside/secret.md')).toBeNull()
-    expect(await access.readBinary('v1', '../outside/secret.png')).toBeNull()
-    expect(await access.readBinary('v1', '/etc/passwd')).toBeNull()
+    expect(await access.openBinary('v1', '../outside/secret.png')).toBeNull()
+    expect(await access.openBinary('v1', '/etc/passwd')).toBeNull()
   })
 
   it.skipIf(process.platform === 'win32')('refuses symlinks that leave the vault', async () => {
@@ -82,12 +92,12 @@ describe('createPublicShareVaultAccess', () => {
     await fs.symlink(path.join(outside, 'secret.md'), path.join(root, 'link.md'))
     await fs.symlink(outside, path.join(root, 'linkdir'))
     const access = createAccess()
-    expect(await access.readBinary('v1', 'link.png')).toBeNull()
+    expect(await access.openBinary('v1', 'link.png')).toBeNull()
     expect(await access.readText('v1', 'link.md')).toBeNull()
-    expect(await access.readBinary('v1', 'linkdir/secret.png')).toBeNull()
+    expect(await access.openBinary('v1', 'linkdir/secret.png')).toBeNull()
   })
 
   it('refuses a directory as an asset', async () => {
-    expect(await createAccess().readBinary('v1', 'sub')).toBeNull()
+    expect(await createAccess().openBinary('v1', 'sub')).toBeNull()
   })
 })

@@ -1,12 +1,13 @@
 // ─── Public Share Links — Vault access adapter ───────────────────────────────
 
+import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import type { IVaultService } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 import { assertRealPathInsideVault } from '../vault/index.js'
 import type { IPublicShareVaultAccess } from './types.js'
 
-/** Largest asset the public routes will read into memory. */
+/** Largest asset the public routes will serve. */
 export const MAX_PUBLIC_ASSET_BYTES = 50 * 1024 * 1024
 
 /** What the adapter needs from the application. */
@@ -49,7 +50,7 @@ export function createPublicShareVaultAccess(deps: PublicShareVaultAccessDeps): 
       }
     },
 
-    async readBinary(vaultId, filePath) {
+    async openBinary(vaultId, filePath) {
       try {
         const root = getVaultRoot(vaultId)
         if (root === null) return null
@@ -57,7 +58,10 @@ export function createPublicShareVaultAccess(deps: PublicShareVaultAccessDeps): 
         await assertRealPathInsideVault(root, resolved, { vaultId, requestedPath: filePath, logger })
         const stat = await fs.stat(resolved)
         if (!stat.isFile() || stat.size > MAX_PUBLIC_ASSET_BYTES) return null
-        return await fs.readFile(resolved)
+        return {
+          size: stat.size,
+          stream: (range) => createReadStream(resolved, range === undefined ? {} : { start: range.start, end: range.end }),
+        }
       } catch {
         return null
       }

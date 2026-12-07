@@ -20,7 +20,8 @@ function setup(options: { requestsPerMinute?: number; passwordAttempts?: number 
     'drawing.svg': Buffer.from(SVG),
     'Other.md': 'not embedded',
   }
-  const service = createPublicShareService({ store: createMockStore(), vault: createMockVaultAccess(files) })
+  const vault = createMockVaultAccess(files)
+  const service = createPublicShareService({ store: createMockStore(), vault })
   const audit: Array<Omit<AuditEntry, 'timestamp'>> = []
   const auditService = { log: async (entry: Omit<AuditEntry, 'timestamp'>) => { audit.push(entry) } } as unknown as IAuditService
 
@@ -49,7 +50,7 @@ function setup(options: { requestsPerMinute?: number; passwordAttempts?: number 
     return { res, body: (await res.json()) as { token: string; share: { id: string }; path: string } }
   }
 
-  return { app, service, audit, files, json, create, setSession: (s: SessionContext) => { session = s } }
+  return { app, service, vault, audit, files, json, create, setSession: (s: SessionContext) => { session = s } }
 }
 
 describe('management routes', () => {
@@ -307,7 +308,7 @@ describe('asset ranges', () => {
     const { body } = await ctx.create()
     const get = (range?: string) =>
       ctx.app.request(`/api/v1/public/s/${body.token}/asset?ref=clip.mp4`, range === undefined ? {} : { headers: { range } })
-    return { get }
+    return { get, vault: ctx.vault }
   }
 
   it('announces range support and serves the whole file without a Range header', async () => {
@@ -330,6 +331,15 @@ describe('asset ranges', () => {
     expect(res.headers.get('content-range')).toBe(contentRange)
     expect(await res.text()).toBe(expected)
     expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('reads only the requested bytes from the file, never the whole file (M3)', async () => {
+    const { get, vault } = await setupMedia()
+    await (await get('bytes=2-4')).text()
+    await (await get('bytes=-3')).text()
+    expect(vault.streamed).toEqual([{ start: 2, end: 4 }, { start: 7, end: 9 }])
+    await (await get()).text()
+    expect(vault.streamed.at(-1)).toBe('all')
   })
 
   it('answers a range beyond the file with 416', async () => {

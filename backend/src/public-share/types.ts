@@ -1,5 +1,7 @@
 // ─── Public Share Links — Types ──────────────────────────────────────────────
 
+import type { Readable } from 'node:stream'
+
 /** Persisted record of one public share link. The token itself is never stored. */
 export interface PublicShare {
   /** Stable internal identifier used by the authenticated management routes. */
@@ -101,8 +103,11 @@ export type PublicEmbedView =
 
 /** A binary asset read for the public asset route. */
 export interface PublicAsset {
-  data: Buffer
+  /** Size of the file in bytes. */
+  size: number
   contentType: string
+  /** Streams the file, or only the inclusive byte range, without loading it into memory. */
+  stream(range?: ByteRange): Readable
 }
 
 /** One embed that a link would include, for the sharing dialog preview. */
@@ -121,8 +126,20 @@ export interface IPublicShareVaultAccess {
   getTree(vaultId: string): Promise<import('../vault/index.js').DirectoryTree | null>
   /** UTF-8 text of a file, or `null` if it is missing, binary, or cannot be read. */
   readText(vaultId: string, filePath: string): Promise<string | null>
-  /** Raw bytes of a file, or `null` if it is missing or cannot be read. */
-  readBinary(vaultId: string, filePath: string): Promise<Buffer | null>
+  /** A handle to read a file in chunks, or `null` if it is missing, too large or cannot be read. */
+  openBinary(vaultId: string, filePath: string): Promise<PublicBinary | null>
+}
+
+/** Inclusive byte range of a file. */
+export interface ByteRange {
+  start: number
+  end: number
+}
+
+/** A readable binary file; nothing is read until `stream` is called. */
+export interface PublicBinary {
+  size: number
+  stream(range?: ByteRange): Readable
 }
 
 /** Limits applied while resolving embeds. */

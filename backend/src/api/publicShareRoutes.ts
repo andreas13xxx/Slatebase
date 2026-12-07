@@ -19,6 +19,7 @@
 // The reader never distinguishes an unknown, expired, revoked or orphaned link: all are 404.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { Readable } from 'node:stream'
 import type { Context, Next } from 'hono'
 import { Hono } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
@@ -418,21 +419,20 @@ export function createPublicShareReaderRoutes(deps: PublicShareReaderDependencie
         // Browsers need ranges to seek in audio/video (Safari refuses to play without them).
         'Accept-Ranges': 'bytes',
       }
-      const range = parseByteRange(c.req.header('Range'), asset.data.length)
+      const range = parseByteRange(c.req.header('Range'), asset.size)
       if (range === 'unsatisfiable') {
-        return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${asset.data.length}` } })
+        return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${asset.size}` } })
       }
+      // Only the requested bytes are read from disk, so a Range request never loads the whole file.
+      const body = (part?: { start: number; end: number }): ReadableStream =>
+        Readable.toWeb(asset.stream(part)) as unknown as ReadableStream
       if (range !== null) {
-        const part = asset.data.subarray(range.start, range.end + 1)
-        return new Response(new Uint8Array(part), {
+        return new Response(body(range), {
           status: 206,
-          headers: { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${asset.data.length}`, 'Content-Length': String(part.length) },
+          headers: { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${asset.size}`, 'Content-Length': String(range.end - range.start + 1) },
         })
       }
-      return new Response(new Uint8Array(asset.data), {
-        status: 200,
-        headers: { ...headers, 'Content-Length': String(asset.data.length) },
-      })
+      return new Response(body(), { status: 200, headers: { ...headers, 'Content-Length': String(asset.size) } })
     } catch (error) {
       return handle(c, token, error)
     }

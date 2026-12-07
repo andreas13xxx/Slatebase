@@ -10,7 +10,9 @@ import { createMockStore, createMockVaultAccess } from './test-helpers.js'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 
-function setup(files: Record<string, string | Buffer> = { 'Note.md': '---\nsecret: 1\n---\n# Hi\n![[pic.png]]', 'pic.png': PNG }) {
+function setup(files: Record<string, string | Buffer> = { 'Note.md': '---\nsecret: 1\n---\n# Hi\n![[pic.png]]', 'pic.png': PNG },
+  isCreatorAuthorized?: (vaultId: string, userId: string) => Promise<boolean>,
+) {
   const clock = { time: new Date('2026-10-23T12:00:00.000Z') }
   const vault = createMockVaultAccess(files)
   const store = createMockStore()
@@ -20,6 +22,7 @@ function setup(files: Record<string, string | Buffer> = { 'Note.md': '---\nsecre
     vault,
     now: () => clock.time,
     generateToken: () => `token-${++counter}-abcd`,
+    ...(isCreatorAuthorized === undefined ? {} : { isCreatorAuthorized }),
   })
   return { service, store, vault, clock, files }
 }
@@ -216,7 +219,10 @@ describe('getAsset', () => {
     const { token } = await service.create(input)
     const asset = await service.getAsset(token, 'pic.png')
     expect(asset.contentType).toBe('image/png')
-    expect(asset.data).toEqual(PNG)
+    expect(asset.size).toBe(PNG.length)
+    const chunks: Buffer[] = []
+    for await (const chunk of asset.stream()) chunks.push(Buffer.from(chunk))
+    expect(Buffer.concat(chunks)).toEqual(PNG)
   })
 
   it('serves assets embedded by embedded notes', async () => {
@@ -412,5 +418,105 @@ describe('assets', () => {
     clock.time = new Date(clock.time.getTime() + 11_000)
     await service.getAsset(token, 'a.png')
     expect(vault.reads.length).toBeGreaterThan(readsAfterView)
+  })
+})
+
+describe('hook paths as the client sent them (M1)', () => {
+  async function sharedNotes(paths: string[]) {
+    const ctx = setup(Object.fromEntries(paths.map((p) => [p, 'x'])))
+    for (const filePath of paths) await ctx.service.create({ ...input, filePath })
+    return ctx
+  }
+
+  it.each(['./A.md', 'x/../A.md', 'A.md/', '\\A.md', '/A.md', 'dir//..//A.md'])('delete of %s ends the link', async (raw) => {
+    const { service, store } = await sharedNotes(['A.md', 'B.md'])
+    await service.onFileDeleted('v1', raw)
+    expect(store.shares.map((s) => s.filePath)).toEqual(['B.md'])
+  })
+
+  it.each(['dir/', './dir', 'dir//', 'x/../dir/'])('delete of the folder %s ends the links below it', async (raw) => {
+    const { service, store } = await sharedNotes(['dir/A.md', 'dir/sub/B.md', 'dir2/C.md'])
+    await service.onFileDeleted('v1', raw)
+    expect(store.shares.map((s) => s.filePath)).toEqual(['dir2/C.md'])
+  })
+
+  it('delete in another letter case ends the link (case-insensitive file systems)', async () => {
+    const { service, store } = await sharedNotes(['Dir/A.md'])
+    await service.onFileDeleted('v1', 'dir/a.md')
+    expect(store.shares).toHaveLength(0)
+  })
+
+  it('a path leaving the vault removes nothing', async () => {
+    const { service, store } = await sharedNotes(['A.md'])
+    await service.onFileDeleted('v1', '../A.md')
+    await service.onFileDeleted('v1', '')
+    expect(store.shares).toHaveLength(1)
+  })
+
+  it('follows a move given with ./ and a trailing slash, files and folders', async () => {
+    const { service, store } = await sharedNotes(['A.md', 'dir/B.md'])
+    await service.onFileRenamed('v1', './A.md', './C.md')
+    await service.onFileRenamed('v1', 'dir/', 'moved//dir/')
+    expect(store.shares.map((s) => s.filePath).sort()).toEqual(['C.md', 'moved/dir/B.md'])
+  })
+
+  it('ends (does not move) a link whose path only matches in another letter case', async () => {
+    const { service, store } = await sharedNotes(['Note.md'])
+    await service.onFileRenamed('v1', 'note.md', 'Other.md')
+    expect(store.shares).toHaveLength(0)
+  })
+
+  it('a later note at the deleted path is not public', async () => {
+    const { service, files } = setup({ 'Secret.md': 'old' })
+    const { token } = await service.create({ ...input, filePath: 'Secret.md' })
+    await service.onFileDeleted('v1', './Secret.md')
+    files['Secret.md'] = 'new'
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+
+  it('refuses a second link on the same note in another letter case', async () => {
+    const { service } = setup({ 'Note.md': 'x', 'note.md': 'y' })
+    await service.create(input)
+    await expect(service.create({ ...input, filePath: 'note.md' })).rejects.toBeInstanceOf(PublicShareConflictError)
+  })
+})
+
+describe('creator and vault (M2)', () => {
+  it('serves the note only while the creator may still publish', async () => {
+    let allowed = true
+    const { service } = setup(undefined, async () => allowed)
+    const { token } = await service.create(input)
+    await expect(service.getNote(token)).resolves.toBeDefined()
+    await expect(service.getAsset(token, 'pic.png')).resolves.toBeDefined()
+    allowed = false
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+    await expect(service.getAsset(token, 'pic.png')).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+
+  it('fails closed when the check itself throws', async () => {
+    const { service } = setup(undefined, async () => {
+      throw new Error('boom')
+    })
+    const { token } = await service.create(input)
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+
+  it('passes the link vault and creator to the check', async () => {
+    const calls: Array<[string, string]> = []
+    const { service } = setup(undefined, async (v, u) => {
+      calls.push([v, u])
+      return true
+    })
+    const { token } = await service.create(input)
+    await service.getNote(token)
+    expect(calls).toEqual([['v1', 'u1']])
+  })
+
+  it('removes all links of a deleted vault and keeps other vaults', async () => {
+    const { service, store } = setup({ 'A.md': 'x', 'B.md': 'y' })
+    await service.create({ ...input, filePath: 'A.md' })
+    await service.create({ ...input, vaultId: 'v2', filePath: 'B.md' })
+    await service.onVaultDeleted('v1')
+    expect(store.shares.map((s) => s.vaultId)).toEqual(['v2'])
   })
 })
