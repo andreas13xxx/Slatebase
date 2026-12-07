@@ -370,6 +370,8 @@ export const en: TranslationShape = {
   binaryViewer: {
     imageLoadError: 'The image "{name}" could not be loaded.',
     unsupported: 'File "{name}" ({type}) cannot be displayed.',
+    pdfLoadError: 'PDF "{name}" could not be loaded: {reason}',
+    pdfEmbedBlocked: 'The browser is not allowed to embed the PDF "{name}" here. Please download the file.',
   },
 
   profile: {
