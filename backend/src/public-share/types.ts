@@ -1,5 +1,7 @@
 // ─── Public Share Links — Types ──────────────────────────────────────────────
 
+import type { Readable } from 'node:stream'
+
 /** Persisted record of one public share link. The token itself is never stored. */
 export interface PublicShare {
   /** Stable internal identifier used by the authenticated management routes. */
@@ -101,8 +103,16 @@ export type PublicEmbedView =
 
 /** A binary asset read for the public asset route. */
 export interface PublicAsset {
-  data: Buffer
+  /** Size of the file in bytes. */
+  size: number
   contentType: string
+  /**
+   * Streams the file, or only the inclusive byte range, without loading it into memory. Call it at
+   * most once; the stream releases the file when it ends or is destroyed.
+   */
+  stream(range?: ByteRange): Readable
+  /** Releases the file without streaming it (e.g. for a 416 answer). No-op after `stream`. */
+  close(): Promise<void>
 }
 
 /** One embed that a link would include, for the sharing dialog preview. */
@@ -121,8 +131,26 @@ export interface IPublicShareVaultAccess {
   getTree(vaultId: string): Promise<import('../vault/index.js').DirectoryTree | null>
   /** UTF-8 text of a file, or `null` if it is missing, binary, or cannot be read. */
   readText(vaultId: string, filePath: string): Promise<string | null>
-  /** Raw bytes of a file, or `null` if it is missing or cannot be read. */
-  readBinary(vaultId: string, filePath: string): Promise<Buffer | null>
+  /** A handle to read a file in chunks, or `null` if it is missing, too large or cannot be read. */
+  openBinary(vaultId: string, filePath: string): Promise<PublicBinary | null>
+}
+
+/** Inclusive byte range of a file. */
+export interface ByteRange {
+  start: number
+  end: number
+}
+
+/**
+ * An opened binary file; nothing is read until `stream` is called. The caller must either call
+ * `stream` once or `close`, or the file stays open.
+ */
+export interface PublicBinary {
+  size: number
+  /** Streams the file or the inclusive range; at most once. */
+  stream(range?: ByteRange): Readable
+  /** Releases the file without streaming it. No-op after `stream`. */
+  close(): Promise<void>
 }
 
 /** Limits applied while resolving embeds. */

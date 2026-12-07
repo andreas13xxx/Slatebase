@@ -69,11 +69,11 @@ export interface IPublicShareService {
   requiresPassword(token: string): Promise<boolean>
   /**
    * Opaque value that changes whenever the link's password is set, changed or removed, or `null` if
-   * the token is not live or has no password. Callers bind an "unlocked" cookie to it so that a
+   * the token is not live, its creator may no longer publish from the vault, or it has no password. Callers bind an "unlocked" cookie to it so that a
    * password change invalidates earlier unlocks.
    */
   unlockVersion(token: string): Promise<string | null>
-  /** Checks a password for a live link. Unknown/expired tokens yield `false`. */
+  /** Checks a password for a live link. Unknown/expired tokens and unauthorized creators yield `false`. */
   verifyPassword(token: string, password: string): Promise<boolean>
   /** Rendered view of the shared note with its embeds (live state, resolved per call). */
   getNote(token: string, credentials?: PublicShareCredentials): Promise<PublicNoteView>
@@ -85,6 +85,8 @@ export interface IPublicShareService {
   onFileRenamed(vaultId: string, oldPath: string, newPath: string): Promise<void>
   /** Removes links for a deleted file or folder. */
   onFileDeleted(vaultId: string, filePath: string): Promise<void>
+  /** Removes every link of a deleted vault. */
+  onVaultDeleted(vaultId: string): Promise<void>
 }
 
 /** Dependencies of {@link createPublicShareService}. */
@@ -92,10 +94,40 @@ export interface PublicShareServiceDeps {
   store: IPublicShareStore
   vault: IPublicShareVaultAccess
   limits?: EmbedResolverLimits
+  /**
+   * Tells whether a link's creator may still publish from the vault (vault exists, creator has write
+   * access). A link is served only while this holds; it fails closed on any error. Omitted: always true.
+   */
+  isCreatorAuthorized?: (vaultId: string, userId: string) => Promise<boolean>
   /** Clock, injectable for tests. */
   now?: () => Date
   /** Token generator, injectable for tests. */
   generateToken?: () => string
+}
+
+/** What {@link createCreatorAuthorizer} needs from the application. */
+export interface CreatorAuthorizerDeps {
+  /** Resolves if the user may write to the vault; rejects otherwise (also for an unknown vault). */
+  checkWriteAccess(vaultId: string, userId: string): Promise<void>
+  /** True while the user account still exists. */
+  userExists(userId: string): Promise<boolean>
+}
+
+/**
+ * Builds {@link PublicShareServiceDeps.isCreatorAuthorized}: the creator must still exist and still
+ * have write access to the vault. A deleted account's vault shares are not removed, so write access
+ * alone would keep its links public. Fails closed on any error.
+ */
+export function createCreatorAuthorizer(deps: CreatorAuthorizerDeps): (vaultId: string, userId: string) => Promise<boolean> {
+  return async (vaultId, userId) => {
+    try {
+      if (!(await deps.userExists(userId))) return false
+      await deps.checkWriteAccess(vaultId, userId)
+      return true
+    } catch {
+      return false
+    }
+  }
 }
 
 export function hashToken(token: string): string {
@@ -129,6 +161,24 @@ function normalizeNotePath(raw: string): string {
     throw new PublicShareValidationError('Nur sichtbare Markdown-Notizen können geteilt werden')
   }
   return normalized
+}
+
+/**
+ * Normalizes a path that a delete/move hook received as the client sent it (`./a.md`, `a//b.md`,
+ * `Folder/`, backslashes) to the form links are stored in. Returns `null` for a path that leaves
+ * the vault.
+ */
+function normalizeHookPath(raw: string): string | null {
+  const normalized = path.posix.normalize(raw.replaceAll('\\', '/')).replace(/^(\.?\/)+/, '').replace(/\/+$/, '')
+  if (normalized === '' || normalized === '.' || normalized === '..' || normalized.startsWith('../')) return null
+  return normalized
+}
+
+/** True if `candidate` is `base` or lies below it, ignoring letter case (case-insensitive file systems). */
+function isSameOrBelow(candidate: string, base: string): boolean {
+  const c = candidate.toLowerCase()
+  const b = base.toLowerCase()
+  return c === b || c.startsWith(`${b}/`)
 }
 
 /** True if a note at this path could be shared directly (visible Markdown). */
@@ -182,8 +232,25 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     return share
   }
 
-  async function authorize(token: string, credentials: PublicShareCredentials | undefined): Promise<PublicShare> {
+  /** A live share whose creator may still publish from its vault, else `null`. */
+  async function findServable(token: string): Promise<PublicShare | null> {
     const share = await findLive(token)
+    if (share === null) return null
+    // A link outlives neither its vault nor its creator's write access.
+    if (deps.isCreatorAuthorized !== undefined) {
+      let allowed: boolean
+      try {
+        allowed = await deps.isCreatorAuthorized(share.vaultId, share.createdBy)
+      } catch {
+        allowed = false
+      }
+      if (!allowed) return null
+    }
+    return share
+  }
+
+  async function authorize(token: string, credentials: PublicShareCredentials | undefined): Promise<PublicShare> {
+    const share = await findServable(token)
     if (share === null) throw new PublicShareNotFoundError()
     if (share.passwordHash !== undefined && credentials?.unlocked !== true) {
       if (credentials?.password === undefined || !(await checkPassword(credentials.password, share.passwordHash))) {
@@ -260,7 +327,7 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       await store.mutate((all) => {
         // Expired links do not block a new one; they are dropped here.
         const live = all.filter((s) => !isExpired(s, now()))
-        if (live.some((s) => s.vaultId === share.vaultId && s.filePath === share.filePath)) {
+        if (live.some((s) => s.vaultId === share.vaultId && s.filePath.toLowerCase() === share.filePath.toLowerCase())) {
           conflict = true
           return all
         }
@@ -346,12 +413,13 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     },
 
     async unlockVersion(token) {
-      const share = await findLive(token)
+      // Same gate as content reads: a dead link must not act as an existence or password oracle.
+      const share = await findServable(token)
       return share?.passwordHash === undefined ? null : (share.unlockVersion ?? share.id)
     },
 
     async verifyPassword(token, password) {
-      const share = await findLive(token)
+      const share = await findServable(token)
       if (share?.passwordHash === undefined) return false
       return checkPassword(password, share.passwordHash)
     },
@@ -373,9 +441,9 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       const embeds = await resolveForAsset(share)
       const embed = Object.hasOwn(embeds, ref) ? embeds[ref] : undefined
       if (embed?.kind !== 'asset') throw new PublicShareNotFoundError()
-      const data = await vault.readBinary(share.vaultId, embed.path)
-      if (data === null) throw new PublicShareNotFoundError()
-      return { data, contentType: embed.contentType }
+      const binary = await vault.openBinary(share.vaultId, embed.path)
+      if (binary === null) throw new PublicShareNotFoundError()
+      return { size: binary.size, contentType: embed.contentType, stream: binary.stream, close: binary.close }
     },
 
     async previewEmbeds(vaultId, filePath) {
@@ -387,16 +455,18 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     },
 
     async onFileRenamed(vaultId, oldPath, newPath) {
+      const from = normalizeHookPath(oldPath)
+      const to = normalizeHookPath(newPath)
+      if (from === null) return
       await store.mutate((all) => {
         const moved = new Set<string>()
-        const rewritten = all.map((s) => {
-          if (s.vaultId !== vaultId) return s
-          let target: string | null = null
-          if (s.filePath === oldPath) target = newPath
-          else if (s.filePath.startsWith(`${oldPath}/`)) target = `${newPath}${s.filePath.slice(oldPath.length)}`
-          if (target === null) return s
+        const rewritten = all.flatMap((s) => {
+          if (s.vaultId !== vaultId || !isSameOrBelow(s.filePath, from)) return [s]
+          // A different letter case than the stored path is not proof that this is the same file
+          // (case-sensitive file systems), so the link is dropped rather than moved.
+          if (to === null || !(s.filePath === from || s.filePath.startsWith(`${from}/`))) return []
           moved.add(s.id)
-          return { ...s, filePath: target }
+          return [{ ...s, filePath: `${to}${s.filePath.slice(from.length)}` }]
         })
         return rewritten.filter((s, index, list) => {
           if (!moved.has(s.id)) {
@@ -413,9 +483,16 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     },
 
     async onFileDeleted(vaultId, filePath) {
-      await store.mutate((all) =>
-        all.filter((s) => !(s.vaultId === vaultId && (s.filePath === filePath || s.filePath.startsWith(`${filePath}/`)))),
-      )
+      const target = normalizeHookPath(filePath)
+      if (target === null) return
+      // Case-insensitive on purpose: on a case-insensitive file system `A.md` deletes the note `a.md`
+      // links point at, and dropping one link too many is the safe error.
+      await store.mutate((all) => all.filter((s) => !(s.vaultId === vaultId && isSameOrBelow(s.filePath, target))))
+      clearEmbedCache()
+    },
+
+    async onVaultDeleted(vaultId) {
+      await store.mutate((all) => all.filter((s) => s.vaultId !== vaultId))
       clearEmbedCache()
     },
   }

@@ -112,7 +112,7 @@ import { isAllowedOrigin, resolveRelyingParty, resolveMailBaseUrl } from './acco
 import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
-import { createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
+import { createCreatorAuthorizer, createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
 import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
@@ -312,6 +312,10 @@ const publicShareService = createPublicShareService({
     vaultService,
     getVaultRoot: (vaultId) => vaultManager.getVault(vaultId)?.info.path ?? null,
     logger,
+  }),
+  isCreatorAuthorized: createCreatorAuthorizer({
+    checkWriteAccess: (vaultId, userId) => vaultAccessControl.checkWriteAccess(vaultId, userId),
+    userExists: async (userId) => (await userRepository.findById(userId)) !== null,
   }),
 })
 
@@ -1459,6 +1463,12 @@ vaultController.setVaultDeletionHook({
     keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Keychain cleanup failed after vault deletion', { vaultId, error: message })
+    })
+
+    // Public links of the deleted vault must not linger in public-shares.json
+    publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.error('Public share cleanup failed after vault deletion', { vaultId, error: message })
     })
 
     // Clean up link index for the deleted vault
