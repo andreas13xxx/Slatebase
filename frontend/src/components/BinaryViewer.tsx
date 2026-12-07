@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from '../i18n'
+import { extractErrorMessage } from '../utils/error'
 
 /**
  * BinaryViewer displays binary file content.
@@ -99,7 +100,7 @@ export function BinaryViewer({ fileName, fileExtension, vaultId, filePath }: Bin
 export function PdfViewer({ rawSrc, fileName, heightPx }: { rawSrc: string; fileName: string; heightPx?: number }) {
   const { t } = useTranslation()
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let revoked = false
@@ -116,8 +117,8 @@ export function PdfViewer({ rawSrc, fileName, heightPx }: { rawSrc: string; file
         url = URL.createObjectURL(pdfBlob)
         setBlobUrl(url)
       })
-      .catch(() => {
-        if (!revoked) setError(true)
+      .catch((err: unknown) => {
+        if (!revoked) setError(extractErrorMessage(err, 'unknown'))
       })
 
     return () => {
@@ -130,7 +131,7 @@ export function PdfViewer({ rawSrc, fileName, heightPx }: { rawSrc: string; file
     return (
       <section aria-label={fileName} style={{ padding: '2rem', textAlign: 'center' }}>
         <p role="status" style={{ color: '#888', fontSize: '0.95rem' }}>
-          {t('binaryViewer.unsupported', { name: fileName, type: '.pdf' })}
+          {t('binaryViewer.pdfLoadError', { name: fileName, reason: error })}
         </p>
       </section>
     )
@@ -160,7 +161,7 @@ export function PdfViewer({ rawSrc, fileName, heightPx }: { rawSrc: string; file
         style={heightPx ? { flex: 1, width: '100%' } : { flex: 1, width: '100%', minHeight: '500px' }}
       >
         <p style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
-          {t('binaryViewer.unsupported', { name: fileName, type: '.pdf' })}
+          {t('binaryViewer.pdfEmbedBlocked', { name: fileName })}
         </p>
       </object>
     </section>

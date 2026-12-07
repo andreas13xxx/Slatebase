@@ -748,7 +748,8 @@ app.use(
       fontSrc: ["'self'", "data:", "https:"],
       connectSrc: ["'self'"],
       frameSrc: ["'self'", "https:"],
-      objectSrc: ["'none'"],
+      // blob: lets the PDF viewer embed a PDF it fetched itself in an <object>
+      objectSrc: ["'self'", "blob:"],
       frameAncestors: ["'none'"],
     },
   }),

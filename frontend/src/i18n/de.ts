@@ -364,6 +364,8 @@ export const de = {
   binaryViewer: {
     imageLoadError: 'Das Bild „{name}" konnte nicht geladen werden.',
     unsupported: 'Datei „{name}" ({type}) kann nicht angezeigt werden.',
+    pdfLoadError: 'PDF „{name}" konnte nicht geladen werden: {reason}',
+    pdfEmbedBlocked: 'Der Browser darf die PDF „{name}" hier nicht einbetten. Bitte die Datei herunterladen.',
   },
 
   profile: {
