@@ -453,14 +453,13 @@
   text-align: left;
 }
 
-/* --- Plugin Code Block Processors (Dataview, Kanban, Tasks, etc.) --- */
+/* --- Plugin Code Block Processors (Dataview, Kanban, Tasks, etc.) ---
+   No frame (padding, border, background), as in Obsidian: the container belongs to the plugin, and plugins
+   size it themselves. Leaflet sets `height` on it; with padding the map no longer fit and scrolled.
+   Wide output (a Dataview table with many columns) still scrolls inside the block. */
 .cm-lp-code-block-processed {
   display: block;
   margin: 8px 0;
-  padding: 12px 16px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
   max-width: 100%;
   overflow-x: auto;
   line-height: 1.5;

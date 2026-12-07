@@ -275,6 +275,25 @@ export function getCodeBlockHandler(language: string): CodeBlockHandler | null {
 }
 
 /**
+ * Create the element a code block handler renders into, for the reading view and Live Preview alike.
+ *
+ * It carries `data-plugin-id` of the plugin that registered the language: CssInjector scopes every plugin
+ * rule to `[data-plugin-id="<id>"]`, and a handler often builds its DOM after an `await` (Leaflet's map),
+ * where nothing tags it. Without the tag on the container the plugin's own CSS never reaches its block.
+ *
+ * @param language - The code block language, as written after the fence.
+ * @param className - Classes to set; defaults to Obsidian's `block-language-<language>`.
+ */
+export function createCodeBlockContainer(language: string, className = `block-language-${language}`): HTMLDivElement {
+  const container = document.createElement('div')
+  container.className = className
+  container.dataset.language = language
+  const pluginId = codeBlockProcessors.get(language.toLowerCase())?.pluginId
+  if (pluginId) container.dataset.pluginId = pluginId
+  return container
+}
+
+/**
  * Get all registered code block languages.
  */
 export function getRegisteredLanguages(): string[] {
@@ -346,9 +365,7 @@ export function processCodeBlocks(
     const source = codeEl.textContent ?? ''
 
     // Create replacement container
-    const container = document.createElement('div')
-    container.className = `block-language-${language}`
-    container.dataset.language = language
+    const container = createCodeBlockContainer(language)
 
     // Create MarkdownRenderChild for lifecycle
     const renderChild = new MarkdownRenderChild(container)

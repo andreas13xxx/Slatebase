@@ -4,7 +4,7 @@ import { syntaxTree } from '@codemirror/language'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { HideableRange } from './inline-decorations'
-import { hasCodeBlockProcessor, getCodeBlockHandler, MarkdownRenderChild } from '../../plugins/compat/code-block-processor-registry'
+import { hasCodeBlockProcessor, getCodeBlockHandler, createCodeBlockContainer, MarkdownRenderChild } from '../../plugins/compat/code-block-processor-registry'
 import type { MarkdownPostProcessorContext } from '../../plugins/compat/code-block-processor-registry'
 import { createWikilinkRegex, resolveWikilinkMatchTarget } from './link-decorations'
 import { DEFAULT_KEYBINDINGS, matchesShortcut } from '../../state/keybindingsStore'
@@ -968,9 +968,7 @@ class CodeBlockProcessorWidget extends WidgetType {
   }
 
   toDOM(): HTMLElement {
-    const container = document.createElement('div')
-    container.className = `cm-lp-code-block-processed block-language-${this.language}`
-    container.dataset.language = this.language
+    const container = createCodeBlockContainer(this.language, `cm-lp-code-block-processed block-language-${this.language}`)
 
     // Call the registered handler
     this.renderBlock(container)

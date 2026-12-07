@@ -1234,6 +1234,13 @@ export function installObsidianGlobals(): void {
         plugins: {
           'daily-notes': { enabled: true, instance: { options: { format: 'YYYY-MM-DD', folder: '', template: '' } } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
+          // Obsidian's built-in Page Preview core plugin. Hover Editor's
+          // patchLinkHover() reads `plugins['page-preview'].enabled` with no null
+          // check and throws without this entry. It must stay disabled: when
+          // enabled, Hover Editor monkey-patches
+          // `instance.constructor.prototype`, which for this plain-object stub
+          // is Object.prototype. Slatebase's own hover preview is unaffected.
+          'page-preview': { enabled: false, instance: { options: {} } },
           // Obsidian's built-in Canvas core plugin — Slatebase's own native
           // `.canvas` view (components/canvas/CanvasView.tsx) isn't wired to
           // this plugin-facing internal API, so as far as a plugin is

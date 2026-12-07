@@ -82,6 +82,7 @@ Detailed guides for individual Obsidian plugins:
 | [[Advanced/Plugins/Iconize\|Iconize]] | Custom icons for files and folders |
 | [[Advanced/Plugins/Importer\|Importer]] | Migrate notes from other apps into Markdown |
 | [[Advanced/Plugins/Kanban\|Kanban]] | Visual task boards |
+| [[Advanced/Plugins/Leaflet\|Leaflet]] | Interactive maps with markers and routes |
 | [[Advanced/Plugins/LiveSync\|LiveSync]] | Vault synchronization |
 | [[Advanced/Plugins/Mind Map\|Mind Map]] | Heading structure as an interactive mind map |
 | [[Advanced/Plugins/Nested Properties\|Nested Properties]] | Nested frontmatter as collapsible groups in the properties editor |

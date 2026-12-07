@@ -89,6 +89,14 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
   /** Counts opened settings dialogs, so a late result of an earlier open never touches the current one. */
   const settingsOpenRef = useRef(0)
   const pluginContext = useContext(PluginContext)
+  // The provider builds a new context value on every render. Read it through a ref in the
+  // load callbacks: as a dependency it re-ran the initial (non-silent) load on each provider
+  // render, which swapped the page to its loading state and remounted an open settings dialog
+  // with an empty host (Leaflet's settings flashed and vanished).
+  const pluginContextRef = useRef(pluginContext)
+  useEffect(() => {
+    pluginContextRef.current = pluginContext
+  }, [pluginContext])
 
   // ─── Background: Analyze compatibility + detect settings ───────────────
 
@@ -133,7 +141,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
       // 2. Settings icon: show it only when the plugin actually has something to configure —
       // either a native settings tab (addSettingTab) or a non-empty data.json to raw-edit.
       // A plugin with neither (e.g. Base Graph) would otherwise open an empty {} JSON editor.
-      let hasSettings = pluginContext?.settingTabRegistry.has(manifest.id) ?? false
+      let hasSettings = pluginContextRef.current?.settingTabRegistry.has(manifest.id) ?? false
       if (!hasSettings) {
         try {
           const data = await apiClient.loadSettings(vaultId, manifest.id)
@@ -165,7 +173,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
       // Compatibility analysis is display-only. Persisting a full registry
       // snapshot here can overwrite newer activation state from the loader.
     }
-  }, [apiClient, vaultId, pluginContext])
+  }, [apiClient, vaultId])
 
   // ─── Load plugins ──────────────────────────────────────────────────────
 
@@ -848,7 +856,9 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
                     {t('pluginStore.update')}
                   </button>
                 )}
-                {plugin.hasSettings && plugin.status === 'active' && (
+                {/* The registry is read at render as well: a tab registered after the analysis (activation, reload)
+                    shows its button on the next render without re-running the load. */}
+                {(plugin.hasSettings || pluginContext?.settingTabRegistry.has(plugin.pluginId) === true) && plugin.status === 'active' && (
                   <button
                     className="plugin-card-btn plugin-card-btn--settings"
                     title={t('commonUi.c_pm_settings')}
