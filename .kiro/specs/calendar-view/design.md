@@ -3,7 +3,7 @@
 ## Backend `backend/src/calendar/`
 - `types.ts` — `CalendarAccount`, `CalendarInfo`, `CalendarEvent` (id, calendarId, title, start, end, allDay, location, description, htmlLink).
 - `providers/calendar-provider.ts` — `ICalendarProvider { listCalendars(token); listEvents(token, calendarId, from, to) }`.
-- `providers/google-provider.ts` — Google Calendar API v3 über `shared/guarded-fetch.ts` (Host-Allowlist `www.googleapis.com`).
+- `providers/google-provider.ts` — Google Calendar API v3 mit festem Host `www.googleapis.com` (Kalender-ID per `encodeURIComponent` im Pfad, `.`/`..` abgelehnt). Nicht `guarded-fetch.ts`: das sendet bewusst nie Zugangsdaten, hier ist der Bearer-Token nötig.
 - `oauth/` — Muster von `mail-import/oauth/` (State-Store mit PKCE, Provider-Settings-Store, `CalendarOAuthService` mit Refresh unter Mutex, `invalid_grant` → `needsReauth`).
 - `account-store.ts` — `KeyedJsonFileStore`, Schlüssel = vaultId, Limit je Vault. Tokens im `ModuleSecretStore` (Modul `calendar`). `deleteAllForVault` bei Vault-Löschung.
 - `event-cache.ts` — Speicher-Cache je Konto+Kalender+Zeitfenster, TTL 2 min, Abruf zusammenlegen.

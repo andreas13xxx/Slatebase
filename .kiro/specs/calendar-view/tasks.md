@@ -8,4 +8,4 @@ Je Phase: Review (lint/tsc/Tests/Diff), dann ein Commit. Branch `feat/calendar-v
 - [x] 4 Frontend Ansichten: Tag, Woche, Monat, Jahr, Navigation, Tastatur, Popover
 - [x] 5 (zusammen mit 4 umgesetzt: gleiche Dateien, eigene Tests) Schnellnavigator + Seitenleiste (Konten, Kalender-Schalter)
 - [x] 6 Einbindung: Tab, Command, Einstellungen, OAuth-Callback, i18n DE/EN, a11y-Test
-- [ ] 7 Docs (Welcome-Vault DE/EN, structure/product), Gesamt-Review, PR
+- [x] 7 Docs (Welcome-Vault DE/EN, structure/product), Gesamt-Review, PR
