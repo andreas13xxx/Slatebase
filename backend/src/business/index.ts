@@ -11,7 +11,7 @@ import type {
   DirectoryTree,
   FileContent,
 } from '../vault/index.js'
-import { validateFilePath, assertRealPathInsideVault, generateVaultId, computeEtag } from '../vault/index.js'
+import { validateFilePath, assertRealPathInsideVault, generateVaultId, computeEtag, isGitMetadataPath, PathTraversalError } from '../vault/index.js'
 import type { IVaultRegistry, IVaultShareRegistry, VaultShareEntry } from '../vault/registry.js'
 import type { IUserRepository } from '../user/index.js'
 import type { IAuditService } from '../audit/index.js'
@@ -1162,6 +1162,10 @@ export class VaultService implements IVaultService {
 
     // 3. Validate new name (invalid characters, length, path traversal sequences)
     validateContentName(newName)
+    // The new name bypasses validateFilePath, so the `.git` guard is applied here
+    if (isGitMetadataPath(newName)) {
+      throw new PathTraversalError(newName)
+    }
 
     // 4. Compute target path: same directory as source, but with new name
     const sourceDir = path.dirname(resolvedSourcePath)

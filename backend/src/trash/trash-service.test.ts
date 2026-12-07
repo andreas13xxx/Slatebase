@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { TrashService } from './trash-service.js'
-import { TrashNotFoundError } from './errors.js'
+import { TrashNotFoundError, TrashRestoreError } from './errors.js'
 import type { ILogger } from '../logger/index.js'
 import type { TrashIndex } from './types.js'
 
@@ -166,6 +166,27 @@ describe('TrashService', () => {
   // ─── restore ────────────────────────────────────────────────────────────────
 
   describe('restore', () => {
+    // `_index.json` is reachable through the vault file API, so a writer can
+    // rewrite `originalPath` and use restore to plant a file elsewhere.
+    it.each(['.git/config', 'sub/.GIT/hooks/post-merge', '../outside.md'])(
+      'refuses a tampered originalPath %s',
+      async (tampered) => {
+        await createFile('payload.md', '[core]\n\tfsmonitor = evil\n')
+        const entry = await service.moveToTrash('vault1', 'payload.md')
+        const indexPath = path.join(vaultDir, '.slatebase', 'trash', '_index.json')
+        const index = await readIndex()
+        index.entries[0]!.originalPath = tampered
+        await fs.writeFile(indexPath, JSON.stringify(index))
+        await fs.rename(
+          path.join(vaultDir, '.slatebase', 'trash', entry.id, 'payload.md'),
+          path.join(vaultDir, '.slatebase', 'trash', entry.id, path.basename(tampered)),
+        )
+
+        await expect(service.restore('vault1', entry.id)).rejects.toThrow(TrashRestoreError)
+        expect(await fileExists(tampered)).toBe(false)
+      },
+    )
+
     it('restores a file to its original path', async () => {
       await createFile('notes/meeting.md', 'meeting notes')
       const entry = await service.moveToTrash('vault1', 'notes/meeting.md')

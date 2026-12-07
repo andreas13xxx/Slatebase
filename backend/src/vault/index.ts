@@ -66,17 +66,36 @@ export function isBinaryContent(buffer: Buffer): boolean {
 }
 
 /**
+ * True when one segment of a vault-relative path names the git directory.
+ *
+ * The vault directory is also the Git-Sync working tree, so `.git/config`
+ * (`core.fsmonitor`, `core.sshCommand`, `url.<x>.insteadOf`) would run commands
+ * or redirect credentials on the server's next git call, and reading it can
+ * leak a remote's token. Matching follows git's own `is_ntfs_dotgit` rules,
+ * because the server may run on Windows: case-insensitive, trailing dots and
+ * spaces ignored, an NTFS stream suffix (`.git::$INDEX_ALLOCATION`) ignored,
+ * and the 8.3 short name `git~1`. Both separators are split regardless of OS.
+ */
+export function isGitMetadataPath(relativePath: string): boolean {
+  return relativePath.split(/[\\/]/).some((segment) => {
+    const name = segment.split(':')[0]!.replace(/[. ]+$/, '').toLowerCase()
+    return name === '.git' || name === 'git~1'
+  })
+}
+
+/**
  * Validates and resolves a raw file path against a vault root directory.
- * URL-decodes the path, normalizes it, rejects absolute paths and null bytes,
- * and ensures the resolved path stays within the vault root.
+ * URL-decodes the path, normalizes it, rejects absolute paths, null bytes and
+ * any `.git` segment (see `isGitMetadataPath`), and ensures the resolved path
+ * stays within the vault root.
  * Throws PathTraversalError on any violation.
  */
 export function validateFilePath(vaultAbsolutePath: string, rawFilePath: string): string {
   const decoded = decodeURIComponent(rawFilePath)
   const normalized = path.normalize(decoded)
 
-  // Reject absolute paths and null bytes
-  if (path.isAbsolute(normalized) || normalized.includes('\0')) {
+  // Reject absolute paths, null bytes and the git directory
+  if (path.isAbsolute(normalized) || normalized.includes('\0') || isGitMetadataPath(normalized)) {
     throw new PathTraversalError(rawFilePath)
   }
 
@@ -206,6 +225,16 @@ export async function assertRealPathInsideVault(
       requestedPath: context.requestedPath,
       realTarget,
       realRoot,
+    })
+    throw new PathTraversalError(context.requestedPath)
+  }
+
+  // A symlink inside the vault (e.g. pulled in by Git Sync) can point at `.git`
+  // while the requested path has no `.git` segment of its own.
+  if (isGitMetadataPath(path.relative(realRoot, realTarget))) {
+    context.logger?.warn('Blocked access to git metadata via symlink', {
+      vaultId: context.vaultId,
+      requestedPath: context.requestedPath,
     })
     throw new PathTraversalError(context.requestedPath)
   }

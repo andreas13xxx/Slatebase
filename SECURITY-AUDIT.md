@@ -121,6 +121,23 @@ und der Rest angehängt. Der Vergleich ist auf Windows case-insensitiv.
 Dateisystemzugriff folgt. Wer liest oder schreibt, braucht zusätzlich
 `assertRealPathInsideVault()`.
 
+### Nachtrag: `.git/` im Vault beschreibbar — Status: **Fixed**
+
+**Befund.** Das Arbeitsverzeichnis von Git-Sync ist der Vault selbst. `validateFilePath()`
+kannte kein `.git`-Segment: Wer Schreibrecht auf einen Vault hatte, konnte per
+`PUT /vaults/:id/files` `.git/config` überschreiben. `core.fsmonitor` oder
+`core.sshCommand` führen beim nächsten `git`-Aufruf des Servers Befehle aus (RCE),
+`url.<x>.insteadOf` leitet Zugangsdaten um. Lesen von `.git/config` konnte das Remote-Token
+preisgeben.
+
+**Fix.** `isGitMetadataPath()` (`vault/index.ts`) lehnt jeden Pfad mit einem `.git`-Segment
+ab: case-insensitiv, beide Separatoren, Trailing-Dots/-Spaces, NTFS-Stream-Suffix und
+`git~1`. Sie sitzt in `validateFilePath()` (alle Aufrufer: Speichern, Upload, Import,
+Verschieben/Umbenennen, Löschen, Versionen, Vorlagen, Plugins, Themes, Snippets) und in
+`assertRealPathInsideVault()` (Symlink-Ziel in `.git`). Zusätzlich: `renameContent` prüft
+den neuen Namen, `TrashService.restore` prüft `originalPath` (steht in der im Vault
+schreibbaren `_index.json`).
+
 ---
 
 ## A02 Cryptographic Failures
