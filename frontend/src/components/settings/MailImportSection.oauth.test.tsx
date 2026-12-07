@@ -80,3 +80,35 @@ describe('MailImportSection OAuth', () => {
     expect(payload[2]).not.toHaveProperty('username')
   })
 })
+
+describe('MailImportSection password account', () => {
+  const PASSWORD = { ...BASE, id: 'p1', name: 'Work', username: 'me', authKind: 'password' as const }
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('asks for the password again before saving a changed server', async () => {
+    const api = createApi([PASSWORD], [])
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/ }))
+    fireEvent.change(screen.getByLabelText('Host'), { target: { value: 'imap.other.invalid' } })
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Passwort neu eingeben')
+    expect(api.updateMailImportConfig).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Passwort'), { target: { value: 'new-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+    await waitFor(() => expect(api.updateMailImportConfig).toHaveBeenCalled())
+    const payload = api.updateMailImportConfig.mock.calls[0] as unknown as [string, string, Record<string, unknown>]
+    expect(payload[2]).toMatchObject({ host: 'imap.other.invalid', password: 'new-secret' })
+  })
+
+  it('saves other changes without asking for the password', async () => {
+    const api = createApi([PASSWORD], [])
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+    await waitFor(() => expect(api.updateMailImportConfig).toHaveBeenCalled())
+    const payload = api.updateMailImportConfig.mock.calls[0] as unknown as [string, string, Record<string, unknown>]
+    expect(payload[2]).not.toHaveProperty('password')
+  })
+})

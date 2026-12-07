@@ -243,6 +243,14 @@ export function GitSyncSection() {
       setFormError(form.authMethod === 'https-token' ? 'Personal Access Token ist erforderlich' : 'Privater SSH-Schlüssel ist erforderlich')
       return
     }
+    // The server refuses to keep the stored credential for another auth method
+    // or another URL (it would otherwise be used there).
+    const stored = editingId === null ? undefined : remotes.find((r) => r.id === editingId)
+    if (stored && form.credential.trim() === ''
+      && (form.authMethod !== stored.authMethod || form.remoteUrl.trim() !== stored.remoteUrl)) {
+      setFormError(translateNow('settingsUi.credReenter'))
+      return
+    }
     if (form.authMethod === 'ssh-key' && form.credential.trim() !== '' && !looksLikeFramedPrivateKey(form.credential)) {
       setFormError(translateNow('settingsUi.sshKeyFormat'))
       return
@@ -278,7 +286,7 @@ export function GitSyncSection() {
     } finally {
       setFormSaving(false)
     }
-  }, [vaultId, apiClient, form, editingId, load])
+  }, [vaultId, apiClient, form, editingId, remotes, load])
 
   if (!vaultId) return null
 

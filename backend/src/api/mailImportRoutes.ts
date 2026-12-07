@@ -199,22 +199,29 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
 
     try {
       const existing = await configStore.get(vaultId, configId)
-      if (existing?.authKind === 'oauth') {
-        const { password, host, port, secure, username } = parsed.data
-        const changesSignIn = password !== undefined
-          || (host !== undefined && host !== existing.host)
-          || (port !== undefined && port !== existing.port)
-          || (secure !== undefined && secure !== existing.secure)
-          || (username !== undefined && username !== existing.username)
-        if (changesSignIn) {
-          return c.json(createApiError('VALIDATION_ERROR', 'Server, port and sign-in of an OAuth account cannot be changed'), 400)
-        }
+      if (!existing) {
+        throw new MailImportConfigNotFoundError(vaultId, configId)
       }
       const { password, ...rest } = parsed.data
-      const config = await configStore.update(vaultId, configId, rest)
+      const { host, port, secure, username } = rest
+      const changesServer = (host !== undefined && host !== existing.host)
+        || (port !== undefined && port !== existing.port)
+        || (secure !== undefined && secure !== existing.secure)
+        || (username !== undefined && username !== existing.username)
+      if (existing.authKind === 'oauth' && (changesServer || password !== undefined)) {
+        return c.json(createApiError('VALIDATION_ERROR', 'Server, port and sign-in of an OAuth account cannot be changed'), 400)
+      }
+      // The stored password belongs to the old server and sign-in: never let
+      // it follow a changed host/port/TLS/user to a server of the caller's choice.
+      if (changesServer && password === undefined) {
+        return c.json(createApiError('MAIL_PASSWORD_REQUIRED', 'Changing server, port, encryption or username requires entering the password again'), 400)
+      }
+      // Password first: if this write fails, or an import runs in between, the
+      // old server meets the new password (the caller's own), never the reverse.
       if (password !== undefined) {
         await secretStore.setSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, configId, password)
       }
+      const config = await configStore.update(vaultId, configId, rest)
       return c.json(toPublicConfig(config), 200)
     } catch (error) {
       if (error instanceof MailImportConfigNotFoundError) {

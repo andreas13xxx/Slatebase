@@ -28,9 +28,13 @@ function build() {
   const credentialResolver = { resolve: vi.fn().mockResolvedValue({ host: 'h', port: 993, secure: true, username: 'u', password: 'p' }) }
   const importedStore = { getAll: vi.fn().mockResolvedValue(new Set<string>()), clear: vi.fn().mockResolvedValue(undefined) }
   const onAccountRemoved = vi.fn()
-  const secretStore = { deleteSecret: vi.fn().mockResolvedValue(undefined) }
+  const secretStore = { deleteSecret: vi.fn().mockResolvedValue(undefined), setSecret: vi.fn().mockResolvedValue(undefined) }
   const importEngine = { importMessages: vi.fn().mockResolvedValue([{ uid: 1, status: 'imported', notePath: 'Mail/a.md' }]) }
-  const configStore = { get: vi.fn().mockResolvedValue(CONFIG), remove: vi.fn().mockResolvedValue(undefined) }
+  const configStore = {
+    get: vi.fn().mockResolvedValue(CONFIG),
+    remove: vi.fn().mockResolvedValue(undefined),
+    update: vi.fn().mockImplementation((_v: string, _c: string, patch: Partial<MailImportConfig>) => Promise.resolve({ ...CONFIG, ...patch })),
+  }
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
   const routes = createMailImportRoutes({
     configStore: configStore as unknown as IMailImportConfigStore,
@@ -151,5 +155,67 @@ describe('account removal', () => {
     expect(t.secretStore.deleteSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1')
     expect(t.importedStore.clear).toHaveBeenCalledWith('v1', 'c1')
     expect(t.onAccountRemoved).toHaveBeenCalledWith('v1', 'c1')
+  })
+})
+
+describe('account update', () => {
+  let ctx: ReturnType<typeof build>
+  beforeEach(() => { ctx = build() })
+
+  const patch = (body: unknown) => ctx.app.request('/api/v1/vaults/v1/mail-import/c1', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+
+  it.each([
+    ['host', { host: 'imap.attacker.invalid' }],
+    ['port', { port: 143 }],
+    ['secure', { secure: false }],
+    ['username', { username: 'other' }],
+  ])('rejects a %s change without a new password, so the stored one never reaches another server', async (_field, body) => {
+    const res = await patch(body)
+    expect(res.status).toBe(400)
+    expect((await res.json() as { code: string }).code).toBe('MAIL_PASSWORD_REQUIRED')
+    expect(ctx.configStore.update).not.toHaveBeenCalled()
+    expect(ctx.secretStore.setSecret).not.toHaveBeenCalled()
+  })
+
+  it('accepts a server change together with a new password', async () => {
+    const res = await patch({ host: 'imap.other.invalid', password: 'new-secret' })
+    expect(res.status).toBe(200)
+    expect(ctx.configStore.update).toHaveBeenCalledWith('v1', 'c1', { host: 'imap.other.invalid' })
+    expect(ctx.secretStore.setSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1', 'new-secret')
+  })
+
+  it('stores the new password before the new server, so the old password never pairs with it', async () => {
+    await patch({ host: 'imap.other.invalid', password: 'new-secret' })
+    const secretAt = ctx.secretStore.setSecret.mock.invocationCallOrder[0] ?? Infinity
+    const updateAt = ctx.configStore.update.mock.invocationCallOrder[0] ?? -Infinity
+    expect(secretAt).toBeLessThan(updateAt)
+  })
+
+  it('leaves the server unchanged when storing the new password fails', async () => {
+    ctx.secretStore.setSecret.mockRejectedValueOnce(new Error('EPERM'))
+    const res = await patch({ host: 'imap.other.invalid', password: 'new-secret' })
+    expect(res.status).toBe(500)
+    expect(ctx.configStore.update).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for an unknown account without storing a password', async () => {
+    ctx.configStore.get.mockResolvedValue(null)
+    expect((await patch({ password: 'x' })).status).toBe(404)
+    expect(ctx.secretStore.setSecret).not.toHaveBeenCalled()
+  })
+
+  it('keeps the stored password when the sign-in fields are resent unchanged', async () => {
+    const res = await patch({ name: 'Renamed', host: CONFIG.host, port: CONFIG.port, secure: CONFIG.secure, username: CONFIG.username })
+    expect(res.status).toBe(200)
+    expect(ctx.configStore.update).toHaveBeenCalled()
+    expect(ctx.secretStore.setSecret).not.toHaveBeenCalled()
+  })
+
+  it('still refuses any sign-in change of an OAuth account', async () => {
+    ctx.configStore.get.mockResolvedValue({ ...CONFIG, authKind: 'oauth' })
+    expect((await patch({ host: 'imap.other.invalid', password: 'x' })).status).toBe(400)
+    expect(ctx.configStore.update).not.toHaveBeenCalled()
   })
 })

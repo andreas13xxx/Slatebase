@@ -65,6 +65,9 @@ regexes = [
   '''secret-pw''',
   # Dummy password in the account/passkey service tests.
   '''correct-horse-battery''',
+  # Dummy password in the mail-import credential-redirect tests (backend route and
+  # frontend OAuth tests).
+  '''new-secret''',
 ]
 
 [allowlist]
