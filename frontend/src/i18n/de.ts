@@ -2796,6 +2796,8 @@ export const de = {
     searchLabel: 'Mails im Ordner suchen',
     pickFolder: 'Wähle einen Ordner.',
     loading: 'Lädt …',
+    collapseFolder: 'Ordner {name} einklappen',
+    expandFolder: 'Ordner {name} aufklappen',
     noMessages: 'Keine Mails in diesem Ordner.',
     listError: 'Die Mails konnten nicht geladen werden.',
     loadMore: 'Weitere laden',

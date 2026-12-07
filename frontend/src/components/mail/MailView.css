@@ -35,16 +35,47 @@
 
 .mail-account { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
 .mail-account__label { font-size: 11px; color: var(--text-subtle); }
-.mail-account select { width: 100%; }
+.mail-account select {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+.mail-account select:focus { outline: none; border-color: var(--accent); }
 
 .mail-folders__list { list-style: none; margin: 0; padding: 0; }
+.mail-folders__row { display: flex; align-items: center; }
+.mail-folders__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+.mail-folders__toggle:hover { background: var(--accent-light); color: var(--text-primary); }
+.mail-folders__toggle--empty { cursor: default; pointer-events: none; }
 .mail-folders__btn,
 .mail-folders__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding-block: 4px;
+  padding-inline-start: 2px;
   padding-inline-end: 8px;
   border: none;
   background: transparent;
@@ -71,8 +102,36 @@
 }
 .mail-list__back,
 .mail-reader__back { display: none; }
-.mail-search { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.mail-search input { flex: 1; min-width: 0; }
+.mail-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-subtle);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.mail-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.mail-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.mail-search input:focus { outline: none; }
+.mail-search input::placeholder { color: var(--text-subtle); }
 .mail-list__more { margin: 8px; }
 
 .mail-list { list-style: none; margin: 0; padding: 0; }
@@ -140,4 +199,5 @@
     border: none; background: transparent; color: var(--accent-text); font: inherit; cursor: pointer;
   }
   .mail-row__main, .mail-folders__btn { min-height: 44px; }
+  .mail-folders__toggle { width: 44px; height: 44px; }
 }
