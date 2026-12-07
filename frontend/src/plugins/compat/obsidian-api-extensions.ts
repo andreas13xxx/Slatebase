@@ -515,13 +515,14 @@ export function createFragment(callback?: (el: DocumentFragment) => void): Docum
  * Real Obsidian's `parseYaml()` is a thin wrapper around js-yaml; plugins
  * (Day Planner's clock-in/out, among others) call it directly on frontmatter
  * text and expect full nested object/array support, not just flat scalars.
+ *
+ * Invalid YAML throws, as it does in Obsidian. Plugins rely on that to fall
+ * back to their own parsing: Leaflet's code block repeats `marker:` keys,
+ * catches the duplicate-key error and splits the lines itself. Returning `{}`
+ * instead lost the block's `id` and failed every multi-marker map.
  */
 export function parseYaml(yaml: string): unknown {
-  try {
-    return parseYamlDoc(yaml);
-  } catch {
-    return {};
-  }
+  return parseYamlDoc(yaml);
 }
 
 /**

@@ -64,6 +64,14 @@ describe('installObsidianGlobals', () => {
       expect(parseYaml('title: Hello')).toEqual({ title: 'Hello' })
     })
 
+    it('parseYaml throws on invalid YAML instead of returning {}', () => {
+      // Regression: Leaflet repeats `marker:` keys, catches the parse error and
+      // reads the lines itself. A swallowed error hid the `id` ("ID required").
+      const parseYaml = snapshot['parseYaml'] as (s: string) => unknown
+
+      expect(() => parseYaml('id: map\nmarker: a\nmarker: b')).toThrow()
+    })
+
     it('prepareFuzzySearch matches, unlike the fallback which always returns null', () => {
       const prepareFuzzySearch = snapshot['prepareFuzzySearch'] as (
         q: string,
@@ -354,6 +362,21 @@ describe('installObsidianGlobals', () => {
 
       plugins.unregisterPlugin('some-plugin')
       expect(plugins.manifests['some-plugin']).toBeUndefined()
+    })
+  })
+
+  describe('window.app.internalPlugins page-preview', () => {
+    // Regression: Hover Editor's patchLinkHover() reads
+    // `internalPlugins.plugins['page-preview'].enabled` unguarded and threw
+    // "e is undefined" from its onLayoutReady callback. It must be present
+    // and disabled, so Hover Editor skips patching the stub's prototype.
+    it('exists and is disabled', () => {
+      const internal = (window as unknown as {
+        app: { internalPlugins: { plugins: Record<string, { enabled: boolean }>; config: Record<string, boolean> } }
+      }).app.internalPlugins
+
+      expect(internal.plugins['page-preview']?.enabled).toBe(false)
+      expect(internal.config['page-preview']).toBe(false)
     })
   })
 

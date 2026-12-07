@@ -531,6 +531,8 @@ export class AppShim implements IAppShim {
         plugins: {
           'daily-notes': { enabled: true, instance: { options: { format: 'YYYY-MM-DD', folder: '', template: '' } } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
+          // See installObsidianGlobals() in install-globals.ts — must stay disabled.
+          'page-preview': { enabled: false, instance: { options: {} } },
           // See installObsidianGlobals() in install-globals.ts for why this stub
           // exists — kept in sync here for the (test-only) path where AppShim
           // constructs its own internalPlugins instead of sharing window.app's.
