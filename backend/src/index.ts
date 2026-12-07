@@ -138,6 +138,8 @@ import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncS
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
 import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
+import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CALENDAR_SECRET_MODULE_ID } from './calendar/index.js'
+import { createCalendarRoutes } from './api/calendarRoutes.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
 import { loadTranscriptionConfig, TranscriptionService, WhisperClient } from './transcription/index.js'
@@ -165,6 +167,7 @@ featureRegistry.register({ name: 'mcp-oauth', description: 'OAuth-Anmeldung für
 featureRegistry.register({ name: 'git-sync', description: 'Git-Synchronisation von Vaults mit externen Remotes', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'companion', description: 'Virtuelles Wesen (Companion) mit Erinnerungen', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-import', description: 'IMAP-Mail-Import als Markdown-Notizen', defaultEnabled: true, type: 'cold' })
+featureRegistry.register({ name: 'calendar', description: 'Kalender-Ansicht mit Google Calendar (nur lesen, OAuth)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'voice-transcription', description: 'Diktieren / Spracherkennung via self-hosted Whisper (rechenintensiv, GPU empfohlen)', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, editierbare Tabellen über die Vault-Metadaten', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
@@ -811,6 +814,9 @@ app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import',
 app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/calendar/*', createFeatureGuard('calendar', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
+app.use('/api/v1/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/transcribe', createFeatureGuard('voice-transcription', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/bases/*', createFeatureGuard('bases', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/public-shares', createFeatureGuard('public-shares', featureToggleService))
@@ -1173,6 +1179,27 @@ const mailImportRoutes = createMailImportRoutes({
 app.route('/api/v1', mailImportRoutes)
 app.route('/api/v1', createMailOAuthRoutes({ service: mailOAuthService, providers: mailOAuthProviders, vaultRegistry, logger }))
 
+// Calendar (read-only, Google Calendar via OAuth); feature-gated above
+const calendarAccountStore = new CalendarAccountStore(serverConfig.dataDir)
+const calendarOAuthProviders = new CalendarOAuthProviderStore(serverConfig.dataDir, moduleSecretStore)
+const calendarOAuthService = new CalendarOAuthService({
+  providers: calendarOAuthProviders,
+  states: new CalendarOAuthStateStore(),
+  accounts: calendarAccountStore,
+  secretStore: moduleSecretStore,
+  // Same rule as mail: the configured (or first HTTPS) allowed origin, never a request header.
+  getRedirectBase: async () => resolveMailBaseUrl((await accountSettingsStore.get()).mailBaseUrl, getAllowedOrigins()),
+  logger,
+})
+const calendarService = new CalendarService({
+  accounts: calendarAccountStore,
+  providers: { google: new GoogleCalendarProvider() },
+  tokens: calendarOAuthService,
+  cache: new CalendarCache(),
+  onAccountRemoved: (vaultId, accountId) => calendarOAuthService.forget(vaultId, accountId),
+})
+app.route('/api/v1', createCalendarRoutes({ service: calendarService, oauth: calendarOAuthService, providers: calendarOAuthProviders, vaultRegistry, logger }))
+
 // Voice-Transcription route registration (auth middleware applies via /api/v1/* pattern; feature-gated above).
 // The Whisper backend URL is env-only (SLATEBASE_TRANSCRIPTION_BACKEND_URL); without it the
 // service reports isConfigured()=false and the route answers 503 — the feature toggle alone
@@ -1464,6 +1491,14 @@ vaultController.setVaultDeletionHook({
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Keychain cleanup failed after vault deletion', { vaultId, error: message })
     })
+
+    // Calendar accounts and their stored sign-ins go with the vault
+    calendarAccountStore.deleteAllForVault(vaultId)
+      .then(() => moduleSecretStore.deleteAll(vaultId, CALENDAR_SECRET_MODULE_ID))
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error)
+        logger.error('Calendar cleanup failed after vault deletion', { vaultId, error: message })
+      })
 
     // Public links of the deleted vault must not linger in public-shares.json
     publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {

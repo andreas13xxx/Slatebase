@@ -1,6 +1,6 @@
 # Kalender-Erweiterung — Anforderungen
 
-Feature-Toggle `calendar` (hot, Standard: an). Konten gehören dem Vault, genau wie Mail-Konten. Nur der Vault-Besitzer verbindet und entfernt Konten; Leser mit Zugriff sehen die Kalender.
+Feature-Toggle `calendar` (hot, Standard: an). Konten gehören dem Vault, genau wie Mail-Konten. Der Kalender ist privat: Nur der Vault-Besitzer verbindet, entfernt und liest Konten, Kalender und Ereignisse (wie die Mail-Ansicht). Mitnutzer sehen nichts davon.
 
 ## R1 Konten verbinden
 - R1.1 Pro Vault mehrere Kalender-Konten. Anbieter-Schnittstelle `ICalendarProvider`, erster Anbieter: Google Calendar. Weitere (Microsoft, CalDAV) später ohne Umbau.

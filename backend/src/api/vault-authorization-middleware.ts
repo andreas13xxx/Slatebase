@@ -77,6 +77,13 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-import/:configId/import', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-oauth/start', level: 'owner' },
+  // calendarRoutes.ts — a calendar is the owner's private data, read through a stored sign-in. Accounts,
+  // calendars, events and adding an account are owner-only, collaborators see nothing of it.
+  { method: 'GET', pathPattern: '/calendar/accounts', level: 'owner' },
+  { method: 'DELETE', pathPattern: '/calendar/accounts/:accountId', level: 'owner' },
+  { method: 'GET', pathPattern: '/calendar/calendars', level: 'owner' },
+  { method: 'GET', pathPattern: '/calendar/events', level: 'owner' },
+  { method: 'POST', pathPattern: '/calendar-oauth/start', level: 'owner' },
   // vaultConfigRoutes.ts:71 — only the owner may change vault configuration.
   { method: 'PUT', pathPattern: '/config', level: 'owner' },
   // index.ts:925 — deleteVaultWithChecks() requires ownership (business/index.ts:818).

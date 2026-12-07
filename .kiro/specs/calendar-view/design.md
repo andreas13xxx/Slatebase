@@ -8,7 +8,7 @@
 - `account-store.ts` — `KeyedJsonFileStore`, Schlüssel = vaultId, Limit je Vault. Tokens im `ModuleSecretStore` (Modul `calendar`). `deleteAllForVault` bei Vault-Löschung.
 - `event-cache.ts` — Speicher-Cache je Konto+Kalender+Zeitfenster, TTL 2 min, Abruf zusammenlegen.
 - `calendar-service.ts` — Konten, Kalenderliste, Ereignisse im Fenster (max. 400 Tage).
-- Routen `api/calendarRoutes.ts` unter `/vaults/:vaultId/calendar`: `accounts` (CRUD), `oauth/start`, `oauth/callback`, `calendars`, `events?from&to&calendarIds`. Konten ändern = Besitzer, Lesen = Lesezugriff; Feature-Guard.
+- Routen `api/calendarRoutes.ts` unter `/vaults/:vaultId/calendar`: `accounts` (CRUD), `oauth/start`, `oauth/callback`, `calendars`, `events?from&to&calendarIds`. Alle Routen nur für den Besitzer (Ausnahmen-Tabelle der Vault-Autorisierung); Feature-Guard.
 
 ## Frontend `frontend/src/components/calendar/`
 - `calendarMath.ts` (rein): Wochenstart Montag, Monatsraster, Jahresraster, Ereignis-Platzierung (Überlappung, Spalten).
