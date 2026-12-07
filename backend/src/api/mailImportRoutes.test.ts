@@ -186,6 +186,26 @@ describe('account update', () => {
     expect(ctx.secretStore.setSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1', 'new-secret')
   })
 
+  it('stores the new password before the new server, so the old password never pairs with it', async () => {
+    await patch({ host: 'imap.other.invalid', password: 'new-secret' })
+    const secretAt = ctx.secretStore.setSecret.mock.invocationCallOrder[0] ?? Infinity
+    const updateAt = ctx.configStore.update.mock.invocationCallOrder[0] ?? -Infinity
+    expect(secretAt).toBeLessThan(updateAt)
+  })
+
+  it('leaves the server unchanged when storing the new password fails', async () => {
+    ctx.secretStore.setSecret.mockRejectedValueOnce(new Error('EPERM'))
+    const res = await patch({ host: 'imap.other.invalid', password: 'new-secret' })
+    expect(res.status).toBe(500)
+    expect(ctx.configStore.update).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for an unknown account without storing a password', async () => {
+    ctx.configStore.get.mockResolvedValue(null)
+    expect((await patch({ password: 'x' })).status).toBe(404)
+    expect(ctx.secretStore.setSecret).not.toHaveBeenCalled()
+  })
+
   it('keeps the stored password when the sign-in fields are resent unchanged', async () => {
     const res = await patch({ name: 'Renamed', host: CONFIG.host, port: CONFIG.port, secure: CONFIG.secure, username: CONFIG.username })
     expect(res.status).toBe(200)

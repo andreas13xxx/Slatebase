@@ -244,10 +244,10 @@ export function GitSyncSection() {
       return
     }
     // The server refuses to keep the stored credential for another auth method
-    // or, for a token, another URL (it would otherwise be sent there).
+    // or another URL (it would otherwise be used there).
     const stored = editingId === null ? undefined : remotes.find((r) => r.id === editingId)
     if (stored && form.credential.trim() === ''
-      && (form.authMethod !== stored.authMethod || (form.authMethod === 'https-token' && form.remoteUrl.trim() !== stored.remoteUrl))) {
+      && (form.authMethod !== stored.authMethod || form.remoteUrl.trim() !== stored.remoteUrl)) {
       setFormError(translateNow('settingsUi.credReenter'))
       return
     }

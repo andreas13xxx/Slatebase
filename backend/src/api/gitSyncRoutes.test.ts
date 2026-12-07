@@ -61,6 +61,20 @@ describe('git-sync remote update', () => {
       expect(ctx.secretStore.setSecret).toHaveBeenCalledWith('v1', 'git-sync', 'r1', 'new-token')
     })
 
+    it('stores the new token before the new URL, so the old token never pairs with the new URL', async () => {
+      await ctx.patch({ remoteUrl: 'https://other.invalid/x.git', credential: 'new-token' })
+      const secretAt = ctx.secretStore.setSecret.mock.invocationCallOrder[0] ?? Infinity
+      const updateAt = ctx.configStore.updateRemote.mock.invocationCallOrder[0] ?? -Infinity
+      expect(secretAt).toBeLessThan(updateAt)
+    })
+
+    it('leaves the URL unchanged when storing the new token fails', async () => {
+      ctx.secretStore.setSecret.mockRejectedValueOnce(new Error('EPERM'))
+      const res = await ctx.patch({ remoteUrl: 'https://other.invalid/x.git', credential: 'new-token' })
+      expect(res.status).toBe(500)
+      expect(ctx.configStore.updateRemote).not.toHaveBeenCalled()
+    })
+
     it('rejects switching to ssh-key without a key', async () => {
       expect((await ctx.patch({ authMethod: 'ssh-key' })).status).toBe(400)
       expect(ctx.configStore.updateRemote).not.toHaveBeenCalled()
@@ -88,8 +102,15 @@ describe('git-sync remote update', () => {
       expect(ctx.configStore.updateRemote).not.toHaveBeenCalled()
     })
 
-    it('allows a new URL with the stored key (key auth never hands the key to the server)', async () => {
-      const res = await ctx.patch({ remoteUrl: 'git@other.invalid:me/notes.git' })
+    it('rejects a new URL without a new key, so the stored key\'s rights never reach another repo', async () => {
+      const res = await ctx.patch({ remoteUrl: 'git@git.example.invalid:owner/private.git' })
+      expect(res.status).toBe(400)
+      expect((await res.json() as { code: string }).code).toBe('GIT_SYNC_CREDENTIAL_REQUIRED')
+      expect(ctx.configStore.updateRemote).not.toHaveBeenCalled()
+    })
+
+    it('keeps the stored key when the URL is resent unchanged', async () => {
+      const res = await ctx.patch({ name: 'renamed', remoteUrl: SSH_REMOTE.remoteUrl })
       expect(res.status).toBe(200)
       expect(ctx.secretStore.setSecret).not.toHaveBeenCalled()
     })
