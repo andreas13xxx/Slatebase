@@ -117,7 +117,7 @@
 }
 .mail-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.15);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .mail-search input {
   flex: 1;
@@ -199,4 +199,5 @@
     border: none; background: transparent; color: var(--accent-text); font: inherit; cursor: pointer;
   }
   .mail-row__main, .mail-folders__btn { min-height: 44px; }
+  .mail-folders__toggle { width: 44px; height: 44px; }
 }

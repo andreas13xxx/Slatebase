@@ -42,7 +42,7 @@ function FolderNodes({ nodes, selectedPath, onSelect, depth, collapsed, onToggle
                   className="mail-folders__toggle"
                   style={{ marginInlineStart: indent }}
                   aria-expanded={expanded}
-                  aria-label={t(expanded ? 'mailView.collapseFolder' : 'mailView.expandFolder')}
+                  aria-label={t(expanded ? 'mailView.collapseFolder' : 'mailView.expandFolder', { name: node.name })}
                   onClick={() => onToggle(node.path)}
                 >
                   {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}

@@ -265,7 +265,7 @@ export function MailView({ onOpenNote }: MailViewProps) {
           </div>
         )}
         {tree && (
-          <MailFolderTree nodes={tree} selectedPath={folder} onSelect={(path) => { if (accountId) setFolderChoice({ accountId, path }); setPane('list') }} />
+          <MailFolderTree key={accountId ?? ''} nodes={tree} selectedPath={folder} onSelect={(path) => { if (accountId) setFolderChoice({ accountId, path }); setPane('list') }} />
         )}
       </nav>
 
