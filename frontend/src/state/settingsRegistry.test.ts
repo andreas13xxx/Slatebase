@@ -10,8 +10,8 @@ describe('settingsRegistry', () => {
   })
 
   describe('SETTINGS_SECTIONS', () => {
-    it('contains exactly 26 section definitions', () => {
-      expect(SETTINGS_SECTIONS).toHaveLength(26)
+    it('contains exactly 27 section definitions', () => {
+      expect(SETTINGS_SECTIONS).toHaveLength(27)
     })
 
     it('has unique ids across all sections', () => {
@@ -60,9 +60,9 @@ describe('settingsRegistry', () => {
       expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets'])
     })
 
-    it('returns 3 integrations sections', () => {
+    it('returns 4 integrations sections', () => {
       const sections = registry.getSections('integrations', false)
-      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import'])
+      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import', 'timeline'])
     })
 
     it('returns 5 administration sections for admin', () => {
@@ -95,14 +95,14 @@ describe('settingsRegistry', () => {
   })
 
   describe('getAllSections', () => {
-    it('returns 21 sections for non-admin (account + vault + integrations)', () => {
+    it('returns 22 sections for non-admin (account + vault + integrations)', () => {
       const sections = registry.getAllSections(false)
-      expect(sections).toHaveLength(21)
+      expect(sections).toHaveLength(22)
     })
 
-    it('returns all 26 sections for admin', () => {
+    it('returns all 27 sections for admin', () => {
       const sections = registry.getAllSections(true)
-      expect(sections).toHaveLength(26)
+      expect(sections).toHaveLength(27)
     })
 
     it('does not include admin sections for non-admin', () => {

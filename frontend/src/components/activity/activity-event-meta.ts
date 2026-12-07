@@ -9,7 +9,7 @@
 import type { ComponentType } from 'react'
 import {
   FilePlus, FilePen, FileX, FileSymlink, FileClock,
-  LayoutDashboard, Table2, Palette, RefreshCw, Bot, GitBranch, Mail, type LucideProps,
+  LayoutDashboard, Table2, Palette, RefreshCw, Bot, GitBranch, Mail, MapPin, type LucideProps,
 } from 'lucide-react'
 import type { ActivityEventType, ActivityOrigin } from '../../types'
 
@@ -68,6 +68,7 @@ export const ACTIVITY_ORIGIN_META: Record<Exclude<ActivityOrigin, 'web'>, Activi
   mcp: { icon: Bot, labelKey: 'activity.origin.mcp' },
   'git-sync': { icon: GitBranch, labelKey: 'activity.origin.gitSync' },
   'mail-import': { icon: Mail, labelKey: 'activity.origin.mailImport' },
+  timeline: { icon: MapPin, labelKey: 'activity.origin.timeline' },
 }
 
 /** Badge meta for an event's origin, or null for `web`/undefined (no badge). */

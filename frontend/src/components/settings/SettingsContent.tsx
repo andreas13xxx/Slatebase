@@ -29,6 +29,7 @@ import { ThemesSection } from './ThemesSection'
 import { VaultAppearanceSettings } from './VaultAppearanceSettings'
 import { CompanionSection } from './CompanionSection'
 import { GitSyncSection } from './GitSyncSection'
+import { TimelineSection } from './TimelineSection'
 import { MailImportSection } from './MailImportSection'
 import { KeychainSection } from './KeychainSection'
 import { EditorFilesSection } from './EditorFilesSection'
@@ -188,6 +189,11 @@ function renderSection(
         return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
       }
       return <MailImportSection />
+    case 'timeline':
+      if (selectedVaultId === null) {
+        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
+      }
+      return <TimelineSection />
     case 'server-config':
       return <ServerConfigSection apiClient={apiClient} />
     case 'user-management':

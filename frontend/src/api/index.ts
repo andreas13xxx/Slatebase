@@ -327,6 +327,26 @@ export function storeThemeScreenshotUrl(repo: string): string {
 export type GitAuthMethod = 'https-token' | 'ssh-key'
 
 /** A single Git remote configured for a vault (credential is write-only, never returned). */
+/** Timeline settings of a vault. */
+export interface TimelineConfigInfo {
+  targetFolder: string
+  geocoder: 'none' | 'osm' | 'google'
+  routes: boolean
+}
+
+/** Outcome of a timeline import. */
+export interface TimelineImportResultInfo {
+  daysCreated: number
+  daysUpdated: number
+  daysUnchanged: number
+  daysSkipped: Array<{ date: string; reason: string }>
+  entriesAdded: number
+  entriesSkipped: number
+  rowsInvalid: Array<{ row: number; reason: string }>
+  rowsInvalidTotal: number
+  rowsIgnored: number
+}
+
 export interface GitSyncRemoteInfo {
   id: string
   vaultId: string
@@ -1145,6 +1165,14 @@ export interface IApiClient {
   /** Merge a partial change into the current user's settings for one vault. */
   saveVaultSettings(vaultId: string, patch: UserVaultSettingsPatch): Promise<{ settings: UserVaultSettings }>
 
+  // --- Timeline methods ---
+  /** Timeline settings of a vault. */
+  getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo>
+  /** Change timeline settings (owner); returns the new settings. */
+  saveTimelineConfig(vaultId: string, patch: Partial<TimelineConfigInfo>): Promise<TimelineConfigInfo>
+  /** Upload a Google Maps `Timeline.json`; writes or merges one markdown file per day. */
+  importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo>
+
   // --- Spellcheck dictionary methods ---
   /** Get the vault's personal spellcheck word list. */
   getSpellcheckWords(vaultId: string): Promise<{ words: string[] }>
@@ -1505,6 +1533,29 @@ export class ApiClient implements IApiClient {
   /** Run a Bases query (filter/sort/columns) against a vault's metadata index. */
   async queryBase(vaultId: string, spec: BaseQuerySpecWire): Promise<BaseQueryResultWire> {
     return this.request<BaseQueryResultWire>('POST', `/api/v1/vaults/${vaultId}/bases/query`, spec)
+  }
+
+  // --- Timeline methods ---
+
+  async getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/config`)
+  }
+
+  async saveTimelineConfig(vaultId: string, patch: Partial<TimelineConfigInfo>): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/config`, patch)
+  }
+
+  async importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo> {
+    const formData = new FormData()
+    formData.append('file', file)
+    const headers: Record<string, string> = {}
+    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
+    const send = (): Promise<Response> => fetch(`/api/v1/vaults/${vaultId}/timeline/import`, {
+      method: 'POST',
+      headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {},
+      body: formData,
+    })
+    return this.handleResponse<TimelineImportResultInfo>(await fetch(`/api/v1/vaults/${vaultId}/timeline/import`, { method: 'POST', headers, body: formData }), send)
   }
 
   // --- Spellcheck dictionary methods ---
