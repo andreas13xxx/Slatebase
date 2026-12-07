@@ -792,6 +792,14 @@ export const SETTINGS_SEARCH_KEYS: Record<SettingsSection, TranslationKey[]> = {
     'settingsUi.syncNow',
     'settingsUi.syncing',
   ],
+  'calendar': [
+    'calendar.sectionTitle',
+    'calendar.sectionDesc',
+    'calendar.ownerOnly',
+    'calendar.connectGoogle',
+    'calendar.noAccountsYet',
+    'calendar.openFromSettings',
+  ],
   'mail-import': [
     'settingsUi.accountRemoveFailed',
     'settingsUi.accountSaveFailed',

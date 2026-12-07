@@ -15,6 +15,7 @@ import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import { AdminAccountSettingsSection } from '../../account/AdminAccountSettingsSection'
 import { AdminMailOAuthSection } from '../../account/AdminMailOAuthSection'
+import { AdminCalendarOAuthSection } from '../../account/AdminCalendarOAuthSection'
 import './ServerConfigSection.css'
 
 const AdminConfigPage = lazy(() => import('../AdminConfigPage').then((m) => ({ default: m.AdminConfigPage })))
@@ -95,6 +96,7 @@ export function ServerConfigSection({ apiClient }: ServerConfigSectionProps) {
           <>
             <AdminAccountSettingsSection apiClient={apiClient} part="mail" />
             <AdminMailOAuthSection apiClient={apiClient} />
+            <AdminCalendarOAuthSection apiClient={apiClient} />
           </>
         )}
         {tab === 'mcp' && <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />}
