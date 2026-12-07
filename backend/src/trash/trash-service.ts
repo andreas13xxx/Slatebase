@@ -9,6 +9,7 @@ import { TrashNotFoundError, TrashRestoreError } from './errors.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
+import { isGitMetadataPath } from '../vault/index.js'
 
 /**
  * Resolves a vault ID to its data directory path.
@@ -149,6 +150,14 @@ export class TrashService implements ITrashService {
       const entry = index.entries.find((e) => e.id === entryId)
       if (!entry) {
         throw new TrashNotFoundError(entryId)
+      }
+
+      // `_index.json` sits in the vault and is writable through the file API, so
+      // `originalPath` is untrusted: it must neither leave the vault nor reach `.git`.
+      const root = path.resolve(vaultDir)
+      const resolvedOriginal = path.resolve(root, entry.originalPath)
+      if (!resolvedOriginal.startsWith(root + path.sep) || isGitMetadataPath(path.relative(root, resolvedOriginal))) {
+        throw new TrashRestoreError(entryId, 'Invalid original path')
       }
 
       // Determine source path in .trash/

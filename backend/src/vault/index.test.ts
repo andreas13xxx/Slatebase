@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import os from 'node:os'
-import { isBinaryContent, validateFilePath, assertRealPathInsideVault, clearVaultRootRealPathCache, PathTraversalError, VaultReader, computeEtag } from './index'
+import { isBinaryContent, validateFilePath, isGitMetadataPath, assertRealPathInsideVault, clearVaultRootRealPathCache, PathTraversalError, VaultReader, computeEtag } from './index'
 
 describe('isBinaryContent', () => {
   it('returns false for a pure text buffer', () => {
@@ -89,6 +89,37 @@ describe('validateFilePath', () => {
   it('handles URL-encoded spaces', () => {
     const result = validateFilePath(vaultRoot, 'Meine%20Notizen/hello.md')
     expect(result).toBe(path.join(vaultRoot, 'Meine Notizen', 'hello.md'))
+  })
+
+  it.each([
+    '.git/config',
+    '.GIT/config',
+    './.git/config',
+    'a/../.git/config',
+    '%2Egit%2Fconfig',
+    '%2egit/hooks/pre-commit',
+    'sub/.git/config',
+    '.git',
+    '.git\\config',
+    '.git./config',
+    '.git /config',
+    '.git::$INDEX_ALLOCATION/config',
+    'GIT~1/config',
+  ])('throws PathTraversalError for git metadata path %s', (p) => {
+    expect(() => validateFilePath(vaultRoot, p)).toThrow(PathTraversalError)
+  })
+
+  it.each(['.gitignore', '.gitattributes', '.github/x.md', 'my.git/x.md', 'git/x.md'])('allows %s', (p) => {
+    expect(validateFilePath(vaultRoot, p)).toBe(path.join(vaultRoot, p))
+  })
+})
+
+describe('isGitMetadataPath', () => {
+  it('matches only a whole .git segment', () => {
+    expect(isGitMetadataPath('a/.Git/b')).toBe(true)
+    expect(isGitMetadataPath('a\\.git')).toBe(true)
+    expect(isGitMetadataPath('a/.gitkeep')).toBe(false)
+    expect(isGitMetadataPath('')).toBe(false)
   })
 })
 
@@ -633,5 +664,19 @@ describe('assertRealPathInsideVault', () => {
     await expect(
       assertRealPathInsideVault(vaultRoot, vaultRoot, { vaultId: 'v1', requestedPath: '' }),
     ).resolves.toBeUndefined()
+  })
+
+  // Symlink creation needs a privilege a normal Windows CI account lacks
+  it.skipIf(process.platform === 'win32')('rejects a symlink inside the vault that points at .git', async () => {
+    await fs.mkdir(path.join(vaultRoot, '.git'))
+    await fs.writeFile(path.join(vaultRoot, '.git', 'config'), '[core]\n')
+    await fs.symlink(path.join(vaultRoot, '.git'), path.join(vaultRoot, 'innocent'))
+
+    await expect(
+      assertRealPathInsideVault(vaultRoot, path.join(vaultRoot, 'innocent', 'config'), {
+        vaultId: 'v1',
+        requestedPath: 'innocent/config',
+      }),
+    ).rejects.toThrow(PathTraversalError)
   })
 })

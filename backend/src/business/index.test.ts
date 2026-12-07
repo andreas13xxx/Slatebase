@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest'
+import { describe, it, expect, afterAll, beforeEach, afterEach } from 'vitest'
 import path from 'node:path'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
@@ -1283,6 +1283,77 @@ describe('VaultService', () => {
       } finally {
         await cleanup()
       }
+    })
+  })
+
+  // The vault directory doubles as the Git-Sync working tree. Writing `.git/config`
+  // (url.<x>.insteadOf, core.fsmonitor, core.sshCommand) would redirect credentials
+  // or run commands on the server's next git call, so every file operation must
+  // refuse a `.git` segment — and reading it would leak the remote's token.
+  describe('git metadata protection', () => {
+    const VAULT_ID = 'abc123def456'
+    let tmpDir: string
+    let vaultDir: string
+    let service: VaultService
+
+    beforeEach(async () => {
+      tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dotgit-test-'))
+      vaultDir = path.join(tmpDir, 'vault')
+      await fs.mkdir(path.join(vaultDir, '.git'), { recursive: true })
+      await fs.writeFile(path.join(vaultDir, '.git', 'config'), '[core]\n')
+      await fs.writeFile(path.join(vaultDir, 'note.md'), '# Note')
+      const vault = createMockVault(VAULT_ID, 'Test Vault', vaultDir)
+      service = new VaultService(createMockVaultManager([vault]), createMockVaultReader(), createMockConfigService(), createMockLogger())
+    })
+
+    afterEach(async () => {
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    })
+
+    const spellings = [
+      '.git/config',
+      '.GIT/config',
+      './.git/config',
+      'a/../.git/config',
+      '%2Egit%2Fconfig',
+      'sub/.git/config',
+      '.git',
+    ]
+
+    it.each(spellings)('saveFile refuses %s and leaves .git/config untouched', async (p) => {
+      await expect(service.saveFile(VAULT_ID, p, '[core]\n\tfsmonitor = evil\n')).rejects.toThrow(PathTraversalError)
+      expect(await fs.readFile(path.join(vaultDir, '.git', 'config'), 'utf-8')).toBe('[core]\n')
+    })
+
+    it('getFileContent refuses .git/config', async () => {
+      await expect(service.getFileContent(VAULT_ID, '.git/config')).rejects.toThrow(PathTraversalError)
+    })
+
+    it('resolveFilePath (MCP, upload, raw file) refuses .git/config', () => {
+      expect(() => service.resolveFilePath(VAULT_ID, '.Git/config')).toThrow(PathTraversalError)
+    })
+
+    it('deleteContent refuses .git', async () => {
+      await expect(service.deleteContent(VAULT_ID, '.git')).rejects.toThrow(PathTraversalError)
+      await expect(fs.access(path.join(vaultDir, '.git', 'config'))).resolves.toBeUndefined()
+    })
+
+    it('moveContent refuses .git as source and as destination', async () => {
+      await expect(service.moveContent(VAULT_ID, '.git/config', 'stolen.md')).rejects.toThrow(PathTraversalError)
+      await expect(service.moveContent(VAULT_ID, 'note.md', '.git/hooks/note.md')).rejects.toThrow(PathTraversalError)
+      await expect(fs.access(path.join(vaultDir, 'note.md'))).resolves.toBeUndefined()
+    })
+
+    it('renameContent refuses .git as new name', async () => {
+      await fs.mkdir(path.join(vaultDir, 'folder'))
+      await expect(service.renameContent(VAULT_ID, 'folder', '.GIT')).rejects.toThrow(PathTraversalError)
+      await expect(fs.access(path.join(vaultDir, 'folder'))).resolves.toBeUndefined()
+    })
+
+    it('still allows .gitignore and names that merely contain "git"', async () => {
+      await expect(service.saveFile(VAULT_ID, '.gitignore', 'x\n')).resolves.toBeDefined()
+      await expect(service.saveFile(VAULT_ID, 'notes/.github/x.md', 'x')).resolves.toBeDefined()
+      await expect(service.saveFile(VAULT_ID, 'my.git/x.md', 'x')).resolves.toBeDefined()
     })
   })
 
