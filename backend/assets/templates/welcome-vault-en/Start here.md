@@ -99,6 +99,7 @@ For power users and specialized workflows:
 - [[Advanced/Plugins/Iconize|Plugin: Iconize]]
 - [[Advanced/Plugins/Importer|Plugin: Importer]]
 - [[Advanced/Plugins/Kanban|Plugin: Kanban]]
+- [[Advanced/Plugins/Leaflet|Plugin: Leaflet]]
 - [[Advanced/Plugins/LiveSync|Plugin: LiveSync]]
 - [[Advanced/Plugins/Mind Map|Plugin: Mind Map]]
 - [[Advanced/Plugins/Nested Properties|Plugin: Nested Properties]]

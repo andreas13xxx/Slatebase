@@ -97,6 +97,7 @@ Diese Plugins wurden getestet und funktionieren in Slatebase:
 | Dataview | Gut | DQL-Queries funktionieren, DataviewJS eingeschränkt |
 | Templater | Gut | Datums-/Datei-Funktionen, keine System-Commands |
 | Kanban | Gut | Board-Ansicht, Drag & Drop |
+| Leaflet | Gut | Interaktive Karten mit Markern und Routen (GeoJSON, GPX); der Standard-Kartenserver braucht einen API-Schlüssel (siehe Plugin-Guide) |
 | Excalidraw | Eingeschränkt | Zeichenwerkzeuge funktionieren, Libraries nicht |
 | LiveSync | Eingeschränkt | Periodic/OneShot empfohlen, LiveSync-Modus Timeout-begrenzt |
 | Tasks | Gut | Emoji-Signifikatoren, Query-Blöcke, wiederkehrende Aufgaben |
@@ -195,6 +196,7 @@ Ausführliche Anleitungen mit Beispielen und Übungen für getestete Plugins:
 | Calendar | Monatskalender + Daily Notes | [[Fortgeschritten/Plugins/Calendar]] |
 | Dataview | Vault als abfragbare Datenbank | [[Fortgeschritten/Plugins/Dataview]] |
 | Kanban | Visuelle Aufgaben-Boards | [[Fortgeschritten/Plugins/Kanban]] |
+| Leaflet | Interaktive Karten mit Markern und Routen | [[Fortgeschritten/Plugins/Leaflet]] |
 | Templater | Dynamische Vorlagen mit JavaScript | [[Fortgeschritten/Plugins/Templater]] |
 | Excalidraw | Freihand-Zeichnungen und Diagramme | [[Fortgeschritten/Plugins/Excalidraw]] |
 | LiveSync | Bidirektionale Vault-Synchronisation | [[Fortgeschritten/Plugins/LiveSync]] |
