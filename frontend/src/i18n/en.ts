@@ -2800,6 +2800,8 @@ export const en: TranslationShape = {
     searchLabel: 'Search messages in this folder',
     pickFolder: 'Pick a folder.',
     loading: 'Loading …',
+    collapseFolder: 'Collapse folder',
+    expandFolder: 'Expand folder',
     noMessages: 'No messages in this folder.',
     listError: 'The messages could not be loaded.',
     loadMore: 'Load more',
