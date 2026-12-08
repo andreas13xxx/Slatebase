@@ -4,6 +4,7 @@ import type { ILogger } from '../logger/index.js'
 import type { TokenRecord, UserTokenIndex } from './types.js'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
 import { isNodeError } from '../shared/fs-utils.js'
+import { KeyedMutex } from '../shared/async-mutex.js'
 
 // ─── Interface ───────────────────────────────────────────────────────────────
 
@@ -28,8 +29,17 @@ export interface ITokenStore {
   /** Get all token IDs for a user. */
   getTokenIdsForUser(userId: string): Promise<string[]>
 
-  /** Update a token record (e.g., revocation, lastUsedAt). Atomic write. */
+  /** Overwrite a token record. Atomic write, serialized with `mutate` for the same token. */
   update(record: TokenRecord): Promise<void>
+
+  /**
+   * Read-modify-write one token record under its per-token lock, so concurrent
+   * changes (revoke vs. lastUsedAt) cannot overwrite each other. `fn` gets the
+   * latest stored record; returning null leaves the file untouched.
+   *
+   * @returns The written record, or null when the record is missing or `fn` returned null.
+   */
+  mutate(tokenId: string, fn: (current: TokenRecord) => TokenRecord | null): Promise<TokenRecord | null>
 
   /** Remove a token hash from the in-memory index (on revocation). */
   removeFromIndex(tokenHash: string): void
@@ -85,6 +95,8 @@ export class TokenStore implements ITokenStore {
   private readonly tokensDir: string
   private readonly recordStore: KeyedJsonFileStore<TokenRecord | null>
   private readonly userIndexStore: KeyedJsonFileStore<UserTokenIndex>
+  /** Serializes every read-modify-write, overwrite and delete of one token record. */
+  private readonly recordLocks = new KeyedMutex()
 
   constructor(
     dataDir: string,
@@ -188,7 +200,22 @@ export class TokenStore implements ITokenStore {
    * Update a token record (e.g., revocation, lastUsedAt). Atomic write.
    */
   async update(record: TokenRecord): Promise<void> {
-    await this.recordStore.write(record.tokenId, record)
+    await this.recordLocks.runExclusive(record.tokenId, () => this.recordStore.write(record.tokenId, record))
+  }
+
+  /**
+   * Read-modify-write one token record under its per-token lock. A missing
+   * record (deleted meanwhile) is never recreated.
+   */
+  async mutate(tokenId: string, fn: (current: TokenRecord) => TokenRecord | null): Promise<TokenRecord | null> {
+    return this.recordLocks.runExclusive(tokenId, async () => {
+      const current = await this.recordStore.read(tokenId)
+      if (current === null) return null
+      const next = fn(current)
+      if (next === null) return null
+      await this.recordStore.write(tokenId, next)
+      return next
+    })
   }
 
   /**
@@ -206,18 +233,10 @@ export class TokenStore implements ITokenStore {
     const now = new Date().toISOString()
 
     for (const tokenId of tokenIds) {
-      const record = await this.findById(tokenId)
-      if (record !== null && record.revokedAt === null) {
-        // Remove from in-memory index
-        this.hashIndex.delete(record.tokenHash)
-
-        // Update record with revocation timestamp
-        const updatedRecord: TokenRecord = {
-          ...record,
-          revokedAt: now,
-        }
-        await this.update(updatedRecord)
-      }
+      const revoked = await this.mutate(tokenId, (record) =>
+        record.revokedAt === null ? { ...record, revokedAt: now } : null,
+      )
+      if (revoked !== null) this.hashIndex.delete(revoked.tokenHash)
     }
   }
 
@@ -227,11 +246,13 @@ export class TokenStore implements ITokenStore {
    * crash in between leaves a dangling index entry, which listings skip.
    */
   async deleteRecord(userId: string, tokenId: string): Promise<void> {
-    try {
-      await unlink(join(this.tokensDir, `${tokenId}.json`))
-    } catch (err) {
-      if (!isNodeError(err) || err.code !== 'ENOENT') throw err
-    }
+    await this.recordLocks.runExclusive(tokenId, async () => {
+      try {
+        await unlink(join(this.tokensDir, `${tokenId}.json`))
+      } catch (err) {
+        if (!isNodeError(err) || err.code !== 'ENOENT') throw err
+      }
+    })
     await this.userIndexStore.mutate(userId, (current) => ({
       tokenIds: current.tokenIds.filter(id => id !== tokenId),
     }))

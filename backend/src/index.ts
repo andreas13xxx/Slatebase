@@ -47,7 +47,7 @@ import { McpRateLimiter } from './mcp/rate-limiter.js'
 import { SlidingWindowRateLimiter } from './shared/sliding-window-rate-limiter.js'
 import { McpHandlers } from './mcp/handlers.js'
 import { McpServerFactory } from './mcp/server-factory.js'
-import { createMcpHttpHandler } from './api/mcpRoutes.js'
+import { createMcpHttpHandler, mcpBodyLimit } from './api/mcpRoutes.js'
 import { createMcpTokenRoutes } from './api/mcpTokenRoutes.js'
 import { createMcpWellKnownHandler } from './api/mcpWellKnownRoute.js'
 import { createOAuthMetadataRoutes } from './api/oauthMetadataRoutes.js'
@@ -456,6 +456,7 @@ if (featureToggleService.isEnabled('mcp')) {
     serverFactory: mcpServerFactory,
     logger,
     allowedOrigins: serverConfig.allowedOrigins,
+    maxBodyBytes: mcpBodyLimit(mcpConfig.maxFileSize),
     onAuthenticated: (userId: string) => { currentUserId = userId },
     // Grants only count while OAuth is usable: with the feature off or no valid issuer an access
     // token is refused at once, even if revoking the grants failed or is still running.

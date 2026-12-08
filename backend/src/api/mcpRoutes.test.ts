@@ -1,13 +1,15 @@
 // MCP transport — authentication challenge and OAuth token dispatch.
-// Only the authentication step is exercised; requests that pass it are not forwarded to a transport.
+// The auth tests stop at the rate limiter; the body-limit tests run a real McpServer behind the handler.
 
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { McpAuthenticationError } from '../mcp/errors.js'
 import type { McpTokenContext } from '../mcp/types.js'
-import { createMcpHttpHandler } from './mcpRoutes.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import { createMcpHttpHandler, mcpBodyLimit } from './mcpRoutes.js'
 
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 const META = 'https://slate.example.org/.well-known/oauth-protected-resource'
@@ -29,6 +31,7 @@ async function start(options: {
     serverFactory: { createServer: vi.fn() } as never,
     logger: logger as never,
     allowedOrigins: [],
+    maxBodyBytes: 1024 * 1024,
     ...(options.oauth ? { validateOAuthToken: options.oauth } : {}),
     ...(options.metadataUrl ? { getResourceMetadataUrl: options.metadataUrl } : {}),
   })!
@@ -93,5 +96,91 @@ describe('MCP token dispatch', () => {
   it('answers 401 for a revoked OAuth token', async () => {
     const base = await start({ oauth: async () => { throw new McpAuthenticationError('TOKEN_REVOKED') } })
     expect((await fetch(base, { method: 'POST', headers: { Authorization: 'Bearer slo_abc' } })).status).toBe(401)
+  })
+})
+
+describe('MCP body limit', () => {
+  const ctx: McpTokenContext = { userId: 'u1', tokenId: 't1', tokenName: 'manual' }
+  const MAX_FILE = 64 * 1024
+  const limit = mcpBodyLimit(MAX_FILE)
+  const ACCEPT = 'application/json, text/event-stream'
+
+  /** Starts the handler with a real McpServer that has one `write_file` tool reporting what it got. */
+  async function startReal(): Promise<{ base: string; createServer: ReturnType<typeof vi.fn>; received: string[] }> {
+    const received: string[] = []
+    const createServerFn = vi.fn(() => {
+      const mcp = new McpServer({ name: 't', version: '1' })
+      mcp.tool('write_file', { content: z.string() }, async ({ content }) => {
+        received.push(content)
+        return { content: [{ type: 'text' as const, text: `ok ${content.length}` }] }
+      })
+      return mcp
+    })
+    const handler = createMcpHttpHandler({
+      tokenService: { validateToken: async () => ctx, recordUsage: vi.fn() } as never,
+      rateLimiter: { checkLimit: () => ({ allowed: true, retryAfter: 0 }), recordRequest: vi.fn() } as never,
+      serverFactory: { createServer: createServerFn } as never,
+      logger: logger as never,
+      allowedOrigins: [],
+      maxBodyBytes: limit,
+    })!
+    server = createServer((req, res) => { void handler(req, res) })
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, createServer: createServerFn, received }
+  }
+
+  const headers = { Authorization: 'Bearer abc', 'Content-Type': 'application/json', Accept: ACCEPT }
+
+  it('answers 413 for a declared Content-Length over the limit, before any server is built', async () => {
+    const { base, createServer: factory } = await startReal()
+    const res = await fetch(base, { method: 'POST', headers, body: 'x'.repeat(limit + 1) })
+    expect(res.status).toBe(413)
+    expect(factory).not.toHaveBeenCalled()
+  })
+
+  it('stops reading a chunked body once it passes the limit', async () => {
+    const { base, createServer: factory } = await startReal()
+    const url = new URL(base)
+    const status = await new Promise<number | string>((resolve) => {
+      const req = httpRequest({ host: url.hostname, port: url.port, method: 'POST', headers }, (res) => resolve(res.statusCode ?? 0))
+      req.on('error', (err) => resolve(String(err)))
+      const chunk = 'x'.repeat(64 * 1024)
+      let sent = 0
+      const pump = (): void => {
+        // Ten times the limit: without the cap the server would buffer all of it.
+        while (sent < limit * 10) {
+          sent += chunk.length
+          if (!req.write(chunk)) { req.once('drain', pump); return }
+        }
+        req.end()
+      }
+      pump()
+    })
+    expect(status).toBe(413)
+    expect(factory).not.toHaveBeenCalled()
+  })
+
+  it('still accepts a base64 write_file of the largest allowed file', async () => {
+    const { base, received } = await startReal()
+    const init = await fetch(base, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'c', version: '1' } } }),
+    })
+    expect(init.status).toBe(200)
+    await init.text()
+    const sessionId = init.headers.get('mcp-session-id')!
+    const sessionHeaders = { ...headers, 'mcp-session-id': sessionId, 'mcp-protocol-version': '2025-03-26' }
+    await (await fetch(base, { method: 'POST', headers: sessionHeaders, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).text()
+
+    const content = Buffer.alloc(MAX_FILE, 0xab).toString('base64')
+    const call = await fetch(base, {
+      method: 'POST',
+      headers: sessionHeaders,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_file', arguments: { content } } }),
+    })
+    expect(call.status).toBe(200)
+    expect(await call.text()).toContain(`ok ${content.length}`)
+    expect(received).toEqual([content])
   })
 })
