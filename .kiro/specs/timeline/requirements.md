@@ -18,7 +18,7 @@ und eine Karte über das Leaflet-Plugin zeigt.
 | Datenschutz | Ortsnamen schicken Koordinaten an Dritte. Standard ist „keine“. Die Einstellungen warnen vor dem Einschalten |
 | Zuhause/Arbeit | Orte, die Google als `Home` oder `Work` markiert, werden **nie** abgefragt |
 | Karte | Leaflet-Plugin. Marker als `leaflet`-Block, Routen als `.geojson` neben der Tagesdatei |
-| Feature-Toggle | `timeline`, kalt, standardmäßig **aus** (Admin schaltet ein) |
+| Feature-Toggle | `timeline`, kalt, standardmäßig **an** (Admin kann es ausschalten) |
 | Bearbeiten | Phase 5, optional, eigene Ansicht |
 
 ## Nicht-Ziele

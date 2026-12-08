@@ -433,7 +433,7 @@ Remaining gap: no per-user rate limit on the proxy (open item 1).
 
 ### Nachtrag: Timeline — Ortsnamen über Dritte — Status: **Implemented**
 
-Die Timeline (Feature `timeline`, aus als Standard) kann Ortsnamen bei OpenStreetMap oder Google Places abfragen. Dabei verlassen Koordinaten den Server. Schutzmaßnahmen:
+Die Timeline (Feature `timeline`, an als Standard) kann Ortsnamen bei OpenStreetMap oder Google Places abfragen. Dabei verlassen Koordinaten den Server. Schutzmaßnahmen:
 
 - **Feste Ziele.** Nur `nominatim.openstreetmap.org` und `places.googleapis.com`, über `shared/guarded-fetch.ts` (Host-Liste auf jedem Sprung, Größenlimit 256 KB, Timeout). Es gibt keine einstellbare URL.
 - **Google-Schlüssel.** Geht als Header, nie in der URL, und die Anfrage folgt **keiner Weiterleitung** (`guardedFetch` erzwingt das bei eigenen Headern). Er liegt verschlüsselt im `ModuleSecretStore` (`timeline`), **nicht** im Vault-Schlüsselbund, den jedes Plugin lesen kann. Er erscheint in keiner Antwort, keinem Log und keiner Fehlermeldung; die Einstellung zeigt nur `googleKeySet`. Setzen und Entfernen sind `owner`-Routen.

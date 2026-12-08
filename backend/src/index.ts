@@ -171,7 +171,7 @@ featureRegistry.register({ name: 'mail-import', description: 'IMAP-Mail-Import a
 featureRegistry.register({ name: 'voice-transcription', description: 'Diktieren / Spracherkennung via self-hosted Whisper (rechenintensiv, GPU empfohlen)', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, editierbare Tabellen über die Vault-Metadaten', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
-featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: false, type: 'cold' })
+featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })

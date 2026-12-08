@@ -11,7 +11,7 @@ Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
 - [x] 2.1 `shared-contracts/src/timeline/`: Typen, `parseGoogleTimeline`, `parseDay`, `renderDay`, `mergeEntries`, Tests (zweimal importieren ändert nichts, geprüft auch mit dem echten Export: 88 Tage)
 - [x] 2.2 Format prüfen: Array-Format (`visit`/`activity`) und `semanticSegments`; sonst klarer Fehler
 - [x] 2.3 `backend/src/timeline/`: Config-Store, `TimelineService.import()`, Mutex, Schreiben über `VaultService.saveFile`
-- [x] 2.4 Feature `timeline` registrieren (kalt, aus), Guard, `timelineRoutes.ts` (Config, Import), Zod, Fehlerabbildung
+- [x] 2.4 Feature `timeline` registrieren (kalt, an), Guard, `timelineRoutes.ts` (Config, Import), Zod, Fehlerabbildung
 - [x] 2.5 Aktivität: ein `sync.completed` je Import mit Origin `timeline` (Backend- und Frontend-Union, Badge)
 - [x] 2.6 `EXPENSIVE_ROUTE_RULES` für den Import
 - [x] 2.7 Übersichtsdatei

@@ -13,7 +13,7 @@ The timeline import turns the location history of Google Maps (`Timeline.json`) 
 
 ## Requirements
 
-- Feature toggle `timeline` enabled (see [[Admin/Feature Toggles]]; **off** by default)
+- Feature toggle `timeline` enabled (see [[Admin/Feature Toggles]]; **on** by default)
 - A vault is selected and you may write to it
 - The `Timeline.json` file from your Google export (the format with `visit` and `activity`)
 

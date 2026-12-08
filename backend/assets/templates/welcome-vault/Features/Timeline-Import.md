@@ -13,7 +13,7 @@ Der Timeline-Import macht aus dem Standortverlauf von Google Maps (`Timeline.jso
 
 ## Voraussetzungen
 
-- Feature-Toggle `timeline` aktiviert (siehe [[Admin/Feature-Toggles]]; standardmäßig **aus**)
+- Feature-Toggle `timeline` aktiviert (siehe [[Admin/Feature-Toggles]]; standardmäßig **an**)
 - Ein Vault ist ausgewählt, du darfst darin schreiben
 - Die Datei `Timeline.json` aus deinem Google-Export (Format mit `visit` und `activity`)
 
