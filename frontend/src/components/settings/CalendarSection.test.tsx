@@ -19,10 +19,14 @@ function VaultSeeder() {
 const OK = { id: 'aaaaaaaaaaaa', provider: 'google', name: 'me@example.invalid', needsReauth: false }
 const EXPIRED = { id: 'bbbbbbbbbbbb', provider: 'google', name: 'old@example.invalid', needsReauth: true }
 
+const REDIRECT = 'https://slate.example.invalid/calendar-oauth/callback'
+const APP = { provider: 'google', clientId: 'client-id', secretSet: true, configured: true }
+
 function createApi(overrides: Record<string, unknown> = {}) {
   return {
     listCalendarAccounts: vi.fn(async () => ({ accounts: [OK, EXPIRED] })),
-    getCalendarOAuthProviders: vi.fn(async () => ({ providers: [{ provider: 'google', configured: true }] })),
+    getCalendarOAuthApps: vi.fn(async () => ({ providers: [APP], redirectUri: REDIRECT })),
+    setCalendarOAuthApp: vi.fn(async (_v: string, _p: string, clientId: string) => ({ providers: [{ ...APP, clientId }], redirectUri: REDIRECT })),
     startCalendarOAuth: vi.fn(async () => ({ authUrl: 'https://accounts.example.invalid/auth' })),
     deleteCalendarAccount: vi.fn(async () => undefined),
     ...overrides,
@@ -49,10 +53,48 @@ describe('CalendarSection', () => {
     expect(screen.getByRole('button', { name: 'Google-Konto verbinden' })).toBeInTheDocument()
   })
 
-  it('says so when the server has no Google app set up', async () => {
-    renderSection(createApi({ getCalendarOAuthProviders: vi.fn(async () => ({ providers: [{ provider: 'google', configured: false }] })) }))
-    expect(await screen.findByText(/nicht eingerichtet/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Google-Konto verbinden' })).toBeNull()
+  it('disables the sign-in and says why when the vault has no Google app yet', async () => {
+    renderSection(createApi({ getCalendarOAuthApps: vi.fn(async () => ({ providers: [{ ...APP, clientId: '', secretSet: false, configured: false }], redirectUri: REDIRECT })) }))
+    expect(await screen.findByText(/Trage zuerst Client-ID und Client-Secret/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Google-Konto verbinden' })).toBeDisabled()
+  })
+
+  it('shows the redirect address and saves the vault app, keeping the stored secret when left empty', async () => {
+    const api = createApi()
+    renderSection(api)
+    expect(await screen.findByDisplayValue(REDIRECT)).toHaveAttribute('readonly')
+    fireEvent.change(screen.getByLabelText('Client-ID'), { target: { value: 'new-id' } })
+    fireEvent.submit(screen.getByRole('form', { name: 'OAuth-App Google' }))
+    await waitFor(() => expect(api.setCalendarOAuthApp).toHaveBeenCalledWith('v1', 'google', 'new-id', undefined))
+    expect(await screen.findByText('Gespeichert.')).toBeInTheDocument()
+  })
+
+  it('drops a typed but unsaved secret when the vault changes', async () => {
+    function Switcher() {
+      const { dispatch } = useAppContext()
+      return <button onClick={() => { dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'A' }, { id: 'v2', name: 'B' }] }); dispatch({ type: 'VAULT_SELECTED', payload: 'v2' }) }}>switch</button>
+    }
+    render(
+      <AppProvider apiClient={createApi() as unknown as IApiClient}>
+        <VaultSeeder />
+        <Switcher />
+        <CalendarSection />
+      </AppProvider>,
+    )
+    fireEvent.change(await screen.findByLabelText('Client-Secret'), { target: { value: 'typed-for-v1' } })
+    fireEvent.click(screen.getByText('switch'))
+    await waitFor(() => expect(screen.getByLabelText('Client-Secret')).toHaveValue(''))
+  })
+
+  it('names the missing public base address', async () => {
+    renderSection(createApi({ getCalendarOAuthApps: vi.fn(async () => ({ providers: [APP], redirectUri: null })) }))
+    expect(await screen.findByText(/noch keine .{0,3}ffentliche Basis-Adresse/)).toBeInTheDocument()
+  })
+
+  it('names the reason when saving fails', async () => {
+    renderSection(createApi({ setCalendarOAuthApp: vi.fn().mockRejectedValue(new Error('Forbidden: owner only')) }))
+    fireEvent.submit(await screen.findByRole('form', { name: 'OAuth-App Google' }))
+    expect(await screen.findByText('Forbidden: owner only')).toBeInTheDocument()
   })
 
   it('starts a sign-in for the vault and names the reason when it fails', async () => {

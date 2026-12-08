@@ -19,7 +19,7 @@ function build(role: 'admin' | 'user' = 'user') {
     redirectUri: vi.fn().mockResolvedValue('https://slate.example.invalid/calendar-oauth/callback'),
   }
   const providers = {
-    view: vi.fn(async (provider: string) => ({ provider, clientId: 'id', secretSet: true })),
+    view: vi.fn(async (_vaultId: string, provider: string) => ({ provider, clientId: 'id', secretSet: true })),
     set: vi.fn().mockResolvedValue(undefined),
   }
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
@@ -92,18 +92,33 @@ describe('calendar routes', () => {
     expect((await t.send('/calendar-oauth/complete', 'POST', { state: 'short', code: 'c' })).status).toBe(400)
   })
 
-  it('keeps provider admin settings behind the admin role and never returns the secret', async () => {
-    expect((await t.send('/admin/calendar-oauth/providers', 'GET')).status).toBe(403)
-    expect((await t.send('/admin/calendar-oauth/providers/google', 'PUT', { clientId: 'x' })).status).toBe(403)
+  it('returns the vault app without the secret, with the redirect URI to register', async () => {
+    const res = await t.send('/vaults/v1/calendar-oauth/providers', 'GET')
+    const body = await res.json()
+    expect(body).toEqual({ providers: [{ provider: 'google', clientId: 'id', secretSet: true, configured: true }], redirectUri: 'https://slate.example.invalid/calendar-oauth/callback' })
+    expect(JSON.stringify(body)).not.toMatch(/clientSecret/)
+    expect(t.providers.view).toHaveBeenCalledWith('v1', 'google')
+    expect((await t.send('/vaults/nope/calendar-oauth/providers', 'GET')).status).toBe(404)
+  })
+
+  it('sets the vault app per vault, validates input and never echoes the secret', async () => {
+    const res = await t.send('/vaults/v1/calendar-oauth/providers/google', 'PUT', { clientId: ' x ', clientSecret: 'topsecret' })
+    expect(res.status).toBe(200)
+    expect(t.providers.set).toHaveBeenCalledWith('v1', 'google', 'x', 'topsecret')
+    expect(JSON.stringify(await res.json())).not.toContain('topsecret')
+    expect((await t.send('/vaults/v1/calendar-oauth/providers/yahoo', 'PUT', { clientId: 'x' })).status).toBe(400)
+    expect((await t.send('/vaults/v1/calendar-oauth/providers/google', 'PUT', { clientId: 'x'.repeat(513) })).status).toBe(400)
+    expect((await t.send('/vaults/v1/calendar-oauth/providers/google', 'PUT', { clientId: 'x', clientSecret: 's'.repeat(2049) })).status).toBe(400)
+    expect((await t.send('/vaults/nope/calendar-oauth/providers/google', 'PUT', { clientId: 'x' })).status).toBe(404)
+    expect(t.providers.set).toHaveBeenCalledTimes(1)
+  })
+
+  it('no longer has the admin routes', async () => {
     const admin = build('admin')
-    const list = await admin.send('/admin/calendar-oauth/providers', 'GET')
-    expect(await list.json()).toEqual({ providers: [{ provider: 'google', clientId: 'id', secretSet: true }], redirectUri: 'https://slate.example.invalid/calendar-oauth/callback' })
-    expect((await admin.send('/admin/calendar-oauth/providers/yahoo', 'PUT', { clientId: 'x' })).status).toBe(400)
-    expect((await admin.send('/admin/calendar-oauth/providers/google', 'PUT', { clientId: 'x', clientSecret: 's' })).status).toBe(200)
-    expect(admin.providers.set).toHaveBeenCalledWith('google', 'x', 's')
+    expect((await admin.send('/admin/calendar-oauth/providers', 'GET')).status).toBe(404)
+    expect((await admin.send('/calendar-oauth/providers', 'GET')).status).toBe(404)
   })
 })
-
 describe('calendar route access levels', () => {
   it('are owner-only', () => {
     expect(resolveRequiredLevel('GET', '/calendar/accounts')).toBe('owner')
@@ -111,5 +126,7 @@ describe('calendar route access levels', () => {
     expect(resolveRequiredLevel('GET', '/calendar/calendars')).toBe('owner')
     expect(resolveRequiredLevel('GET', '/calendar/events')).toBe('owner')
     expect(resolveRequiredLevel('POST', '/calendar-oauth/start')).toBe('owner')
+    expect(resolveRequiredLevel('GET', '/calendar-oauth/providers')).toBe('owner')
+    expect(resolveRequiredLevel('PUT', '/calendar-oauth/providers/google')).toBe('owner')
   })
 })

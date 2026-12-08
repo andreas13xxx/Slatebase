@@ -90,7 +90,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'mail-oauth',
     methods: ['POST', 'PUT'],
-    pattern: new RegExp(`^(?:${V}/mail-oauth/start|/api/v1/mail-oauth/complete|/api/v1/admin/mail-oauth/providers/[^/]+)$`),
+    pattern: new RegExp(`^(?:${V}/mail-oauth/(?:start|providers/[^/]+)|/api/v1/mail-oauth/complete)$`),
     limit: 10,
     windowMs: 15 * MINUTE,
   },
@@ -106,7 +106,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'calendar-oauth',
     methods: ['POST', 'PUT', 'DELETE'],
-    pattern: new RegExp(`^(?:${V}/calendar-oauth/start|${V}/calendar/accounts/[^/]+|/api/v1/calendar-oauth/complete|/api/v1/admin/calendar-oauth/providers/[^/]+)$`),
+    pattern: new RegExp(`^(?:${V}/calendar-oauth/(?:start|providers/[^/]+)|${V}/calendar/accounts/[^/]+|/api/v1/calendar-oauth/complete)$`),
     limit: 10,
     windowMs: 15 * MINUTE,
   },

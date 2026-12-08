@@ -4,14 +4,14 @@
 //   DELETE /vaults/:vaultId/calendar/accounts/:accountId    disconnect an account
 //   GET    /vaults/:vaultId/calendar/calendars              calendars of all accounts (+ per-account errors)
 //   GET    /vaults/:vaultId/calendar/events                 events in a window (+ per-calendar errors)
-//   GET    /calendar-oauth/providers                        which sign-in buttons to show
-//   POST   /vaults/:vaultId/calendar-oauth/start            -> provider authorization URL
-//   POST   /calendar-oauth/complete                         code + state from the callback page
-//   GET    /admin/calendar-oauth/providers                  admin: client ids, redirect URI
-//   PUT    /admin/calendar-oauth/providers/:provider        admin: set client id / secret
+//   GET    /vaults/:vaultId/calendar-oauth/providers            the vault's OAuth app: client id, secret set?, redirect URI
+//   PUT    /vaults/:vaultId/calendar-oauth/providers/:provider  set the vault's client id / secret
+//   POST   /vaults/:vaultId/calendar-oauth/start                -> provider authorization URL
+//   POST   /calendar-oauth/complete                             code + state from the callback page
 //
-// A calendar is private: every vault route is owner-only (VAULT_ROUTE_LEVEL_EXCEPTIONS). `complete`
-// is bound to the user who started the sign-in through the single-use `state`.
+// A calendar is private: every vault route is owner-only (VAULT_ROUTE_LEVEL_EXCEPTIONS), including
+// the vault's own OAuth app credentials (each owner registers an app of their own). `complete` is
+// bound to the user who started the sign-in through the single-use `state`.
 
 import type { Context } from 'hono'
 import { Hono } from 'hono'
@@ -87,12 +87,6 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     return session ?? c.json(createApiError('UNAUTHORIZED', 'Not authenticated'), 401)
   }
 
-  function requireAdmin(c: Context): SessionContext | Response {
-    const session = requireSession(c)
-    if (session instanceof Response) return session
-    return session.role === 'admin' ? session : c.json(createApiError('FORBIDDEN', 'Admin role required'), 403)
-  }
-
   /** Session plus a valid, existing vault id. Access level is enforced by the vault-authorization middleware. */
   function requireVault(c: Context): { session: SessionContext; vaultId: string } | Response {
     const session = requireSession(c)
@@ -126,6 +120,15 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     if (error instanceof CalendarRangeError) return c.json(createApiError(error.code, error.message), 400)
     logger.error(`${what} failed unexpectedly`, { message: error instanceof Error ? error.message : String(error) })
     return c.json(createApiError('INTERNAL_ERROR', `${what} failed`), 500)
+  }
+
+  /** The vault's OAuth apps (never the secret) plus the redirect URI to register, or null without a public address. */
+  async function describeProviders(vaultId: string) {
+    const [google, redirectUri, available] = await Promise.all([providers.view(vaultId, 'google'), oauth.redirectUri(), oauth.availableProviders(vaultId)])
+    return {
+      providers: [{ ...google, configured: available.find((p) => p.provider === 'google')?.configured ?? false }],
+      redirectUri,
+    }
   }
 
   app.get('/vaults/:vaultId/calendar/accounts', async (c) => {
@@ -173,10 +176,24 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     }
   })
 
-  app.get('/calendar-oauth/providers', async (c) => {
-    const session = requireSession(c)
-    if (session instanceof Response) return session
-    return c.json({ providers: await oauth.availableProviders() }, 200)
+  app.get('/vaults/:vaultId/calendar-oauth/providers', async (c) => {
+    const ctx = requireVault(c)
+    if (ctx instanceof Response) return ctx
+    return c.json(await describeProviders(ctx.vaultId), 200)
+  })
+
+  app.put('/vaults/:vaultId/calendar-oauth/providers/:provider', async (c) => {
+    const ctx = requireVault(c)
+    if (ctx instanceof Response) return ctx
+    const provider = c.req.param('provider')
+    if (!isCalendarProvider(provider)) return c.json(createApiError('VALIDATION_ERROR', 'Unknown provider'), 400)
+    const body = await readJson(c)
+    if (body instanceof Response) return body
+    const parsed = providerSettingsSchema.safeParse(body)
+    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
+    await providers.set(ctx.vaultId, provider, parsed.data.clientId, parsed.data.clientSecret)
+    logger.info('Calendar OAuth app changed', { vaultId: ctx.vaultId, provider, by: ctx.session.userId })
+    return c.json(await describeProviders(ctx.vaultId), 200)
   })
 
   app.post('/vaults/:vaultId/calendar-oauth/start', async (c) => {
@@ -207,27 +224,6 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     } catch (error) {
       return mapError(c, error, 'Calendar sign-in')
     }
-  })
-
-  app.get('/admin/calendar-oauth/providers', async (c) => {
-    const session = requireAdmin(c)
-    if (session instanceof Response) return session
-    const [google, redirectUri] = await Promise.all([providers.view('google'), oauth.redirectUri()])
-    return c.json({ providers: [google], redirectUri }, 200)
-  })
-
-  app.put('/admin/calendar-oauth/providers/:provider', async (c) => {
-    const session = requireAdmin(c)
-    if (session instanceof Response) return session
-    const provider = c.req.param('provider')
-    if (!isCalendarProvider(provider)) return c.json(createApiError('VALIDATION_ERROR', 'Unknown provider'), 400)
-    const body = await readJson(c)
-    if (body instanceof Response) return body
-    const parsed = providerSettingsSchema.safeParse(body)
-    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
-    await providers.set(provider, parsed.data.clientId, parsed.data.clientSecret)
-    logger.info('Calendar OAuth provider settings changed', { provider, by: session.userId })
-    return c.json(await providers.view(provider), 200)
   })
 
   return app

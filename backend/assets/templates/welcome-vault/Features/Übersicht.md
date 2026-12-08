@@ -67,6 +67,7 @@ Neben den hier aufgelisteten Kern-Features findest du in den folgenden Guides we
 - [[Features/Git-Sync]] — Vault serverseitig mit einem oder mehreren Git-Remotes synchronisieren
 - [[Features/Mail-Import]] — E-Mails aus einem IMAP-Postfach als Notizen mit Anhängen importieren
 - [[Features/Kalender]] — Google-Kalender lesen: Tag, Woche, Monat, Jahr mit Schnellnavigator
+- [[Features/Google-OAuth-App]] — Eigene Google-OAuth-App für Kalender- und Mail-Anmeldung anlegen
 - [[Features/Timeline-Import]] — Google-Maps-Standortverlauf als eine Markdown-Datei pro Tag importieren, Orte benennen, Tage bearbeiten
 - [[Features/Diktieren]] — Sprache per Whisper in Text umwandeln (self-hosted, standardmäßig aus)
 - [[Features/Präsentation]] — Eine Notiz als Vollbild-Folien zeigen (`---` trennt Folien)

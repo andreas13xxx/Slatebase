@@ -24,7 +24,7 @@ Je Phase: lint + tsc + Tests grün, Review, ein Commit. Danach Doku (`PRODUCT`-Z
 
 - [x] 4.1 Anbieter-Beschreibung, State-Store, Token-Austausch, Refresh mit Mutex, `invalid_grant`-Behandlung; Tests mit gefälschtem Token-Endpunkt.
 - [x] 4.2 imapflow XOAUTH2 im `ImapClient`; Resolver liefert Access-Token.
-- [x] 4.3 Admin-Einstellung für Client-ID/-Secret (Backend + Server-Konfiguration-UI).
+- [x] 4.3 (ersetzt: Zugangsdaten jetzt je Vault vom Besitzer, keine Admin-Einstellung mehr) Einstellung für Client-ID/-Secret (Backend + Server-Konfiguration-UI).
 - [x] 4.4 Routen `providers`, `start`, `complete`; Callback-Seite; `AddMailAccountDialog`.
 - [x] 4.5 "Neu anmelden"-Zustand in Einstellungen und Ansicht.
 

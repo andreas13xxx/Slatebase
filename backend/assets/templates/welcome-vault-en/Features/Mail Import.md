@@ -77,8 +77,8 @@ Instead of a password you can connect an account by signing in with **Google** o
 
 Server, port and sign-in are set by the provider. If the sign-in expires, the account shows **Sign in again**.
 
-> [!note] One-time setup by the administrator
-> The buttons only appear once an administrator has entered the client ID and client secret of an app registered with Google or Microsoft under **Server Configuration → Email**. The redirect address shown there must be registered with the provider. See [[Admin/Server Configuration]].
+> [!note] One-time setup by you, the vault owner
+> The buttons only work once you have entered the client ID and client secret of an OAuth app of your own (one per vault) under **Settings → Integrations → Mail Import → OAuth apps for sign-in**. The redirect address shown there must be registered with the provider. A step-by-step guide for Google: [[Features/Google OAuth App]]. The administrator only sets the public base address, see [[Admin/Server Configuration]].
 
 ---
 

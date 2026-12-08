@@ -24,7 +24,7 @@ Neue Methode `importMessages(vaultId, configId, folder, uids[], { markSeen })`: 
 - `oauth-state-store.ts`: im Speicher, `state -> { userId, vaultId, provider, codeVerifier, expiresAt }`, einmalig, 10 min (Muster `AuthorizationCodeStore`).
 - `mail-oauth-service.ts`: `start(userId, vaultId, provider)` -> Auth-URL; `complete(state, code)` -> Token tauschen (`fetch`, Timeout 10 s), Adresse aus ID-Token lesen (Signatur nicht nötig: Token kommt direkt vom Token-Endpunkt über TLS), Konto anlegen (`configStore.create` mit `authKind: 'oauth'`, `provider`), Refresh-Token ins `ModuleSecretStore` (Schlüssel `<configId>`, Wert JSON `{ kind:'oauth', refreshToken }`, Passwort-Konten bleiben reiner String; Leser prüft beides).
 - `getAccessToken(vaultId, configId)`: Cache im Speicher, erneuert 60 s vor Ablauf, ein gleichzeitiger Refresh pro Konto (`KeyedMutex`). `invalid_grant` -> Status `needs-reauth` im `statusStore`, sonst nur Fehler.
-- Anbieter-Zugangsdaten: neue Admin-Einstellungen im `AccountSettingsStore`-Stil (`data/mail-import/oauth-providers.json`, Client-Secret im `ModuleSecretStore`, Vault `_server`, Modul `mail-oauth`). Antworten zeigen nie das Secret.
+- Anbieter-Zugangsdaten: je Vault vom Besitzer gesetzt (`data/mail-import/oauth-apps/<vaultId>.json` als `KeyedJsonFileStore`, Client-Secret im `ModuleSecretStore` unter (Vault, `mail-oauth`, Anbieter)); beim Löschen des Vaults entfernt. Antworten zeigen nie das Secret (nur `secretSet`). Die frühere serverweite Admin-Einstellung (`oauth-providers.json`, Vault `_server`) entfällt ersatzlos und wird nicht mehr gelesen.
 - Redirect-URI: `<öffentliche Adresse>/mail-oauth/callback` (SPA-Seite), Adresse über `resolveOAuthIssuer`.
 
 `MailImportConfig` wird erweitert: `authKind: 'password' | 'oauth'` (Standard `password`, alte Dateien bleiben gültig), `provider?: 'google' | 'microsoft'`. `createMailImportConfigSchema` bleibt für Passwort; OAuth-Konten entstehen nur über `complete`.
@@ -46,10 +46,10 @@ OAuth:
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET | `/mail-oauth/providers` | welche Anbieter der Betreiber eingerichtet hat |
+| GET | `/vaults/:vaultId/mail-oauth/providers` | OAuth-Apps des Vaults (Client-ID, `secretSet`, `configured`) plus Redirect-URI; nur Besitzer |
 | POST | `/vaults/:vaultId/mail-oauth/start` | `{ provider }` -> `{ authUrl }` |
 | POST | `/mail-oauth/complete` | `{ state, code }` -> Konto (Sitzung + CSRF) |
-| PUT | `/admin/mail-oauth/providers/:provider` | Client-ID/-Secret setzen (Admin) |
+| PUT | `/vaults/:vaultId/mail-oauth/providers/:provider` | Client-ID/-Secret des Vaults setzen (nur Besitzer) |
 
 `/mail-oauth/callback` ist eine reine SPA-Seite (kein Backend), liest `code`/`state` aus der Adresse, ruft `complete`, entfernt sie aus der Adressleiste.
 

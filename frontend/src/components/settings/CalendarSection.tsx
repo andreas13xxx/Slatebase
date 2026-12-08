@@ -8,11 +8,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { CalendarDays, Trash2 } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
-import type { CalendarAccountInfo, CalendarProviderId } from '../../api'
+import type { CalendarAccountInfo, CalendarProviderId, OAuthAppsInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { isHttpUrl } from '../../oauth/safeRedirect'
 import { ConfirmModal } from '../ConfirmModal'
 import { SettingSection, Button } from './ui'
+import { OAuthAppSettings } from './OAuthAppSettings'
 
 export function CalendarSection() {
   const { t } = useTranslation()
@@ -20,7 +21,7 @@ export function CalendarSection() {
   const vaultId = appState.selectedVaultId
 
   const [accounts, setAccounts] = useState<{ vaultId: string; list: CalendarAccountInfo[] } | null>(null)
-  const [providers, setProviders] = useState<CalendarProviderId[] | null>(null)
+  const [oauthApps, setOauthApps] = useState<{ vaultId: string; apps: OAuthAppsInfo<CalendarProviderId> } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<CalendarAccountInfo | null>(null)
@@ -35,15 +36,21 @@ export function CalendarSection() {
     return () => { cancelled = true }
   }, [apiClient, vaultId, reload, t])
 
-  // Which "sign in with ..." buttons the server can offer. A failed lookup just hides them.
+  // The vault's own OAuth app: decides whether the sign-in button works. A failed lookup is shown, not hidden.
   useEffect(() => {
-    if (!apiClient) return
+    if (!apiClient || !vaultId) return
     let cancelled = false
-    apiClient.getCalendarOAuthProviders()
-      .then(({ providers: list }) => { if (!cancelled) setProviders(list.filter((p) => p.configured).map((p) => p.provider)) })
-      .catch(() => { if (!cancelled) setProviders([]) })
+    apiClient.getCalendarOAuthApps(vaultId)
+      .then((apps) => { if (!cancelled) setOauthApps({ vaultId, apps }) })
+      .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, t('oauthApp.loadFailed'))) })
     return () => { cancelled = true }
-  }, [apiClient])
+  }, [apiClient, vaultId, t])
+
+  const saveOAuthApp = useCallback(async (provider: CalendarProviderId, clientId: string, clientSecret: string | undefined) => {
+    if (!apiClient || !vaultId) return
+    const apps = await apiClient.setCalendarOAuthApp(vaultId, provider, clientId, clientSecret)
+    setOauthApps({ vaultId, apps })
+  }, [apiClient, vaultId])
 
   const signIn = useCallback(async (provider: CalendarProviderId, reauthAccountId?: string) => {
     if (!apiClient || !vaultId) return
@@ -73,6 +80,8 @@ export function CalendarSection() {
 
   if (!vaultId) return null
   const list = accounts?.vaultId === vaultId ? accounts.list : null
+  const apps = oauthApps?.vaultId === vaultId ? oauthApps.apps : null
+  const googleReady = apps?.providers.some((p) => p.provider === 'google' && p.configured) ?? false
 
   return (
     <SettingSection title={t('calendar.sectionTitle')} description={t('calendar.sectionDesc')}>
@@ -100,18 +109,25 @@ export function CalendarSection() {
         </ul>
       )}
 
-      {providers !== null && providers.length === 0 && <p className="settings-field-hint">{t('calendar.providerNotConfigured')}</p>}
-      {(providers ?? []).includes('google') && (
-        <Button variant="primary" disabled={busy} onClick={() => void signIn('google')}>
-          {busy ? t('calendar.redirecting') : t('calendar.connectGoogle')}
-        </Button>
-      )}
+      <Button variant="primary" disabled={busy || !googleReady} aria-describedby={googleReady ? undefined : 'calendar-signin-hint'} onClick={() => void signIn('google')}>
+        {busy ? t('calendar.redirecting') : t('calendar.connectGoogle')}
+      </Button>
+      {apps !== null && !googleReady && <p id="calendar-signin-hint" className="settings-field-hint">{t('oauthApp.signInNeedsApp')}</p>}
 
       <div className="settings-actions">
         <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-calendar'))}>
           {t('calendar.openFromSettings')}
         </Button>
       </div>
+
+      <OAuthAppSettings
+        key={vaultId}
+        idPrefix="calendar-oauth"
+        providerLabels={{ google: t('mailOAuth.providerGoogle') }}
+        apps={apps?.providers ?? null}
+        redirectUri={apps?.redirectUri ?? null}
+        onSave={saveOAuthApp}
+      />
 
       <ConfirmModal
         open={removing !== null}

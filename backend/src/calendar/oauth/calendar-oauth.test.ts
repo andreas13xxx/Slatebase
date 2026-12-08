@@ -36,7 +36,7 @@ async function setup(options: { redirectBase?: string | null } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'calendar-oauth-'))
   const secrets = memorySecrets()
   const providers = new CalendarOAuthProviderStore(dir, secrets)
-  await providers.set('google', 'client-id', 'client-secret')
+  await providers.set('v1', 'google', 'client-id', 'client-secret')
   const accounts = new CalendarAccountStore(dir)
   const states = new CalendarOAuthStateStore()
   const fetchFn = vi.fn<typeof fetch>()
@@ -73,9 +73,9 @@ describe('CalendarOAuthService.start', () => {
     const noBase = await setup({ redirectBase: null })
     await expect(noBase.service.start({ userId: 'u1', vaultId: 'v1', provider: 'google' })).rejects.toMatchObject({ code: 'CALENDAR_OAUTH_NOT_CONFIGURED' })
     const noCreds = await setup()
-    await noCreds.providers.set('google', '')
+    await noCreds.providers.set('v1', 'google', '')
     await expect(noCreds.service.start({ userId: 'u1', vaultId: 'v1', provider: 'google' })).rejects.toBeInstanceOf(CalendarOAuthError)
-    expect(await noCreds.service.availableProviders()).toEqual([{ provider: 'google', configured: false }])
+    expect(await noCreds.service.availableProviders('v1')).toEqual([{ provider: 'google', configured: false }])
   })
 
   it('rejects a re-sign-in for an unknown account', async () => {

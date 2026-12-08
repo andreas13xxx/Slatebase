@@ -14,7 +14,7 @@ Die Kalender-Ansicht zeigt deine Google-Kalender direkt in Slatebase: als Tag, W
 ## Voraussetzungen
 
 - Feature-Toggle `calendar` aktiviert (siehe [[Admin/Feature-Toggles]]; standardmäßig an)
-- Ein Administrator hat die Google-Zugangsdaten eingetragen (Einstellungen → Serverkonfiguration → E-Mail → *Kalender-Anmeldung*)
+- Eine eigene OAuth-App bei Google, deren Client-ID und Client-Secret unter Einstellungen → Integrationen → Kalender → *Google-OAuth-App* eingetragen sind (Schritt für Schritt: [[Features/Google-OAuth-App]])
 - Ein Vault ist ausgewählt
 
 ---

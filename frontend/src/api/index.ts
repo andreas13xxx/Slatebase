@@ -588,11 +588,19 @@ export interface MailImportItemResultInfo {
 
 export type MailOAuthProviderId = 'google' | 'microsoft'
 
-/** Admin view of one provider's app credentials; the secret itself is never returned. */
-export interface MailOAuthProviderAdminInfo {
-  provider: MailOAuthProviderId
+/** One provider's OAuth app of a vault (the vault owner's own). The secret itself is never returned. */
+export interface OAuthAppInfo<P extends string> {
+  provider: P
   clientId: string
   secretSet: boolean
+  /** True when sign-in can start: client id and secret set and a redirect address exists. */
+  configured: boolean
+}
+
+/** A vault's OAuth apps plus the redirect URI to register at the provider (null without a public address). */
+export interface OAuthAppsInfo<P extends string> {
+  providers: OAuthAppInfo<P>[]
+  redirectUri: string | null
 }
 
 export type CalendarProviderId = 'google'
@@ -636,12 +644,6 @@ export interface CalendarPartialErrorInfo {
   calendarId?: string
   code: string
   message: string
-}
-
-export interface CalendarOAuthProviderAdminInfo {
-  provider: CalendarProviderId
-  clientId: string
-  secretSet: boolean
 }
 
 export interface CreateMailImportConfigInput {
@@ -1184,16 +1186,14 @@ export interface IApiClient {
   getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
   /** Downloads one attachment of a mail. */
   downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob>
-  /** Which "sign in with ..." buttons the server can offer. */
-  getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }>
+  /** The vault's own mail OAuth apps (client id, secret set?) and the redirect URI to register. Owner only. */
+  getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
+  /** Sets a provider's client id (and secret, when given) for the vault. An empty client id removes the app. Owner only. */
+  setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
   /** Starts a provider sign-in; the browser then goes to the returned URL. */
   startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }>
   /** Finishes a sign-in with the code the provider sent back. */
   completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }>
-  /** Admin: the providers' client ids and the redirect URI to register. */
-  getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }>
-  /** Admin: sets a provider's client id (and secret, when given). An empty client id removes the provider. */
-  setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo>
   /** Connected calendar accounts of a vault (owner only). */
   listCalendarAccounts(vaultId: string): Promise<{ accounts: CalendarAccountInfo[] }>
   /** Disconnects a calendar account. */
@@ -1202,16 +1202,14 @@ export interface IApiClient {
   listCalendars(vaultId: string, signal?: AbortSignal): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialErrorInfo[] }>
   /** Events of the given calendars in `[from, to)`. */
   listCalendarEvents(vaultId: string, query: { from: string; to: string; calendars: { accountId: string; calendarId: string }[] }, signal?: AbortSignal): Promise<{ events: CalendarEventInfo[]; errors: CalendarPartialErrorInfo[] }>
-  /** Which calendar "sign in with ..." buttons the server can offer. */
-  getCalendarOAuthProviders(): Promise<{ providers: { provider: CalendarProviderId; configured: boolean }[] }>
+  /** The vault's own calendar OAuth app (client id, secret set?) and the redirect URI to register. Owner only. */
+  getCalendarOAuthApps(vaultId: string): Promise<OAuthAppsInfo<CalendarProviderId>>
+  /** Sets the provider's client id (and secret, when given) for the vault. An empty client id removes the app. Owner only. */
+  setCalendarOAuthApp(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>>
   /** Starts a calendar sign-in; the browser then goes to the returned URL. */
   startCalendarOAuth(vaultId: string, provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }>
   /** Finishes a calendar sign-in with the code the provider sent back. */
   completeCalendarOAuth(state: string, code: string): Promise<{ account: CalendarAccountInfo }>
-  /** Admin: the providers' client ids and the redirect URI to register. */
-  getAdminCalendarOAuthProviders(): Promise<{ providers: CalendarOAuthProviderAdminInfo[]; redirectUri: string | null }>
-  /** Admin: sets a provider's client id (and secret, when given). An empty client id removes the provider. */
-  setAdminCalendarOAuthProvider(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<CalendarOAuthProviderAdminInfo>
   /** Imports chosen mails of one folder as notes. */
   importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
 
@@ -2295,8 +2293,12 @@ export class ApiClient implements IApiClient {
     return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import`, { folder, uids, ...options })
   }
 
-  async getMailOAuthProviders(): Promise<{ providers: { provider: MailOAuthProviderId; configured: boolean }[] }> {
-    return this.request('GET', '/api/v1/mail-oauth/providers')
+  async getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('GET', `/api/v1/vaults/${vaultId}/mail-oauth/providers`)
+  }
+
+  async setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('PUT', `/api/v1/vaults/${vaultId}/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
   async startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }> {
@@ -2305,14 +2307,6 @@ export class ApiClient implements IApiClient {
 
   async completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }> {
     return this.request('POST', '/api/v1/mail-oauth/complete', { state, code })
-  }
-
-  async getAdminMailOAuthProviders(): Promise<{ providers: MailOAuthProviderAdminInfo[]; redirectUri: string | null }> {
-    return this.request('GET', '/api/v1/admin/mail-oauth/providers')
-  }
-
-  async setAdminMailOAuthProvider(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<MailOAuthProviderAdminInfo> {
-    return this.request('PUT', `/api/v1/admin/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
   async listCalendarAccounts(vaultId: string): Promise<{ accounts: CalendarAccountInfo[] }> {
@@ -2333,8 +2327,12 @@ export class ApiClient implements IApiClient {
     return this.requestSignal(`/api/v1/vaults/${vaultId}/calendar/events?${params.toString()}`, signal)
   }
 
-  async getCalendarOAuthProviders(): Promise<{ providers: { provider: CalendarProviderId; configured: boolean }[] }> {
-    return this.request('GET', '/api/v1/calendar-oauth/providers')
+  async getCalendarOAuthApps(vaultId: string): Promise<OAuthAppsInfo<CalendarProviderId>> {
+    return this.request('GET', `/api/v1/vaults/${vaultId}/calendar-oauth/providers`)
+  }
+
+  async setCalendarOAuthApp(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>> {
+    return this.request('PUT', `/api/v1/vaults/${vaultId}/calendar-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
   async startCalendarOAuth(vaultId: string, provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }> {
@@ -2343,14 +2341,6 @@ export class ApiClient implements IApiClient {
 
   async completeCalendarOAuth(state: string, code: string): Promise<{ account: CalendarAccountInfo }> {
     return this.request('POST', '/api/v1/calendar-oauth/complete', { state, code })
-  }
-
-  async getAdminCalendarOAuthProviders(): Promise<{ providers: CalendarOAuthProviderAdminInfo[]; redirectUri: string | null }> {
-    return this.request('GET', '/api/v1/admin/calendar-oauth/providers')
-  }
-
-  async setAdminCalendarOAuthProvider(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<CalendarOAuthProviderAdminInfo> {
-    return this.request('PUT', `/api/v1/admin/calendar-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
   /** GET with an abort signal (the mail view cancels stale requests when the user clicks on). */
