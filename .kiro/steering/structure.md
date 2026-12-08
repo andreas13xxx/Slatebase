@@ -91,6 +91,7 @@ src/
 │   ├── hotkeysConfigRoutes.ts — `/vaults/:vaultId/hotkeys-config`: `.obsidian/hotkeys.json` via the shared factory
 │   ├── workspacesConfigRoutes.ts — `/vaults/:vaultId/workspaces-config`: `.obsidian/workspaces.json` via the shared factory
 │   ├── keychainRoutes.ts     — Vault keychain routes at `/vaults/:vaultId/keychain` (list IDs = read access; get value, put, delete = write access)
+│   ├── calendarRoutes.ts     — `/vaults/:vaultId/calendar/{accounts,calendars,events}` and `calendar-oauth/start` (owner-only exceptions), `/calendar-oauth/{providers,complete}`, admin `/admin/calendar-oauth/providers`; feature-gated on `calendar`
 │   ├── mailImportRoutes.ts   — Per-vault IMAP config routes (CRUD, mailbox-tree, status, import-now); feature-gated on `mail-import`
 │   ├── accountRoutes.ts      — Public `/auth/capabilities`, `/auth/password-reset/{request,confirm}`, `/auth/email/verify`; signed-in `/users/me/security` and `PUT /users/me/email`. The public ones are listed in `isPublicAuthPath` (auth/middleware.ts) and bypass session auth + CSRF
 │   ├── passkeyRoutes.ts      — WebAuthn: public `/auth/passkey/login/{options,verify}` (the `Origin` header is the gate, sets the session cookie), signed-in `/auth/passkey/register/*`, `/users/me/passkeys/:id`, admin `DELETE /admin/users/:userId/passkeys`; feature-gated on `passkeys`
@@ -316,6 +317,13 @@ src/
 │   ├── account-recovery-service.ts — Address confirmation and password reset by mail (confirmed addresses only, uniform answer, async delivery, per-account/IP limits, ends all sessions)
 │   ├── passkey-service.ts     — PasskeyService (@simplewebauthn/server): register with password re-auth, discoverable login, single-use 2-min challenges bound to origin+rpId, counter check, in-memory credentialId→userId index rebuilt at startup
 │   └── test-support.ts        — In-memory user repository and a software ES256 authenticator for tests
+├── calendar/                  — Read-only calendar accounts and events (feature toggle `calendar`, hot, default-on). Per vault, owner only. Spec: `.kiro/specs/calendar-view/`.
+│   ├── types.ts / errors.ts   — CalendarAccount, CalendarInfo, CalendarEvent (all-day = plain dates with exclusive end, timed = RFC 3339), CalendarPartialError; CalendarAuthExpiredError (only `invalid_grant`), CalendarProviderError (message states the reason)
+│   ├── providers/             — `ICalendarProvider` (listCalendars, listEvents) and `GoogleCalendarProvider` (Calendar API v3, fixed host, calendar id URL-encoded, https-only links, 4 pages max)
+│   ├── account-store.ts       — CalendarAccountStore (`data/calendar/accounts/<vaultId>.json`, KeyedJsonFileStore, max 10 per vault)
+│   ├── event-cache.ts         — CalendarCache (2 min TTL, coalesces concurrent loads, failures not cached)
+│   ├── calendar-service.ts    — CalendarService: merges events of the picked calendars, one failing account is reported next to the others' data; window ≤ 400 days, ≤ 40 calendars
+│   └── oauth/                 — providers.ts (Google endpoints, read-only scope), provider-settings-store.ts (operator's client id + encrypted secret), state-store.ts, calendar-oauth-service.ts (same rules as mail OAuth; refresh token in ModuleSecretStore module `calendar`, entry = account id)
 ├── mail-import/               — IMAP polling that writes unread mails into a vault as Markdown notes. Feature toggle `mail-import` (cold).
 │   ├── (mail view) imap-client.ts `listMessages`/`readMessageSource` open the mailbox read-only; `mail-reader.ts` parses a message for display; `credential-resolver.ts` is the one place that turns an account into IMAP credentials (password or OAuth access token); `imported-message-store.ts` remembers imported Message-IDs (cap 20 000); `import-engine.ts` also has `importMessages()` for click-import
 │   ├── oauth/                 — `providers.ts` (Google/Microsoft endpoints, scopes, IMAP servers), `provider-settings-store.ts` (operator's client id + encrypted secret), `oauth-state-store.ts` (in-memory, single-use state + PKCE verifier), `mail-oauth-service.ts` (start/complete/getAccessToken, refresh under a per-account mutex, `invalid_grant` -> needsReauth)
@@ -796,6 +804,7 @@ src/
 │   │   ├── touch-gestures.ts     — Pure geometry for pinch-zoom and two-finger pan (`startPinch`/`pinchViewport`, same zoom clamps as the wheel); `CanvasView` tracks touch pointers that start on the background, nodes/handles/anchors drag via pointer events (`touch-action: none`)
 │   │   ├── canvas-utils.ts       — generateCanvasId, getCanvasColorClass
 │   │   └── markdown-render.tsx   — renderSimpleMarkdown for node previews
+│   ├── calendar/                 — Calendar view (tab `__view::calendar`, feature `calendar`): `calendarMath.ts` (pure: Monday weeks, six-week month grid, view windows, per-day grouping, side-by-side column layout of overlapping events, typed-date parser), `calendarFormat.ts` (Intl texts), `CalendarView.tsx` (state derived from vault/window/calendar keys, AbortController, keys ←/→/T/D/W/M/Y), `TimeGrid.tsx` (day + week), `MonthView.tsx`, `YearView.tsx`, `QuickNavigator.tsx`, `CalendarSidebar.tsx`, `EventDialog.tsx` (plain text, focus trap), `CalendarOAuthCallbackPage.tsx`. Event colours only tint a surface (`--cal-color`), text stays `--text-primary`
 │   ├── bases/                    — Bases table UI (feature `bases`); routed from `TabContent.tsx` for `.base` files
 │   │   ├── BasesView.tsx         — Container: parse → query → render table / raw-source toggle, error state, `vault:change` live-refresh, cell-commit (frontmatter save), sort write-back
 │   │   ├── BasesTableView.tsx    — Sortable table: one row per note, property cells editable, formula columns evaluated client-side (read-only)

@@ -22,6 +22,7 @@ const GraphView = lazy(() => import('./GraphView').then((m) => ({ default: m.Gra
 const CanvasView = lazy(() => import('./canvas/CanvasView').then((m) => ({ default: m.CanvasView })))
 const BasesView = lazy(() => import('./bases/BasesView').then((m) => ({ default: m.BasesView })))
 const MailView = lazy(() => import('./mail/MailView').then((m) => ({ default: m.MailView })))
+const CalendarView = lazy(() => import('./calendar/CalendarView').then((m) => ({ default: m.CalendarView })))
 const ActivityTimelineView = lazy(() => import('./activity/ActivityTimelineView').then((m) => ({ default: m.ActivityTimelineView })))
 const WebViewer = lazy(() => import('./WebViewer').then((m) => ({ default: m.WebViewer })))
 import { useTranslation } from '../i18n'
@@ -488,6 +489,19 @@ export function TabContent() {
                 void openTab(tabDispatch, appDispatch, apiClient!, vId, path, fileName)
               }}
             />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    )
+  }
+
+  // Calendar view tab — day/week/month/year over the vault's connected calendars
+  if (activeTab.filePath === '__view::calendar') {
+    return (
+      <div className="tab-content tab-content--calendar" role="tabpanel" aria-label={activeTab.fileName}>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <CalendarView />
           </Suspense>
         </ErrorBoundary>
       </div>

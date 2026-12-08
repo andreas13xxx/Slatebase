@@ -66,6 +66,7 @@ Neben den hier aufgelisteten Kern-Features findest du in den folgenden Guides we
 - [[Features/Geteilte Ansichten]] — Mehrere Notizen nebeneinander in geteilten Panes
 - [[Features/Git-Sync]] — Vault serverseitig mit einem oder mehreren Git-Remotes synchronisieren
 - [[Features/Mail-Import]] — E-Mails aus einem IMAP-Postfach als Notizen mit Anhängen importieren
+- [[Features/Kalender]] — Google-Kalender lesen: Tag, Woche, Monat, Jahr mit Schnellnavigator
 - [[Features/Diktieren]] — Sprache per Whisper in Text umwandeln (self-hosted, standardmäßig aus)
 - [[Features/Präsentation]] — Eine Notiz als Vollbild-Folien zeigen (`---` trennt Folien)
 

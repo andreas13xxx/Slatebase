@@ -106,6 +106,14 @@ Mail accounts can be added with a "Sign in with Google / Microsoft" button inste
 3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
 4. Enter client ID and secret under Admin → Server configuration → *Email* → *Mail sign-in*. The secret is stored encrypted and never shown again. A provider's button appears for vault owners as soon as both values are set.
 
+### Calendar (Google Calendar, read-only)
+
+The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the vault owner in day, week, month and year views. Accounts belong to the vault, like mail accounts, and only its owner connects and reads them. The sign-in is read-only (`calendar.readonly`).
+
+1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the same tab shows the exact address).
+2. Enter client ID and secret under Admin → Server configuration → *Email* → *Calendar sign-in*. The secret is stored encrypted and never shown again.
+3. The vault owner connects an account under Settings → Integrations → Calendar. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
+
 A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
 
 ### Passkeys, password reset by mail, and the reverse proxy
