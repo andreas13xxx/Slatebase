@@ -3,7 +3,6 @@
  *
  * Renders LaTeX math expressions using KaTeX with lazy loading,
  * timeout protection, and error isolation.
- * Pattern mirrors MermaidRenderer.tsx.
  */
 
 import { useState, useEffect } from 'react'

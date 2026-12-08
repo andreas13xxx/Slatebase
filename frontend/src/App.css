@@ -6813,20 +6813,42 @@
 }
 
 
-/* ===== Mermaid Renderer ===== */
+/* ===== Diagrams (```mermaid, drawn by Pele) =====
+   Pele colours its SVG from --pele-* variables, so a theme switch needs no re-render.
+   Themes set --mermaid-* (the names Obsidian themes use); without them the Slatebase
+   theme colours apply. Set on `.pele` so diagrams plugins draw with window.pele match. */
+.pele {
+  --pele-bg: var(--mermaid-bg, var(--bg-surface));
+  --pele-fg: var(--mermaid-fg, var(--text-primary));
+  --pele-muted: var(--mermaid-muted, var(--text-subtle));
+  --pele-line: var(--mermaid-line, var(--text-secondary));
+  --pele-surface: var(--mermaid-surface, var(--bg-elevated));
+  --pele-surface-alt: var(--mermaid-surface-alt, var(--bg-base));
+  --pele-border: var(--mermaid-border, var(--border-strong));
+  --pele-accent: var(--mermaid-accent, var(--accent));
+  --pele-critical: var(--mermaid-critical, var(--danger));
+  --pele-error: var(--mermaid-error, var(--danger-text));
+  --pele-font: var(--mermaid-font, var(--font-sans));
+  --pele-font-mono: var(--mermaid-font-mono, var(--font-mono));
+  --pele-radius: var(--mermaid-radius, var(--radius-sm));
+  /* Without a theme value these stay unset and Pele's own palette applies. */
+  --pele-series-1: var(--mermaid-series-1);
+  --pele-series-2: var(--mermaid-series-2);
+  --pele-series-3: var(--mermaid-series-3);
+  --pele-series-4: var(--mermaid-series-4);
+  --pele-series-5: var(--mermaid-series-5);
+  --pele-series-6: var(--mermaid-series-6);
+  --pele-series-7: var(--mermaid-series-7);
+  --pele-series-8: var(--mermaid-series-8);
+}
+
 .view-mode-mermaid {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   padding: 16px;
   text-align: center;
-  overflow: auto;
   margin: 0.8em 0;
-}
-
-.view-mode-mermaid svg {
-  max-width: 100%;
-  height: auto;
 }
 
 .mermaid-error {

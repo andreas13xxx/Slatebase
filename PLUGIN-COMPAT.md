@@ -176,6 +176,15 @@ Der Editor setzt `contentDOM.spellcheck = false`, weil er selbst prüft. Ein Plu
 
 **`async onload()`/`async onunload()` werden abgewartet statt fallengelassen:** Obsidians `Component.load()`/`unload()` sind synchron und geben `void` zurück — ein Plugin, das seine Lifecycle-Hooks `async` deklariert (verbreitet), erzeugt damit ein Promise, das in echtem Obsidian niemand hält. Slatebase reicht jeden Lifecycle-Rückgabewert durch `async-lifecycle.ts`: Eine Rejection wird mit Plugin-ID geloggt statt als anonymes „Uncaught (in promise)“ aufzuschlagen, und ein `async onunload()` wird von `deactivatePlugin()` abgewartet (max. 3 s), bevor die Sandbox abgeräumt wird — sonst zieht der Cleanup einem Teardown, der noch läuft, den Zustand unter den Füßen weg. Nach 3 s geht es mit einer Konsolen-Warnung weiter: Ein hängendes Plugin-Teardown darf einen Vault-Wechsel nicht blockieren. Für Plugins mit synchronen Hooks ändert sich nichts.
 
+**Diagramme mit Pele statt Mermaid (wie Obsidian 1.15):** ```` ```mermaid ````-Blöcke zeichnet [Pele](https://pele.run/) (`pele`, MIT, exakt gepinnt), in Leseansicht und Live Preview über dieselbe Funktion (`components/diagram-renderer.ts`). Mermaid ist nicht mehr dabei. Für Plugins:
+
+- `loadMermaid()` und danach `window.mermaid` liefern eine kleine Mermaid-ähnliche Hülle über Pele: `initialize`, `render(id, text)` → `Promise<{ svg, diagramType, bindFunctions }>`, `parse(text, { suppressErrors })`, `mermaidAPI.getConfig/setConfig/render`. Die Config wird nur gemerkt; Mermaid-Optionen (`theme`, `securityLevel`, …) wirken nicht. `bindFunctions` tut nichts.
+- `window.pele` ist das echte Pele-Modul (`render` synchron → `{ svg, … }`, `parse`, `mount`, `enableZoom`, …). Bis zu diesem Wechsel war es ein Alias auf Mermaid.
+- Farben kommen aus `--pele-*`; Slatebase speist sie aus `--mermaid-*` (falls ein Theme sie setzt) und sonst aus den eigenen Theme-Farben. Ein Theme-Wechsel braucht kein Neuzeichnen.
+- Links in Diagrammen: nur `http`, `https`, `mailto`, `obsidian`. Ein Klick auf `obsidian://open?…` öffnet den Slatebase-Deep-Link, andere `obsidian://<aktion>` gehen über `/obsidian?action=…` (Plugin-Handler erst nach Bestätigung).
+
+**Verhaltensänderungen gegenüber Mermaid:** Diagramme sehen anders aus (eigenes Layout und eigener Stil). Keine HTML-Labels (nur Text, fett, kursiv), keine JS-`click`-Callbacks, keine Mermaid-Themes (`theme: 'dark'` u. a.), kein ZenUML. Das SVG trägt Peles Klassen (`.pele-*`), nicht Mermaids — Plugin-Code, der Mermaid-Klassen sucht, muss angepasst werden (in Obsidian ebenso). Pele rendert synchron ohne Zeitlimit; Schutz geben seine Größen-Grenzen (Quelltext, SVG-Größe, Kantenzahl). Canvas-Karten zeigen ```` ```mermaid ```` weiter nur als Code.
+
 `Notice` baut Obsidians echten DOM-Baum (`containerEl > noticeEl > messageEl`) und übergibt `noticeEl` an den Toast-Stack, der genau dieses Element einhängt. Ein Plugin, das nach dem Konstruktor in `messageEl` schreibt (fortlaufende Fortschrittszeile, Spinner, Link) oder ein `DocumentFragment` übergibt, sieht das entsprechend auf dem Bildschirm.
 
 ---

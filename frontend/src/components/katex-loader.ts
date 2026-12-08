@@ -1,5 +1,5 @@
 /**
- * KaTeX lazy-loader — identical pattern to loadMermaid() in MermaidRenderer.tsx.
+ * KaTeX lazy-loader.
  *
  * Loads the KaTeX library on first use and caches the result at module level.
  */
