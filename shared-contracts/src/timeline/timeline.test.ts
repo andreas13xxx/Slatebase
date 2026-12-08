@@ -3,7 +3,7 @@ import {
   TimelineFormatError, TimelineDayUnreadableError,
   parseGoogleTimeline, parseGeo, parseDay, renderDay, emptyDay, mergeEntries, groupByDay, entryKey,
   sanitizeLabel, buildGeoJson, renderOverview, summarizeDay, toZoned, renderLeafletBlock,
-  isRealDate, applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry,
+  isRealDate, applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry, parseRow,
 } from './index.js'
 import type { TimelineEntry } from './index.js'
 
@@ -411,5 +411,14 @@ describe('real dates and longer stays', () => {
     expect(mergeEntries([longer], [visit]).added).toBe(0)
     const zero: TimelineEntry = { ...visit, startMs: visit.startMs + 10000, endMs: visit.startMs + 10000 }
     expect(mergeEntries([visit], [zero]).added).toBe(0)
+  })
+})
+
+describe('parseRow on hostile input', () => {
+  it('stays fast on a long run of digits without " km"', () => {
+    const line = `| 08:00 | 🚗 Auto | 10 min | ${'0'.repeat(50000)} |`
+    const t0 = Date.now()
+    parseRow(line, '2026-09-01')
+    expect(Date.now() - t0).toBeLessThan(500)
   })
 })

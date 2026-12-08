@@ -122,7 +122,8 @@ export function parseRow(line: string, date: string): TimelineEntry | null {
   const clean = whatCell.replace('✎', '').trim()
   const details = detailsCell.replace(ROW_COMMENT, '')
   const points = pointsIn(details)
-  const km = /(\d+(?:\.\d+)?) km/.exec(details)
+  // Bounded digit runs: an unbounded `\d+` here is quadratic on a long run of digits (CodeQL js/polynomial-redos).
+  const km = /(\d{1,9}(?:\.\d{1,9})?) km/.exec(details)
   const sortKey = /^\d\d:\d\d/.test(timeCell) ? timeCell.slice(0, 5) : '99:99'
 
   let kind: 'visit' | 'trip'
