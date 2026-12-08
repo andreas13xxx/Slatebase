@@ -77,6 +77,9 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-import/:configId/import', level: 'owner' },
   { method: 'POST', pathPattern: '/mail-oauth/start', level: 'owner' },
+  // The vault's own OAuth app (client id, secret set?) and its change: the owner registers the app, nobody else sees or edits it.
+  { method: 'GET', pathPattern: '/mail-oauth/providers', level: 'owner' },
+  { method: 'PUT', pathPattern: '/mail-oauth/providers/:provider', level: 'owner' },
   // calendarRoutes.ts — a calendar is the owner's private data, read through a stored sign-in. Accounts,
   // calendars, events and adding an account are owner-only, collaborators see nothing of it.
   { method: 'GET', pathPattern: '/calendar/accounts', level: 'owner' },
@@ -84,6 +87,8 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'GET', pathPattern: '/calendar/calendars', level: 'owner' },
   { method: 'GET', pathPattern: '/calendar/events', level: 'owner' },
   { method: 'POST', pathPattern: '/calendar-oauth/start', level: 'owner' },
+  { method: 'GET', pathPattern: '/calendar-oauth/providers', level: 'owner' },
+  { method: 'PUT', pathPattern: '/calendar-oauth/providers/:provider', level: 'owner' },
   // timelineRoutes.ts — the target folder and the place-name service decide where files go and what leaves the server.
   { method: 'PUT', pathPattern: '/timeline/config', level: 'owner' },
   { method: 'PUT', pathPattern: '/timeline/google-key', level: 'owner' },

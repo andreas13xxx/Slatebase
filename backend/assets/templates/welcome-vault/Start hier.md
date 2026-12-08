@@ -61,6 +61,7 @@ Entdecke die vollständige Feature-Palette:
 - [[Features/Git-Sync|Git-Sync]]
 - [[Features/Mail-Import|Mail-Import]]
 - [[Features/Kalender|Kalender]]
+- [[Features/Google-OAuth-App|Google-OAuth-App]]
 - [[Features/Timeline-Import|Timeline-Import]]
 - [[Features/Diktieren|Diktieren]]
 - [[Features/Präsentation|Präsentation]]

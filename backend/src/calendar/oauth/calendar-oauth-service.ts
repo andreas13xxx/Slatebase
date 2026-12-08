@@ -28,9 +28,9 @@ export interface ICalendarOAuthService extends ICalendarTokenSource {
   complete(input: { userId: string; state: string; code: string }): Promise<CalendarAccount>
   /** Drops cached tokens and the stored refresh token of a removed account. */
   forget(vaultId: string, accountId: string): Promise<void>
-  /** Providers the operator has set up. */
-  availableProviders(): Promise<{ provider: CalendarProviderId; configured: boolean }[]>
-  /** The redirect URI the operator must register at the provider, or null without a public address. */
+  /** Providers whose OAuth app the vault's owner has set up (and a redirect address exists). */
+  availableProviders(vaultId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]>
+  /** The redirect URI the vault owner must register at the provider, or null without a public address. */
   redirectUri(): Promise<string | null>
 }
 
@@ -80,16 +80,16 @@ export class CalendarOAuthService implements ICalendarOAuthService {
     return base ? `${base}${CALENDAR_OAUTH_CALLBACK_PATH}` : null
   }
 
-  async availableProviders(): Promise<{ provider: CalendarProviderId; configured: boolean }[]> {
+  async availableProviders(vaultId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]> {
     const hasRedirect = (await this.redirectUri()) !== null
-    return [{ provider: 'google', configured: hasRedirect && (await this.deps.providers.getCredentials('google')) !== null }]
+    return [{ provider: 'google', configured: hasRedirect && (await this.deps.providers.getCredentials(vaultId, 'google')) !== null }]
   }
 
   async start(input: { userId: string; vaultId: string; provider: CalendarProviderId; reauthAccountId?: string | undefined }): Promise<string> {
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(input.provider)
+    const credentials = await this.deps.providers.getCredentials(input.vaultId, input.provider)
     if (!redirectUri || !credentials) {
-      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
     }
     if (input.reauthAccountId) {
       const existing = await this.deps.accounts.get(input.vaultId, input.reauthAccountId)
@@ -124,9 +124,9 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       throw new CalendarOAuthError('CALENDAR_OAUTH_STATE_INVALID', 'The sign-in expired or does not belong to you')
     }
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(pending.provider)
+    const credentials = await this.deps.providers.getCredentials(pending.vaultId, pending.provider)
     if (!redirectUri || !credentials) {
-      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
     }
 
     let tokens: TokenResponse
@@ -181,9 +181,9 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       if (cached && cached.expiresAt - REFRESH_MARGIN_MS > this.now()) return cached.token
 
       const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(vaultId, CALENDAR_SECRET_MODULE_ID, account.id))
-      const credentials = await this.deps.providers.getCredentials(account.provider)
+      const credentials = await this.deps.providers.getCredentials(vaultId, account.provider)
       if (!refreshToken) throw new CalendarAuthExpiredError()
-      if (!credentials) throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      if (!credentials) throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
 
       try {
         const tokens = await this.postToken(CALENDAR_OAUTH_PROVIDER_DEFS[account.provider].tokenUrl, {

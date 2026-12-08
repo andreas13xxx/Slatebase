@@ -4,7 +4,7 @@ import { createMailOAuthRoutes } from './mailOAuthRoutes.js'
 import { MailOAuthError } from '../mail-import/index.js'
 import type { ILogger } from '../logger/index.js'
 
-function build(role: 'admin' | 'user' = 'user') {
+function build() {
   const service = {
     availableProviders: vi.fn().mockResolvedValue([{ provider: 'google', configured: true }]),
     start: vi.fn().mockResolvedValue('https://accounts.example.invalid/auth?x=1'),
@@ -12,7 +12,7 @@ function build(role: 'admin' | 'user' = 'user') {
     redirectUri: vi.fn().mockResolvedValue('https://slate.example.invalid/mail-oauth/callback'),
   }
   const providers = {
-    view: vi.fn(async (provider: string) => ({ provider, clientId: 'id', secretSet: true })),
+    view: vi.fn(async (_vaultId: string, provider: string) => ({ provider, clientId: 'id', secretSet: true })),
     set: vi.fn().mockResolvedValue(undefined),
   }
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
@@ -21,7 +21,7 @@ function build(role: 'admin' | 'user' = 'user') {
     vaultRegistry: { findById: (id: string) => (id === 'v1' ? { id } : undefined) } as never, logger,
   })
   const app = new Hono<{ Variables: { session: unknown } }>()
-  app.use('*', async (c, next) => { c.set('session', { userId: 'u1', role }); await next() })
+  app.use('*', async (c, next) => { c.set('session', { userId: 'u1', role: 'user' }); await next() })
   app.route('/api/v1', routes)
   const post = (path: string, body: unknown, method = 'POST') => app.request(`/api/v1${path}`, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -33,11 +33,14 @@ describe('mail OAuth routes', () => {
   let t: ReturnType<typeof build>
   beforeEach(() => { t = build() })
 
-  it('lists available providers', async () => {
-    const res = await t.app.request('/api/v1/mail-oauth/providers')
-    expect(await res.json()).toEqual({ providers: [{ provider: 'google', configured: true }] })
+  it('returns the vault apps without the secret, with the redirect URI to register', async () => {
+    const res = await t.app.request('/api/v1/vaults/v1/mail-oauth/providers')
+    const body = await res.json()
+    expect(body).toEqual({ providers: [{ provider: 'google', clientId: 'id', secretSet: true, configured: true }], redirectUri: 'https://slate.example.invalid/mail-oauth/callback' })
+    expect(JSON.stringify(body)).not.toMatch(/clientSecret/)
+    expect(t.service.availableProviders).toHaveBeenCalledWith('v1')
+    expect((await t.app.request('/api/v1/vaults/nope/mail-oauth/providers')).status).toBe(404)
   })
-
   it('starts a sign-in for the session user and vault', async () => {
     const res = await t.post('/vaults/v1/mail-oauth/start', { provider: 'google' })
     expect(res.status).toBe(200)
@@ -69,18 +72,19 @@ describe('mail OAuth routes', () => {
     expect(t.service.complete).toHaveBeenCalledWith({ userId: 'u1', state: 'x'.repeat(40), code: 'c' })
   })
 
-  it('keeps provider settings admin-only and never returns the secret', async () => {
-    expect((await t.app.request('/api/v1/admin/mail-oauth/providers')).status).toBe(403)
-    expect((await t.post('/admin/mail-oauth/providers/google', { clientId: 'id', clientSecret: 's' }, 'PUT')).status).toBe(403)
+  it('sets the vault app per vault, validates input and never echoes the secret', async () => {
+    const res = await t.post('/vaults/v1/mail-oauth/providers/google', { clientId: 'id', clientSecret: 'topsecret' }, 'PUT')
+    expect(res.status).toBe(200)
+    expect(t.providers.set).toHaveBeenCalledWith('v1', 'google', 'id', 'topsecret')
+    expect(JSON.stringify(await res.json())).not.toContain('topsecret')
+    expect((await t.post('/vaults/v1/mail-oauth/providers/evil', { clientId: 'id' }, 'PUT')).status).toBe(400)
+    expect((await t.post('/vaults/v1/mail-oauth/providers/google', { clientId: 'x'.repeat(513) }, 'PUT')).status).toBe(400)
+    expect((await t.post('/vaults/nope/mail-oauth/providers/google', { clientId: 'id' }, 'PUT')).status).toBe(404)
+    expect(t.providers.set).toHaveBeenCalledTimes(1)
+  })
 
-    const admin = build('admin')
-    const list = await admin.app.request('/api/v1/admin/mail-oauth/providers')
-    const body = await list.json() as { providers: Array<Record<string, unknown>>; redirectUri: string }
-    expect(body.redirectUri).toBe('https://slate.example.invalid/mail-oauth/callback')
-    expect(JSON.stringify(body)).not.toMatch(/clientSecret/)
-    const put = await admin.post('/admin/mail-oauth/providers/google', { clientId: 'id', clientSecret: 's' }, 'PUT')
-    expect(put.status).toBe(200)
-    expect(admin.providers.set).toHaveBeenCalledWith('google', 'id', 's')
-    expect((await admin.post('/admin/mail-oauth/providers/evil', { clientId: 'id' }, 'PUT')).status).toBe(400)
+  it('no longer has the admin routes', async () => {
+    expect((await t.app.request('/api/v1/admin/mail-oauth/providers')).status).toBe(404)
+    expect((await t.app.request('/api/v1/mail-oauth/providers')).status).toBe(404)
   })
 })

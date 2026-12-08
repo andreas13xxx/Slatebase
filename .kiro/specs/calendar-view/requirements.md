@@ -5,7 +5,7 @@ Feature-Toggle `calendar` (hot, Standard: an). Konten gehören dem Vault, genau 
 ## R1 Konten verbinden
 - R1.1 Pro Vault mehrere Kalender-Konten. Anbieter-Schnittstelle `ICalendarProvider`, erster Anbieter: Google Calendar. Weitere (Microsoft, CalDAV) später ohne Umbau.
 - R1.2 Anmeldung per OAuth 2.0 (Code + PKCE), nur Lesezugriff (`calendar.readonly`).
-- R1.3 Admin trägt Client-ID und Secret unter Server-Konfiguration ein (wie bei Mail-OAuth).
+- R1.3 Jeder Vault-Besitzer legt eine eigene Google-OAuth-App an und trägt Client-ID und Secret vault-spezifisch in den Kalender-Einstellungen ein (nur Besitzer; Secret verschlüsselt unter (Vault, `calendar-oauth`, `google`), nie in Antworten). Admin-Zugangsdaten entfallen ersatzlos; der Admin legt nur die öffentliche Basis-Adresse fest, aus der die Redirect-URI entsteht.
 - R1.4 Abgelaufene Anmeldung zeigt „Erneut anmelden". Ein Lesefehler heißt „unbekannt", nie „Konto weg".
 - R1.5 Tokens verschlüsselt in `ModuleSecretStore` (Modul `calendar`, Schlüsselraum pro Vault).
 - R1.6 Wird der Vault gelöscht, werden Konten und Tokens mit gelöscht.

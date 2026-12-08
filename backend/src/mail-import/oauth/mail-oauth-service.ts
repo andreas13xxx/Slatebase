@@ -33,9 +33,9 @@ export interface IMailOAuthService {
   getAccessToken(vaultId: string, config: MailImportConfig): Promise<string>
   /** Drops cached tokens of a removed account. */
   forget(vaultId: string, configId: string): void
-  /** Providers the operator has set up, and whether a redirect address exists. */
-  availableProviders(): Promise<{ provider: MailOAuthProvider; configured: boolean }[]>
-  /** The redirect URI the operator must register at the provider, or null without a public address. */
+  /** Providers whose OAuth app the vault's owner has set up (and a redirect address exists). */
+  availableProviders(vaultId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]>
+  /** The redirect URI the vault owner must register at the provider, or null without a public address. */
   redirectUri(): Promise<string | null>
 }
 
@@ -99,20 +99,20 @@ export class MailOAuthService implements IMailOAuthService {
     return base ? `${base}${MAIL_OAUTH_CALLBACK_PATH}` : null
   }
 
-  async availableProviders(): Promise<{ provider: MailOAuthProvider; configured: boolean }[]> {
+  async availableProviders(vaultId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]> {
     const hasRedirect = (await this.redirectUri()) !== null
     const out: { provider: MailOAuthProvider; configured: boolean }[] = []
     for (const provider of ['google', 'microsoft'] as const) {
-      out.push({ provider, configured: hasRedirect && (await this.deps.providers.getCredentials(provider)) !== null })
+      out.push({ provider, configured: hasRedirect && (await this.deps.providers.getCredentials(vaultId, provider)) !== null })
     }
     return out
   }
 
   async start(input: { userId: string; vaultId: string; provider: MailOAuthProvider; reauthConfigId?: string | undefined }): Promise<string> {
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(input.provider)
+    const credentials = await this.deps.providers.getCredentials(input.vaultId, input.provider)
     if (!redirectUri || !credentials) {
-      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
     }
     if (input.reauthConfigId) {
       const existing = await this.deps.configStore.get(input.vaultId, input.reauthConfigId)
@@ -147,9 +147,9 @@ export class MailOAuthService implements IMailOAuthService {
       throw new MailOAuthError('MAIL_OAUTH_STATE_INVALID', 'The sign-in expired or does not belong to you')
     }
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(pending.provider)
+    const credentials = await this.deps.providers.getCredentials(pending.vaultId, pending.provider)
     if (!redirectUri || !credentials) {
-      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
     }
 
     const def = MAIL_OAUTH_PROVIDER_DEFS[pending.provider]
@@ -211,9 +211,9 @@ export class MailOAuthService implements IMailOAuthService {
       const provider = config.provider
       if (config.authKind !== 'oauth' || !provider) throw new MailAuthExpiredError()
       const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, config.id))
-      const credentials = await this.deps.providers.getCredentials(provider)
+      const credentials = await this.deps.providers.getCredentials(vaultId, provider)
       if (!refreshToken) throw new MailAuthExpiredError()
-      if (!credentials) throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up on this server')
+      if (!credentials) throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
 
       try {
         const tokens = await this.postToken(MAIL_OAUTH_PROVIDER_DEFS[provider].tokenUrl, {

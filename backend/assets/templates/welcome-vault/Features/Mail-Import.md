@@ -77,8 +77,8 @@ Statt Passwort kannst du ein Konto per Anmeldung bei **Google** oder **Microsoft
 
 Server, Port und Anmeldung gibt der Anbieter vor. Läuft die Anmeldung ab, erscheint am Konto **Neu anmelden**.
 
-> [!note] Einmalige Einrichtung durch den Administrator
-> Die Knöpfe erscheinen nur, wenn ein Administrator unter **Server-Konfiguration → E-Mail** die Client-ID und das Client-Geheimnis einer bei Google bzw. Microsoft angelegten App eingetragen hat. Die dort angezeigte Weiterleitungs-Adresse muss beim Anbieter hinterlegt werden. Siehe [[Admin/Server-Konfiguration]].
+> [!note] Einmalige Einrichtung durch dich als Vault-Besitzer
+> Die Knöpfe funktionieren erst, wenn du unter **Einstellungen → Integrationen → Mail-Import → OAuth-Apps für die Anmeldung** Client-ID und Client-Secret einer eigenen OAuth-App (je Vault eine) eingetragen hast. Die dort angezeigte Weiterleitungs-Adresse muss beim Anbieter hinterlegt werden. Eine Schritt-für-Schritt-Anleitung für Google: [[Features/Google-OAuth-App]]. Der Administrator legt nur die öffentliche Basis-Adresse fest, siehe [[Admin/Server-Konfiguration]].
 
 ---
 

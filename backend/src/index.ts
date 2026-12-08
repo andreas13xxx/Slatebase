@@ -1595,6 +1595,12 @@ vaultController.setVaultDeletionHook({
         logger.error('Calendar cleanup failed after vault deletion', { vaultId, error: message })
       })
 
+    // The vault's own OAuth apps (client ids and encrypted client secrets) go with it
+    Promise.all([calendarOAuthProviders.deleteAllForVault(vaultId), mailOAuthProviders.deleteAllForVault(vaultId)])
+      .catch((error: unknown) => {
+        logger.error('OAuth app cleanup failed after vault deletion', { vaultId, error: String(error) })
+      })
+
     // Public links of the deleted vault must not linger in public-shares.json
     publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)

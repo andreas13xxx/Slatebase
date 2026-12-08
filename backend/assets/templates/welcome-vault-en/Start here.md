@@ -59,6 +59,7 @@ Discover the full feature set:
 - [[Features/Git Sync|Git Sync]]
 - [[Features/Mail Import|Mail Import]]
 - [[Features/Calendar|Calendar]]
+- [[Features/Google OAuth App|Google OAuth app]]
 - [[Features/Timeline Import|Timeline Import]]
 - [[Features/Dictation|Dictation]]
 - [[Features/Presentation|Presentation]]

@@ -82,19 +82,13 @@ Obsidian plugins use `requestUrl()` for CORS-free requests. Slatebase forwards t
 
 ---
 
-### Mail sign-in (Google and Microsoft)
+### Public base address for sign-in with Google or Microsoft
 
-So users can connect a mail account with **Sign in with Google** or **Sign in with Microsoft** (see [[Features/Mail Import]]), register an app with the provider and enter its credentials under **Administration → Server Configuration → Email**.
+Calendar and Mail Import can sign in with **Google** or **Microsoft** (see [[Features/Calendar]], [[Features/Mail Import]]). The OAuth app is **not** configured on the server: every vault owner creates an app of their own and enters its client ID and secret in the vault's settings ([[Features/Google OAuth App]]). Your only task as administrator is the **link address** under **Administration → Server Configuration → Email**.
 
-| Setting | Description |
-|---------|-------------|
-| Redirect address | Shown for you; register it with the provider as an allowed redirect |
-| Client ID | From the app at Google or Microsoft |
-| Client secret | Stored encrypted; leave empty to keep it |
-
-- Without an entry the matching sign-in button is missing.
-- The redirect address is built from the link address (also under **Email**). Set that first, otherwise no sign-in is possible.
-- Permission: Google `https://mail.google.com/`, Microsoft `IMAP.AccessAsUser.All` and `offline_access`.
+- The redirect address that each owner registers with the provider is built from this address (`<link address>/calendar-oauth/callback` and `<link address>/mail-oauth/callback`). It is never taken from a request.
+- It must be one of the allowed origins and use HTTPS. Without it Slatebase shows owners no redirect address and no sign-in is possible.
+- Client secrets are stored encrypted per vault and are not visible to administrators in the UI.
 
 ---
 

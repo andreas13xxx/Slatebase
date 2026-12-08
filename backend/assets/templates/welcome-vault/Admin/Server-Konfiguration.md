@@ -82,19 +82,13 @@ Obsidian-Plugins nutzen `requestUrl()` für CORS-freie Anfragen. Slatebase leite
 
 ---
 
-### Mail-Anmeldung (Google und Microsoft)
+### Öffentliche Basis-Adresse für die Anmeldung mit Google oder Microsoft
 
-Damit Nutzer ein Mail-Konto per **Mit Google anmelden** bzw. **Mit Microsoft anmelden** verbinden können (siehe [[Features/Mail-Import]]), legst du beim Anbieter eine App an und trägst ihre Zugangsdaten unter **Administration → Server-Konfiguration → E-Mail** ein.
+Kalender und Mail-Import können sich mit **Google** oder **Microsoft** anmelden (siehe [[Features/Kalender]], [[Features/Mail-Import]]). Die OAuth-App wird **nicht** am Server eingerichtet: Jede Vault-Besitzerin und jeder Vault-Besitzer legt eine eigene App an und trägt Client-ID und Secret in den Einstellungen des Vaults ein ([[Features/Google-OAuth-App]]). Deine einzige Aufgabe als Administrator ist die **Adresse für Links** unter **Administration → Server-Konfiguration → E-Mail**.
 
-| Einstellung | Beschreibung |
-|-------------|--------------|
-| Weiterleitungs-Adresse | Wird angezeigt; beim Anbieter als erlaubte Weiterleitung eintragen |
-| Client-ID | Aus der App bei Google bzw. Microsoft |
-| Client-Geheimnis | Wird verschlüsselt gespeichert; leer lassen, um es zu behalten |
-
-- Ohne Eintrag fehlt der jeweilige Anmelde-Knopf.
-- Die Weiterleitungs-Adresse entsteht aus der Adresse für Links (ebenfalls unter **E-Mail**). Setze sie zuerst, sonst ist keine Anmeldung möglich.
-- Berechtigung: Google `https://mail.google.com/`, Microsoft `IMAP.AccessAsUser.All` und `offline_access`.
+- Aus dieser Adresse entsteht die Weiterleitungs-Adresse, die jeder Besitzer beim Anbieter einträgt (`<Adresse für Links>/calendar-oauth/callback` und `<Adresse für Links>/mail-oauth/callback`). Sie wird nie aus einer Anfrage übernommen.
+- Sie muss einer der erlaubten Origins sein und HTTPS nutzen. Ohne sie zeigt Slatebase den Besitzern keine Weiterleitungs-Adresse, und eine Anmeldung ist nicht möglich.
+- Client-Secrets werden pro Vault verschlüsselt gespeichert und sind für Administratoren in der Oberfläche nicht sichtbar.
 
 ---
 

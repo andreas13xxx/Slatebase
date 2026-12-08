@@ -14,7 +14,7 @@ The calendar view shows your Google calendars inside Slatebase as day, week, mon
 ## Requirements
 
 - Feature toggle `calendar` enabled (see [[Admin/Feature Toggles]]; on by default)
-- An administrator has entered the Google credentials (Settings → Server configuration → Email → *Calendar sign-in*)
+- An OAuth app of your own at Google, with its client ID and client secret entered under Settings → Integrations → Calendar → *Google OAuth app* (step by step: [[Features/Google OAuth App]])
 - A vault is selected
 
 ---

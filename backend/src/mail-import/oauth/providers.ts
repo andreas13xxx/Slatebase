@@ -1,6 +1,6 @@
 // Fixed descriptions of the mail providers that can sign in with OAuth.
-// Endpoints, scopes and IMAP servers are code, not configuration: an admin
-// supplies only the client id and secret of an app registered with the provider.
+// Endpoints, scopes and IMAP servers are code, not configuration: a vault owner
+// supplies only the client id and secret of an app they registered with the provider.
 
 export const MAIL_OAUTH_PROVIDERS = ['google', 'microsoft'] as const
 export type MailOAuthProvider = (typeof MAIL_OAUTH_PROVIDERS)[number]

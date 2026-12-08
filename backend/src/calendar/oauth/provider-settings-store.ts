@@ -1,15 +1,16 @@
-// CalendarOAuthProviderStore — the operator's OAuth app credentials per calendar provider.
-// The client id is plain config (`data/calendar/oauth-providers.json`); the client secret lives in
-// the encrypted ModuleSecretStore and is never returned.
+// CalendarOAuthProviderStore — a vault's own OAuth app credentials per calendar provider. Every
+// vault owner registers an app of their own, so nothing here is server-wide. The client id is plain
+// config (`data/calendar/oauth-apps/<vaultId>.json`); the client secret lives in the encrypted
+// ModuleSecretStore under (vaultId, 'calendar-oauth', provider) and is never returned.
 
 import { join } from 'node:path'
-import { JsonFileStore } from '../../shared/json-file-store.js'
+import { KeyedJsonFileStore } from '../../shared/json-file-store.js'
 import type { IModuleSecretStore } from '../../shared-secrets/index.js'
 import type { CalendarProviderId } from '../types.js'
-import { isCalendarProvider } from './providers.js'
+import { CALENDAR_OAUTH_PROVIDER_DEFS, isCalendarProvider } from './providers.js'
 
-const SECRET_VAULT = '_server'
-const SECRET_MODULE = 'calendar-oauth'
+/** Secret-store module id of the client secrets (entry id = provider). */
+export const CALENDAR_OAUTH_APP_SECRET_MODULE_ID = 'calendar-oauth'
 
 type ProviderFile = Partial<Record<CalendarProviderId, { clientId: string }>>
 
@@ -35,48 +36,58 @@ export interface CalendarOAuthProviderView {
 }
 
 export interface ICalendarOAuthProviderStore {
-  /** Full credentials, or null when the operator has not set the provider up. */
-  getCredentials(provider: CalendarProviderId): Promise<CalendarOAuthProviderCredentials | null>
-  /** Non-secret view of one provider. */
-  view(provider: CalendarProviderId): Promise<CalendarOAuthProviderView>
+  /** Full credentials of the vault, or null when its owner has not set the provider up. */
+  getCredentials(vaultId: string, provider: CalendarProviderId): Promise<CalendarOAuthProviderCredentials | null>
+  /** Non-secret view of one provider of the vault. */
+  view(vaultId: string, provider: CalendarProviderId): Promise<CalendarOAuthProviderView>
   /** Sets the client id; `clientSecret` undefined keeps the stored one. An empty clientId removes the provider. */
-  set(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<void>
+  set(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<void>
+  /** Drops every credential of a deleted vault. */
+  deleteAllForVault(vaultId: string): Promise<void>
 }
 
 export class CalendarOAuthProviderStore implements ICalendarOAuthProviderStore {
-  private readonly store: JsonFileStore<ProviderFile>
+  private readonly store: KeyedJsonFileStore<ProviderFile>
 
   constructor(dataDir: string, private readonly secretStore: IModuleSecretStore) {
-    this.store = new JsonFileStore<ProviderFile>(join(dataDir, 'calendar', 'oauth-providers.json'), {}, parseProviderFile)
+    const baseDir = join(dataDir, 'calendar', 'oauth-apps')
+    this.store = new KeyedJsonFileStore<ProviderFile>((vaultId) => join(baseDir, `${vaultId}.json`), {}, parseProviderFile)
   }
 
-  async getCredentials(provider: CalendarProviderId): Promise<CalendarOAuthProviderCredentials | null> {
-    const file = await this.store.read()
+  async getCredentials(vaultId: string, provider: CalendarProviderId): Promise<CalendarOAuthProviderCredentials | null> {
+    const file = await this.store.read(vaultId)
     const clientId = file[provider]?.clientId
     if (!clientId) return null
-    const clientSecret = await this.secretStore.getSecret(SECRET_VAULT, SECRET_MODULE, provider)
+    const clientSecret = await this.secretStore.getSecret(vaultId, CALENDAR_OAUTH_APP_SECRET_MODULE_ID, provider)
     return clientSecret ? { clientId, clientSecret } : null
   }
 
-  async view(provider: CalendarProviderId): Promise<CalendarOAuthProviderView> {
-    const file = await this.store.read()
-    const secret = await this.secretStore.getSecret(SECRET_VAULT, SECRET_MODULE, provider)
+  async view(vaultId: string, provider: CalendarProviderId): Promise<CalendarOAuthProviderView> {
+    const file = await this.store.read(vaultId)
+    const secret = await this.secretStore.getSecret(vaultId, CALENDAR_OAUTH_APP_SECRET_MODULE_ID, provider)
     return { provider, clientId: file[provider]?.clientId ?? '', secretSet: secret !== null && secret !== '' }
   }
 
-  async set(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<void> {
+  async set(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<void> {
     if (clientId === '') {
-      await this.store.mutate((current) => {
+      await this.store.mutate(vaultId, (current) => {
         const next = { ...current }
         delete next[provider]
         return next
       })
-      await this.secretStore.deleteSecret(SECRET_VAULT, SECRET_MODULE, provider)
+      await this.secretStore.deleteSecret(vaultId, CALENDAR_OAUTH_APP_SECRET_MODULE_ID, provider)
       return
     }
     if (clientSecret !== undefined && clientSecret !== '') {
-      await this.secretStore.setSecret(SECRET_VAULT, SECRET_MODULE, provider, clientSecret)
+      await this.secretStore.setSecret(vaultId, CALENDAR_OAUTH_APP_SECRET_MODULE_ID, provider, clientSecret)
     }
-    await this.store.mutate((current) => ({ ...current, [provider]: { clientId } }))
+    await this.store.mutate(vaultId, (current) => ({ ...current, [provider]: { clientId } }))
+  }
+
+  async deleteAllForVault(vaultId: string): Promise<void> {
+    await this.store.write(vaultId, {})
+    for (const provider of Object.keys(CALENDAR_OAUTH_PROVIDER_DEFS)) {
+      await this.secretStore.deleteSecret(vaultId, CALENDAR_OAUTH_APP_SECRET_MODULE_ID, provider)
+    }
   }
 }

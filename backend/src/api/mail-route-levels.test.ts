@@ -9,6 +9,8 @@ describe('mail route access levels', () => {
     ['GET', '/mail-import/c1/folders/message/attachment'],
     ['POST', '/mail-import/c1/import'],
     ['POST', '/mail-oauth/start'],
+    ['GET', '/mail-oauth/providers'],
+    ['PUT', '/mail-oauth/providers/google'],
   ])('%s %s is owner-only', (method, path) => {
     expect(resolveRequiredLevel(method, path)).toBe('owner')
   })

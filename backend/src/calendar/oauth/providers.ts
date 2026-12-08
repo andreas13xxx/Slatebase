@@ -1,6 +1,6 @@
 // Fixed descriptions of the calendar providers that sign in with OAuth. Endpoints and scopes are
-// code, not configuration: an admin supplies only the client id and secret of an app registered
-// with the provider. Read-only scopes: the calendar view never writes.
+// code, not configuration: a vault owner supplies only the client id and secret of an app they
+// registered with the provider. Read-only scopes: the calendar view never writes.
 
 import type { CalendarProviderId } from '../types.js'
 

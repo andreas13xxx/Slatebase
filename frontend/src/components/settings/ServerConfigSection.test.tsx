@@ -8,8 +8,6 @@ import { ServerConfigSection } from './ServerConfigSection'
 
 const apiClient = {
   getCsrfToken: () => 'csrf-1',
-  getAdminMailOAuthProviders: () => Promise.resolve({ providers: [], redirectUri: null }),
-  getAdminCalendarOAuthProviders: () => Promise.resolve({ providers: [], redirectUri: null }),
 } as unknown as IApiClient
 
 const view: AccountSettingsView = {

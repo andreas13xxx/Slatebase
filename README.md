@@ -99,20 +99,20 @@ For detailed reverse proxy setup (Nginx Proxy Manager, Traefik, etc.), see [CONT
 
 ### Mail sign-in with Google or Microsoft
 
-Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **you** register once; Slatebase ships none.
+Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **each vault owner** registers once for their own vault; Slatebase ships none and the administrator does not enter one. Client ID and secret are stored per vault, in the vault's settings (owner only).
 
-1. Set the address Slatebase is reachable at: Admin → Server configuration → *Email* → link base (one of your `allowedOrigins`, HTTPS). The redirect address is `<that address>/mail-oauth/callback`; the same tab shows it ready to copy.
-2. **Google:** Google Cloud Console → create a project → enable the Gmail API → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address above. IMAP access needs the restricted scope `https://mail.google.com/`. An app in *Testing* mode works for up to 100 named test users, but Google expires its refresh tokens after 7 days (the account then shows "Sign in again"); for lasting use make the app *Internal* (Google Workspace) or go through Google's verification.
+1. Administrator: set the address Slatebase is reachable at: Admin → Server configuration → *Email* → link base (one of your `allowedOrigins`, HTTPS). The redirect address is `<that address>/mail-oauth/callback`; the owner's settings show it ready to copy (Settings → Integrations → Mail import → *OAuth apps for sign-in*). It is never taken from a request.
+2. **Google:** Google Cloud Console → create a project → enable the Gmail API → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address above. IMAP access needs the restricted scope `https://mail.google.com/`. An app in *Testing* mode works for up to 100 named test users, but Google expires its refresh tokens after 7 days (the account then shows "Sign in again"); for lasting use make the app *Internal* (Google Workspace) or go through Google's verification. A step-by-step guide ships in the Welcome vault (*Create your own Google OAuth app*).
 3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
-4. Enter client ID and secret under Admin → Server configuration → *Email* → *Mail sign-in*. The secret is stored encrypted and never shown again. A provider's button appears for vault owners as soon as both values are set.
+4. Vault owner: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set for that vault. Credentials that earlier versions kept server-wide are not read any more and have to be entered again per vault.
 
 ### Calendar (Google Calendar, read-only)
 
 The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the vault owner in day, week, month and year views. Accounts belong to the vault, like mail accounts, and only its owner connects and reads them. The sign-in is read-only (`calendar.readonly`).
 
-1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the same tab shows the exact address).
-2. Enter client ID and secret under Admin → Server configuration → *Email* → *Calendar sign-in*. The secret is stored encrypted and never shown again.
-3. The vault owner connects an account under Settings → Integrations → Calendar. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
+1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the owner's settings show the exact address).
+2. The vault owner enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per vault, owner only). The secret is stored encrypted and never shown again.
+3. The vault owner then connects an account in the same section. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
 
 A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
 

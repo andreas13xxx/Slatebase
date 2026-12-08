@@ -9,12 +9,13 @@ import { useTranslation, translateNow } from '../../i18n'
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
 import { RefreshCw, Pencil, Trash2, Plus, FolderTree, Folder } from 'lucide-react'
 import { useAppContext } from '../../state'
-import type { MailImportConfigInfo, MailImportRunStatusInfo, MailOAuthProviderId, MailboxTreeNode } from '../../api'
+import type { MailImportConfigInfo, MailImportRunStatusInfo, MailOAuthProviderId, MailboxTreeNode, OAuthAppsInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { isHttpUrl } from '../../oauth/safeRedirect'
 import { ConfirmModal } from '../ConfirmModal'
 import { PasswordInput } from '../PasswordInput'
 import { SettingSection, Button } from './ui'
+import { OAuthAppSettings } from './OAuthAppSettings'
 import { formatLastRun, resultLabel, resultBadgeClass } from './syncStatusFormat'
 import './SyncSection.css'
 
@@ -87,7 +88,7 @@ export function MailImportSection() {
   const [mailboxTree, setMailboxTree] = useState<MailboxTreeNode[] | null>(null)
   const [mailboxTreeLoading, setMailboxTreeLoading] = useState(false)
   const [mailboxTreeError, setMailboxTreeError] = useState<string | null>(null)
-  const [oauthProviders, setOauthProviders] = useState<MailOAuthProviderId[]>([])
+  const [oauthApps, setOauthApps] = useState<{ vaultId: string; apps: OAuthAppsInfo<MailOAuthProviderId> } | null>(null)
   const [signingIn, setSigningIn] = useState(false)
 
   // Pure fetch (no state writes) so it can be called both from the mount
@@ -130,15 +131,24 @@ export function MailImportSection() {
     return () => { cancelled = true }
   }, [vaultId, apiClient, fetchData, applyLoaded])
 
-  // Which "sign in with ..." buttons the server can offer. A failed lookup just hides them.
+  // The vault's own OAuth apps decide which "sign in with ..." buttons work. They are owner-only: for anyone
+  // else the lookup fails and the sign-in and app settings stay hidden (the password setup is unaffected).
   useEffect(() => {
-    if (!apiClient) return
+    if (!apiClient || !vaultId) return
     let cancelled = false
-    apiClient.getMailOAuthProviders()
-      .then(({ providers }) => { if (!cancelled) setOauthProviders(providers.filter((p) => p.configured).map((p) => p.provider)) })
-      .catch(() => { if (!cancelled) setOauthProviders([]) })
+    apiClient.getMailOAuthApps(vaultId)
+      .then((apps) => { if (!cancelled) setOauthApps({ vaultId, apps }) })
+      .catch(() => { if (!cancelled) setOauthApps(null) })
     return () => { cancelled = true }
-  }, [apiClient])
+  }, [apiClient, vaultId])
+
+  const saveOAuthApp = useCallback(async (provider: MailOAuthProviderId, clientId: string, clientSecret: string | undefined) => {
+    if (!apiClient || !vaultId) return
+    const apps = await apiClient.setMailOAuthApp(vaultId, provider, clientId, clientSecret)
+    setOauthApps({ vaultId, apps })
+  }, [apiClient, vaultId])
+
+  const apps = oauthApps?.vaultId === vaultId ? oauthApps.apps : null
 
   const handleOAuthSignIn = useCallback(async (provider: MailOAuthProviderId, reauthConfigId?: string) => {
     if (!vaultId || !apiClient) return
@@ -426,20 +436,27 @@ export function MailImportSection() {
           </ul>
         )}
 
-        {!formOpen && oauthProviders.length > 0 && (
+        {!formOpen && apps !== null && (
           <div className="settings-actions" role="group" aria-label={t('mailOAuth.signInHint')}>
             <span className="settings-field-hint">{t('mailOAuth.signInHint')}</span>
-            {oauthProviders.map((provider) => (
-              <Button key={provider} variant="secondary" disabled={signingIn} onClick={() => void handleOAuthSignIn(provider)}>
-                {signingIn ? t('mailOAuth.redirecting') : t(provider === 'google' ? 'mailOAuth.signInGoogle' : 'mailOAuth.signInMicrosoft')}
+            {apps.providers.map((app) => (
+              <Button
+                key={app.provider}
+                variant="secondary"
+                disabled={signingIn || !app.configured}
+                aria-describedby={app.configured ? undefined : 'mail-oauth-signin-hint'}
+                onClick={() => void handleOAuthSignIn(app.provider)}
+              >
+                {signingIn ? t('mailOAuth.redirecting') : t(app.provider === 'google' ? 'mailOAuth.signInGoogle' : 'mailOAuth.signInMicrosoft')}
               </Button>
             ))}
+            {apps.providers.some((app) => !app.configured) && <span id="mail-oauth-signin-hint" className="settings-field-hint">{t('oauthApp.signInNeedsApp')}</span>}
           </div>
         )}
 
         {!formOpen && (
           <div className="settings-actions">
-            {oauthProviders.length > 0 && <span className="settings-field-hint">{t('mailOAuth.orPassword')}</span>}
+            {apps !== null && <span className="settings-field-hint">{t('mailOAuth.orPassword')}</span>}
             <Button variant="secondary" onClick={openCreateForm}>
               <Plus size={14} aria-hidden="true" /> {t('settingsUi.addMailbox')}
             </Button>
@@ -623,6 +640,18 @@ export function MailImportSection() {
           </form>
         )}
       </SettingSection>
+
+      {apps !== null && (
+        <SettingSection title={t('oauthApp.sectionTitle')}>
+          <OAuthAppSettings
+            idPrefix="mail-oauth"
+            providerLabels={{ google: t('mailOAuth.providerGoogle'), microsoft: t('mailOAuth.providerMicrosoft') }}
+            apps={apps.providers}
+            redirectUri={apps.redirectUri}
+            onSave={saveOAuthApp}
+          />
+        </SettingSection>
+      )}
 
       <ConfirmModal
         open={deleting !== null}

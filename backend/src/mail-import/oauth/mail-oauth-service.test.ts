@@ -36,7 +36,7 @@ async function setup(options: { redirectBase?: string | null } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'mail-oauth-'))
   const secrets = memorySecrets()
   const providers = new MailOAuthProviderStore(dir, secrets)
-  await providers.set('google', 'client-id', 'client-secret')
+  await providers.set('v1', 'google', 'client-id', 'client-secret')
   const configStore = new MailImportConfigStore(dir)
   const states = new MailOAuthStateStore()
   const fetchFn = vi.fn<typeof fetch>()
@@ -80,8 +80,8 @@ describe('MailOAuthService.start', () => {
 
   it('reports which providers are usable', async () => {
     const t = await setup()
-    expect(await t.service.availableProviders()).toEqual([{ provider: 'google', configured: true }, { provider: 'microsoft', configured: false }])
-    expect((await (await setup({ redirectBase: null })).service.availableProviders()).every((p) => !p.configured)).toBe(true)
+    expect(await t.service.availableProviders('v1')).toEqual([{ provider: 'google', configured: true }, { provider: 'microsoft', configured: false }])
+    expect((await (await setup({ redirectBase: null })).service.availableProviders('v1')).every((p) => !p.configured)).toBe(true)
   })
 })
 
