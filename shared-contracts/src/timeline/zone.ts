@@ -63,3 +63,10 @@ export function toZoned(ms: number, zone: string = TIMELINE_ZONE): ZonedParts {
     weekday: (new Date(Date.UTC(y, mo - 1, d)).getUTCDay() + 6) % 7,
   }
 }
+
+/** True for `YYYY-MM-DD` that names a day that exists (not `2026-02-31`, not `2026-99-99`). */
+export function isRealDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const d = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date
+}

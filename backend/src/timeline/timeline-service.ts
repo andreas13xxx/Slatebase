@@ -315,7 +315,15 @@ export class TimelineService implements ITimelineService {
     result: TimelineImportResult,
   ): Promise<void> {
     const file = dayPath(cfg.targetFolder, date)
-    const existing = await this.vault.readText(vaultId, file)
+    let existing: string | null
+    try {
+      existing = await this.vault.readText(vaultId, file)
+    } catch (error) {
+      // A file that cannot be read (locked, too large, a folder with that name) is not a missing file:
+      // the day is left alone and the reason is told. The other days go on.
+      result.daysSkipped.push({ date, reason: `Die Datei lässt sich nicht lesen: ${error instanceof Error ? error.message : 'unbekannter Fehler'}` })
+      return
+    }
 
     let day = emptyDay(date)
     if (existing !== null) {
@@ -324,6 +332,10 @@ export class TimelineService implements ITimelineService {
       } catch (error) {
         if (!(error instanceof TimelineDayUnreadableError)) throw error
         result.daysSkipped.push({ date, reason: error.message })
+        return
+      }
+      if (day.date !== date) {
+        result.daysSkipped.push({ date, reason: `Das Datum im Kopfbereich (${day.date}) passt nicht zum Dateinamen.` })
         return
       }
     }

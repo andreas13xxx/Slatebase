@@ -3,7 +3,7 @@ import {
   TimelineFormatError, TimelineDayUnreadableError,
   parseGoogleTimeline, parseGeo, parseDay, renderDay, emptyDay, mergeEntries, groupByDay, entryKey,
   sanitizeLabel, buildGeoJson, renderOverview, summarizeDay, toZoned, renderLeafletBlock,
-  applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry,
+  isRealDate, applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry,
 } from './index.js'
 import type { TimelineEntry } from './index.js'
 
@@ -385,5 +385,31 @@ describe('editing a day', () => {
     expect(buildEntry('2026-09-01', { kind: 'visit', startTime: '10:00', endTime: '09:00', point: { lat: 1, lon: 2 } })).toMatch(/Ende/)
     expect(buildEntry('2026-09-01', { kind: 'visit', startTime: '08:00', endTime: '09:00' })).toMatch(/Ort/)
     expect(buildEntry('2026-09-01', { kind: 'trip', startTime: '08:00', endTime: '09:00' })).toMatch(/Start und Ziel/)
+  })
+})
+
+describe('real dates and longer stays', () => {
+  it('knows which dates exist', () => {
+    expect(isRealDate('2026-02-28')).toBe(true)
+    expect(isRealDate('2028-02-29')).toBe(true)
+    for (const bad of ['2026-02-29', '2026-99-99', '2026-9-1', '', 'x']) expect(isRealDate(bad)).toBe(false)
+  })
+
+  it('refuses a day file whose date does not exist instead of failing later', () => {
+    const md = '---\ntimeline: true\ndate: 2026-99-99\n---\n| Zeit | Was | Dauer | Details |\n|---|---|---:|---|\n| 08:00–09:00 | Hand | 1 Std | |\n'
+    expect(() => parseDay(md)).toThrow(TimelineDayUnreadableError)
+  })
+
+  it('refuses to build an entry for a date that does not exist', () => {
+    expect(buildEntry('2026-99-99', { kind: 'visit', startTime: '08:00', endTime: '09:00', point: { lat: 1, lon: 2 } })).toMatch(/Datum/)
+  })
+
+  it('counts a stay that a later export made longer as the one already there', () => {
+    const [, visit] = sample() as [TimelineEntry, TimelineEntry]
+    const longer: TimelineEntry = { ...visit, endMs: visit.startMs + 6 * 3600000 }
+    expect(mergeEntries([visit], [longer]).added).toBe(0)
+    expect(mergeEntries([longer], [visit]).added).toBe(0)
+    const zero: TimelineEntry = { ...visit, startMs: visit.startMs + 10000, endMs: visit.startMs + 10000 }
+    expect(mergeEntries([visit], [zero]).added).toBe(0)
   })
 })

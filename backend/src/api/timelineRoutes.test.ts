@@ -249,7 +249,7 @@ describe('timelineRoutes — editing a day', () => {
   })
 
   it('refuses a date that is not a date', async () => {
-    for (const bad of ['2026-9-1', 'x', '2026-09-01%2F..']) {
+    for (const bad of ['2026-9-1', 'x', '2026-09-01%2F..', '2026-99-99', '2026-02-30']) {
       expect((await app().request(`${base}/days/${bad}`)).status).toBe(400)
     }
   })

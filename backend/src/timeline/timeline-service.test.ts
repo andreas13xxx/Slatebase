@@ -114,10 +114,32 @@ describe('TimelineService', () => {
     expect(r.daysCreated).toBe(1)
   })
 
-  it('does not treat a read failure as a missing file', async () => {
+  it('does not treat a read failure as a missing file: the day is skipped with the reason', async () => {
     vault.readText = async () => { throw new Error('EBUSY') }
-    await expect(service.importExport(VAULT, exportRows(), ACTOR)).rejects.toThrow('EBUSY')
+    const r = await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht lesen: EBUSY' }])
+    expect(r.daysCreated).toBe(0)
     expect(vault.writes).toEqual([])
+  })
+
+  it('leaves a day whose header date does not match its file name', async () => {
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    const file = dayPath('Timeline', '2026-09-01')
+    const text = (vault.files.get(file) ?? '').replace('date: 2026-09-01', 'date: 2026-09-02')
+    vault.files.set(file, text)
+    const r = await service.importExport(VAULT, [...exportRows(), ...exportRows('2026-09-01', 14)], ACTOR)
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: expect.stringContaining('passt nicht zum Dateinamen') }])
+    expect(vault.files.get(file)).toBe(text)
+  })
+
+  it('does not add a stay a later export has made longer', async () => {
+    const stay = (end: string) => [{
+      startTime: '2026-09-01T18:00:00.000+02:00', endTime: end,
+      visit: { topCandidate: { semanticType: 'Unknown', placeID: 'p', placeLocation: 'geo:50.2,8.6' } },
+    }]
+    await service.importExport(VAULT, stay('2026-09-01T19:00:00.000+02:00'), ACTOR)
+    const r = await service.importExport(VAULT, stay('2026-09-01T23:00:00.000+02:00'), ACTOR)
+    expect(r).toMatchObject({ entriesAdded: 0, entriesSkipped: 1, daysUnchanged: 1 })
   })
 
   it('writes route files when routes are on', async () => {

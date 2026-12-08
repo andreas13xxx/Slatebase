@@ -1,3 +1,4 @@
+import { isRealDate } from '@slatebase/shared-contracts'
 import { z } from 'zod'
 
 /** Limits of an upload and an import. */
@@ -54,7 +55,7 @@ const timeSchema = z.string().regex(/^\d{2}:\d{2}$/, 'Die Zeit muss die Form HH:
 /** `:date` and `:key` of the day routes. The key is kind and start to the minute, e.g. `v,2026-09-01T18:55`. */
 export const dayParamsSchema = z.object({
   vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Das Datum muss die Form JJJJ-MM-TT haben'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Das Datum muss die Form JJJJ-MM-TT haben').refine(isRealDate, 'Dieses Datum gibt es nicht'),
 })
 
 export const entryKeySchema = z.string().regex(/^[vt],\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Ungültiger Eintrag')

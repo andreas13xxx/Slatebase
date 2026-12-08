@@ -10,7 +10,7 @@
  */
 import { MODE_ICON, MODE_LABEL, modeFromCell } from './modes.js'
 import type { MergeResult, ParsedDay, TimelineEntry, TimelineEntryKind, TimelineMode, TimelinePoint } from './types.js'
-import { toZoned } from './zone.js'
+import { isRealDate, toZoned } from './zone.js'
 
 /** Thrown when a day file has no table Slatebase can manage. The file is then left untouched. */
 export class TimelineDayUnreadableError extends Error {
@@ -181,7 +181,7 @@ export function parseDay(markdown: string, fallbackDate?: string): ParsedDay {
   }
   const dateLine = fmLines.find((l) => /^date:\s*/.test(l))
   const date = dateLine?.replace(/^date:\s*/, '').trim().replace(/^["']|["']$/g, '') || fallbackDate || ''
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new TimelineDayUnreadableError('Das Datum im Kopfbereich fehlt oder ist ungültig.')
+  if (!isRealDate(date)) throw new TimelineDayUnreadableError('Das Datum im Kopfbereich fehlt oder ist ungültig.')
   const extraFrontmatter = fmLines.filter((l) => {
     const key = /^([A-Za-z0-9_-]+):/.exec(l)?.[1]
     return !(key && MANAGED_KEYS.has(key))
@@ -287,18 +287,26 @@ export function renderDay(day: ParsedDay, geojsonPath?: string): string {
 
 // ─── Merging ────────────────────────────────────────────────────────────────
 
+/**
+ * How much of the shorter of two entries the other covers (0 to 1). The shorter one decides, so a stay
+ * that a later export has made longer (an ongoing visit) still counts as the one already there.
+ * A zero-length entry counts as covered when it lies within a minute of the other.
+ */
 function overlapRatio(a: TimelineEntry, b: TimelineEntry): number {
-  const dur = b.endMs - b.startMs
-  if (dur <= 0) return a.startMs - 60000 <= b.startMs && b.startMs <= a.endMs + 60000 ? 1 : 0
+  const shorter = Math.min(a.endMs - a.startMs, b.endMs - b.startMs)
+  if (shorter <= 0) {
+    const [point, other] = a.endMs - a.startMs <= 0 ? [a, b] : [b, a]
+    return other.startMs - 60000 <= point.startMs && point.startMs <= other.endMs + 60000 ? 1 : 0
+  }
   const overlap = Math.min(a.endMs, b.endMs) - Math.max(a.startMs, b.startMs)
-  return overlap <= 0 ? 0 : overlap / dur
+  return overlap <= 0 ? 0 : overlap / shorter
 }
 
 /**
  * Adds entries that a day does not have yet.
  *
  * An incoming entry is skipped when its key has a tombstone, or when an existing entry of the
- * same kind covers at least half of its duration. Existing entries are never changed.
+ * same kind covers at least half of the shorter of the two. Existing entries are never changed.
  */
 export function mergeEntries(
   existing: TimelineEntry[],
@@ -420,6 +428,7 @@ function localToMs(date: string, time: string, offset: string): number {
  * The offset is the one the zone has at noon of that day.
  */
 export function buildEntry(date: string, data: NewEntry): TimelineEntry | string {
+  if (!isRealDate(date)) return 'Das Datum ist ungültig.'
   if (!/^\d{2}:\d{2}$/.test(data.startTime) || !/^\d{2}:\d{2}$/.test(data.endTime)) return 'Die Zeit muss die Form HH:mm haben.'
   const offset = toZoned(Date.parse(`${date}T12:00:00Z`)).iso.slice(-6)
   const startMs = localToMs(date, data.startTime, offset)
