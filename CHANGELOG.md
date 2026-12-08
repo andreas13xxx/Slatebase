@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.103.0](https://github.com/andreas13xxx/Slatebase/compare/v0.102.0...v0.103.0) (2026-12-08)
+
+
+### Features
+
+* **mail:** collapsible folders, styled select and search ([#512](https://github.com/andreas13xxx/Slatebase/issues/512)) ([0ad2d54](https://github.com/andreas13xxx/Slatebase/commit/0ad2d54ba1ba48d508faa326bc92c418dec709c5))
+* read-only calendar view with Google Calendar ([#520](https://github.com/andreas13xxx/Slatebase/issues/520)) ([84b0f40](https://github.com/andreas13xxx/Slatebase/commit/84b0f4078c82bec2781892c297cbff3693b02b9c))
+* **timeline:** API to edit a day by hand ([01dc075](https://github.com/andreas13xxx/Slatebase/commit/01dc07512c87a844490194323480cd4bc2d07e08))
+* **timeline:** edit view for a day, docs and welcome-vault guide ([843c4e5](https://github.com/andreas13xxx/Slatebase/commit/843c4e5ce5c83a5f77b7976b1ad57cced4187855))
+* **timeline:** enable the timeline feature by default ([9cad701](https://github.com/andreas13xxx/Slatebase/commit/9cad701cfeb18ee7c6e6d58b25c329b67d33ac35))
+* **timeline:** Google-Maps-Verlauf als Markdown, Ortsnamen, Bearbeiten ([84027a8](https://github.com/andreas13xxx/Slatebase/commit/84027a876b1547f39f75d95beeea17bbb18b6744))
+* **timeline:** import a Google timeline as one markdown file per day ([671b4c7](https://github.com/andreas13xxx/Slatebase/commit/671b4c7f2be79ed282d17819cca53ee8260aa7b1))
+* **timeline:** name places via OpenStreetMap or Google Places ([c7769b7](https://github.com/andreas13xxx/Slatebase/commit/c7769b72524c64420b14946bd5308a99adc948d7))
+* **timeline:** settings section to upload and import a timeline ([9e174a2](https://github.com/andreas13xxx/Slatebase/commit/9e174a2721f53c33ceb30937266356c3e4abf7b4))
+* **timeline:** shared parser, day file and merge for Google timelines ([ebaa64e](https://github.com/andreas13xxx/Slatebase/commit/ebaa64e6138f9e4d8c00fb72e04f1bac43595685))
+
+
+### Bugfixes
+
+* allow blob: objects in CSP so PDFs display ([#511](https://github.com/andreas13xxx/Slatebase/issues/511)) ([ce30127](https://github.com/andreas13xxx/Slatebase/commit/ce3012755afad2e627f75ad576cfb4514f994ba8))
+* **deps:** bump minimatch override to 11.0.10 ([#513](https://github.com/andreas13xxx/Slatebase/issues/513)) ([d22b312](https://github.com/andreas13xxx/Slatebase/commit/d22b312a8c913052846ef79a73d7513de363f3ef))
+* Leaflet plugin compatibility + welcome vault guide ([#517](https://github.com/andreas13xxx/Slatebase/issues/517)) ([eaee867](https://github.com/andreas13xxx/Slatebase/commit/eaee867f9c355805a07e8b2565fa50ccfb5c9660))
+* **mcp:** Body-Limit am Transport und atomarer Token-Widerruf ([#519](https://github.com/andreas13xxx/Slatebase/issues/519)) ([d0695f9](https://github.com/andreas13xxx/Slatebase/commit/d0695f9d484ca65d6ae914498e48c2332acd429c))
+* **mcp:** Resources, Session-Limits, Rate-Limit pro Nachricht, Pfad-Leak ([#521](https://github.com/andreas13xxx/Slatebase/issues/521)) ([db3afd1](https://github.com/andreas13xxx/Slatebase/commit/db3afd13df8fa68ef0063155da34e3a4ec50e76d))
+* **public-share:** Pfade normalisieren, Links an Vault und Ersteller binden, Assets streamen ([#516](https://github.com/andreas13xxx/Slatebase/issues/516)) ([e828027](https://github.com/andreas13xxx/Slatebase/commit/e828027032d7c944bd4803b8ebc4b67bceac1d9b))
+* **security:** block .git paths in vault file access ([#514](https://github.com/andreas13xxx/Slatebase/issues/514)) ([715890f](https://github.com/andreas13xxx/Slatebase/commit/715890fae78d5ae6b16483998fbc4e51948397cd))
+* **security:** require credential when mail/git-sync target changes ([#515](https://github.com/andreas13xxx/Slatebase/issues/515)) ([a957f97](https://github.com/andreas13xxx/Slatebase/commit/a957f97b23b7b57a0afb196925f6e9b253b67fdf))
+* **timeline:** address Sage review on PR [#522](https://github.com/andreas13xxx/Slatebase/issues/522) ([6dac077](https://github.com/andreas13xxx/Slatebase/commit/6dac077dc5f166fa0b03f3900e537e8dae396396))
+* **timeline:** bound digit runs in the km regex ([a60b84a](https://github.com/andreas13xxx/Slatebase/commit/a60b84a53ac918d47538f46a4f284d43ca952756))
+* **timeline:** findings of the code review ([3717d3a](https://github.com/andreas13xxx/Slatebase/commit/3717d3ab23ad4da3a242285e8fdcf57096049d41))
+
+
+### Sonstige Änderungen
+
+* **frontend:** shrink the startup download by about half ([#509](https://github.com/andreas13xxx/Slatebase/issues/509)) ([87b0ce2](https://github.com/andreas13xxx/Slatebase/commit/87b0ce230991857dd778a03389d70e3f8439959e))
+* **mcp:** MCP- und Security-Doku an Codestand angleichen ([#518](https://github.com/andreas13xxx/Slatebase/issues/518)) ([210cd80](https://github.com/andreas13xxx/Slatebase/commit/210cd803656630f283bec7ef066af57c9e440ac4))
+* **timeline:** fix race in naming progress test ([007d7db](https://github.com/andreas13xxx/Slatebase/commit/007d7db67a05bf3ed3feded43d2b0d41af93b233))
+* **timeline:** keep naming poll consistent with started run ([17a2d43](https://github.com/andreas13xxx/Slatebase/commit/17a2d434bed4fe80b99398e45f3e823643202fde))
+* **timeline:** spec for Google Maps timeline import as markdown ([dbcac4e](https://github.com/andreas13xxx/Slatebase/commit/dbcac4e6fb59c56e3c1eae9bb0ed868f46241cf5))
+
 ## [0.102.0](https://github.com/andreas13xxx/Slatebase/compare/v0.101.0...v0.102.0) (2026-12-07)
 
 
