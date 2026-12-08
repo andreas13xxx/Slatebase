@@ -183,7 +183,7 @@ function normalizeHookPath(raw: string): string | null {
  * they send. Only used where treating two spellings as one is the safe error.
  */
 function pathKey(filePath: string): string {
-  return filePath.normalize('NFC').toLowerCase()
+  return filePath.normalize('NFC').toLowerCase().normalize('NFC')
 }
 
 /** True if `candidate` is `base` or lies below it, ignoring letter case and Unicode normalization. */
@@ -260,10 +260,16 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
    * instead: dropping a link is the safe error. The error is rethrown for the caller to log.
    */
   async function cleanup(affected: (share: PublicShare) => boolean, fn: (shares: PublicShare[]) => PublicShare[]): Promise<void> {
+    // Decided from the cached list first, so a failed read AND a failed write together still block.
     const touched: string[] = []
     try {
+      for (const s of await store.list()) if (affected(s)) touched.push(s.id)
+    } catch {
+      // Cache unavailable: fall back to what the mutate callback sees.
+    }
+    try {
       await mutate((all) => {
-        for (const s of all) if (affected(s)) touched.push(s.id)
+        for (const s of all) if (affected(s) && !touched.includes(s.id)) touched.push(s.id)
         return fn(all)
       })
     } catch (error) {

@@ -621,6 +621,15 @@ describe('Unicode normalization (NFC/NFD)', () => {
   })
 })
 
+describe('case folding keeps the NFC invariant', () => {
+  it('matches a letter whose lower-case form needs recomposition', async () => {
+    const { service, store } = setup({ 'İ.md': 'x' })
+    await service.create({ ...input, filePath: 'İ.md' })
+    await service.onFileDeleted('v1', 'İ.md')
+    expect(store.shares).toEqual([])
+  })
+})
+
 describe('failed cleanup writes (N1)', () => {
   function setupFailing() {
     const base = setup({ 'A.md': 'x', 'B.md': 'y' })
@@ -662,6 +671,18 @@ describe('failed cleanup writes (N1)', () => {
     failing.on = false
     await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
     await expect(service.getNote(other.token)).resolves.toBeDefined()
+  })
+
+  it('still blocks when reading fails as well as writing (store applies the callback to an empty list)', async () => {
+    const { service, store, failing } = setupFailing()
+    const { token } = await service.create({ ...input, filePath: 'A.md' })
+    failing.on = true
+    store.mutate = async (fn) => {
+      fn([]) // a failed read makes the store fall back to an empty list; then the write fails too
+      throw new Error('EACCES: write failed')
+    }
+    await expect(service.onFileDeleted('v1', 'A.md')).rejects.toThrow('write failed')
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
   })
 
   it('blocks the links of a deleted vault or user when the write fails', async () => {

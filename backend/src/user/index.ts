@@ -913,18 +913,7 @@ export class UserService implements IUserService {
     await this.userRepository.delete(userId)
     this.logger.info('User deleted', { userId, username: user.username })
 
-    // Runs only after the record is gone, so a failed delete never loses the user's data. A failure
-    // here is logged, not thrown: the account is already deleted.
-    if (this.onUserDeleted) {
-      try {
-        await this.onUserDeleted(userId)
-      } catch (error) {
-        this.logger.error('onUserDeleted callback failed', {
-          userId,
-          error: error instanceof Error ? error.message : String(error),
-        })
-      }
-    }
+    await this.runOnUserDeleted(userId)
 
     await this.auditService?.log({
       userId,
@@ -1257,9 +1246,27 @@ export class UserService implements IUserService {
     // Delete the user record
     await this.userRepository.delete(userId)
     this.logger.info('User self-deleted', { userId })
+    await this.runOnUserDeleted(userId)
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
+
+  /**
+   * Runs the `onUserDeleted` cleanup (e.g. public share links). Called by every deletion path
+   * (admin delete and self-delete) only after the record is gone, so a failed delete never loses
+   * the user's data. A failure is logged, not thrown: the account is already deleted.
+   */
+  private async runOnUserDeleted(userId: string): Promise<void> {
+    if (!this.onUserDeleted) return
+    try {
+      await this.onUserDeleted(userId)
+    } catch (error) {
+      this.logger.error('onUserDeleted callback failed', {
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
 
   /**
    * Validate username format: 3–64 chars, alphanumeric + hyphen + underscore.
