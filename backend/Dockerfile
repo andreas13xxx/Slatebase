@@ -68,6 +68,9 @@ RUN npx tsc
 # It also makes copy-vs-symlink deterministic across npm versions (observed to
 # differ locally).
 RUN npm ci --omit=dev --install-links && rm -rf /root/.npm
+# Fail the build, not the container start, when a native addon did not install (e.g. a future
+# npm that blocks install scripts, or a missing re2 prebuild).
+RUN node -e "require('re2'); require('argon2')"
 
 # --- Production Stage ---
 # Must match the build stage's Node major and glibc base exactly — argon2's

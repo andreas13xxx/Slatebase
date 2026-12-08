@@ -196,6 +196,37 @@ views:
     expect(JSON.stringify(parse(result))).toContain('Open, Limited')
   })
 
+  it('evaluates a catastrophic-backtracking filter regex quickly (RE2, M4)', async () => {
+    const rows: BaseQueryRow[] = Array.from({ length: 200 }, (_, i) => ({
+      path: `n${i}.md`, fileName: `n${i}`, folder: '', tags: [], values: { s: ['a'.repeat(27) + 'b'] },
+    }))
+    const content = `filters:\n  and:\n    - '/(a+)+$/.matches(s)'\nviews:\n  - type: table\n    order:\n      - file.name\n`
+    const { call } = await setup({ content, rows })
+    const start = performance.now()
+    const result = await call({ vaultId: 'v1', path: 'tasks.base', limit: 100 })
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(result.isError).toBeFalsy()
+    expect(parse(result)['total']).toBe(0)
+  })
+
+  it('reports a filter regex RE2 cannot run instead of returning no rows', async () => {
+    const content = `filters:\n  and:\n    - '/o(?=p)/.matches(status)'\nviews:\n  - type: table\n`
+    const { call } = await setup({ content })
+    const result = await call({ vaultId: 'v1', path: 'tasks.base' })
+    expect(result.isError).toBe(true)
+    const first = result.content[0]
+    expect(first && first.type === 'text' ? first.text : '').toContain('not supported on the server')
+  })
+
+  it('reports an unsupported regex reached through a formula the filter reads', async () => {
+    const content = `formulas:\n  la: '/o(?=p)/.matches(status)'\nfilters:\n  and:\n    - formula.la\nviews:\n  - type: table\n`
+    const { call } = await setup({ content })
+    const result = await call({ vaultId: 'v1', path: 'tasks.base' })
+    expect(result.isError).toBe(true)
+    const first = result.content[0]
+    expect(first && first.type === 'text' ? first.text : '').toContain('not supported on the server')
+  })
+
   it('rejects non-.base paths', async () => {
     const { call } = await setup()
     const result = await call({ vaultId: 'v1', path: 'note.md', limit: 100 })

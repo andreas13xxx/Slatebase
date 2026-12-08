@@ -11,7 +11,7 @@ import type { BaseDocument, BaseFilterNode, BaseRow, BaseView, BaseQuerySpecWire
 import { evaluateCondition, evaluateFormula, collectExpressionRefs } from './formula/evaluator.js'
 import type { FormulaContext, FormulaResult } from './formula/evaluator.js'
 import type { FormulaValue } from './formula/functions.js'
-import { makeObject } from './formula/functions.js'
+import { makeObject, UnsupportedRegexError } from './formula/functions.js'
 import { buildCombinedPrefilter } from './prefilter.js'
 
 // ─── Filter column collection ──────────────────────────────────────────────────
@@ -255,7 +255,7 @@ function buildContext(row: BaseRow, doc: BaseDocument | undefined, active: Reado
       const formulaKey = name.startsWith('formula.') ? name.slice('formula.'.length) : name
       if (doc?.formulas && formulaKey in doc.formulas && (name.startsWith('formula.') || !(name in values))) {
         const r = evaluateFormulaIn(doc, row, formulaKey, active, thisRow)
-        if (!r.ok) throw new Error(r.error)
+        if (!r.ok) throw r.unsupportedRegex ? new UnsupportedRegexError(r.error) : new Error(r.error)
         return r.value
       }
       if (name === 'file.name' || name === 'file.basename') return row.fileName

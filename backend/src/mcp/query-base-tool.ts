@@ -18,7 +18,10 @@ import {
   evaluateFormulaColumn,
   formatFormulaValue,
   computeSummaries,
+  UnsupportedRegexError,
 } from '@slatebase/shared-contracts'
+// Side effect: every `.base` regex in this process compiles with RE2 (linear time, M4).
+import './regex-engine.js'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import { VaultNotFoundError, VaultAccessDeniedError } from '../business/index.js'
 import { PathTraversalError } from '../vault/index.js'
@@ -288,6 +291,10 @@ export function registerQueryBase(
       } catch (error) {
         if (error instanceof VaultNotFoundError) {
           return mcpToolError(MCP_ERROR_ACCESS_DENIED, 'Access denied')
+        }
+        // A filter regex RE2 cannot run (lookaround/backreference): say so instead of "no rows".
+        if (error instanceof UnsupportedRegexError) {
+          return mcpToolError(MCP_ERROR_INVALID_PARAMS, error.message)
         }
         deps.logger.error('query_base failed', { error: error instanceof Error ? error.message : String(error) })
         return mcpToolError(MCP_ERROR_STORAGE, 'Failed to evaluate base')

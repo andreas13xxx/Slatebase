@@ -11,7 +11,7 @@
 
 import { parseFormula } from './parser.js'
 import type { ExprNode, BinaryOp } from './ast.js'
-import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs } from './functions.js'
+import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, UnsupportedRegexError } from './functions.js'
 import type { FormulaValue } from './functions.js'
 import { callMethod, DATE_MEMBERS, DURATION_MEMBERS } from './methods.js'
 
@@ -39,7 +39,7 @@ export interface FormulaContext {
 /** Result of evaluating an expression: a value, or a flagged error. */
 export type FormulaResult =
   | { ok: true; value: FormulaValue }
-  | { ok: false; error: string }
+  | { ok: false; error: string; unsupportedRegex?: true }
 
 class EvalError extends Error {}
 
@@ -89,7 +89,8 @@ function evalProperty(name: string, ctx: FormulaContext): FormulaValue {
     } catch (err) {
       // A prefix that merely MIGHT hold an object (`formula.x` of a broken formula) must not turn a
       // missing dotted name into an error it never was; only a member the evaluator knows keeps the error.
-      if (MEMBER_NAMES.has(member)) throw err
+      // A server regex RE2 cannot run always surfaces (see evaluateCondition).
+      if (MEMBER_NAMES.has(member) || err instanceof UnsupportedRegexError) throw err
       return null
     }
     if (base === null) return null
@@ -336,6 +337,8 @@ export function evaluateFormula(source: string, ctx: FormulaContext): FormulaRes
     return { ok: true, value }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Formula error'
+    // Keep the kind: a filter reading this formula must report it, not treat it as "no".
+    if (err instanceof UnsupportedRegexError) return { ok: false, error: message, unsupportedRegex: true }
     return { ok: false, error: message }
   }
 }
@@ -343,12 +346,16 @@ export function evaluateFormula(source: string, ctx: FormulaContext): FormulaRes
 /**
  * Evaluates an expression as a boolean filter condition. A parse/eval failure
  * is `false` (a broken condition excludes the row rather than crashing the
- * query) — this is the filter entry point for the query engine.
+ * query) — this is the filter entry point for the query engine. The one
+ * exception is `UnsupportedRegexError` (a server-side regex RE2 cannot run),
+ * which is rethrown so the caller can report it instead of matching nothing.
  */
 export function evaluateCondition(source: string, ctx: FormulaContext): boolean {
   try {
     return isTruthy(evalNode(parseFormula(source), ctx))
-  } catch {
+  } catch (err) {
+    // A regex the server engine cannot run is not a "no": let the caller (query_base) report it.
+    if (err instanceof UnsupportedRegexError) throw err
     return false
   }
 }
