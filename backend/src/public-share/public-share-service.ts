@@ -87,6 +87,8 @@ export interface IPublicShareService {
   onFileDeleted(vaultId: string, filePath: string): Promise<void>
   /** Removes every link of a deleted vault. */
   onVaultDeleted(vaultId: string): Promise<void>
+  /** Removes every link a deleted user created, in all vaults. */
+  onUserDeleted(userId: string): Promise<void>
 }
 
 /** Dependencies of {@link createPublicShareService}. */
@@ -174,10 +176,20 @@ function normalizeHookPath(raw: string): string | null {
   return normalized
 }
 
-/** True if `candidate` is `base` or lies below it, ignoring letter case (case-insensitive file systems). */
+/**
+ * Comparison key for "could this be the same file": ignores letter case and Unicode normalization.
+ * Paths are stored and read byte-exact (a Linux server treats `café.md` in NFC and NFD as two
+ * files), but on macOS and Windows both spellings open one file, and clients differ in which form
+ * they send. Only used where treating two spellings as one is the safe error.
+ */
+function pathKey(filePath: string): string {
+  return filePath.normalize('NFC').toLowerCase()
+}
+
+/** True if `candidate` is `base` or lies below it, ignoring letter case and Unicode normalization. */
 function isSameOrBelow(candidate: string, base: string): boolean {
-  const c = candidate.toLowerCase()
-  const b = base.toLowerCase()
+  const c = pathKey(candidate)
+  const b = pathKey(base)
   return c === b || c.startsWith(`${b}/`)
 }
 
@@ -223,10 +235,49 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     return new Date(time).toISOString()
   }
 
+  // Links a cleanup hook (delete, move, vault or user deletion) meant to remove or move while the
+  // write to the store failed. They are never served again and are dropped by the next write that
+  // succeeds, so a failed write cannot leave a link public for a note created later at that path.
+  const unpersistedRemovals = new Set<string>()
+
+  async function listShares(): Promise<PublicShare[]> {
+    const all = await store.list()
+    return unpersistedRemovals.size === 0 ? all : all.filter((s) => !unpersistedRemovals.has(s.id))
+  }
+
+  /** `store.mutate` that also persists the removals an earlier failed cleanup could not write. */
+  async function mutate(fn: (shares: PublicShare[]) => PublicShare[]): Promise<void> {
+    let dropped: string[] = []
+    await store.mutate((all) => {
+      dropped = [...unpersistedRemovals]
+      return fn(all).filter((s) => !unpersistedRemovals.has(s.id))
+    })
+    for (const id of dropped) unpersistedRemovals.delete(id)
+  }
+
+  /**
+   * Runs a cleanup write. If it fails, every link it touched (`affected`) is blocked in memory
+   * instead: dropping a link is the safe error. The error is rethrown for the caller to log.
+   */
+  async function cleanup(affected: (share: PublicShare) => boolean, fn: (shares: PublicShare[]) => PublicShare[]): Promise<void> {
+    const touched: string[] = []
+    try {
+      await mutate((all) => {
+        for (const s of all) if (affected(s)) touched.push(s.id)
+        return fn(all)
+      })
+    } catch (error) {
+      for (const id of touched) unpersistedRemovals.add(id)
+      throw error
+    } finally {
+      clearEmbedCache()
+    }
+  }
+
   /** A live (existing, unexpired) share for a token, else `null`. */
   async function findLive(token: string): Promise<PublicShare | null> {
     const tokenHash = hashToken(token)
-    const shares = await store.list()
+    const shares = await listShares()
     const share = shares.find((s) => s.tokenHash === tokenHash)
     if (share === undefined || isExpired(share, now())) return null
     return share
@@ -265,9 +316,7 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     if (now().getTime() - last < LAST_ACCESS_GRANULARITY_MS) return
     const stamp = now().toISOString()
     // Best effort: a failed bookkeeping write must never fail a read.
-    void store
-      .mutate((all) => all.map((s) => (s.id === share.id ? { ...s, lastAccessAt: stamp } : s)))
-      .catch(() => undefined)
+    void mutate((all) => all.map((s) => (s.id === share.id ? { ...s, lastAccessAt: stamp } : s))).catch(() => undefined)
   }
 
   /** Reads the shared note; a missing or unreadable file reads as "not found". */
@@ -324,10 +373,10 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       }
 
       let conflict = false
-      await store.mutate((all) => {
+      await mutate((all) => {
         // Expired links do not block a new one; they are dropped here.
-        const live = all.filter((s) => !isExpired(s, now()))
-        if (live.some((s) => s.vaultId === share.vaultId && s.filePath.toLowerCase() === share.filePath.toLowerCase())) {
+        const live = all.filter((s) => !isExpired(s, now()) && !unpersistedRemovals.has(s.id))
+        if (live.some((s) => s.vaultId === share.vaultId && pathKey(s.filePath) === pathKey(share.filePath))) {
           conflict = true
           return all
         }
@@ -339,15 +388,15 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     },
 
     async listForVault(vaultId) {
-      return (await store.list()).filter((s) => s.vaultId === vaultId).map(toPublicShareSummary)
+      return (await listShares()).filter((s) => s.vaultId === vaultId).map(toPublicShareSummary)
     },
 
     async listForUser(userId) {
-      return (await store.list()).filter((s) => s.createdBy === userId).map(toPublicShareSummary)
+      return (await listShares()).filter((s) => s.createdBy === userId).map(toPublicShareSummary)
     },
 
     async get(id) {
-      const share = (await store.list()).find((s) => s.id === id)
+      const share = (await listShares()).find((s) => s.id === id)
       return share === undefined ? null : toPublicShareSummary(share)
     },
 
@@ -357,9 +406,9 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       const passwordHash = typeof input.password === 'string' ? await hashPassword(input.password) : undefined
 
       let updated: PublicShare | undefined
-      await store.mutate((all) =>
+      await mutate((all) =>
         all.map((s) => {
-          if (s.id !== id) return s
+          if (s.id !== id || unpersistedRemovals.has(s.id)) return s
           const { expiresAt: _e, passwordHash: _p, unlockVersion: _v, ...base } = s
           const nextExpiry = expiresAt === undefined ? s.expiresAt : (expiresAt ?? undefined)
           const passwordChanged = input.password !== undefined
@@ -383,9 +432,9 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     async regenerate(id) {
       const token = generateToken()
       let renewed: PublicShare | undefined
-      await store.mutate((all) =>
+      await mutate((all) =>
         all.map((s) => {
-          if (s.id !== id) return s
+          if (s.id !== id || unpersistedRemovals.has(s.id)) return s
           renewed = { ...s, tokenHash: hashToken(token), tokenHint: token.slice(-4) }
           delete renewed.lastAccessAt
           return renewed
@@ -398,7 +447,7 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
 
     async revoke(id) {
       let found = false
-      await store.mutate((all) => {
+      await mutate((all) => {
         const next = all.filter((s) => s.id !== id)
         found = next.length !== all.length
         return next
@@ -458,12 +507,13 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
       const from = normalizeHookPath(oldPath)
       const to = normalizeHookPath(newPath)
       if (from === null) return
-      await store.mutate((all) => {
+      const affected = (s: PublicShare): boolean => s.vaultId === vaultId && isSameOrBelow(s.filePath, from)
+      await cleanup(affected, (all) => {
         const moved = new Set<string>()
         const rewritten = all.flatMap((s) => {
-          if (s.vaultId !== vaultId || !isSameOrBelow(s.filePath, from)) return [s]
-          // A different letter case than the stored path is not proof that this is the same file
-          // (case-sensitive file systems), so the link is dropped rather than moved.
+          if (!affected(s)) return [s]
+          // A different letter case or Unicode normalization than the stored path is not proof that
+          // this is the same file (Linux), so the link is dropped rather than moved.
           if (to === null || !(s.filePath === from || s.filePath.startsWith(`${from}/`))) return []
           moved.add(s.id)
           return [{ ...s, filePath: `${to}${s.filePath.slice(from.length)}` }]
@@ -479,21 +529,26 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
           return !list.some((other, i) => i < index && moved.has(other.id) && other.vaultId === s.vaultId && other.filePath === s.filePath)
         })
       })
-      clearEmbedCache()
     },
 
     async onFileDeleted(vaultId, filePath) {
       const target = normalizeHookPath(filePath)
       if (target === null) return
-      // Case-insensitive on purpose: on a case-insensitive file system `A.md` deletes the note `a.md`
-      // links point at, and dropping one link too many is the safe error.
-      await store.mutate((all) => all.filter((s) => !(s.vaultId === vaultId && isSameOrBelow(s.filePath, target))))
-      clearEmbedCache()
+      // Case- and normalization-insensitive on purpose: on macOS or Windows `A.md` (or `café.md` in
+      // NFD) deletes the note `a.md` (`café.md` in NFC) links point at, and dropping one link too
+      // many is the safe error.
+      const affected = (s: PublicShare): boolean => s.vaultId === vaultId && isSameOrBelow(s.filePath, target)
+      await cleanup(affected, (all) => all.filter((s) => !affected(s)))
     },
 
     async onVaultDeleted(vaultId) {
-      await store.mutate((all) => all.filter((s) => s.vaultId !== vaultId))
-      clearEmbedCache()
+      const affected = (s: PublicShare): boolean => s.vaultId === vaultId
+      await cleanup(affected, (all) => all.filter((s) => !affected(s)))
+    },
+
+    async onUserDeleted(userId) {
+      const affected = (s: PublicShare): boolean => s.createdBy === userId
+      await cleanup(affected, (all) => all.filter((s) => !affected(s)))
     },
   }
 }

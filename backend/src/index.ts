@@ -113,6 +113,7 @@ import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
 import { createCreatorAuthorizer, createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
+import { createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
 import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
@@ -263,7 +264,10 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
   }
 }
 
-const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated)
+// Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService })
+
+const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
 
 const vaultAccessControl = new VaultAccessControlService(vaultRegistry, vaultShareRegistry, userRepository, logger, auditService)
@@ -1567,50 +1571,20 @@ const linkIndexHook = {
 
 vaultController.setLinkIndexHook(linkIndexHook)
 
-// Set up vault deletion hook for resource cleanup (plugin data, link index). Snippets live in the vault itself and go with it.
-vaultController.setVaultDeletionHook({
-  onVaultDeleted(vaultId: string): void {
-    // Clean up plugin data for the deleted vault (fire-and-forget)
-    pluginStore.deleteAllForVault(vaultId).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
-      logger.error('Plugin cleanup failed after vault deletion', { vaultId, error: message })
-    })
-
-    // The timeline's Google key lives outside the keychain; drop it too (fire-and-forget)
-    moduleSecretStore.deleteAll(vaultId, TIMELINE_SECRET_MODULE_ID).catch((error: unknown) => {
-      logger.error('Timeline secret cleanup failed after vault deletion', { vaultId, error: String(error) })
-    })
-
-    // Clean up the vault's keychain entries (fire-and-forget)
-    keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
-      logger.error('Keychain cleanup failed after vault deletion', { vaultId, error: message })
-    })
-
-    // Calendar accounts and their stored sign-ins go with the vault
-    calendarAccountStore.deleteAllForVault(vaultId)
-      .then(() => moduleSecretStore.deleteAll(vaultId, CALENDAR_SECRET_MODULE_ID))
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error)
-        logger.error('Calendar cleanup failed after vault deletion', { vaultId, error: message })
-      })
-
-    // The vault's own OAuth apps (client ids and encrypted client secrets) go with it
-    Promise.all([calendarOAuthProviders.deleteAllForVault(vaultId), mailOAuthProviders.deleteAllForVault(vaultId)])
-      .catch((error: unknown) => {
-        logger.error('OAuth app cleanup failed after vault deletion', { vaultId, error: String(error) })
-      })
-
-    // Public links of the deleted vault must not linger in public-shares.json
-    publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
-      logger.error('Public share cleanup failed after vault deletion', { vaultId, error: message })
-    })
-
-    // Clean up link index for the deleted vault
-    linkIndexCache.delete(vaultId)
-  },
-})
+// Set up vault deletion hook for resource cleanup (plugin data, secrets, public links, link index).
+vaultController.setVaultDeletionHook(createVaultDeletionHook({
+  pluginStore,
+  moduleSecretStore,
+  keychainService,
+  calendarAccountStore,
+  calendarOAuthProviders,
+  mailOAuthProviders,
+  publicShareService,
+  linkIndexCache,
+  timelineSecretModuleId: TIMELINE_SECRET_MODULE_ID,
+  calendarSecretModuleId: CALENDAR_SECRET_MODULE_ID,
+  logger,
+}))
 
 /**
  * Parses a raw `Cookie` header into a name → value map. Used only by the

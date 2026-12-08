@@ -567,3 +567,112 @@ describe('createCreatorAuthorizer (B1)', () => {
     expect(calls).toEqual(['user:u1', 'write:v1:u1'])
   })
 })
+
+describe('user deletion', () => {
+  it('removes every link the deleted user created, in all vaults, and keeps the others', async () => {
+    const { service, store } = setup({ 'A.md': 'x', 'B.md': 'y', 'C.md': 'z' })
+    const own = await service.create({ ...input, filePath: 'A.md' })
+    await service.create({ ...input, vaultId: 'v2', filePath: 'B.md' })
+    await service.create({ ...input, filePath: 'C.md', createdBy: 'u2' })
+    await service.onUserDeleted('u1')
+    expect(store.shares.map((s) => [s.filePath, s.createdBy])).toEqual([['C.md', 'u2']])
+    await expect(service.getNote(own.token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+})
+
+describe('Unicode normalization (NFC/NFD)', () => {
+  const NFC = 'café.md'
+  const NFD = 'café.md'
+
+  it('drops a link when the note is deleted under the other normalization form', async () => {
+    for (const [stored, sent] of [[NFC, NFD], [NFD, NFC]] as const) {
+      const { service, store } = setup({ [stored]: 'x' })
+      await service.create({ ...input, filePath: stored })
+      await service.onFileDeleted('v1', sent)
+      expect(store.shares).toEqual([])
+    }
+  })
+
+  it('drops a link below a folder deleted under the other form', async () => {
+    const { service, store } = setup({ [`Café/a.md`]: 'x' })
+    await service.create({ ...input, filePath: 'Café/a.md' })
+    await service.onFileDeleted('v1', 'Café')
+    expect(store.shares).toEqual([])
+  })
+
+  it('ends a link (does not move it) when the rename source arrives in the other form', async () => {
+    const { service, store } = setup({ [NFC]: 'x' })
+    const { token } = await service.create({ ...input, filePath: NFC })
+    await service.onFileRenamed('v1', NFD, 'moved.md')
+    expect(store.shares).toEqual([])
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+
+  it('keeps the stored spelling byte-exact (the server reads that path)', async () => {
+    const { service, store } = setup({ [NFD]: 'x' })
+    await service.create({ ...input, filePath: NFD })
+    expect(store.shares[0]?.filePath).toBe(NFD)
+  })
+
+  it('treats both forms as one note for the one-link-per-note rule', async () => {
+    const { service } = setup({ [NFC]: 'x', [NFD]: 'y' })
+    await service.create({ ...input, filePath: NFC })
+    await expect(service.create({ ...input, filePath: NFD })).rejects.toBeInstanceOf(PublicShareConflictError)
+  })
+})
+
+describe('failed cleanup writes (N1)', () => {
+  function setupFailing() {
+    const base = setup({ 'A.md': 'x', 'B.md': 'y' })
+    const failing = { on: false }
+    const realMutate = base.store.mutate.bind(base.store)
+    base.store.mutate = async (fn) => {
+      if (failing.on) {
+        fn([...base.store.shares]) // the store reads and applies, then the write fails
+        throw new Error('EACCES: write failed')
+      }
+      return realMutate(fn)
+    }
+    return { ...base, failing }
+  }
+
+  it('blocks a deleted note link in memory when the write fails, and persists the removal on the next write', async () => {
+    const { service, store, failing } = setupFailing()
+    const { token, share } = await service.create({ ...input, filePath: 'A.md' })
+    failing.on = true
+    await expect(service.onFileDeleted('v1', 'A.md')).rejects.toThrow('write failed')
+    failing.on = false
+    // Still on disk, but never served or listed again...
+    expect(store.shares.map((s) => s.id)).toEqual([share.id])
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+    expect(await service.listForVault('v1')).toEqual([])
+    expect(await service.get(share.id)).toBeNull()
+    await expect(service.update(share.id, { expiresAt: null })).rejects.toBeInstanceOf(PublicShareNotFoundError)
+    // ...a new note at the same path can be shared again, and that write drops the old record.
+    const fresh = await service.create({ ...input, filePath: 'A.md' })
+    expect(store.shares.map((s) => s.id)).toEqual([fresh.share.id])
+  })
+
+  it('blocks the links of a failed rename instead of leaving them at the old path', async () => {
+    const { service, failing } = setupFailing()
+    const { token } = await service.create({ ...input, filePath: 'A.md' })
+    const other = await service.create({ ...input, filePath: 'B.md' })
+    failing.on = true
+    await expect(service.onFileRenamed('v1', 'A.md', 'C.md')).rejects.toThrow('write failed')
+    failing.on = false
+    await expect(service.getNote(token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+    await expect(service.getNote(other.token)).resolves.toBeDefined()
+  })
+
+  it('blocks the links of a deleted vault or user when the write fails', async () => {
+    const { service, failing } = setupFailing()
+    const a = await service.create({ ...input, filePath: 'A.md' })
+    const b = await service.create({ ...input, vaultId: 'v2', filePath: 'B.md', createdBy: 'u2' })
+    failing.on = true
+    await expect(service.onVaultDeleted('v1')).rejects.toThrow('write failed')
+    await expect(service.onUserDeleted('u2')).rejects.toThrow('write failed')
+    failing.on = false
+    await expect(service.getNote(a.token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+    await expect(service.getNote(b.token)).rejects.toBeInstanceOf(PublicShareNotFoundError)
+  })
+})
