@@ -25,14 +25,17 @@ const SERVER_VERSION = '1.0.0'
 export interface IMcpServerFactory {
   /**
    * Create a configured McpServer instance with all handlers registered.
-   * With a `context`, the tools act as that session's user and respect its OAuth scope. The
+   * Tools and resources act as the `context`'s user and the tools respect its OAuth scope. The
    * identity is held per server, so concurrent sessions of different users cannot see each
-   * other's.
+   * other's. There is deliberately no context-less variant (no process-wide user).
    */
-  createServer(context?: McpTokenContext): McpServer
+  createServer(context: McpTokenContext): McpServer
 }
 
 // ─── Dependencies ────────────────────────────────────────────────────────────
+
+/** Tool handler dependencies without the per-session identity, which `createServer` adds. */
+export type SharedToolHandlerDeps = Omit<ToolHandlerDeps, 'getUserId' | 'getScope'>
 
 /**
  * Dependencies required by the McpServerFactory.
@@ -41,8 +44,8 @@ export interface IMcpServerFactory {
 export interface McpServerFactoryDeps {
   /** MCP resource handlers instance. */
   handlers: McpHandlers
-  /** Tool handler dependencies (vault service, access control, logger, config, getUserId). */
-  toolHandlerDeps: ToolHandlerDeps
+  /** Tool handler dependencies (vault service, access control, logger, config); identity comes from `createServer`. */
+  toolHandlerDeps: SharedToolHandlerDeps
   /** Logger instance. */
   logger: ILogger
 }
@@ -60,7 +63,7 @@ export interface McpServerFactoryDeps {
  */
 export class McpServerFactory implements IMcpServerFactory {
   private readonly handlers: McpHandlers
-  private readonly toolHandlerDeps: ToolHandlerDeps
+  private readonly toolHandlerDeps: SharedToolHandlerDeps
   private readonly logger: ILogger
 
   constructor(deps: McpServerFactoryDeps) {
@@ -76,7 +79,7 @@ export class McpServerFactory implements IMcpServerFactory {
    * - All resource handlers registered via McpHandlers.register()
    * - All tool handlers registered via registerToolHandlers()
    */
-  createServer(context?: McpTokenContext): McpServer {
+  createServer(context: McpTokenContext): McpServer {
     const server = new McpServer(
       {
         name: SERVER_NAME,
@@ -92,12 +95,10 @@ export class McpServerFactory implements IMcpServerFactory {
     )
 
     // Register resource handlers (vault directory trees, file reads)
-    this.handlers.register(server)
+    this.handlers.register(server, context.userId)
 
     // Register tool handlers (list_vaults, get_vault_structure, search_vault, read_file, write_file, create_directory, delete_file, move_file, rename_file)
-    const toolDeps: ToolHandlerDeps = context === undefined
-      ? this.toolHandlerDeps
-      : { ...this.toolHandlerDeps, getUserId: () => context.userId, getScope: () => context.scope }
+    const toolDeps: ToolHandlerDeps = { ...this.toolHandlerDeps, getUserId: () => context.userId, getScope: () => context.scope }
     registerToolHandlers(server, toolDeps)
 
     this.logger.debug('McpServer instance created', { name: SERVER_NAME, version: SERVER_VERSION })

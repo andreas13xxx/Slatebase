@@ -290,7 +290,6 @@ describe('resources/read — binary files', () => {
   type ResourceReadCallback = (
     uri: URL,
     variables: Record<string, string | string[]>,
-    extra: unknown,
   ) => Promise<{ contents: Array<Record<string, unknown>> }>
 
   /** Registers McpHandlers on a fake server and returns a read helper. */
@@ -309,12 +308,11 @@ describe('resources/read — binary files', () => {
       resource: (...args: unknown[]) => {
         readCallback = args[args.length - 1] as ResourceReadCallback
       },
-    } as never)
+    } as never, 'user-1')
 
     return (filePath: string) => readCallback(
       new URL(`vault://v1/${filePath}`),
       { vaultId: 'v1', path: filePath },
-      { authInfo: { extra: { userId: 'user-1' } } },
     )
   }
 

@@ -10,8 +10,8 @@ describe('settingsRegistry', () => {
   })
 
   describe('SETTINGS_SECTIONS', () => {
-    it('contains exactly 27 section definitions', () => {
-      expect(SETTINGS_SECTIONS).toHaveLength(27)
+    it('contains exactly 28 section definitions', () => {
+      expect(SETTINGS_SECTIONS).toHaveLength(28)
     })
 
     it('has unique ids across all sections', () => {
@@ -60,9 +60,9 @@ describe('settingsRegistry', () => {
       expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets'])
     })
 
-    it('returns 4 integrations sections', () => {
+    it('returns 5 integrations sections', () => {
       const sections = registry.getSections('integrations', false)
-      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import', 'timeline'])
+      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import', 'calendar', 'timeline'])
     })
 
     it('returns 5 administration sections for admin', () => {
@@ -95,14 +95,14 @@ describe('settingsRegistry', () => {
   })
 
   describe('getAllSections', () => {
-    it('returns 22 sections for non-admin (account + vault + integrations)', () => {
+    it('returns 23 sections for non-admin (account + vault + integrations)', () => {
       const sections = registry.getAllSections(false)
-      expect(sections).toHaveLength(22)
+      expect(sections).toHaveLength(23)
     })
 
-    it('returns all 27 sections for admin', () => {
+    it('returns all 28 sections for admin', () => {
       const sections = registry.getAllSections(true)
-      expect(sections).toHaveLength(27)
+      expect(sections).toHaveLength(28)
     })
 
     it('does not include admin sections for non-admin', () => {
@@ -154,6 +154,8 @@ describe('settingsRegistry', () => {
       ['git-sync', 'git-sync'],
       ['mail-import', 'mail-import'],
       ['companion', 'companion'],
+      ['calendar', 'calendar'],
+      ['timeline', 'timeline'],
     ] as const)('gates %s behind the %s feature', (sectionId, featureName) => {
       expect(registry.findSection(sectionId)?.feature).toBe(featureName)
     })

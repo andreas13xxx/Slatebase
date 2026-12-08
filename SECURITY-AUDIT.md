@@ -11,8 +11,11 @@ still open. It is not a change log — resolved findings are removed once they a
 | 1 | Per-user rate limiter on `POST /vaults/:vaultId/shares` (20/hour) | A01 Access Control | Low | When share notifications are added (there is no notification channel today) |
 | 2 | Per-user rate limiter + timeout for `GET /search` and `GET /vaults/:vaultId/search` | A05 Misconfiguration | Low | If DoS via complex regex queries becomes a concern; add the `SearchService` timeout first |
 | 3 | Real plugin sandbox isolation (Worker / VM / iframe) | A08 Data Integrity | Low | Scoped in the `server-side-plugins` spec — do not attempt without it |
+| 4 | ReDoS through regex literals in `.base` formulas: `toRegExp` (`shared-contracts/src/bases/formula/functions.ts`) limits only the source length (200), not backtracking. MCP `query_base` evaluates them server-side on up to 5000 candidates in the single Node process — a user with write access to a vault can block the event loop for everyone | A04 Insecure Design | Medium | Open — a pattern check is easy to bypass; needs a worker with a timeout or RE2 (separate issue) |
 
-Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. The `POST /proxy`
+Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. Item 4 comes from the
+MCP module review of 2026-12; the other findings of that review are fixed (see the A04 addendum
+on the MCP review). The `POST /proxy`
 rate limiter formerly listed here is implemented (`proxyRoutes.ts`, 60 req/min per userId).
 The manual browser CSP regression pass formerly listed here happened — against production,
 via real plugin usage rather than a staged pre-deploy check — and found three gaps, since
@@ -214,6 +217,33 @@ untrusted content is covered by the XSS rules in `.kiro/steering/quality.md`.
 - Plugins are trust-on-install, the same model Obsidian uses — a documented architectural
   decision, not an unnoticed hole (see A08).
 
+### Nachtrag: MCP-Modul-Review 2026-12 — Status: **Fixed** (except ReDoS, open item 4)
+
+Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and #521:
+
+- **Unbounded request body (High).** `api/mcpRoutes.ts` now refuses a body above
+  `ceil(maxFileSize × 4/3) + 1 MB` with 413 — by `Content-Length` before reading and by a
+  running count while streaming (chunked uploads) — before `JSON.parse` and before a server is
+  built. Auth and rate limit run first, so the path needs a valid token.
+- **Token revocation lost to a concurrent `recordUsage` (High).** Every change to an existing
+  token record runs under a per-token lock (`token-store.ts`); `updateLastUsedAt` never writes
+  back a revoked record, and `lastUsedAt` is written at most once a minute per token. A revoked
+  token stays revoked after a restart.
+- **No session cap or idle timeout (Medium).** At most 10 sessions per token (the least recently
+  used one of the same token is closed), 30 min idle timeout, and a sweep once a minute closes
+  sessions of revoked/expired tokens and of OAuth grants while OAuth is off. An unknown session
+  ID gets 404, so clients re-initialize.
+- **Batch multiplies the rate limit (Medium).** Every message of a JSON-RPC batch counts as one
+  request against the per-token limit.
+- **Resources always failed (Medium, fail-closed).** Resource handlers now get the user from the
+  session context; read access is checked per vault as for the tools.
+- **Server paths in error texts (Medium).** `StorageError` carries only the action and the Node
+  error code (`storageFailure()` in `business/index.ts`); the full message goes to the log. MCP and
+  REST pass only that text to the client.
+- **Process-wide `currentUserId` (Low).** Removed; see the OAuth addendum under A07.
+
+Not fixed: ReDoS through regex literals in `.base` formulas (open item 4).
+
 ---
 
 ## A05 Security Misconfiguration
@@ -342,7 +372,9 @@ The attack surface and the decisions behind it:
 - **Scope is enforced twice:** `mcp:write` on the grant *and* `checkWriteAccess` on the vault.
 - **Per-session identity:** the MCP server now binds user and scope per session. The previous
   process-wide `currentUserId` was overwritten by every request, so two concurrent sessions of
-  different users could act as the same user.
+  different users could act as the same user. The variable, its setter and the fallback are
+  removed: `createServer(context)` requires the session context, and resource handlers get the
+  user from it too.
 - **Audit:** `OAUTH_CLIENT_REGISTERED`, `OAUTH_GRANT_APPROVED`, `OAUTH_GRANT_DENIED`,
   `OAUTH_GRANT_REVOKED`, `OAUTH_REFRESH_REUSE_DETECTED`. No token, code or verifier is logged.
 
@@ -363,6 +395,15 @@ Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeichert
 - **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Client-Secret und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `mail-read` 120/min, `mail-click-import` 20/min, `mail-oauth` 10 pro 15 min.
 - **Bekannte Grenze:** Das ID-Token wird nur gelesen (Adresse), nicht kryptografisch geprüft; es kommt direkt vom Token-Endpunkt über TLS. Der IMAP-Zugang nutzt eine neue Verbindung pro Aufruf.
+
+### Kalender (Google Calendar, nur lesen)
+
+- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos sind nur für die Besitzerin des Vaults erreichbar (`VAULT_ROUTE_LEVEL_EXCEPTIONS`); Mitnutzende sehen nichts davon, auch mit Schreibrecht.
+- **Nur lesen:** Der Scope ist `calendar.readonly`; es gibt keine Schreibroute zum Anbieter.
+- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an Nutzerin und Vault gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
+- **Anbieter-Antworten sind Daten:** Titel, Ort und Beschreibung werden als Text angezeigt, nie als HTML; der Link zum Termin wird nur bei `https://` übernommen und mit `noopener noreferrer` geöffnet. Die Kalender-ID wird in den Pfad kodiert (`encodeURIComponent`), nie als URL benutzt; der Host ist fest.
+- **Grenzen:** Zeitfenster höchstens 400 Tage, höchstens 40 Kalender je Anfrage, 4 Seiten je Kalender; Antworten 2 Minuten im Speicher gepuffert.
+- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `calendar-read` 120/min, `calendar-oauth` 10 pro 15 min.
 
 ## A08 Software and Data Integrity Failures
 
@@ -397,7 +438,8 @@ Real process-level isolation is scoped in the `server-side-plugins` spec.
 - **Audit log:** append-only JSONL (`data/audit/YYYY-MM-DD.jsonl`), daily rotation.
   Mandatory fields: ISO-8601 timestamp, userId, action, target, IP, success/failure.
 - **Coverage:** login attempts, session lifecycle, vault CRUD, shares, user management,
-  config changes, MCP token operations.
+  config changes, MCP token operations. MCP tool calls and failed MCP token authentications
+  are not audited; they appear only in the Pino server log.
 - **Tamper resistance:** never overwritten or deleted; admins can read via `GET
   /admin/audit` but not modify.
 - **Server logs:** Pino JSON with request-ID correlation. Every response carries
@@ -452,7 +494,7 @@ Die Timeline (Feature `timeline`, an als Standard) kann Ortsnamen bei OpenStreet
 | `SlidingWindowRateLimiter` | Per-userId | `PUT /users/me/password` | 5 / 15 min |
 | `SlidingWindowRateLimiter` | Per-userId | `POST /mcp/tokens` | 10 / 15 min |
 | `ChatRateLimiter` | Per-userId | `POST /chat/.../messages` | 30 / 60 s |
-| `McpRateLimiter` | Per-tokenId | `POST /mcp` | 60 / 60 s (configurable) |
+| `McpRateLimiter` | Per-tokenId | `POST /mcp` | 60 requests / 60 s (configurable); every message of a JSON-RPC batch counts as one request |
 | SSE rate limiter (`realtime/`) | Per-userId, per-event-type | Event publish | 10 / s / type |
 | Inline | Per-userId | `POST /welcome-vault` | 3 / 60 min |
 | `SseTicketStore` | Per-userId cap | `POST /auth/sse-ticket` | Max 5 pending tickets (oldest evicted) |

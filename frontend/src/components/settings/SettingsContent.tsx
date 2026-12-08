@@ -31,6 +31,7 @@ import { CompanionSection } from './CompanionSection'
 import { GitSyncSection } from './GitSyncSection'
 import { TimelineSection } from './TimelineSection'
 import { MailImportSection } from './MailImportSection'
+import { CalendarSection } from './CalendarSection'
 import { KeychainSection } from './KeychainSection'
 import { EditorFilesSection } from './EditorFilesSection'
 import { PagePreviewSection } from './PagePreviewSection'
@@ -189,6 +190,11 @@ function renderSection(
         return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
       }
       return <MailImportSection />
+    case 'calendar':
+      if (selectedVaultId === null) {
+        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
+      }
+      return <CalendarSection />
     case 'timeline':
       if (selectedVaultId === null) {
         return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>

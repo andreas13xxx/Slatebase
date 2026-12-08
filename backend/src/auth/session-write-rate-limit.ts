@@ -95,6 +95,22 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 15 * MINUTE,
   },
   {
+    // Every call reads the owner's calendar from the provider (cached for two minutes).
+    name: 'calendar-read',
+    methods: ['GET'],
+    pattern: new RegExp(`^${V}/calendar/(?:calendars|events)$`),
+    limit: 120,
+    windowMs: MINUTE,
+  },
+  {
+    // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
+    name: 'calendar-oauth',
+    methods: ['POST', 'PUT', 'DELETE'],
+    pattern: new RegExp(`^(?:${V}/calendar-oauth/start|${V}/calendar/accounts/[^/]+|/api/v1/calendar-oauth/complete|/api/v1/admin/calendar-oauth/providers/[^/]+)$`),
+    limit: 10,
+    windowMs: 15 * MINUTE,
+  },
+  {
     // Parses up to 50 MB and writes up to hundreds of files.
     name: 'timeline-import',
     methods: ['POST'],

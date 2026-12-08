@@ -172,6 +172,11 @@ Same `requireVaultAccess` pattern (`mailImportRoutes.ts:59-91`).
 | GET | `/api/v1/vaults/:vaultId/mail-import/:configId/folders/message/attachment` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Attachment download (always `attachment`, `nosniff`). |
 | POST | `/api/v1/vaults/:vaultId/mail-import/:configId/import` | `mailImportRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Click-import of up to 50 mails into the vault. |
 | POST | `/api/v1/vaults/:vaultId/mail-oauth/start` | `mailOAuthRoutes.ts` (feature `mail-import`) | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Starts a Google/Microsoft sign-in that adds a mailbox. The finishing call `POST /api/v1/mail-oauth/complete` is not vault-scoped; it is bound to the starting user by the single-use `state`. Admin routes `/api/v1/admin/mail-oauth/providers*` check the admin role in the handler. |
+| GET | `/api/v1/vaults/:vaultId/calendar/accounts` | `calendarRoutes.ts` (feature `calendar`) | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Connected calendar accounts (names only, never tokens). A calendar is the owner's private data. |
+| DELETE | `/api/v1/vaults/:vaultId/calendar/accounts/:accountId` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Disconnects an account and deletes its stored sign-in. |
+| GET | `/api/v1/vaults/:vaultId/calendar/calendars` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Lists the calendars of all accounts through the stored sign-in (read-only scope). |
+| GET | `/api/v1/vaults/:vaultId/calendar/events` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Events in a window of at most 400 days, at most 40 calendars. |
+| POST | `/api/v1/vaults/:vaultId/calendar-oauth/start` | `calendarRoutes.ts` | **owner** | `VAULT_ROUTE_LEVEL_EXCEPTIONS` | Starts a Google sign-in that adds a calendar account. `POST /api/v1/calendar-oauth/complete` is not vault-scoped; it is bound to the starting user by the single-use `state`. `GET /api/v1/calendar-oauth/providers` needs only a session. Admin routes `/api/v1/admin/calendar-oauth/providers*` check the admin role in the handler. |
 
 ## 12. `backend/src/api/transcriptionRoutes.ts` (feature-gated: `voice-transcription`)
 
@@ -565,6 +570,19 @@ falls under the write default too.
 The table in the 2026-10-23 addendum omits one route: `POST .../public-shares/:id/regenerate` (new link token for an
 existing share). Method default, **write**; the handler checks that the link ID belongs to the vault in the URL like
 the PUT/DELETE siblings.
+
+## Addendum — MCP tools (`mcp/tool-handlers.ts`, `mcp/query-base-tool.ts`, 2026-12-07, `e828027`)
+
+Not covered by the middleware (own transport, see "Not touched" above); each tool checks the vault itself. Same
+levels as the REST method defaults. No MCP tool needs **owner**. Details: `MCP.md`.
+
+| Tool | Level | Check |
+|------|-------|-------|
+| `list_vaults` | — | `getVaultList(userId)` returns only the user's accessible vaults |
+| `get_vault_structure`, `search_vault`, `read_file`, `query_base` | read | `checkReadAccess` |
+| `write_file`, `create_directory`, `delete_file`, `move_file`, `rename_file` | write | OAuth scope `mcp:write` first (`writeScopeError`), then `checkWriteAccess` |
+| Resource `resources/list` | — | `getVaultList(userId)`, user from the session context (works since #521) |
+| Resource `resources/read` (`vault://…`) | read | `checkReadAccess` |
 
 ## Routes outside the vault middleware (2026-11-08)
 

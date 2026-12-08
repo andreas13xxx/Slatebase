@@ -56,6 +56,21 @@ export class StorageError extends Error {
 }
 
 /**
+ * Builds a StorageError for a failed filesystem step that carries only the Node error code
+ * (e.g. `EISDIR`). The full message holds absolute server paths and goes to the log only:
+ * MCP and REST hand `StorageError.message` to the client.
+ *
+ * @param action - What failed, e.g. "Failed to write file".
+ * @param error - The caught filesystem error.
+ */
+function storageFailure(action: string, error: unknown): StorageError {
+  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
+    ? (error as { code: string }).code
+    : 'UNKNOWN'
+  return new StorageError(`${action} (${code})`)
+}
+
+/**
  * Thrown when file content exceeds the configured maximum file size.
  */
 export class FileTooLargeError extends Error {
@@ -584,7 +599,7 @@ export class VaultService implements IVaultService {
       }
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to save file', { vaultId, filePath, error: message })
-      throw new StorageError(`Failed to write file: ${message}`)
+      throw storageFailure('Failed to write file', error)
     }
 
     // 7. Compute ETag of saved content
@@ -667,7 +682,7 @@ export class VaultService implements IVaultService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to create vault directory', { path: finalStoragePath, error: message })
-      throw new StorageError(`Failed to create vault storage directory: ${message}`)
+      throw storageFailure('Failed to create vault storage directory', error)
     }
 
     // 4. Add entry to VaultRegistry
@@ -750,7 +765,7 @@ export class VaultService implements IVaultService {
       this.vaultManager.addVault(vault)
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to remove vault directory', { vaultId, path: storagePath, error: message })
-      throw new StorageError(`Failed to remove vault storage directory: ${message}`)
+      throw storageFailure('Failed to remove vault storage directory', error)
     }
 
     // 4. Only after successful directory removal: remove from registry
@@ -1112,7 +1127,7 @@ export class VaultService implements IVaultService {
       }
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to move content', { vaultId, sourcePath, destinationPath, error: message })
-      throw new StorageError(`Failed to move content: ${message}`)
+      throw storageFailure('Failed to move content', error)
     }
 
     // 7b. Move associated versions
@@ -1204,7 +1219,7 @@ export class VaultService implements IVaultService {
       }
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to rename content', { vaultId, filePath, newName, error: message })
-      throw new StorageError(`Failed to rename: ${message}`)
+      throw storageFailure('Failed to rename', error)
     }
 
     // 7b. Move associated versions to reflect new path

@@ -13,7 +13,7 @@ import {
   ChevronDown, ChevronRight, UserCircle, Archive, ShieldCheck, User, KeyRound, Shield,
   MonitorSmartphone, Bot, Share2, Keyboard, Palette, UserX, Puzzle, FolderCog,
   FileText, Lock, Paintbrush, Code, GitBranch, Mail, Server, Users, Database,
-  ToggleRight, Power, Eye, PawPrint, Plug, MapPin,
+  ToggleRight, Power, Eye, PawPrint, Plug, CalendarDays, MapPin,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { SettingsAction, SettingsCategory, SettingsSection } from '../../state/settingsState'
@@ -65,6 +65,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   'companion': PawPrint,
   'git-sync': GitBranch,
   'mail-import': Mail,
+  'calendar': CalendarDays,
   timeline: MapPin,
   'server-config': Server,
   'user-management': Users,

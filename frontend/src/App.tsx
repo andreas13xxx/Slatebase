@@ -135,6 +135,8 @@ import { captureDeepLinkFromLocation } from './deep-link/captureDeepLink'
 import { captureConnectFromLocation, readPendingConnect } from './oauth/pendingConnect'
 import { captureMailOAuthFromLocation, readPendingMailOAuth, clearPendingMailOAuth } from './oauth/pendingMailOAuth'
 import { MailOAuthCallbackPage } from './components/mail/MailOAuthCallbackPage'
+import { captureCalendarOAuthFromLocation, readPendingCalendarOAuth, clearPendingCalendarOAuth } from './oauth/pendingCalendarOAuth'
+import { CalendarOAuthCallbackPage } from './components/calendar/CalendarOAuthCallbackPage'
 import { ConnectPage } from './oauth/ConnectPage'
 import { useDeepLink } from './deep-link/useDeepLink'
 import { captureProtocolActionFromLocation } from './deep-link/protocolAction'
@@ -164,6 +166,8 @@ captureDeepLinkFromLocation()
 captureConnectFromLocation()
 // A mail provider's sign-in redirect (`/mail-oauth/callback?code=…&state=…`) waits for the signed-in app.
 captureMailOAuthFromLocation()
+// The same for a calendar provider's sign-in redirect (`/calendar-oauth/callback?code=…&state=…`).
+captureCalendarOAuthFromLocation()
 // Likewise an `obsidian://` call (`/obsidian?action=…`); it runs a plugin handler only after the user confirms.
 captureProtocolActionFromLocation()
 
@@ -808,6 +812,26 @@ function AppContent() {
     }
   }
 
+  function handleOpenCalendar() {
+    if (!state.selectedVaultId) return
+    const existing = tabState.tabs.find((t) => t.filePath === '__view::calendar' && t.vaultId === state.selectedVaultId)
+    setActiveSettingsPage(null)
+    if (existing) {
+      tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId: existing.id } })
+    } else {
+      const vault = state.vaults.find((v) => v.id === state.selectedVaultId)
+      const tabName = vault ? translateNow('calendar.tabVault', { vault: vault.name }) : translateNow('calendar.tab')
+      tabDispatch({
+        type: 'OPEN_TAB',
+        payload: { vaultId: state.selectedVaultId, filePath: '__view::calendar', fileName: tabName },
+      })
+      tabDispatch({
+        type: 'TAB_CONTENT_LOADED',
+        payload: { tabId: `${state.selectedVaultId}::__view::calendar`, content: '', isBinary: false },
+      })
+    }
+  }
+
   /** Opens (or activates) a Lokaler_Graph tab centered on the given note. */
   function handleOpenLocalGraph(filePath: string) {
     if (!state.selectedVaultId) return
@@ -1275,6 +1299,7 @@ function AppContent() {
         onOpenGraph={handleOpenGraph}
         onOpenActivity={handleOpenActivity}
         onOpenMail={handleOpenMail}
+        onOpenCalendar={handleOpenCalendar}
         onOpenLocalGraph={handleOpenLocalGraph}
         onDailyNote={handleDailyNote}
         onDailyNoteOffset={handleDailyNoteOffset}
@@ -1760,6 +1785,7 @@ function AuthGuard() {
   // An OAuth consent request an MCP client started (captured from `/connect` before the first render).
   const [connectRequest, setConnectRequest] = useState(() => readPendingConnect())
   const [mailOAuthRequest, setMailOAuthRequest] = useState(() => readPendingMailOAuth())
+  const [calendarOAuthRequest, setCalendarOAuthRequest] = useState(() => readPendingCalendarOAuth())
 
   useEffect(() => {
     apiClient.setOnSessionExpired(() => {
@@ -1843,6 +1869,16 @@ function AuthGuard() {
         apiClient={apiClient}
         pending={mailOAuthRequest}
         onDone={() => { clearPendingMailOAuth(); setMailOAuthRequest(null) }}
+      />
+    )
+  }
+
+  if (calendarOAuthRequest !== null) {
+    return (
+      <CalendarOAuthCallbackPage
+        apiClient={apiClient}
+        pending={calendarOAuthRequest}
+        onDone={() => { clearPendingCalendarOAuth(); setCalendarOAuthRequest(null) }}
       />
     )
   }

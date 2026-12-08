@@ -58,6 +58,7 @@ Discover the full feature set:
 - [[Features/Chat|Chat]]
 - [[Features/Git Sync|Git Sync]]
 - [[Features/Mail Import|Mail Import]]
+- [[Features/Calendar|Calendar]]
 - [[Features/Timeline Import|Timeline Import]]
 - [[Features/Dictation|Dictation]]
 - [[Features/Presentation|Presentation]]

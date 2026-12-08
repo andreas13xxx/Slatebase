@@ -60,6 +60,7 @@ Entdecke die vollständige Feature-Palette:
 - [[Features/Chat|Chat]]
 - [[Features/Git-Sync|Git-Sync]]
 - [[Features/Mail-Import|Mail-Import]]
+- [[Features/Kalender|Kalender]]
 - [[Features/Timeline-Import|Timeline-Import]]
 - [[Features/Diktieren|Diktieren]]
 - [[Features/Präsentation|Präsentation]]
