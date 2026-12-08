@@ -38,6 +38,8 @@ export interface TimelineImportResult {
   rowsInvalidTotal: number
   /** `timelinePath` rows, left out on purpose. */
   rowsIgnored: number
+  /** Set when the overview was not written, with the reason (e.g. a note of the user's own is there). */
+  overviewSkipped?: string | undefined
 }
 
 /** Place names already looked up. */

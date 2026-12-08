@@ -6,7 +6,7 @@
  */
 import { modeFromGoogle } from './modes.js'
 import type { ParsedGoogleTimeline, TimelineEntry, TimelinePoint, TimelineSemantic } from './types.js'
-import { toZoned, TIMELINE_ZONE } from './zone.js'
+import { localOf, TIMELINE_ZONE } from './zone.js'
 
 /** Thrown when the data is not a Google timeline export we can read. */
 export class TimelineFormatError extends Error {
@@ -39,7 +39,7 @@ function semanticOf(value: unknown): TimelineSemantic {
   return 'other'
 }
 
-function readTimes(e: Record<string, unknown>): { startMs: number; endMs: number } | string {
+function readTimes(e: Record<string, unknown>): { startMs: number; endMs: number; startText: string; endText: string } | string {
   if (typeof e['startTime'] !== 'string') return 'startTime fehlt'
   if (typeof e['endTime'] !== 'string') return 'endTime fehlt'
   const startMs = Date.parse(e['startTime'])
@@ -47,7 +47,7 @@ function readTimes(e: Record<string, unknown>): { startMs: number; endMs: number
   if (Number.isNaN(startMs)) return `startTime ist keine Zeit: ${e['startTime'].slice(0, 40)}`
   if (Number.isNaN(endMs)) return `endTime ist keine Zeit: ${e['endTime'].slice(0, 40)}`
   if (endMs < startMs) return 'endTime liegt vor startTime'
-  return { startMs, endMs }
+  return { startMs, endMs, startText: e['startTime'], endText: e['endTime'] }
 }
 
 /**
@@ -84,8 +84,12 @@ export function parseGoogleTimeline(json: unknown, zone: string = TIMELINE_ZONE)
       invalid.push({ row, reason: times })
       return
     }
-    const s = toZoned(times.startMs, zone)
-    const base = { start: s.iso, end: toZoned(times.endMs, zone).iso, ...times, sortKey: s.time, edited: false }
+    // Each time is read in its own offset from the export; `zone` only covers a time without one.
+    const s = localOf(times.startText, times.startMs, zone)
+    const base = {
+      start: s.iso, end: localOf(times.endText, times.endMs, zone).iso,
+      startMs: times.startMs, endMs: times.endMs, sortKey: s.time, edited: false,
+    }
 
     const visit = raw['visit']
     if (isRecord(visit)) {

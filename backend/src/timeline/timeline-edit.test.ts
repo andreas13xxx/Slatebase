@@ -120,6 +120,30 @@ describe('TimelineEditor', () => {
     expect((await editor.getDay(VAULT, DATE)).entries).toHaveLength(1)
   })
 
+  it('deleting the last trip drops the route link and empties the route file', async () => {
+    const vault: ITimelineVaultAccess = {
+      readText: async (_v, p) => files.get(p) ?? null,
+      writeText: async (_v, p, c) => { files.set(p, c) },
+      listFiles: async (_v, folder) => [...files.keys()].filter((k) => k.startsWith(`${folder}/`)).sort(),
+    }
+    files.clear()
+    const config = configStore({ routes: true })
+    const svc = new TimelineService(config, vault)
+    const ed = new TimelineEditor({
+      config, vault, withLock: (v, fn) => svc.withLock(v, fn),
+      rebuildOverview: (v, folder) => svc.rebuildOverview(v, folder), getGeocoder: async () => null, hooks: {},
+    })
+    await svc.importExport(VAULT, exportRows(), ACTOR)
+    const file = dayPath('Timeline', DATE)
+    const routes = file.replace(/\.md$/, '.geojson')
+    expect(files.get(file)).toContain('geojson: [[')
+    const day = await ed.getDay(VAULT, DATE)
+    const trip = day.entries.find((e) => e.kind === 'trip')?.key ?? ''
+    await ed.remove(VAULT, DATE, trip, day.etag, ACTOR)
+    expect(files.get(file)).not.toContain('geojson:')
+    expect(JSON.parse(files.get(routes) ?? '{}')).toEqual({ type: 'FeatureCollection', features: [] })
+  })
+
   it('adds an entry by hand, sorted in, and a deleted one can be added back', async () => {
     const added = await editor.add(VAULT, DATE, { kind: 'visit', startTime: '07:00', endTime: '07:45', name: 'Bäcker', point: { lat: 50, lon: 8 } }, view.etag, ACTOR)
     expect(added.entries.map((e) => e.startTime)).toEqual(['07:00', '08:00', '08:30'])

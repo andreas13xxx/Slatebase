@@ -12,14 +12,14 @@ import crypto from 'node:crypto'
 import {
   TimelineDayUnreadableError,
   buildEntry,
-  buildGeoJson,
   emptyDay,
   entryKey,
   parseDay,
   patchEntry,
   removeEntry,
   renderDay,
-  toZoned,
+  localOf,
+  dayOffset,
 } from '@slatebase/shared-contracts'
 import type { EntryPatch, NewEntry, ParsedDay, TimelineEntry, TimelineMode, TimelinePoint } from '@slatebase/shared-contracts'
 import { TimelineConfigError } from './errors.js'
@@ -27,6 +27,7 @@ import { formatPlace } from './geocoder.js'
 import type { IGeocoder } from './geocoder.js'
 import type { ITimelineConfigStore, ITimelineVaultAccess, TimelineActor, TimelineConfig } from './types.js'
 import { dayPath } from './timeline-service.js'
+import { routesPathFor, writeRoutesFile } from './routes-file.js'
 
 /** The file changed since the client read it. */
 export class TimelineConflictError extends Error {
@@ -90,7 +91,8 @@ export interface TimelineEditorDeps {
   vault: ITimelineVaultAccess
   withLock: <T>(vaultId: string, fn: () => Promise<T>) => Promise<T>
   /** Rebuilds the overview. Called under the lock. */
-  rebuildOverview: (vaultId: string, folder: string) => Promise<void>
+  /** Returns why the overview was left alone, or null when it was written. */
+  rebuildOverview: (vaultId: string, folder: string) => Promise<string | null>
   /** The geocoder the vault chose, or null for none. */
   getGeocoder: (vaultId: string) => Promise<IGeocoder | null>
   hooks: {
@@ -102,7 +104,7 @@ export interface TimelineEditorDeps {
 const etagOf = (text: string): string => crypto.createHash('sha256').update(text).digest('hex').slice(0, 24)
 
 function toView(e: TimelineEntry, date: string): TimelineEntryView {
-  const end = toZoned(e.endMs)
+  const end = localOf(e.end, e.endMs)
   return {
     key: entryKey(e),
     kind: e.kind,
@@ -162,7 +164,7 @@ export class TimelineEditor {
 
   async add(vaultId: string, date: string, data: NewEntry, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
     return this.change(vaultId, date, etag, actor, (day) => {
-      const built = buildEntry(date, data)
+      const built = buildEntry(date, data, dayOffset(date, day.entries))
       if (typeof built === 'string') throw new TimelineConfigError(built)
       const key = entryKey(built)
       if (day.entries.some((e) => entryKey(e) === key)) {
@@ -209,14 +211,10 @@ export class TimelineEditor {
       }
       apply(day)
 
-      const geojsonPath = cfg.routes ? file.replace(/\.md$/, '.geojson') : undefined
-      const markdown = renderDay(day, geojsonPath)
+      const markdown = renderDay(day, cfg.routes ? routesPathFor(file) : undefined)
       await this.deps.vault.writeText(vaultId, file, markdown)
       this.deps.hooks.fileWritten?.(vaultId, file, markdown)
-      if (geojsonPath !== undefined) {
-        const geo = buildGeoJson(day.entries)
-        if (geo) await this.deps.vault.writeText(vaultId, geojsonPath, JSON.stringify(geo))
-      }
+      await writeRoutesFile(this.deps.vault, vaultId, file, day.entries, cfg.routes)
       await this.deps.rebuildOverview(vaultId, cfg.targetFolder)
       this.deps.hooks.dayEdited?.(vaultId, file, actor)
       // Read back what was written, so the view shows the rows in file order.

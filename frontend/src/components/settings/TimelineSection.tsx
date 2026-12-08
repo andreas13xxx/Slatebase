@@ -299,6 +299,7 @@ function ImportResult({ result }: { result: TimelineImportResultInfo }) {
           </ul>
         </>
       )}
+      {result.overviewSkipped && <p>{t('timeline.resultOverviewSkipped', { reason: result.overviewSkipped })}</p>}
     </div>
   )
 }

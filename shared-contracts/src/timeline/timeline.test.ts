@@ -3,7 +3,7 @@ import {
   TimelineFormatError, TimelineDayUnreadableError,
   parseGoogleTimeline, parseGeo, parseDay, renderDay, emptyDay, mergeEntries, groupByDay, entryKey,
   sanitizeLabel, buildGeoJson, renderOverview, summarizeDay, toZoned, renderLeafletBlock,
-  isRealDate, applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry, parseRow,
+  isRealDate, applyNames, needsName, placeKey, patchEntry, removeEntry, buildEntry, parseRow, localOf,
 } from './index.js'
 import type { TimelineEntry } from './index.js'
 
@@ -420,5 +420,18 @@ describe('parseRow on hostile input', () => {
     const t0 = Date.now()
     parseRow(line, '2026-09-01')
     expect(Date.now() - t0).toBeLessThan(500)
+  })
+})
+
+describe('own offset per entry', () => {
+  it('localOf reads a time in the offset it carries, and falls back to Berlin without one', () => {
+    const ms = Date.parse('2026-09-01T20:00:00-04:00')
+    expect(localOf('2026-09-01T20:00:00.000-04:00', ms)).toMatchObject({ date: '2026-09-01', time: '20:00', iso: '2026-09-01T20:00:00-04:00' })
+    expect(localOf('2026-09-02T00:00:00Z', ms)).toMatchObject({ date: '2026-09-02', time: '02:00' })
+  })
+
+  it('a day file still reads when its table header is in another language', () => {
+    const md = renderDay(emptyDay('2026-09-01')).replace('| Zeit | Was | Dauer | Details |', '| Time | What | Duration | Details |')
+    expect(() => parseDay(md, '2026-09-01')).not.toThrow()
   })
 })

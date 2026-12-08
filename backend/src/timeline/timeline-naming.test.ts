@@ -94,6 +94,17 @@ describe('naming places', () => {
     reverse = async (p) => ({ name: `Ort ${p.lat}`, address: 'Weg 1, Stadt', country: 'de' })
   })
 
+  it('two triggers at the same moment start only one run', async () => {
+    const service = build({ geocoder: 'none' })
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    await service.setConfig(VAULT, { geocoder: 'osm' })
+    const [a, b] = await Promise.all([service.startNaming(VAULT), service.startNaming(VAULT)])
+    expect(a.state).toBe('running')
+    expect(b.state).toBe('running')
+    await waitFor(service)
+    expect(asked).toHaveLength(2)
+  })
+
   it('names each place once, never home, and writes the names after the import', async () => {
     const service = build()
     await service.importExport(VAULT, exportRows(), ACTOR)

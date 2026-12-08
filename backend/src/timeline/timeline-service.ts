@@ -10,7 +10,6 @@
 import {
   TimelineDayUnreadableError,
   applyNames,
-  buildGeoJson,
   emptyDay,
   groupByDay,
   mergeEntries,
@@ -42,6 +41,7 @@ import type {
   TimelineImportResult,
 } from './types.js'
 import { MAX_IMPORT_DAYS, checkTargetFolder } from './validation.js'
+import { routesPathFor, writeRoutesFile } from './routes-file.js'
 
 /** Name of the overview file inside the target folder. */
 export const OVERVIEW_FILE_NAME = 'Übersicht.md'
@@ -75,6 +75,30 @@ const DEFAULT_DELAY_MS: Record<TimelineGeocoder, number> = { none: 0, osm: 1100,
 const KEY_TEST_POINT: TimelinePoint = { lat: 52.52, lon: 13.405 }
 const MAX_KEY_LENGTH = 300
 const IDLE_STATUS: NamingStatus = { state: 'idle', done: 0, total: 0, failed: 0, filesChanged: 0 }
+
+/**
+ * When the next request to each service may go out, for the whole process. One shared clock per service
+ * keeps OpenStreetMap at one request per second even when several vaults name places, a nearby search
+ * runs at the same time, or two runs overlap.
+ */
+const nextSlot = new Map<TimelineGeocoder, number>()
+
+/** Wraps a geocoder so every request waits for its service's shared slot. The slot is taken synchronously. */
+function paced(kind: TimelineGeocoder, geocoder: IGeocoder, delay: number, sleep: (ms: number) => Promise<void>): IGeocoder {
+  if (delay <= 0) return geocoder
+  const waitTurn = async (): Promise<void> => {
+    const now = Date.now()
+    const at = Math.max(now, nextSlot.get(kind) ?? 0)
+    nextSlot.set(kind, at + delay)
+    if (at > now) await sleep(at - now)
+  }
+  return {
+    reverse: async (point) => { await waitTurn(); return geocoder.reverse(point) },
+    nearby: async (point, query) => { await waitTurn(); return geocoder.nearby(point, query) },
+  }
+}
+
+const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 interface DayFile {
   file: string
@@ -150,7 +174,10 @@ export class TimelineService implements ITimelineService {
       for (const date of [...days.keys()].sort()) {
         await this.importDay(vaultId, cfg, date, days.get(date) ?? [], result)
       }
-      if (result.daysCreated + result.daysUpdated > 0) await this.writeOverview(vaultId, folder)
+      if (result.daysCreated + result.daysUpdated > 0) {
+        const skipped = await this.writeOverview(vaultId, folder)
+        if (skipped !== null) result.overviewSkipped = skipped
+      }
     })
 
     if (result.daysCreated + result.daysUpdated > 0) {
@@ -210,24 +237,38 @@ export class TimelineService implements ITimelineService {
    */
   async startNaming(vaultId: string): Promise<NamingStatus> {
     const deps = this.requireNaming()
-    const running = this.naming.get(vaultId)
-    if (running?.state === 'running') return { ...running }
+    const previous = this.naming.get(vaultId)
+    if (previous?.state === 'running') return { ...previous }
 
-    const cfg = await this.config.get(vaultId)
-    if (cfg.geocoder === 'none') throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
-    const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
-    if (cfg.geocoder === 'google' && key === null) throw new TimelineConfigError('Für Google Places fehlt der Schlüssel')
-    const geocoder = deps.createGeocoder(cfg.geocoder, key)
-    if (!geocoder) throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
-
+    // Claim the run before the first await, so two triggers at once cannot both start one.
     const status: NamingStatus = { state: 'running', done: 0, total: 0, failed: 0, filesChanged: 0 }
     this.naming.set(vaultId, status)
+    let cfg: TimelineConfig
+    let geocoder: IGeocoder
+    try {
+      cfg = await this.config.get(vaultId)
+      if (cfg.geocoder === 'none') throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
+      const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
+      if (cfg.geocoder === 'google' && key === null) throw new TimelineConfigError('Für Google Places fehlt der Schlüssel')
+      const raw = deps.createGeocoder(cfg.geocoder, key)
+      if (!raw) throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
+      geocoder = this.pace(cfg.geocoder, raw, deps)
+    } catch (error) {
+      if (previous) this.naming.set(vaultId, previous)
+      else this.naming.delete(vaultId)
+      throw error
+    }
+
     void this.runNaming(vaultId, cfg, geocoder, status, deps).catch((error: unknown) => {
       status.state = 'error'
       status.error = 'Das Benennen ist an einem unerwarteten Fehler gescheitert.'
       deps.onError?.(vaultId, error)
     })
     return { ...status }
+  }
+
+  private pace(kind: TimelineGeocoder, geocoder: IGeocoder, deps: TimelineNamingDeps): IGeocoder {
+    return paced(kind, geocoder, deps.delayMs?.[kind] ?? DEFAULT_DELAY_MS[kind], deps.sleep ?? realSleep)
   }
 
   private requireNaming(): TimelineNamingDeps {
@@ -244,8 +285,6 @@ export class TimelineService implements ITimelineService {
   ): Promise<void> {
     const kind = cfg.geocoder
     const prefix = `${kind}:`
-    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-    const delay = deps.delayMs?.[kind] ?? DEFAULT_DELAY_MS[kind]
 
     // 1. Which places want a name (home and work never do).
     const wanted = new Map<string, TimelinePoint>()
@@ -282,7 +321,6 @@ export class TimelineService implements ITimelineService {
         if (!(error instanceof GeocoderTransientError)) throw error
         status.failed += 1
       }
-      await sleep(delay)
     }
     await deps.cache.merge(vaultId, pending)
 
@@ -294,9 +332,10 @@ export class TimelineService implements ITimelineService {
     await this.locks.runExclusive(vaultId, async () => {
       for (const { file, day } of await this.readDays(vaultId, cfg.targetFolder)) {
         if (applyNames(day.entries, lookup) === 0) continue
-        const markdown = renderDay(day, cfg.routes ? file.replace(/\.md$/, '.geojson') : undefined)
+        const markdown = renderDay(day, cfg.routes ? routesPathFor(file) : undefined)
         await this.vault.writeText(vaultId, file, markdown)
         this.hooks.fileWritten?.(vaultId, file, markdown)
+        await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
         status.filesChanged += 1
       }
       if (status.filesChanged > 0) await this.writeOverview(vaultId, cfg.targetFolder)
@@ -349,14 +388,10 @@ export class TimelineService implements ITimelineService {
     }
 
     day.entries = merged.entries
-    const geojsonPath = cfg.routes ? file.replace(/\.md$/, '.geojson') : undefined
-    const markdown = renderDay(day, geojsonPath)
+    const markdown = renderDay(day, cfg.routes ? routesPathFor(file) : undefined)
     await this.vault.writeText(vaultId, file, markdown)
     this.hooks.fileWritten?.(vaultId, file, markdown)
-    if (geojsonPath !== undefined) {
-      const geo = buildGeoJson(day.entries)
-      if (geo) await this.vault.writeText(vaultId, geojsonPath, JSON.stringify(geo))
-    }
+    await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
     if (existing === null) result.daysCreated += 1
     else result.daysUpdated += 1
   }
@@ -367,7 +402,14 @@ export class TimelineService implements ITimelineService {
     for (const file of await this.vault.listFiles(vaultId, folder)) {
       const m = DAY_FILE.exec(file.slice(folder.length + 1))
       if (!m?.[3]) continue
-      const text = await this.vault.readText(vaultId, file)
+      let text: string | null
+      try {
+        text = await this.vault.readText(vaultId, file)
+      } catch {
+        // Locked, too large or a folder: left out, like a file that is not a timeline day.
+        // The import reports such a day itself (importDay); here it must not fail the whole call.
+        continue
+      }
       if (text === null) continue
       try {
         out.push({ file, day: parseDay(text, m[3]) })
@@ -378,8 +420,11 @@ export class TimelineService implements ITimelineService {
     return out
   }
 
-  /** Rebuilds the overview. Call it while holding the vault's lock (`withLock`). */
-  rebuildOverview(vaultId: string, folder: string): Promise<void> {
+  /**
+   * Rebuilds the overview. Call it while holding the vault's lock (`withLock`).
+   * Returns why it was left alone, or null when it was written.
+   */
+  rebuildOverview(vaultId: string, folder: string): Promise<string | null> {
     return this.writeOverview(vaultId, folder)
   }
 
@@ -391,15 +436,35 @@ export class TimelineService implements ITimelineService {
     if (cfg.geocoder === 'none') return null
     const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
     if (cfg.geocoder === 'google' && key === null) return null
-    return deps.createGeocoder(cfg.geocoder, key)
+    const raw = deps.createGeocoder(cfg.geocoder, key)
+    return raw ? this.pace(cfg.geocoder, raw, deps) : null
   }
 
-  /** Rebuilds the overview from every readable day file below the folder. */
-  private async writeOverview(vaultId: string, folder: string): Promise<void> {
-    const summaries: DaySummary[] = (await this.readDays(vaultId, folder)).map(({ day }) => summarizeDay(day.date, day.entries))
+  /**
+   * Rebuilds the overview from every readable day file below the folder. A file at that path that the
+   * timeline did not write (no `timeline-overview: true`) is never overwritten; the reason is returned.
+   */
+  private async writeOverview(vaultId: string, folder: string): Promise<string | null> {
     const target = `${folder}/${OVERVIEW_FILE_NAME}`
+    let existing: string | null
+    try {
+      existing = await this.vault.readText(vaultId, target)
+    } catch (error) {
+      return `${OVERVIEW_FILE_NAME} lässt sich nicht lesen und bleibt unverändert: ${error instanceof Error ? error.message : 'unbekannter Fehler'}`
+    }
+    if (existing !== null && !isTimelineOverview(existing)) {
+      return `${OVERVIEW_FILE_NAME} ist eine eigene Notiz (ohne "timeline-overview: true") und bleibt unverändert.`
+    }
+    const summaries: DaySummary[] = (await this.readDays(vaultId, folder)).map(({ day }) => summarizeDay(day.date, day.entries))
     const markdown = renderOverview(summaries, (date) => dayPath(folder, date).replace(/\.md$/, ''))
     await this.vault.writeText(vaultId, target, markdown)
     this.hooks.fileWritten?.(vaultId, target, markdown)
+    return null
   }
+}
+
+/** True when the text's frontmatter says the timeline wrote it. */
+function isTimelineOverview(text: string): boolean {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
+  return fm !== null && /^timeline-overview:\s*true\s*$/m.test(fm[1] ?? '')
 }

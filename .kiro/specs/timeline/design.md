@@ -28,7 +28,7 @@ Route → Dienst → Store, wie bei `public-share/`. Die Reinfunktionen (`google
 ```ts
 type EntryKind = 'visit' | 'trip'
 interface TimelineEntry {
-  key: string            // `v|2026-09-01T18:55` oder `t|2026-09-01T18:35`  (Art + Beginn, Minute, Zone Berlin)
+  key: string            // `v|2026-09-01T18:55` oder `t|2026-09-01T18:35`  (Art + Beginn, Minute, Offset des Eintrags)
   kind: EntryKind
   start: string; end: string          // ISO mit Offset
   // visit
@@ -175,4 +175,4 @@ im Block nicht. Darum die `.geojson`-Datei daneben (6.2). Format der `marker:`-Z
 - Exportformat des **neuen** Google-Timeline-Formats auf dem Gerät (`Timeline.json` mit `semanticSegments`) weicht ab.
   Die vorliegende Datei ist das ältere Array-Format (`visit`/`activity`/`timelinePath`). v1 liest dieses.
   Phase 2 prüft zusätzlich `semanticSegments` und meldet sonst klar „Format nicht erkannt“.
-- Zeitzone je Vault statt fest `Europe/Berlin`? v1: fest, wie die Nutzerin/der Nutzer sie hat.
+- Zeitzone: gelöst. Jede Zeit wird im Offset gelesen, den der Export mitliefert; Berlin nur ohne Offset. Schlüssel bleiben dadurch stabil, auch wenn später eine Zone je Vault dazukommt. Der Tabellenkopf wird auch in anderer Sprache gelesen (vier Spalten über `|---`).

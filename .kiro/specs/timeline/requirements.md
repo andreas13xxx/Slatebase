@@ -37,8 +37,8 @@ und eine Karte über das Leaflet-Plugin zeigt.
     `endTime`. Ungültige Zeilen werden gezählt und gemeldet, der Rest wird verarbeitet.
 1.3 Größe: höchstens 50 MB. Die Grenze gilt vor dem vollständigen Lesen.
 1.4 Einträge: `visit` (Aufenthalt) und `activity` (Fahrt). `timelinePath` wird ignoriert.
-1.5 Zeiten werden in die Zeitzone des Eintrags (Offset im Text) und für die Tageszuordnung in `Europe/Berlin`
-    gerechnet. Ein Eintrag über Mitternacht gehört zum Tag seines Beginns.
+1.5 Zeiten und Tageszuordnung kommen aus dem Offset, den der Google-Export bei jeder Zeit mitschreibt (lokale Zeit vor Ort). Nur eine Zeit ohne Offset fällt auf `Europe/Berlin` zurück.
+    Ein Eintrag über Mitternacht gehört zum Tag seines Beginns.
 1.6 Die Antwort nennt: Tage angelegt, Tage ergänzt, Einträge neu, Einträge übersprungen, Zeilen ungültig.
 1.7 Der Import ist wiederholbar. Derselbe Export zweimal importiert ändert nichts.
 

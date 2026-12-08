@@ -2978,6 +2978,7 @@ export const en: TranslationShape = {
     resultInvalid: '{n} rows could not be read:',
     resultInvalidRow: 'Row {row}: {reason}',
     resultSkippedDays: 'These days were not changed:',
+    resultOverviewSkipped: 'Overview not written: {reason}',
     resultSkippedDay: '{date}: {reason}',
   },
 } as const

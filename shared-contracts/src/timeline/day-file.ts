@@ -10,7 +10,8 @@
  */
 import { MODE_ICON, MODE_LABEL, modeFromCell } from './modes.js'
 import type { MergeResult, ParsedDay, TimelineEntry, TimelineEntryKind, TimelineMode, TimelinePoint } from './types.js'
-import { isRealDate, toZoned } from './zone.js'
+import { isRealDate, localOf, toZoned } from './zone.js'
+import { buildGeoJson } from './geojson.js'
 
 /** Thrown when a day file has no table Slatebase can manage. The file is then left untouched. */
 export class TimelineDayUnreadableError extends Error {
@@ -76,8 +77,8 @@ export function visitLabel(e: Pick<TimelineEntry, 'semantic' | 'name'>): string 
 }
 
 function formatTimeCell(e: TimelineEntry): string {
-  const s = toZoned(e.startMs)
-  const en = toZoned(e.endMs)
+  const s = localOf(e.start, e.startMs)
+  const en = localOf(e.end, e.endMs)
   if (en.date === s.date) return `${s.time}–${en.time}`
   return `${s.time}–${en.date.slice(8, 10)}.${en.date.slice(5, 7)}. ${en.time}`
 }
@@ -111,8 +112,22 @@ function pointsIn(text: string): TimelinePoint[] {
   return out
 }
 
-/** Reads one table row. Rows without a comment (typed by hand) become `edited` entries. */
-export function parseRow(line: string, date: string): TimelineEntry | null {
+/**
+ * Offset for a time typed on `date`: the one the day's own entries carry, else the fallback zone at noon.
+ */
+export function dayOffset(date: string, entries: readonly Pick<TimelineEntry, 'start'>[] = []): string {
+  for (const e of entries) {
+    const m = /[+-]\d{2}:\d{2}$/.exec(e.start)
+    if (m) return m[0]
+  }
+  return toZoned(Date.parse(`${date}T12:00:00Z`)).iso.slice(-6)
+}
+
+/**
+ * Reads one table row. Rows without a comment (typed by hand) become `edited` entries, placed on
+ * `offset` (the day's own offset, see {@link dayOffset}).
+ */
+export function parseRow(line: string, date: string, offset?: string): TimelineEntry | null {
   const inner = line.trim().replace(/^\|/, '').replace(/\|$/, '')
   const cells = inner.split('|').map((c) => c.trim())
   if (cells.length < 4) return null
@@ -135,8 +150,8 @@ export function parseRow(line: string, date: string): TimelineEntry | null {
     end = mark[3] ?? ''
   } else {
     // Typed by hand: place it by the time cell, on the offset of that day.
-    const offset = toZoned(Date.parse(`${date}T12:00:00Z`)).iso.slice(-6)
-    start = `${date}T${sortKey === '99:99' ? '23:59' : sortKey}:00${offset}`
+    if (!isRealDate(date)) return null
+    start = `${date}T${sortKey === '99:99' ? '23:59' : sortKey}:00${offset ?? dayOffset(date)}`
     end = start
     kind = km || points.length > 1 || modeFromCell(clean) ? 'trip' : 'visit'
   }
@@ -190,16 +205,28 @@ export function parseDay(markdown: string, fallbackDate?: string): ParsedDay {
 
   const body = text.slice(fm[0].length)
   const lines = body.split('\n')
-  const headerAt = lines.findIndex((l) => l.trim() === TABLE_HEADER)
+  // The German header is what Slatebase writes; any four-column header over a `|---` line is accepted too,
+  // so a later change of the header text never turns existing files unreadable.
+  let headerAt = lines.findIndex((l) => l.trim() === TABLE_HEADER)
+  if (headerAt < 0) {
+    headerAt = lines.findIndex((l, i) =>
+      /^\|(?:[^|]+\|){4}$/.test(l.trim()) && (lines[i + 1] ?? '').trim().startsWith('|---'))
+  }
   if (headerAt < 0) throw new TimelineDayUnreadableError('Die Tabelle mit dem Kopf "Zeit | Was | Dauer | Details" fehlt.')
   let rowsFrom = headerAt + 1
   if (lines[rowsFrom]?.trim().startsWith('|---')) rowsFrom += 1
   let rowsTo = rowsFrom
   while (rowsTo < lines.length && (lines[rowsTo] ?? '').trim().startsWith('|')) rowsTo += 1
 
+  // Rows typed by hand take the offset the generated rows of this day carry.
+  let offset = dayOffset(date)
+  for (let i = rowsFrom; i < rowsTo; i++) {
+    const m = ROW_COMMENT.exec(lines[i] ?? '')
+    if (m?.[2]) { offset = dayOffset(date, [{ start: m[2] }]); break }
+  }
   const entries: TimelineEntry[] = []
   for (let i = rowsFrom; i < rowsTo; i++) {
-    const entry = parseRow(lines[i] ?? '', date)
+    const entry = parseRow(lines[i] ?? '', date, offset)
     if (!entry) throw new TimelineDayUnreadableError(`Tabellenzeile ${i - rowsFrom + 1} ist nicht lesbar.`)
     entries.push(entry)
   }
@@ -246,7 +273,7 @@ export function renderLeafletBlock(date: string, entries: TimelineEntry[], geojs
   for (const v of visits) {
     const p = v.point as TimelinePoint
     const label = sanitizeLabel(visitLabel(v).replace(/^[^\p{L}\p{N}]+/u, '')) || 'Ort'
-    lines.push(`marker: default, ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}, , ${toZoned(v.startMs).time} ${label}`)
+    lines.push(`marker: default, ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}, , ${localOf(v.start, v.startMs).time} ${label}`)
   }
   if (geojsonPath) lines.push(`geojson: [[${geojsonPath}]]`)
   lines.push('```')
@@ -278,7 +305,8 @@ export function renderDay(day: ParsedDay, geojsonPath?: string): string {
   const { km, places } = dayTotals(entries)
   const fm = ['timeline: true', `date: ${day.date}`, `km: ${km}`, `places: ${places}`, ...day.extraFrontmatter]
   const table = [TABLE_HEADER, TABLE_SEPARATOR, ...entries.map(renderRow)].join('\n')
-  const map = renderLeafletBlock(day.date, entries, geojsonPath)
+  // Link the route file only when the day has a route to draw; otherwise the link would point at nothing.
+  const map = renderLeafletBlock(day.date, entries, geojsonPath !== undefined && buildGeoJson(entries) ? geojsonPath : undefined)
   let out = `---\n${fm.join('\n')}\n---\n${day.head}${table}\n`
   if (map) out += `\n${map}`
   if (day.tail) out += `\n${day.tail}\n`
@@ -426,20 +454,20 @@ function localToMs(date: string, time: string, offset: string): number {
 
 /**
  * Builds an entry for `date` from what a person typed. Returns a reason string if the data is not usable.
- * The offset is the one the zone has at noon of that day.
+ * `offset` is the day's own offset (see {@link dayOffset}); the editor passes the one of the day's entries.
  */
-export function buildEntry(date: string, data: NewEntry): TimelineEntry | string {
+export function buildEntry(date: string, data: NewEntry, dayOffsetText?: string): TimelineEntry | string {
   if (!isRealDate(date)) return 'Das Datum ist ungültig.'
   if (!/^\d{2}:\d{2}$/.test(data.startTime) || !/^\d{2}:\d{2}$/.test(data.endTime)) return 'Die Zeit muss die Form HH:mm haben.'
-  const offset = toZoned(Date.parse(`${date}T12:00:00Z`)).iso.slice(-6)
+  const offset = dayOffsetText ?? dayOffset(date)
   const startMs = localToMs(date, data.startTime, offset)
   let endMs = localToMs(date, data.endTime, offset)
   if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 'Die Zeit ist ungültig.'
   if (data.endNextDay) endMs += 86400000
   if (endMs < startMs) return 'Das Ende liegt vor dem Beginn.'
-  const s = toZoned(startMs)
+  const s = localOf(offset, startMs)
   const entry: TimelineEntry = {
-    kind: data.kind, start: s.iso, end: toZoned(endMs).iso, startMs, endMs, sortKey: s.time, edited: true,
+    kind: data.kind, start: s.iso, end: localOf(offset, endMs).iso, startMs, endMs, sortKey: s.time, edited: true,
   }
   if (data.kind === 'visit') {
     if (!data.point) return 'Ein Aufenthalt braucht einen Ort auf der Karte.'

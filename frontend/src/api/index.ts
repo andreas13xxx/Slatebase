@@ -419,6 +419,8 @@ export interface TimelineImportResultInfo {
   rowsInvalid: Array<{ row: number; reason: string }>
   rowsInvalidTotal: number
   rowsIgnored: number
+  /** Why the overview was not written (e.g. a note of the user's own is there). */
+  overviewSkipped?: string
 }
 
 export interface GitSyncRemoteInfo {

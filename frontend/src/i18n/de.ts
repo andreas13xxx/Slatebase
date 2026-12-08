@@ -2972,6 +2972,7 @@ export const de = {
     resultInvalid: '{n} Zeilen konnten nicht gelesen werden:',
     resultInvalidRow: 'Zeile {row}: {reason}',
     resultSkippedDays: 'Diese Tage wurden nicht verändert:',
+    resultOverviewSkipped: 'Übersicht nicht geschrieben: {reason}',
     resultSkippedDay: '{date}: {reason}',
   },
 } as const

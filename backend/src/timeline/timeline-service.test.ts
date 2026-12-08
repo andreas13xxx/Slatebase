@@ -122,6 +122,53 @@ describe('TimelineService', () => {
     expect(vault.writes).toEqual([])
   })
 
+  it('a locked day file does not fail the overview: 200 result, day skipped, overview rebuilt', async () => {
+    await service.importExport(VAULT, exportRows('2026-09-01'), ACTOR)
+    const locked = dayPath('Timeline', '2026-09-01')
+    const read = vault.readText
+    vault.readText = async (v, p) => { if (p === locked) throw new Error('EBUSY'); return read(v, p) }
+    const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht lesen: EBUSY' }])
+    expect(r.daysCreated).toBe(1)
+    expect(vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)).toContain('[[Timeline/2026/09/2026-09-02|')
+  })
+
+  it('never overwrites an own note at the overview path, and says so', async () => {
+    const own = '# Meine Übersicht\n\nNur für mich.\n'
+    vault.files.set(`Timeline/${OVERVIEW_FILE_NAME}`, own)
+    const r = await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(r.daysCreated).toBe(1)
+    expect(vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)).toBe(own)
+    expect(r.overviewSkipped).toContain('eigene Notiz')
+  })
+
+  it('reads every time in the offset the export gives, not in Berlin', async () => {
+    const rows = [{
+      startTime: '2026-09-01T20:00:00.000-04:00', endTime: '2026-09-01T21:30:00.000-04:00',
+      visit: { topCandidate: { semanticType: 'Unknown', placeID: 'p', placeLocation: 'geo:40.7,-74.0' } },
+    }]
+    const r = await service.importExport(VAULT, rows, ACTOR)
+    expect(r.daysCreated).toBe(1)
+    const md = vault.files.get(dayPath('Timeline', '2026-09-01')) ?? ''
+    expect(md).toContain('| 20:00–21:30 |')
+    expect(md).toContain('<!--tl:v,2026-09-01T20:00:00-04:00,')
+    expect(vault.files.has(dayPath('Timeline', '2026-09-02'))).toBe(false)
+  })
+
+  it('links a route file only when the day has a trip, and empties an old one', async () => {
+    service = new TimelineService(createMockConfigStore({ routes: true }), vault)
+    const stayOnly = [exportRows()[1]]
+    await service.importExport(VAULT, stayOnly, ACTOR)
+    const file = dayPath('Timeline', '2026-09-01')
+    expect(vault.files.get(file)).not.toContain('geojson:')
+    expect(vault.files.has(file.replace(/\.md$/, '.geojson'))).toBe(false)
+
+    await service.importExport(VAULT, exportRows('2026-09-02'), ACTOR)
+    const file2 = dayPath('Timeline', '2026-09-02')
+    expect(vault.files.get(file2)).toContain('geojson: [[')
+    expect(JSON.parse(vault.files.get(file2.replace(/\.md$/, '.geojson')) ?? '{}').features.length).toBeGreaterThan(0)
+  })
+
   it('leaves a day whose header date does not match its file name', async () => {
     await service.importExport(VAULT, exportRows(), ACTOR)
     const file = dayPath('Timeline', '2026-09-01')
