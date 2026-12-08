@@ -11,11 +11,10 @@ still open. It is not a change log — resolved findings are removed once they a
 | 1 | Per-user rate limiter on `POST /vaults/:vaultId/shares` (20/hour) | A01 Access Control | Low | When share notifications are added (there is no notification channel today) |
 | 2 | Per-user rate limiter + timeout for `GET /search` and `GET /vaults/:vaultId/search` | A05 Misconfiguration | Low | If DoS via complex regex queries becomes a concern; add the `SearchService` timeout first |
 | 3 | Real plugin sandbox isolation (Worker / VM / iframe) | A08 Data Integrity | Low | Scoped in the `server-side-plugins` spec — do not attempt without it |
-| 4 | ReDoS through regex literals in `.base` formulas: `toRegExp` (`shared-contracts/src/bases/formula/functions.ts`) limits only the source length (200), not backtracking. MCP `query_base` evaluates them server-side on up to 5000 candidates in the single Node process — a user with write access to a vault can block the event loop for everyone | A04 Insecure Design | Medium | Open — a pattern check is easy to bypass; needs a worker with a timeout or RE2 (separate issue) |
 
-Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. Item 4 comes from the
-MCP module review of 2026-12; the other findings of that review are fixed (see the A04 addendum
-on the MCP review). The `POST /proxy`
+Items 1–2 are ~1h each using the existing `SlidingWindowRateLimiter`. The ReDoS through `.base`
+regex literals formerly listed here as item 4 is fixed with RE2 (see the A04 addendum on the MCP
+review). The `POST /proxy`
 rate limiter formerly listed here is implemented (`proxyRoutes.ts`, 60 req/min per userId).
 The manual browser CSP regression pass formerly listed here happened — against production,
 via real plugin usage rather than a staged pre-deploy check — and found three gaps, since
@@ -217,7 +216,7 @@ untrusted content is covered by the XSS rules in `.kiro/steering/quality.md`.
 - Plugins are trust-on-install, the same model Obsidian uses — a documented architectural
   decision, not an unnoticed hole (see A08).
 
-### Nachtrag: MCP-Modul-Review 2026-12 — Status: **Fixed** (except ReDoS, open item 4)
+### Nachtrag: MCP-Modul-Review 2026-12 — Status: **Fixed**
 
 Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and #521:
 
@@ -242,7 +241,16 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
   REST pass only that text to the client.
 - **Process-wide `currentUserId` (Low).** Removed; see the OAuth addendum under A07.
 
-Not fixed: ReDoS through regex literals in `.base` formulas (open item 4).
+- **ReDoS through regex literals in `.base` formulas (Medium).** MCP `query_base` evaluates a
+  base's filters and formulas server-side on up to 5000 candidates; a pattern like `/(a+)+$/`
+  blocked the single event loop for ~20 s per row. The backend now compiles every `.base` regex
+  with RE2 (`mcp/regex-engine.ts`, installed into `toRegExp` via `setRegexFactory`), which matches
+  in linear time. The `re2` addon is imported statically: if it does not load, the server does not
+  start, so there is no silent fallback to the backtracking engine. Compiled patterns are cached
+  (256 entries), because RE2's native memory is invisible to V8's GC. RE2 has no lookahead,
+  lookbehind or backreferences; such a pattern makes `query_base` return an error instead of
+  matching nothing. The browser keeps the native engine (same rows, but a hostile `.base` can still
+  freeze the reader's own tab — not the server).
 
 ---
 

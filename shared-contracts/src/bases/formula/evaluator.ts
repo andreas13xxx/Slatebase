@@ -11,7 +11,7 @@
 
 import { parseFormula } from './parser.js'
 import type { ExprNode, BinaryOp } from './ast.js'
-import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs } from './functions.js'
+import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, UnsupportedRegexError } from './functions.js'
 import type { FormulaValue } from './functions.js'
 import { callMethod, DATE_MEMBERS, DURATION_MEMBERS } from './methods.js'
 
@@ -343,12 +343,16 @@ export function evaluateFormula(source: string, ctx: FormulaContext): FormulaRes
 /**
  * Evaluates an expression as a boolean filter condition. A parse/eval failure
  * is `false` (a broken condition excludes the row rather than crashing the
- * query) — this is the filter entry point for the query engine.
+ * query) — this is the filter entry point for the query engine. The one
+ * exception is `UnsupportedRegexError` (a server-side regex RE2 cannot run),
+ * which is rethrown so the caller can report it instead of matching nothing.
  */
 export function evaluateCondition(source: string, ctx: FormulaContext): boolean {
   try {
     return isTruthy(evalNode(parseFormula(source), ctx))
-  } catch {
+  } catch (err) {
+    // A regex the server engine cannot run is not a "no": let the caller (query_base) report it.
+    if (err instanceof UnsupportedRegexError) throw err
     return false
   }
 }

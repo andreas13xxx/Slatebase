@@ -183,16 +183,66 @@ export function isRegex(value: FormulaValue): value is RegexValue {
 /** Longest regex source a formula may use. */
 const MAX_REGEX_SOURCE = 200
 
-/** Builds a JS RegExp from a regex value; null for an invalid pattern. */
+/** Compiles a regex source + flags; throws for a pattern it cannot compile. */
+export type RegexFactory = (source: string, flags: string) => RegExp
+
+/**
+ * Thrown by a regex factory for a pattern that is valid JavaScript but that its engine cannot run
+ * (RE2 on the server: lookahead/lookbehind, backreferences). Unlike an invalid pattern, which
+ * silently becomes "no match", this one surfaces: as the formula's error value, and out of
+ * `evaluateCondition` so `query_base` can report it.
+ */
+export class UnsupportedRegexError extends Error {}
+
+const nativeRegexFactory: RegexFactory = (source, flags) => new RegExp(source, flags)
+let regexFactory: RegexFactory = nativeRegexFactory
+
+/** Most compiled regexes kept; a base uses a handful, so this only caps a hostile one. */
+const REGEX_CACHE_MAX = 256
+/** source + '/' + flags -> compiled regex, or null for an invalid pattern. */
+const regexCache = new Map<string, RegExp | null>()
+
+/**
+ * Replaces the engine `toRegExp` compiles with. The backend installs RE2 (linear time, so a
+ * `.base` regex cannot stall the server); the browser keeps the native default. Clears the cache.
+ */
+export function setRegexFactory(factory: RegexFactory | null): void {
+  regexFactory = factory ?? nativeRegexFactory
+  regexCache.clear()
+}
+
+/** Number of cached compiled regexes (for tests). */
+export function regexCacheSize(): number {
+  return regexCache.size
+}
+
+/**
+ * Builds a regex from a regex value; null for an invalid or over-long pattern. Throws
+ * `UnsupportedRegexError` when the installed engine rejects a pattern JavaScript accepts.
+ */
 export function toRegExp(value: RegexValue, extraFlags = ''): RegExp | null {
-  // A base is evaluated server-side too (MCP `query_base`): keep patterns short so a
-  // pasted pathological one cannot be arbitrarily large. Backtracking cost is not bounded.
+  // Server-side (MCP `query_base`) the backend installs RE2, so matching time is linear; the
+  // length cap keeps a pasted pattern small. The native browser engine has no such bound.
   if (value.source.length > MAX_REGEX_SOURCE) return null
-  try {
-    return new RegExp(value.source, [...new Set(value.flags + extraFlags)].join(''))
-  } catch {
-    return null
+  const flags = [...new Set(value.flags + extraFlags)].join('')
+  const key = value.source + '/' + flags
+  // Compiled once per pattern, not once per row: RE2's native memory is invisible to V8's GC,
+  // so thousands of throw-away compilations would grow the process (node-re2 issue #294).
+  let re = regexCache.get(key)
+  if (re === undefined) {
+    try {
+      re = regexFactory(value.source, flags)
+    } catch (err) {
+      if (err instanceof UnsupportedRegexError) throw err
+      re = null
+    }
+    // shortcut: drop-oldest, not LRU; fine while a base holds far fewer than 256 patterns.
+    if (regexCache.size >= REGEX_CACHE_MAX) regexCache.delete(regexCache.keys().next().value as string)
+    regexCache.set(key, re)
   }
+  // A shared `g`/`y` regex carries lastIndex from its last use; start every use at 0.
+  if (re) re.lastIndex = 0
+  return re
 }
 
 /** A bare calendar date `YYYY-MM-DD` with no time component. */
