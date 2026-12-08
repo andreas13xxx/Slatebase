@@ -576,6 +576,8 @@ levels as the REST method defaults. No MCP tool needs **owner**. Details: `MCP.m
 | `list_vaults` | — | `getVaultList(userId)` returns only the user's accessible vaults |
 | `get_vault_structure`, `search_vault`, `read_file`, `query_base` | read | `checkReadAccess` |
 | `write_file`, `create_directory`, `delete_file`, `move_file`, `rename_file` | write | OAuth scope `mcp:write` first (`writeScopeError`), then `checkWriteAccess` |
+| Resource `resources/list` | — | `getVaultList(userId)`, user from the session context (works since #521) |
+| Resource `resources/read` (`vault://…`) | read | `checkReadAccess` |
 
 ## Routes outside the vault middleware (2026-11-08)
 

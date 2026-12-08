@@ -120,7 +120,7 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 
 ## Available Resources
 
-> ⚠️ **Known limitation:** the resources below are registered, but `resources/list` and `resources/read` currently always fail with `Access denied: no authenticated user`. The resource handlers read the user from the SDK's `authInfo`, which the transport does not fill in (the tools get the user from the session context instead). This is fail-closed, not a security gap. Use the tools (`get_vault_structure`, `read_file`) instead until it is fixed.
+`resources/list` lists the vaults the token's user can access; `resources/read` checks read access per vault, like the tools. The user comes from the session, the same as for the tools.
 
 | URI Pattern | Description |
 |-------------|-------------|
@@ -141,7 +141,7 @@ Pass `encoding: "base64"` to force the base64 form for any file, including text 
 |----------|---------|-------------|
 | `SLATEBASE_FEATURE_MCP` | `true` | Enable/disable the MCP server (overrides the `mcp` feature toggle) |
 | `SLATEBASE_MCP_MAX_FILE_SIZE` | `16777216` | Max file size for MCP reads and writes (16 MB) — overrides `mcp.maxFileSize` in the config file |
-| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max HTTP requests per minute per token — overrides `mcp.rateLimit` (an OAuth connection counts as one token). Counted per HTTP request, not per tool call: a JSON-RPC batch of up to 100 messages counts once |
+| `SLATEBASE_MCP_RATE_LIMIT` | `60` | Max requests per minute per token — overrides `mcp.rateLimit` (an OAuth connection counts as one token). Every message of a JSON-RPC batch counts as one request, so a batch of 5 messages uses 5 |
 | `SLATEBASE_FEATURE_MCP_OAUTH` | `true` | Enable/disable OAuth for MCP (`mcp-oauth` toggle, hot). Needs the public address set by the admin |
 
 Both limits can also be set in the config file without environment variables:
@@ -155,13 +155,22 @@ Both limits can also be set in the config file without environment variables:
 }
 ```
 
+### Transport limits
+
+- **Request body:** at most `ceil(maxFileSize × 4/3) + 1 MB` (≈ 22.3 MB with the 16 MB default), so a base64-encoded `write_file` of a file at the size limit still fits. A larger body is refused with HTTP 413 (`PAYLOAD_TOO_LARGE`) before it is parsed; the check uses `Content-Length` first and also counts while reading, so chunked uploads are cut off too. Text with very many JSON escapes (`\n`, `\uXXXX`) can exceed the 4/3 estimate and hit 413 a bit below `maxFileSize`.
+- **Sessions:** at most 10 open sessions per token (an OAuth connection counts as one token). A new session beyond that closes the least recently used session of the same token; sessions of other tokens are never touched.
+- **Idle timeout:** a session without any request for 30 minutes is closed (checked once a minute). An open SSE stream (`GET /mcp`) does not count as activity, so a stream on an otherwise idle session ends after 30 minutes as well. Sessions of a revoked or expired token, or of an OAuth connection while OAuth is off or has no valid public address, are closed by the same check.
+- **Unknown session:** a request with an `mcp-session-id` the server does not know (closed, timed out, or lost in a server restart) gets HTTP 404 (`Session not found`). Per the MCP spec the client must then start a new session with `initialize`. A client that does not do this stops working after 30 minutes without a request or after a server restart.
+
 MCP is controlled by the `mcp` feature toggle, a `cold` toggle (requires a server restart to take effect). Set `SLATEBASE_FEATURE_MCP=false` to completely disable the MCP server (no routes registered, `.well-known/mcp.json` returns 404).
 
 ## Security
 
 - Tokens are stored as **SHA-256 hashes** — the raw value is never persisted
 - Each token is scoped to the creating user's vault permissions (read-only shares = read-only MCP access)
-- **Rate limiting** per token and HTTP request (HTTP 429 with `Retry-After` header); a JSON-RPC batch (up to 100 messages) counts as one request
+- **Rate limiting** per token (HTTP 429 with `Retry-After` header); every message of a JSON-RPC batch counts as one request
+- **Request size, session count and idle time are capped** — see [Transport limits](#transport-limits)
+- **Error texts carry no server paths:** a failed filesystem step is reported as `Storage error: <action> (<code>)`, e.g. `(EISDIR)`; the full message with the absolute path goes to the server log only (same for the REST API)
 - **Audit trail:** token management (create, revoke, remove) and OAuth events are written to the audit log. Individual tool calls and failed token authentications are not audited — they appear only in the server log (Pino)
 - Path traversal protection on all file operations
 - Write tools check `checkWriteAccess()` — read-only shares cannot write via MCP
