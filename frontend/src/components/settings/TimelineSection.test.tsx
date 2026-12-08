@@ -165,6 +165,13 @@ describe('TimelineSection', () => {
     const api = createApi()
     api.getTimelineConfig.mockResolvedValue({ targetFolder: 'Timeline', geocoder: 'osm' as never, routes: false, googleKeySet: false } as never)
     renderSection(api)
+    // Once started, the server reports the run on every poll too; an "idle" answer
+    // here would race the start response and hide the progress line.
+    api.startTimelineNaming.mockImplementation(async () => {
+      const status = { state: 'running' as const, done: 1, total: 5, failed: 0, filesChanged: 0 }
+      api.getTimelineNaming.mockResolvedValue(status as never)
+      return status
+    })
     fireEvent.click(await screen.findByRole('button', { name: 'Fehlende Namen jetzt ergänzen' }))
     await waitFor(() => expect(api.startTimelineNaming).toHaveBeenCalledWith('v1'))
     expect(await screen.findByText('Namen werden ergänzt: 1 von 5')).toBeInTheDocument()
