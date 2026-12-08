@@ -121,6 +121,7 @@ export function CalendarSection() {
       </div>
 
       <OAuthAppSettings
+        key={vaultId}
         idPrefix="calendar-oauth"
         providerLabels={{ google: t('mailOAuth.providerGoogle') }}
         apps={apps?.providers ?? null}

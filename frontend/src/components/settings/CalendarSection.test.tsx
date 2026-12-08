@@ -69,6 +69,23 @@ describe('CalendarSection', () => {
     expect(await screen.findByText('Gespeichert.')).toBeInTheDocument()
   })
 
+  it('drops a typed but unsaved secret when the vault changes', async () => {
+    function Switcher() {
+      const { dispatch } = useAppContext()
+      return <button onClick={() => { dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'A' }, { id: 'v2', name: 'B' }] }); dispatch({ type: 'VAULT_SELECTED', payload: 'v2' }) }}>switch</button>
+    }
+    render(
+      <AppProvider apiClient={createApi() as unknown as IApiClient}>
+        <VaultSeeder />
+        <Switcher />
+        <CalendarSection />
+      </AppProvider>,
+    )
+    fireEvent.change(await screen.findByLabelText('Client-Secret'), { target: { value: 'typed-for-v1' } })
+    fireEvent.click(screen.getByText('switch'))
+    await waitFor(() => expect(screen.getByLabelText('Client-Secret')).toHaveValue(''))
+  })
+
   it('names the missing public base address', async () => {
     renderSection(createApi({ getCalendarOAuthApps: vi.fn(async () => ({ providers: [APP], redirectUri: null })) }))
     expect(await screen.findByText(/noch keine .{0,3}ffentliche Basis-Adresse/)).toBeInTheDocument()

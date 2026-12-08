@@ -644,6 +644,7 @@ export function MailImportSection() {
       {apps !== null && (
         <SettingSection title={t('oauthApp.sectionTitle')}>
           <OAuthAppSettings
+            key={vaultId}
             idPrefix="mail-oauth"
             providerLabels={{ google: t('mailOAuth.providerGoogle'), microsoft: t('mailOAuth.providerMicrosoft') }}
             apps={apps.providers}
