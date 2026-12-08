@@ -44,7 +44,7 @@ describe('renderDiagram (Pele)', () => {
     )
     expect(result.status).toBe('rendered')
     const hrefs = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))
-    expect(hrefs.some((h) => h?.startsWith('javascript:'))).toBe(false)
+    expect(hrefs.every((h) => !h || /^(https?|mailto|obsidian):/.test(h))).toBe(true)
     expect(hrefs).toContain('obsidian://open?vault=v&file=Note.md')
   }, 60000)
 
@@ -71,7 +71,7 @@ describe('sanitizeDiagramSvg', () => {
     expect(box.querySelector('svg')?.getAttribute('role')).toBe('img')
     const hrefs = [...box.querySelectorAll('a')].map((a) => a.getAttribute('href'))
     expect(hrefs).toContain('obsidian://open?vault=v')
-    expect(hrefs.some((h) => h?.startsWith('javascript:'))).toBe(false)
+    expect(hrefs.every((h) => !h || /^(https?|mailto|obsidian):/.test(h))).toBe(true)
   })
 
   it('allows only http, https, mailto and obsidian', () => {
