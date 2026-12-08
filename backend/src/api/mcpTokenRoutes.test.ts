@@ -33,6 +33,7 @@ function createMockTokenService(overrides: Partial<IMcpTokenService> = {}): IMcp
     invalidateAllForUser: async () => {},
     purgeInvalid: async () => 0,
     removeInvalidToken: async () => {},
+    isTokenActive: async () => true,
     recordUsage: () => {},
     ...overrides,
   }

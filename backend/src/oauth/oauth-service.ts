@@ -79,6 +79,8 @@ export interface IOAuthService {
   refresh(body: TokenBody, ip?: string): Promise<OAuthTokenResponse>
   revokeToken(rawToken: string, clientId?: string): Promise<void>
   validateAccessToken(rawToken: string): Promise<McpTokenContext>
+  /** True while the grant exists, is not revoked and its refresh token has not expired. */
+  isGrantActive(grantId: string): boolean
   listGrantsForUser(userId: string): OAuthGrantInfo[]
   revokeGrantForUser(userId: string, grantId: string, ip?: string): Promise<boolean>
   revokeAllForUser(userId: string): Promise<number>
@@ -366,6 +368,11 @@ export class OAuthService implements IOAuthService {
     const client = this.store.getClient(grant.clientId)
     this.recordUsage(grant.grantId, nowMs)
     return { userId: grant.userId, tokenId: grant.grantId, tokenName: client?.name ?? 'OAuth app', scope: grant.scope }
+  }
+
+  isGrantActive(grantId: string): boolean {
+    const grant = this.store.getGrant(grantId)
+    return grant !== undefined && this.isActive(grant)
   }
 
   // ─── Grants ────────────────────────────────────────────────────────────────

@@ -966,6 +966,23 @@ describe('VaultService', () => {
       await fs.rm(tmpDir, { recursive: true, force: true })
     })
 
+    it('reports a failed write with the error code only, never the absolute server path', async () => {
+      const tmpDir = path.join(process.env['TEMP'] || '/tmp', `slatebase-storage-error-test-${Date.now()}`)
+      const vaultDir = path.join(tmpDir, 'vault')
+      // A directory where the file should go makes the final rename fail (EISDIR and the like).
+      await fs.mkdir(path.join(vaultDir, 'taken.md'), { recursive: true })
+
+      const vault = createMockVault('abc123def456', 'Test Vault', vaultDir)
+      const service = new VaultService(createMockVaultManager([vault]), createMockVaultReader(), createMockConfigService(), createMockLogger())
+
+      const error = await service.saveFile('abc123def456', 'taken.md', '# x').catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(StorageError)
+      expect((error as Error).message).toMatch(/^Failed to write file \(E[A-Z]+\)$/)
+      expect((error as Error).message).not.toContain(tmpDir)
+
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    })
+
     it('writes Buffer content byte-for-byte (binary files via MCP write_file)', async () => {
       const tmpDir = path.join(process.env['TEMP'] || '/tmp', `slatebase-binary-test-${Date.now()}`)
       const vaultDir = path.join(tmpDir, 'vault')

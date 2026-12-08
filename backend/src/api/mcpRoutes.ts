@@ -52,7 +52,21 @@ export interface McpRouteDependencies {
    * Use `mcpBodyLimit(maxFileSize)` so a base64 `write_file` of the largest file still fits.
    */
   maxBodyBytes: number
+  /**
+   * Whether the token behind a session is still valid (not revoked, not expired). The periodic
+   * sweep closes the sessions of a token that fails it. Without it only idle sessions are swept.
+   */
+  isTokenActive?: (context: McpTokenContext) => Promise<boolean>
+  /** Clock for session idle tracking (tests pass a fake one). Default: `Date.now`. */
+  now?: () => number
 }
+
+/** Open sessions one token may hold; a new session closes the least recently used one. */
+export const MAX_SESSIONS_PER_TOKEN = 10
+/** A session without any request for this long is closed (the client re-initializes on 404). */
+export const SESSION_IDLE_MS = 30 * 60_000
+/** How often idle sessions and sessions of revoked tokens are swept. */
+const SESSION_SWEEP_INTERVAL_MS = 60_000
 
 /** Room for the JSON-RPC envelope and the other tool arguments next to the file content. */
 const BODY_OVERHEAD_BYTES = 1024 * 1024
@@ -74,8 +88,14 @@ export const OAUTH_ACCESS_TOKEN_PREFIX = 'slo_'
 
 // ─── Raw HTTP Handler (bypasses Hono to avoid double-response) ───────────────
 
-/** Raw Node.js HTTP handler type for MCP transport. */
-export type McpHttpHandler = (req: IncomingMessage, res: ServerResponse) => Promise<void>
+/** Raw Node.js HTTP handler for the MCP transport, plus control over its open sessions. */
+export interface McpHttpHandler {
+  (req: IncomingMessage, res: ServerResponse): Promise<void>
+  /** Closes idle sessions and those whose token is no longer active. Runs every minute on its own. */
+  sweepSessions(): Promise<void>
+  /** Stops the sweep timer and closes every open session (server shutdown). */
+  destroy(): void
+}
 
 /**
  * Creates a raw Node.js HTTP request handler for the MCP transport endpoint.
@@ -86,14 +106,72 @@ export type McpHttpHandler = (req: IncomingMessage, res: ServerResponse) => Prom
  * @param deps - Dependencies for the MCP transport handler.
  * @returns A raw HTTP handler function, or null if MCP is disabled.
  */
-export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthenticated?: (userId: string) => void }): McpHttpHandler | null {
-  const { tokenService, rateLimiter, serverFactory, logger, onAuthenticated, allowedOrigins, validateOAuthToken, getResourceMetadataUrl, maxBodyBytes } = deps
+export function createMcpHttpHandler(deps: McpRouteDependencies): McpHttpHandler | null {
+  const { tokenService, rateLimiter, serverFactory, logger, allowedOrigins, validateOAuthToken, getResourceMetadataUrl, maxBodyBytes, isTokenActive } = deps
+  const now = deps.now ?? Date.now
 
   /** In-memory map of active sessions for this handler. */
   const httpSessions = new Map<string, {
     transport: StreamableHTTPServerTransport
     tokenContext: McpTokenContext
+    /** Time of the last request on this session, for the idle timeout and the per-token cap. */
+    lastActivity: number
   }>()
+
+  /** Drops a session from the map and closes its transport (and with it the McpServer). */
+  function closeSession(sessionId: string, reason: string): void {
+    const session = httpSessions.get(sessionId)
+    if (session === undefined) return
+    httpSessions.delete(sessionId)
+    logger.info('MCP session closed by server', { sessionId, tokenId: session.tokenContext.tokenId, reason })
+    session.transport.close().catch((err: unknown) => {
+      logger.warn('MCP session close failed', { sessionId, error: err instanceof Error ? err.message : String(err) })
+    })
+  }
+
+  /** Closes the least recently used sessions of a token until one more fits under the cap. */
+  function makeRoomForSession(tokenId: string): void {
+    const own = [...httpSessions.entries()]
+      .filter(([, s]) => s.tokenContext.tokenId === tokenId)
+      .sort((a, b) => a[1].lastActivity - b[1].lastActivity)
+    for (const [sid] of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_TOKEN + 1))) {
+      closeSession(sid, 'session limit per token reached')
+    }
+  }
+
+  async function sweepSessions(): Promise<void> {
+    const cutoff = now() - SESSION_IDLE_MS
+    const activeByToken = new Map<string, boolean>()
+    for (const [sid, session] of [...httpSessions]) {
+      if (session.lastActivity < cutoff) {
+        closeSession(sid, 'idle')
+        continue
+      }
+      if (isTokenActive === undefined) continue
+      const { tokenId } = session.tokenContext
+      let active = activeByToken.get(tokenId)
+      if (active === undefined) {
+        try {
+          active = await isTokenActive(session.tokenContext)
+        } catch (err) {
+          // Keep the session on a failed lookup; every request re-authenticates anyway.
+          logger.warn('MCP session token check failed', { tokenId, error: err instanceof Error ? err.message : String(err) })
+          active = true
+        }
+        activeByToken.set(tokenId, active)
+      }
+      if (!active) closeSession(sid, 'token revoked or expired')
+    }
+  }
+
+  const sweepTimer = setInterval(() => { void sweepSessions() }, SESSION_SWEEP_INTERVAL_MS)
+  sweepTimer.unref?.()
+
+  /** Answers 404 for an unknown session ID, which tells MCP clients to start a new session. */
+  function sendSessionNotFound(res: ServerResponse): void {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null }))
+  }
 
   function extractToken(req: IncomingMessage): string | null {
     const authHeader = req.headers['authorization']
@@ -151,6 +229,21 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
       res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(retryAfter) })
       res.end(JSON.stringify({ code: 'RATE_LIMITED', message: `Rate limit exceeded. Retry after ${retryAfter}s`, timestamp: new Date().toISOString() }))
       return false
+    }
+    return true
+  }
+
+  /**
+   * Counts every further message of a JSON-RPC batch as one more request: the HTTP request
+   * itself was already counted once, so a batch cannot multiply the per-token limit.
+   *
+   * @returns false after a 429 was sent.
+   */
+  function chargeBatch(tokenId: string, body: unknown, res: ServerResponse): boolean {
+    const extra = Array.isArray(body) ? body.length - 1 : 0
+    for (let i = 0; i < extra; i++) {
+      if (!checkRate(tokenId, res)) return false
+      rateLimiter.recordRequest(tokenId)
     }
     return true
   }
@@ -221,7 +314,7 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     res.setHeader('Access-Control-Max-Age', '86400')
   }
 
-  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET'
     setCorsHeaders(req, res)
 
@@ -235,11 +328,6 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     const tokenContext = await authenticate(req, res)
     if (tokenContext === null) return
 
-    // Notify caller of authenticated userId (for tool handler context)
-    if (onAuthenticated) {
-      onAuthenticated(tokenContext.userId)
-    }
-
     // Rate limit
     if (!checkRate(tokenContext.tokenId, res)) return
     rateLimiter.recordRequest(tokenContext.tokenId)
@@ -249,7 +337,12 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
       // Check if this is a request for an existing session
       const sessionId = req.headers['mcp-session-id'] as string | undefined
 
-      if (sessionId && httpSessions.has(sessionId)) {
+      if (sessionId && !httpSessions.has(sessionId)) {
+        sendSessionNotFound(res)
+        return
+      }
+
+      if (sessionId) {
         // Forward to existing session's transport
         const session = httpSessions.get(sessionId)!
         if (session.tokenContext.tokenId !== tokenContext.tokenId) {
@@ -257,6 +350,7 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
           res.end(JSON.stringify({ code: 'FORBIDDEN', message: 'Session does not belong to this token', timestamp: new Date().toISOString() }))
           return
         }
+        session.lastActivity = now()
 
         logger.info('MCP request (existing session)', { userId: tokenContext.userId, tokenId: tokenContext.tokenId, tokenName: tokenContext.tokenName, sessionId })
 
@@ -264,6 +358,7 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
         const parsed = await readBody(req, res)
         if (parsed === null) return
         const body = parsed.body
+        if (!chargeBatch(tokenContext.tokenId, body, res)) return
 
         try {
           await session.transport.handleRequest(req, res, body)
@@ -284,13 +379,15 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
       const parsed = await readBody(req, res)
       if (parsed === null) return
       const body = parsed.body
+      if (!chargeBatch(tokenContext.tokenId, body, res)) return
 
       // Create transport + server
       try {
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sessionId: string) => {
-            httpSessions.set(sessionId, { transport, tokenContext })
+            makeRoomForSession(tokenContext.tokenId)
+            httpSessions.set(sessionId, { transport, tokenContext, lastActivity: now() })
             logger.debug('MCP session initialized', { sessionId, userId: tokenContext.userId })
           },
         })
@@ -320,17 +417,22 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     } else if (method === 'GET') {
       // SSE stream for existing session
       const sessionId = req.headers['mcp-session-id'] as string | undefined
-      if (!sessionId || !httpSessions.has(sessionId)) {
+      if (!sessionId) {
         res.writeHead(400, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Invalid or missing session ID' }, id: null }))
         return
       }
-      const session = httpSessions.get(sessionId)!
+      const session = httpSessions.get(sessionId)
+      if (session === undefined) {
+        sendSessionNotFound(res)
+        return
+      }
       if (session.tokenContext.tokenId !== tokenContext.tokenId) {
         res.writeHead(403, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ code: 'FORBIDDEN', message: 'Session does not belong to this token', timestamp: new Date().toISOString() }))
         return
       }
+      session.lastActivity = now()
       try {
         await session.transport.handleRequest(req, res)
       } catch (err) {
@@ -343,17 +445,22 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
     } else if (method === 'DELETE') {
       // Session termination
       const sessionId = req.headers['mcp-session-id'] as string | undefined
-      if (!sessionId || !httpSessions.has(sessionId)) {
+      if (!sessionId) {
         res.writeHead(400, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Invalid or missing session ID' }, id: null }))
         return
       }
-      const session = httpSessions.get(sessionId)!
+      const session = httpSessions.get(sessionId)
+      if (session === undefined) {
+        sendSessionNotFound(res)
+        return
+      }
       if (session.tokenContext.tokenId !== tokenContext.tokenId) {
         res.writeHead(403, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ code: 'FORBIDDEN', message: 'Session does not belong to this token', timestamp: new Date().toISOString() }))
         return
       }
+      session.lastActivity = now()
       logger.info('MCP session termination', { sessionId, userId: tokenContext.userId })
       try {
         await session.transport.handleRequest(req, res)
@@ -369,4 +476,12 @@ export function createMcpHttpHandler(deps: McpRouteDependencies & { onAuthentica
       res.end(JSON.stringify({ code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed', timestamp: new Date().toISOString() }))
     }
   }
+
+  return Object.assign(handler, {
+    sweepSessions,
+    destroy: (): void => {
+      clearInterval(sweepTimer)
+      for (const sid of [...httpSessions.keys()]) closeSession(sid, 'server shutdown')
+    },
+  })
 }

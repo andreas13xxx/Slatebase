@@ -382,9 +382,8 @@ if (featureToggleService.isEnabled('mcp')) {
     mcpConfig,
   })
 
-  // getUserId is set per-request by the transport layer via authInfo.extra.userId
-  // Tool handlers use a mutable reference that gets updated per-request
-  let currentUserId = ''
+  // The user (and OAuth scope) of a session is bound per server in createServer(tokenContext);
+  // there is no process-wide user.
   const mcpServerFactory = new McpServerFactory({
     handlers: mcpHandlers,
     toolHandlerDeps: {
@@ -392,7 +391,6 @@ if (featureToggleService.isEnabled('mcp')) {
       vaultAccessControl,
       logger,
       mcpConfig,
-      getUserId: () => currentUserId,
       // Closure: linkIndexCache is declared further down, like linkMigrationService below.
       linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
       // Closure, not a direct reference: linkMigrationService is a `const`
@@ -457,7 +455,11 @@ if (featureToggleService.isEnabled('mcp')) {
     logger,
     allowedOrigins: serverConfig.allowedOrigins,
     maxBodyBytes: mcpBodyLimit(mcpConfig.maxFileSize),
-    onAuthenticated: (userId: string) => { currentUserId = userId },
+    // Sessions of a revoked/expired token (or of an OAuth grant while OAuth is off) are closed by
+    // the transport's periodic sweep. Manual tokens carry no scope, OAuth grants always do.
+    isTokenActive: async (context) => context.scope === undefined
+      ? mcpTokenService!.isTokenActive(context.tokenId)
+      : (await getOAuthUrls()) !== null && oauthService!.isGrantActive(context.tokenId),
     // Grants only count while OAuth is usable: with the feature off or no valid issuer an access
     // token is refused at once, even if revoking the grants failed or is still running.
     validateOAuthToken: async (rawToken: string) => {
@@ -1656,6 +1658,7 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
   replayBuffer.destroy()
   chatRateLimiter.destroy()
   mcpRateLimiter?.destroy()
+  mcpHttpHandler?.destroy()
   proxyRateLimiter.destroy()
   writeRateLimit.destroy()
 

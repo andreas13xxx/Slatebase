@@ -43,6 +43,9 @@ export interface IMcpTokenService {
 
   /** Update lastUsedAt timestamp for a token (fire-and-forget). */
   recordUsage(tokenId: string): void
+
+  /** True while the token exists and is neither revoked nor expired (used to sweep open MCP sessions). */
+  isTokenActive(tokenId: string): Promise<boolean>
 }
 
 // ─── Implementation ──────────────────────────────────────────────────────────
@@ -361,6 +364,16 @@ export class McpTokenService implements IMcpTokenService {
    */
   recordUsage(tokenId: string): void {
     void this.updateLastUsedAt(tokenId)
+  }
+
+  /**
+   * Whether a token can still authenticate: it exists and is neither revoked nor expired.
+   *
+   * @param tokenId - The ID of the token to check.
+   */
+  async isTokenActive(tokenId: string): Promise<boolean> {
+    const record = await this.tokenStore.findById(tokenId)
+    return record !== null && !isInvalidRecord(record)
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import { McpServerFactory } from './server-factory.js'
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger
 
 describe('McpServerFactory.createServer(context)', () => {
-  it('gives each server its own user and scope, and leaves the default intact', () => {
+  it('gives each server its own user and scope', () => {
     registered.length = 0
     const factory = new McpServerFactory({
       handlers: { register: vi.fn() } as never,
@@ -29,18 +29,15 @@ describe('McpServerFactory.createServer(context)', () => {
         vaultAccessControl: {} as never,
         logger,
         mcpConfig: {} as McpConfig,
-        getUserId: () => 'global-default',
       },
       logger,
     })
 
     factory.createServer({ userId: 'alice', tokenId: 'g1', tokenName: 'Claude', scope: ['mcp:read'] })
     factory.createServer({ userId: 'bob', tokenId: 't2', tokenName: 'manual' })
-    factory.createServer()
 
-    expect(registered.map((d) => d.getUserId())).toEqual(['alice', 'bob', 'global-default'])
+    expect(registered.map((d) => d.getUserId())).toEqual(['alice', 'bob'])
     expect(registered[0]!.getScope?.()).toEqual(['mcp:read'])
     expect(registered[1]!.getScope?.()).toBeUndefined()
-    expect(registered[2]!.getScope).toBeUndefined()
   })
 })
