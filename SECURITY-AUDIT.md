@@ -249,8 +249,10 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
   start, so there is no silent fallback to the backtracking engine. Compiled patterns are cached
   (256 entries), because RE2's native memory is invisible to V8's GC. RE2 has no lookahead,
   lookbehind or backreferences; such a pattern makes `query_base` return an error instead of
-  matching nothing. The browser keeps the native engine (same rows, but a hostile `.base` can still
-  freeze the reader's own tab — not the server).
+  matching nothing — also when the pattern sits in a formula the filter reads. The browser keeps
+  the native engine: the same rows for common patterns (RE2 differs in edge cases — Unicode `\s`,
+  case folding, astral characters without `u`), but a hostile `.base` can still freeze the
+  reader's own tab — not the server.
 
 ---
 

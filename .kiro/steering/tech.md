@@ -93,6 +93,7 @@ Threshold rules live in `quality.md`.
 | pino | Structured logging |
 | tsx | Dev server |
 | argon2 | Password hashing (argon2id) |
+| re2 | Linear-time regex engine for `.base` regex literals in MCP `query_base` (ReDoS fix, `mcp/regex-engine.ts`). Native addon that **needs a prebuilt binary**: published for Node 22/24/26 (ABI 127/137/147) on linux glibc+musl, macOS and Windows (x64/arm64). Its source build fallback is broken on purpose by the `tar` override (`^8.1.5`, set because `re2 → node-gyp` pulls a `tar` 7 with high advisories; node-gyp 13 wants `tar ^7`) — so Node 23/25 or a platform without prebuild fails `npm ci`. Remove the override once node-gyp accepts tar 8. The Docker build stage checks that `re2` and `argon2` load |
 | adm-zip | ZIP extraction (plugin upload) |
 | imapflow | IMAP client (mail-import) |
 | nodemailer | SMTP delivery of confirmation and password-reset mails (account/) |

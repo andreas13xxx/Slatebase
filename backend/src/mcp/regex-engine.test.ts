@@ -56,4 +56,10 @@ describe('RE2 regex engine for .base formulas', () => {
     expect(() => re2RegexFactory('(', '')).toThrow()
     expect(() => re2RegexFactory('(', '')).not.toThrow(UnsupportedRegexError)
   })
+
+  it('rejects a flag JavaScript does not know, like the browser (RE2 alone accepts /a/x)', () => {
+    expect(() => re2RegexFactory('a', 'x')).toThrow(SyntaxError)
+    installRe2RegexEngine()
+    expect(ev('/a/x.matches("a")')).toEqual({ ok: true, value: false })
+  })
 })

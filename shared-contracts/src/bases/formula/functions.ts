@@ -199,8 +199,8 @@ let regexFactory: RegexFactory = nativeRegexFactory
 
 /** Most compiled regexes kept; a base uses a handful, so this only caps a hostile one. */
 const REGEX_CACHE_MAX = 256
-/** source + '/' + flags -> compiled regex, or null for an invalid pattern. */
-const regexCache = new Map<string, RegExp | null>()
+/** source + '/' + flags -> compiled regex, null for an invalid pattern, or the unsupported error. */
+const regexCache = new Map<string, RegExp | UnsupportedRegexError | null>()
 
 /**
  * Replaces the engine `toRegExp` compiles with. The backend installs RE2 (linear time, so a
@@ -233,13 +233,14 @@ export function toRegExp(value: RegexValue, extraFlags = ''): RegExp | null {
     try {
       re = regexFactory(value.source, flags)
     } catch (err) {
-      if (err instanceof UnsupportedRegexError) throw err
-      re = null
+      // An unsupported pattern is cached too, so a formula column does not recompile it per row.
+      re = err instanceof UnsupportedRegexError ? err : null
     }
     // shortcut: drop-oldest, not LRU; fine while a base holds far fewer than 256 patterns.
     if (regexCache.size >= REGEX_CACHE_MAX) regexCache.delete(regexCache.keys().next().value as string)
     regexCache.set(key, re)
   }
+  if (re instanceof UnsupportedRegexError) throw re
   // A shared `g`/`y` regex carries lastIndex from its last use; start every use at 0.
   if (re) re.lastIndex = 0
   return re

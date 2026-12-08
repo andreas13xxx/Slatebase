@@ -218,6 +218,15 @@ views:
     expect(first && first.type === 'text' ? first.text : '').toContain('not supported on the server')
   })
 
+  it('reports an unsupported regex reached through a formula the filter reads', async () => {
+    const content = `formulas:\n  la: '/o(?=p)/.matches(status)'\nfilters:\n  and:\n    - formula.la\nviews:\n  - type: table\n`
+    const { call } = await setup({ content })
+    const result = await call({ vaultId: 'v1', path: 'tasks.base' })
+    expect(result.isError).toBe(true)
+    const first = result.content[0]
+    expect(first && first.type === 'text' ? first.text : '').toContain('not supported on the server')
+  })
+
   it('rejects non-.base paths', async () => {
     const { call } = await setup()
     const result = await call({ vaultId: 'v1', path: 'note.md', limit: 100 })
