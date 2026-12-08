@@ -4,7 +4,8 @@
 //  - only talks to an explicit host allowlist, re-checked on every redirect hop (`redirect: 'manual'`),
 //  - stops reading as soon as `maxBytes` is exceeded instead of buffering the whole body first,
 //  - has a timeout and a redirect limit,
-//  - never sends credentials: no Authorization or cookie headers, whatever the caller's environment holds.
+//  - never sends credentials of its own: no Authorization or cookie headers, whatever the caller's environment holds.
+//    A caller that needs a key (an API key header) passes it explicitly in `headers`; such a request never follows a redirect.
 
 /** Why a guarded request failed. A failed request is "unknown", never "empty" — callers must not treat it as 404. */
 export type GuardedFetchErrorKind = 'host-not-allowed' | 'too-many-redirects' | 'too-large' | 'timeout' | 'network'
@@ -37,6 +38,15 @@ export interface GuardedFetchOptions {
   accept?: string
   /** `User-Agent` header value. */
   userAgent?: string
+  /** HTTP method (default `GET`). */
+  method?: 'GET' | 'POST'
+  /** Request body (for `POST`). */
+  body?: string
+  /**
+   * Extra request headers, set by the caller only (for example an API key). With any of these the request
+   * follows no redirect, so a key cannot be handed to another address.
+   */
+  headers?: Readonly<Record<string, string>>
 }
 
 /** Result of a completed request. `body` is empty for non-2xx statuses. */
@@ -97,8 +107,9 @@ async function readLimited(response: Response, url: string, maxBytes: number): P
  */
 export async function guardedFetch(url: string, options: GuardedFetchOptions): Promise<GuardedFetchResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS
-  const headers: Record<string, string> = { 'User-Agent': options.userAgent ?? 'Slatebase/1.0' }
+  const hasCallerHeaders = options.headers !== undefined && Object.keys(options.headers).length > 0
+  const maxRedirects = hasCallerHeaders ? 0 : (options.maxRedirects ?? DEFAULT_MAX_REDIRECTS)
+  const headers: Record<string, string> = { 'User-Agent': options.userAgent ?? 'Slatebase/1.0', ...options.headers }
   if (options.accept) headers['Accept'] = options.accept
 
   const signal = AbortSignal.timeout(timeoutMs)
@@ -107,7 +118,13 @@ export async function guardedFetch(url: string, options: GuardedFetchOptions): P
   for (let hop = 0; ; hop++) {
     let response: Response
     try {
-      response = await fetch(current, { headers, signal, redirect: 'manual' })
+      response = await fetch(current, {
+        method: options.method ?? 'GET',
+        headers,
+        signal,
+        redirect: 'manual',
+        ...(options.body !== undefined ? { body: options.body } : {}),
+      })
     } catch (error: unknown) {
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
         throw new GuardedFetchError('timeout', current)

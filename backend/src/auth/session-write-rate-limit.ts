@@ -111,6 +111,30 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 15 * MINUTE,
   },
   {
+    // Parses up to 50 MB and writes up to hundreds of files.
+    name: 'timeline-import',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/timeline/import$`),
+    limit: 5,
+    windowMs: 10 * MINUTE,
+  },
+  {
+    // Each call may reach a third-party geocoder (a key check, or a run of lookups).
+    name: 'timeline-naming',
+    methods: ['POST', 'PUT', 'DELETE'],
+    pattern: new RegExp(`^${V}/timeline/(?:google-key|names)$`),
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
+  {
+    // Each call asks a third-party geocoder.
+    name: 'timeline-nearby',
+    methods: ['GET'],
+    pattern: new RegExp(`^${V}/timeline/nearby$`),
+    limit: 60,
+    windowMs: MINUTE,
+  },
+  {
     name: 'plugin-theme-install',
     methods: ['POST'],
     pattern: new RegExp(

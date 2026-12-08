@@ -151,7 +151,7 @@ export type ActivityEventType =
   | 'sync.completed'
 
 /** Where a recorded activity originated (mirrors the backend union). A missing origin reads as `web`. */
-export type ActivityOrigin = 'web' | 'mcp' | 'git-sync' | 'mail-import'
+export type ActivityOrigin = 'web' | 'mcp' | 'git-sync' | 'mail-import' | 'timeline'
 
 /** A single activity-timeline event. */
 export interface ActivityEvent {

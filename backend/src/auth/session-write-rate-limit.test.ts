@@ -172,6 +172,10 @@ describe('route table', () => {
       ['import-upload', 'POST', '/api/v1/vaults/v1/import/folder'],
       ['import-upload', 'POST', '/api/v1/vaults/v1/upload'],
       ['generate-ssh-key', 'POST', '/api/v1/vaults/v1/git-sync/generate-ssh-key'],
+      ['timeline-import', 'POST', '/api/v1/vaults/v1/timeline/import'],
+      ['timeline-nearby', 'GET', '/api/v1/vaults/v1/timeline/nearby'],
+      ['timeline-naming', 'PUT', '/api/v1/vaults/v1/timeline/google-key'],
+      ['timeline-naming', 'POST', '/api/v1/vaults/v1/timeline/names'],
     ]
     for (const [name, method, path] of samples) {
       const rule = EXPENSIVE_ROUTE_RULES.find((r) => r.name === name)

@@ -327,6 +327,102 @@ export function storeThemeScreenshotUrl(repo: string): string {
 export type GitAuthMethod = 'https-token' | 'ssh-key'
 
 /** A single Git remote configured for a vault (credential is write-only, never returned). */
+/** A point on the map. */
+export interface TimelinePointInfo {
+  lat: number
+  lon: number
+}
+
+/** Means of transport of a timeline trip. */
+export type TimelineModeId = 'car' | 'walk' | 'bike' | 'train' | 'bus' | 'plane' | 'metro' | 'tram' | 'ferry' | 'moto' | 'other'
+
+/** One row of a timeline day. `key` names it (kind and start to the minute). */
+export interface TimelineEntryInfo {
+  key: string
+  kind: 'visit' | 'trip'
+  startTime: string
+  endTime: string
+  endNextDay: boolean
+  name: string
+  semantic: 'home' | 'work' | 'other' | null
+  point: TimelinePointInfo | null
+  mode: TimelineModeId | null
+  distanceM: number | null
+  from: TimelinePointInfo | null
+  to: TimelinePointInfo | null
+  edited: boolean
+}
+
+/** A timeline day. `etag` is the version of its file; a change must name it. */
+export interface TimelineDayInfo {
+  date: string
+  exists: boolean
+  etag: string
+  entries: TimelineEntryInfo[]
+}
+
+/** A place a person can pick. */
+export interface TimelinePlaceChoiceInfo {
+  label: string
+  name: string
+  point: TimelinePointInfo
+}
+
+/** An entry typed by hand. */
+export interface TimelineNewEntryInfo {
+  kind: 'visit' | 'trip'
+  startTime: string
+  endTime: string
+  endNextDay?: boolean
+  name?: string
+  point?: TimelinePointInfo
+  mode?: TimelineModeId
+  from?: TimelinePointInfo
+  to?: TimelinePointInfo
+  distanceM?: number
+}
+
+/** A change to one entry: a stay's name and place, or a trip's means of transport. */
+export interface TimelineEntryPatchInfo {
+  name?: string
+  point?: TimelinePointInfo
+  mode?: TimelineModeId
+}
+
+/** Timeline settings of a vault. */
+export interface TimelineConfigInfo {
+  targetFolder: string
+  geocoder: 'none' | 'osm' | 'google'
+  routes: boolean
+  /** Whether a Google Places key is stored. The key itself never comes back. */
+  googleKeySet: boolean
+}
+
+/** Progress of naming the places of a vault. */
+export interface TimelineNamingStatus {
+  state: 'idle' | 'running' | 'done' | 'error'
+  done: number
+  total: number
+  failed: number
+  filesChanged: number
+  error?: string
+}
+
+/** Outcome of a timeline import. */
+export interface TimelineImportResultInfo {
+  daysCreated: number
+  daysUpdated: number
+  daysUnchanged: number
+  daysSkipped: Array<{ date: string; reason: string }>
+  entriesAdded: number
+  entriesSkipped: number
+  rowsInvalid: Array<{ row: number; reason: string }>
+  rowsInvalidTotal: number
+  rowsIgnored: number
+  /** Why the overview was not written (e.g. a note of the user's own is there). */
+  overviewSkipped?: string
+}
+
 export interface GitSyncRemoteInfo {
   id: string
   vaultId: string
@@ -1212,6 +1308,34 @@ export interface IApiClient {
   /** Merge a partial change into the current user's settings for one vault. */
   saveVaultSettings(vaultId: string, patch: UserVaultSettingsPatch): Promise<{ settings: UserVaultSettings }>
 
+  // --- Timeline methods ---
+  /** Timeline settings of a vault. */
+  getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo>
+  /** Change timeline settings (owner); returns the new settings. */
+  saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo>
+  /** Check a Google Places key and store it encrypted (owner). */
+  saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo>
+  /** Remove the stored Google Places key (owner). */
+  removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo>
+  /** Progress of naming places. */
+  getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
+  /** Start naming the unnamed places in the background. */
+  startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
+  /** Dates that have a timeline file, oldest first. */
+  listTimelineDays(vaultId: string): Promise<string[]>
+  /** One day of the timeline as rows. */
+  getTimelineDay(vaultId: string, date: string): Promise<TimelineDayInfo>
+  /** Change one row. Refused with a conflict if the day changed since `etag`. */
+  patchTimelineEntry(vaultId: string, date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo>
+  /** Delete one row; an import does not bring it back. */
+  deleteTimelineEntry(vaultId: string, date: string, key: string, etag: string): Promise<TimelineDayInfo>
+  /** Add a row typed by hand. */
+  addTimelineEntry(vaultId: string, date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo>
+  /** Places near a point (needs a place-name service). */
+  searchTimelinePlaces(vaultId: string, point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]>
+  /** Upload a Google Maps `Timeline.json`; writes or merges one markdown file per day. */
+  importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo>
+
   // --- Spellcheck dictionary methods ---
   /** Get the vault's personal spellcheck word list. */
   getSpellcheckWords(vaultId: string): Promise<{ words: string[] }>
@@ -1572,6 +1696,71 @@ export class ApiClient implements IApiClient {
   /** Run a Bases query (filter/sort/columns) against a vault's metadata index. */
   async queryBase(vaultId: string, spec: BaseQuerySpecWire): Promise<BaseQueryResultWire> {
     return this.request<BaseQueryResultWire>('POST', `/api/v1/vaults/${vaultId}/bases/query`, spec)
+  }
+
+  // --- Timeline methods ---
+
+  async getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/config`)
+  }
+
+  async saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/config`, patch)
+  }
+
+  async saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/google-key`, { key })
+  }
+
+  async removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('DELETE', `/api/v1/vaults/${vaultId}/timeline/google-key`)
+  }
+
+  async getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('GET', `/api/v1/vaults/${vaultId}/timeline/names`)
+  }
+
+  async startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('POST', `/api/v1/vaults/${vaultId}/timeline/names`)
+  }
+
+  async listTimelineDays(vaultId: string): Promise<string[]> {
+    return (await this.request<{ days: string[] }>('GET', `/api/v1/vaults/${vaultId}/timeline/days`)).days
+  }
+
+  async getTimelineDay(vaultId: string, date: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/days/${date}`)
+  }
+
+  async patchTimelineEntry(vaultId: string, date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('PATCH', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries/${encodeURIComponent(key)}`, { ...patch, etag })
+  }
+
+  async deleteTimelineEntry(vaultId: string, date: string, key: string, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('DELETE', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries/${encodeURIComponent(key)}?etag=${encodeURIComponent(etag)}`)
+  }
+
+  async addTimelineEntry(vaultId: string, date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('POST', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries`, { ...entry, etag })
+  }
+
+  async searchTimelinePlaces(vaultId: string, point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]> {
+    const q = new URLSearchParams({ lat: String(point.lat), lon: String(point.lon) })
+    if (query && query.trim() !== '') q.set('q', query.trim())
+    return (await this.request<{ places: TimelinePlaceChoiceInfo[] }>('GET', `/api/v1/vaults/${vaultId}/timeline/nearby?${q}`)).places
+  }
+
+  async importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo> {
+    const formData = new FormData()
+    formData.append('file', file)
+    const headers: Record<string, string> = {}
+    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
+    const send = (): Promise<Response> => fetch(`/api/v1/vaults/${vaultId}/timeline/import`, {
+      method: 'POST',
+      headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {},
+      body: formData,
+    })
+    return this.handleResponse<TimelineImportResultInfo>(await fetch(`/api/v1/vaults/${vaultId}/timeline/import`, { method: 'POST', headers, body: formData }), send)
   }
 
   // --- Spellcheck dictionary methods ---

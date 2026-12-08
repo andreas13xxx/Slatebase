@@ -517,6 +517,19 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | GET | `/vaults/:vaultId/mail-import/:configId/status` | Last run, counts, error |
 | POST | `/vaults/:vaultId/mail-import/:configId/import-now` | Run an import immediately |
 
+### Timeline (feature `timeline`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/PUT | `/vaults/:vaultId/timeline/config` | Settings: target folder, place-name service, route files (PUT: owner) |
+| PUT/DELETE | `/vaults/:vaultId/timeline/google-key` | Check and store / remove the Google Places key (owner; never returned) |
+| POST | `/vaults/:vaultId/timeline/import` | Upload `Timeline.json` (multipart `file`, max 50 MB); one markdown file per day, merged into existing ones |
+| GET/POST | `/vaults/:vaultId/timeline/names` | Progress of / start naming places in the background |
+| GET | `/vaults/:vaultId/timeline/days`, `/days/:date` | Days that exist / one day as rows with the version (`etag`) of its file |
+| POST | `/vaults/:vaultId/timeline/days/:date/entries` | Add an entry by hand |
+| PATCH/DELETE | `/vaults/:vaultId/timeline/days/:date/entries/:key` | Change the place or means of transport / delete an entry (409 if the file changed since `etag`) |
+| GET | `/vaults/:vaultId/timeline/nearby` | Places near a point (asks the chosen service; write access) |
+
 ### Preferences
 
 | Method | Path | Description |

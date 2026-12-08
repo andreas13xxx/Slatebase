@@ -31,6 +31,7 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
   get 'git-sync'() { return translateNow('commonUi.c_sl_git_sync') },
   get 'mail-import'() { return translateNow('commonUi.c_sl_mail_import') },
   get 'calendar'() { return translateNow('calendar.sectionTitle') },
+  get 'timeline'() { return translateNow('commonUi.c_sl_timeline') },
   get 'server-config'() { return translateNow('commonUi.c_sl_server_config') },
   get 'user-management'() { return translateNow('commonUi.c_sl_user_management') },
   get 'vault-management'() { return translateNow('commonUi.c_sl_vault_management') },
