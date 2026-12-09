@@ -772,7 +772,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
           </Button>
           <h2 className="plugin-settings-modal-title">
             <Settings size={16} aria-hidden="true" />
-            Einstellungen: {settingsModal.pluginName}
+            {t('commonUi.c_pm_settingsTitle', { name: settingsModal.pluginName })}
           </h2>
         </div>
         <div className="plugin-settings-inline-body">
@@ -789,7 +789,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
             <SettingSection>
               <div className="st-field">
                 <label className="st-field__label" htmlFor="plugin-settings-editor">
-                  Plugin-Daten (JSON):
+                  {t('commonUi.c_pm_jsonLabel')}
                 </label>
                 <textarea
                   id="plugin-settings-editor"
@@ -870,11 +870,11 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
   } else {
     panel = (
       <SettingSection>
-        <p className="setting-row__hint plugin-management-count">{plugins.length} installiert</p>
+        <p className="setting-row__hint">{t('commonUi.c_pm_installedCount', { count: String(plugins.length) })}</p>
         <p className="setting-row__hint">
           {t('commonUi.c_pm_keychainHint')}
         </p>
-        <div className="st-actions plugin-management-update-actions">
+        <div className="st-actions">
           <Button size="sm" onClick={() => void handleCheckUpdates()} disabled={checkingUpdates}>
             {checkingUpdates && <Loader2 size={14} className="plugin-spinning" aria-hidden="true" />}
             {t('pluginStore.checkUpdates')}
@@ -930,11 +930,10 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
                     <Button
                       variant="primary"
                       size="sm"
-                      className="plugin-card-btn--update"
                       onClick={() => void handleUpdatePlugin(plugin.pluginId)}
                       disabled={updatingPlugins.has(plugin.pluginId)}
                       title={t('pluginStore.update')}
-                      aria-label={`${plugin.name} aktualisieren`}
+                      aria-label={t('commonUi.c_pm_updateAria', { name: plugin.name })}
                     >
                       {updatingPlugins.has(plugin.pluginId) ? <Loader2 size={14} className="plugin-spinning" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
                       {t('pluginStore.update')}
@@ -958,7 +957,6 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="plugin-card-btn--reload"
                       title={t('commonUi.c_pm_reload')}
                       aria-label={`${plugin.name}: ${t('commonUi.c_pm_reload')}`}
                       onClick={() => void handleReload(plugin.pluginId)}
@@ -972,13 +970,13 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
                     size="sm"
                     className="plugin-card-btn--delete"
                     title={t('commonUi.c_pm_uninstall')}
-                    aria-label={`${plugin.name} deinstallieren`}
+                    aria-label={t('commonUi.c_pm_uninstallAria', { name: plugin.name })}
                     onClick={() => setDeleteConfirm({ pluginId: plugin.pluginId, pluginName: plugin.name })}
                     disabled={deletingPlugins.has(plugin.pluginId)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
                   </Button>
-                  <label className="plugin-card-toggle" aria-label={`${plugin.name} ${plugin.status === 'active' ? 'deaktivieren' : 'aktivieren'}`}>
+                  <label className="plugin-card-toggle" aria-label={t(plugin.status === 'active' ? 'commonUi.c_pm_deactivateAria' : 'commonUi.c_pm_activateAria', { name: plugin.name })}>
                     <input
                       type="checkbox"
                       checked={plugin.status === 'active'}
@@ -1009,7 +1007,6 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
               <Button
                 variant="ghost"
                 size="sm"
-                className="plugin-card-expand-btn"
                 onClick={() => setExpandedPlugin(expandedPlugin === plugin.pluginId ? null : plugin.pluginId)}
                 aria-expanded={expandedPlugin === plugin.pluginId}
               >
@@ -1035,7 +1032,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
                       <span className="plugin-card-detail-label">{t('commonUi.c_pm_reason')}</span>
                       <ul className="plugin-card-reasons-list">
                         {plugin.compatibilityReasons.map((reason, idx) => (
-                          <li key={idx} className="plugin-card-reasons-item">{reason}</li>
+                          <li key={idx}>{reason}</li>
                         ))}
                       </ul>
                     </div>

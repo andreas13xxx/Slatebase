@@ -35,6 +35,23 @@ describe('SettingSection (collapsible)', () => {
     expect(screen.getByText('Inhalt')).not.toBeVisible()
   })
 
+  it('stays unfolded while forceOpen is set and folds again afterwards', () => {
+    const { rerender } = render(
+      <SettingSection title="Gruppe" collapsible defaultOpen={false} forceOpen>
+        <p>Inhalt</p>
+      </SettingSection>,
+    )
+    expect(screen.getByRole('button', { name: 'Gruppe' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Inhalt')).toBeVisible()
+
+    rerender(
+      <SettingSection title="Gruppe" collapsible defaultOpen={false}>
+        <p>Inhalt</p>
+      </SettingSection>,
+    )
+    expect(screen.getByRole('button', { name: 'Gruppe' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('is not foldable without the collapsible prop', () => {
     render(
       <SettingSection title="Gruppe">
