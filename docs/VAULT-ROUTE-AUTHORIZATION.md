@@ -208,7 +208,7 @@ to a window of at most 400 days and at most 40 calendars (see the handler).
 | POST | `/names`, `/import`, `/days/:date/entries` | write |
 | PATCH, DELETE | `/days/:date/entries/:key` | write |
 
-### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default off)
+### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)
 
 | Method | Path | Level |
 |---|---|---|

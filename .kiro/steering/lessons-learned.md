@@ -516,6 +516,11 @@ Gilt für die Frontend-Parser Obsidian-kompatibler Dateiformate (`canvas/parser.
 - **Reducer-State doppelt gehalten = doppelt pflegen**: `mustChangePassword` im `AuthState` UND `user`; `PASSWORD_CHANGED` setzte nur das flache Flag. Beide im selben Case aktualisieren oder Redundanz auflösen.
 - **Zwei Injection-Stellen für dasselbe Feld = die zeitlich letzte gewinnt, still** (`Plugin.scope` in `plugin-context.ts` vs. `plugin-loader.ts` vor `onload()`): die tatsächlich wirksame Stelle fixen.
 
+33. Frontend `plugins/tag/extract.ts` ist bewusst ein Port von `backend/link-index/tag-extractor.ts`: Es sagt voraus, was der Indexer speichert, und muss dessen Regeln spiegeln (von Hand synchron halten).
+34. StatusBar: Plugin-Items per Diff in den DOM synchronisieren, nie per `innerHTML = ''` neu aufbauen — sonst reißt man Elemente weg, die ein Plugin in-place mutiert (Flackern).
+35. Slash-Menü: bei Auswahl zuerst den `/…`-Trigger-Text löschen, dann die Aktion ausführen; Einträge, deren Core-Command nicht auflöst, ausfiltern (nie ein stummer No-Op).
+36. Timeline: Eine unlesbare Tagesdatei wird übersprungen; ein Lesefehler gilt nie als „Datei fehlt" (sonst überschreibt der Import vorhandene Tage).
+
 ## Companion (virtuelles Wesen)
 
 - **Ein Zustandsautomat mit gespeicherten Folgezuständen braucht Ausnahmen für jeden „unterwegs“ feuernden Auslöser**: `sleepy` überschrieb `walk → remind` — Erinnerung kam nie an. Wer einen Zustand mit `after` überschreibt, prüft vorher, ob der laufende Weg wichtiger ist. Gefunden hat es ein Test mit gefälschter Zeit, nicht der Typcheck.
