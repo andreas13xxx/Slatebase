@@ -126,10 +126,13 @@ describe('CompanionSprite profile views', () => {
 
 describe('CompanionOverlay care menu', () => {
   beforeEach(async () => {
+    // No animation frames: on a slow runner the creature must not start to wander (and stop being strokable) mid-test.
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
     localStorage.clear()
     await act(async () => { await setActiveVault('vault-1') })
   })
   afterEach(() => {
+    vi.useRealTimers()
     _reset()
   })
 
