@@ -29,6 +29,17 @@ export function findTextElement(root: HTMLElement, text: string): HTMLElement | 
   return null
 }
 
+/**
+ * A match inside a folded SettingSection card (body has `hidden`, but stays in the DOM, so
+ * findTextElement finds it) is not visible: click the card's own toggle to unfold it.
+ */
+function unfoldCollapsedSection(el: HTMLElement): void {
+  if (el.closest('.setting-section__body[hidden]') === null) return
+  el.closest('section.setting-section')
+    ?.querySelector<HTMLElement>(':scope > .setting-section__title .setting-section__toggle')
+    ?.click()
+}
+
 /** Reveals `text` inside `root`, waiting for it to appear. Returns a cleanup function. */
 export function revealSettingText(root: HTMLElement, text: string, timeoutMs = 4000): () => void {
   let done = false
@@ -39,6 +50,7 @@ export function revealSettingText(root: HTMLElement, text: string, timeoutMs = 4
     const el = findTextElement(root, text)
     if (el === null) return false
     done = true
+    unfoldCollapsedSection(el)
     el.scrollIntoView({ block: 'center', behavior: 'auto' })
     el.classList.add(HIGHLIGHT_CLASS)
     highlighted = el

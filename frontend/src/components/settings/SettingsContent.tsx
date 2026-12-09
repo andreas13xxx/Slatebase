@@ -16,7 +16,8 @@ import { useFeatureContext } from '../../state/featureContext'
 import type { SettingsSection } from '../../state/settingsState'
 import { SECTION_LABELS } from '../../state/settingsLabels'
 import { SETTINGS_SECTIONS } from '../../state/settingsRegistry'
-import { FeatureDisabledHint } from './ui'
+import { FeatureDisabledHint, SettingsEmbedContext } from './ui'
+import './SettingsContent.css'
 import { ChangePasswordPage } from '../ChangePasswordPage'
 import { AccountDeletionSection } from './AccountDeletionSection'
 import { SecuritySection } from '../../account/SecuritySection'
@@ -77,20 +78,23 @@ export function SettingsContent() {
   useEffect(() => {
     const root = contentRef.current
     if (!root || revealRequest === null || revealRequest.section !== state.section) return
+    if (revealRequest.pluginId !== undefined) return // lives in a plugin's own dialog (PluginManagementPage)
     return revealSettingText(root, revealRequest.text)
   }, [revealRequest, state.section])
 
   const label = SECTION_LABELS[state.section]
 
   return (
-    <div ref={contentRef} className="settings-content">
-      <h2 ref={headingRef} tabIndex={-1} className="settings-content-heading">
-        {label}
-      </h2>
-      <Suspense fallback={<PageLoadingFallback />}>
-        {renderSection(state.section, appState.selectedVaultId, apiClient, isEnabled)}
-      </Suspense>
-    </div>
+    <SettingsEmbedContext.Provider value={true}>
+      <div ref={contentRef} className="settings-content">
+        <h2 ref={headingRef} tabIndex={-1} className="settings-content-heading">
+          {label}
+        </h2>
+        <Suspense fallback={<PageLoadingFallback />}>
+          {renderSection(state.section, appState.selectedVaultId, apiClient, isEnabled)}
+        </Suspense>
+      </div>
+    </SettingsEmbedContext.Provider>
   )
 }
 
