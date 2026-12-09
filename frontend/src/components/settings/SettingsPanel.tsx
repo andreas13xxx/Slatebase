@@ -1,13 +1,14 @@
 /**
  * SettingsPanel — Main container component for the unified settings panel.
- * Renders a full-viewport overlay with sidebar navigation and content area.
+ * A non-modal, movable and resizable window with sidebar navigation and content area: it does not dim the
+ * app or trap focus, so the user keeps working in the document while it is open.
  * Uses CSS Container Queries for responsive layout (700px threshold).
  *
  * @module components/settings/SettingsPanel
  */
 
 import { useTranslation } from '../../i18n'
-import { useEffect, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useCallback } from 'react'
 import React from 'react'
 import { useAuthContext } from '../../state/authContext'
 import { matchesShortcut } from '../../state/keybindingsStore'
@@ -17,6 +18,45 @@ import { SettingsSidebar } from './SettingsSidebar'
 import { SettingsContent } from './SettingsContent'
 import type { SettingsCategory, SettingsSection } from '../../state/settingsState'
 import './SettingsPanel.css'
+
+/** Phone layout (see SettingsPanel.css): the window is a full-screen sheet there and must not move or resize. */
+const PHONE_QUERY = '(max-width: 767px)'
+/** Part of the window that always stays inside the viewport, so it can be grabbed again. */
+const MIN_VISIBLE_X = 80
+const MIN_VISIBLE_Y = 40
+
+function isPhoneLayout(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+}
+
+/**
+ * Pins the window at its current place and size (fixed, in px) so dragging and the native resize grip both
+ * work from the top-left corner. Position and size are written straight to the element: they change on every
+ * pointer move and nothing else in the app needs them, so React state would only add renders.
+ */
+function pinInPlace(el: HTMLElement): void {
+  const rect = el.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return
+  el.style.position = 'fixed'
+  el.style.margin = '0'
+  el.style.width = `${rect.width}px`
+  el.style.height = `${rect.height}px`
+  el.style.left = `${rect.left}px`
+  el.style.top = `${rect.top}px`
+}
+
+/** Keeps a pinned window inside the viewport (never larger than it, header always reachable). */
+function clampIntoViewport(el: HTMLElement): void {
+  if (el.style.position !== 'fixed') return
+  const width = Math.min(el.offsetWidth, window.innerWidth)
+  const height = Math.min(el.offsetHeight, window.innerHeight)
+  el.style.width = `${width}px`
+  el.style.height = `${height}px`
+  const left = Number.parseFloat(el.style.left) || 0
+  const top = Number.parseFloat(el.style.top) || 0
+  el.style.left = `${Math.min(Math.max(left, MIN_VISIBLE_X - width), Math.max(0, window.innerWidth - MIN_VISIBLE_X))}px`
+  el.style.top = `${Math.min(Math.max(top, 0), Math.max(0, window.innerHeight - MIN_VISIBLE_Y))}px`
+}
 
 /**
  * Props for the SettingsPanel component.
@@ -38,7 +78,7 @@ export interface SettingsPanelProps {
  * Features:
  * - Container-query-based responsive layout (sidebar left vs. stacked mobile)
  * - Ctrl+, keyboard shortcut registration
- * - Escape key / overlay click to close
+ * - Escape key closes it while focus is inside
  * - ARIA landmark roles for accessibility
  *
  * @param props - Component props
@@ -52,50 +92,64 @@ export function SettingsPanel({ open, onClose, initialNav }: SettingsPanelProps)
   // working while settings are open. The window is movable (header) and resizable (corner grip).
   const containerRef = React.useRef<HTMLDivElement | null>(null)
 
-  // Move focus into the window when it opens and hand it back to the previous element on close.
+  // Move focus into the window when it opens. On close, hand focus back only if it is still inside the
+  // window (or lost): the user may be working in the editor by then, and must not be pulled away from it.
+  // The element to return to is read in a layout effect: child effects (the section heading takes focus) run
+  // before this component's passive effects and would otherwise be mistaken for the previous focus.
+  const previousFocusRef = React.useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (open) previousFocusRef.current = document.activeElement
+  }, [open])
   useEffect(() => {
     if (!open) return undefined
-    const previous = document.activeElement
-    containerRef.current?.focus()
+    const previous = previousFocusRef.current
+    const el = containerRef.current
+    el?.focus()
     return () => {
-      if (previous instanceof HTMLElement) previous.focus()
+      const active = document.activeElement
+      const focusLost = active === null || active === document.body || (el?.contains(active) ?? false)
+      if (focusLost && previous instanceof HTMLElement) previous.focus()
     }
   }, [open])
 
-  // Escape closes the window while focus is inside it.
+  // Pin the window in place while open (not on the phone sheet) and keep it on screen when the browser shrinks.
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!open || !el || isPhoneLayout()) return undefined
+    pinInPlace(el)
+    const onResize = (): void => { clampIntoViewport(el) }
+    window.addEventListener('resize', onResize)
+    return () => { window.removeEventListener('resize', onResize) }
+  }, [open])
+
+  // Escape closes the window while focus is inside it, unless an inner control (dropdown, dialog) handled it.
   const handlePanelKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.stopPropagation()
         onClose()
       }
     },
     [onClose],
   )
-  // Drag the window by its header. Position is written straight to the element
-  // (no React state: it changes on every pointer move and nothing else needs it).
+
+  // Drag the window by its header (primary pointer only, not on the phone sheet).
   const handleHeaderPointerDown = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       const el = containerRef.current
-      if (!el || e.button !== 0) return
+      if (!el || e.button !== 0 || !e.isPrimary || isPhoneLayout()) return
       if ((e.target as HTMLElement).closest('button')) return
+      pinInPlace(el)
       const rect = el.getBoundingClientRect()
-      el.style.position = 'fixed'
-      el.style.margin = '0'
-      el.style.width = `${rect.width}px`
-      el.style.height = `${rect.height}px`
-      el.style.left = `${rect.left}px`
-      el.style.top = `${rect.top}px`
       const offsetX = e.clientX - rect.left
       const offsetY = e.clientY - rect.top
       const header = e.currentTarget
       header.setPointerCapture(e.pointerId)
 
       const onMove = (ev: PointerEvent) => {
-        const maxLeft = Math.max(0, window.innerWidth - 80)
-        const maxTop = Math.max(0, window.innerHeight - 40)
-        el.style.left = `${Math.min(Math.max(ev.clientX - offsetX, 80 - rect.width), maxLeft)}px`
-        el.style.top = `${Math.min(Math.max(ev.clientY - offsetY, 0), maxTop)}px`
+        el.style.left = `${ev.clientX - offsetX}px`
+        el.style.top = `${ev.clientY - offsetY}px`
+        clampIntoViewport(el)
       }
       const onUp = () => {
         header.removeEventListener('pointermove', onMove)
@@ -141,15 +195,13 @@ export function SettingsPanel({ open, onClose, initialNav }: SettingsPanelProps)
   }
 
   return (
-    <div
-      className="settings-panel-overlay"
-      role="dialog"
-      aria-modal="false"
-      aria-label={t('settingsUi.settings')}
-    >
+    <div className="settings-panel-overlay">
       <div
         className="settings-panel"
         ref={containerRef}
+        role="dialog"
+        aria-modal="false"
+        aria-label={t('settingsUi.settings')}
         tabIndex={-1}
         onKeyDown={handlePanelKeyDown}
       >

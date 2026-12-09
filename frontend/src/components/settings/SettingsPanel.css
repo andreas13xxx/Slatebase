@@ -520,9 +520,16 @@
     max-width: none;
     height: 100dvh;
     max-height: none;
+    resize: none;
     border: none;
     border-radius: 0;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Not movable on a phone: it is the whole screen. */
+  .settings-panel-header {
+    cursor: default;
+    touch-action: auto;
   }
 }
 

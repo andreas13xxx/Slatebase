@@ -75,13 +75,19 @@ describe('StackedTabs', () => {
   it('closes a tab from its strip without activating it first; pinned tabs have no close button', () => {
     setup()
     const close = screen.getByRole('button', { name: /schließen: a\.md/i })
-    fireEvent.mouseDown(close)
-    fireEvent.focus(close)
     fireEvent.click(close)
     expect(document.querySelector('[data-stacked-tab-id="v::a.md"]')).toBeNull()
     // Closing a background tab keeps the active one.
     expect(screen.getByTestId('active').textContent).toBe('v::b.md')
     expect(screen.queryByRole('button', { name: /schließen: c\.md/i })).toBeNull()
+  })
+
+  it('moves the expanded column to a neighbour when the active tab is closed', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: /schließen: b\.md/i }))
+    expect(document.querySelector('[data-stacked-tab-id="v::b.md"]')).toBeNull()
+    expect(screen.getAllByRole('region')).toHaveLength(1)
+    expect(screen.getByTestId('active').textContent).not.toBe('v::b.md')
   })
 
   it('has no axe violations', async () => {

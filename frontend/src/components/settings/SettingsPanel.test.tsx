@@ -193,9 +193,96 @@ describe('SettingsPanel', () => {
       React.createElement(SettingsPanel, { open: true, onClose }),
       { wrapper: createAuthWrapper() },
     )
-    const panel = screen.getByRole('dialog').querySelector('.settings-panel')!
+    const panel = screen.getByRole('dialog')
     fireEvent.keyDown(panel, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not close on Escape that an inner control already handled', () => {
+    render(
+      React.createElement(SettingsPanel, { open: true, onClose }),
+      { wrapper: createAuthWrapper() },
+    )
+    const panel = screen.getByRole('dialog')
+    const inner = panel.querySelector('button')!
+    inner.addEventListener('keydown', (e) => { e.preventDefault() })
+    fireEvent.keyDown(inner, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('moves the window with the header and keeps it inside the viewport', () => {
+    render(
+      React.createElement(SettingsPanel, { open: true, onClose }),
+      { wrapper: createAuthWrapper() },
+    )
+    const panel = screen.getByRole('dialog')
+    const header = panel.querySelector('.settings-panel-header') as HTMLElement
+    header.setPointerCapture = vi.fn()
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+      left: 100, top: 50, width: 600, height: 400, right: 700, bottom: 450, x: 100, y: 50, toJSON: () => ({}),
+    })
+    Object.defineProperty(panel, 'offsetWidth', { configurable: true, value: 600 })
+    Object.defineProperty(panel, 'offsetHeight', { configurable: true, value: 400 })
+
+    fireEvent.pointerDown(header, { button: 0, clientX: 150, clientY: 70, pointerId: 1, isPrimary: true })
+    fireEvent.pointerMove(header, { clientX: 250, clientY: 120, pointerId: 1 })
+    expect(panel.style.left).toBe('200px')
+    expect(panel.style.top).toBe('100px')
+
+    // Dragged far outside: the window stays grabbable.
+    fireEvent.pointerMove(header, { clientX: 99999, clientY: 99999, pointerId: 1 })
+    expect(Number.parseFloat(panel.style.left)).toBeLessThan(window.innerWidth)
+    expect(Number.parseFloat(panel.style.top)).toBeLessThan(window.innerHeight)
+
+    // After release it no longer follows the pointer.
+    fireEvent.pointerUp(header, { pointerId: 1 })
+    const left = panel.style.left
+    fireEvent.pointerMove(header, { clientX: 10, clientY: 10, pointerId: 1 })
+    expect(panel.style.left).toBe(left)
+  })
+
+  it('does not start a drag from the close button', () => {
+    render(
+      React.createElement(SettingsPanel, { open: true, onClose }),
+      { wrapper: createAuthWrapper() },
+    )
+    const panel = screen.getByRole('dialog')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400, x: 0, y: 0, toJSON: () => ({}),
+    })
+    const close = screen.getByRole('button', { name: 'Einstellungen schließen' })
+    fireEvent.pointerDown(close, { button: 0, clientX: 5, clientY: 5, pointerId: 1, isPrimary: true })
+    expect(panel.style.position).toBe('')
+  })
+
+  it('hands focus back to where it came from when it was still inside the window', () => {
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    trigger.focus()
+    const { rerender } = render(
+      React.createElement(SettingsPanel, { open: true, onClose }),
+      { wrapper: createAuthWrapper() },
+    )
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    rerender(React.createElement(SettingsPanel, { open: false, onClose }))
+    expect(document.activeElement).toBe(trigger)
+    trigger.remove()
+  })
+
+  it('leaves focus alone on close when the user moved on to another element', () => {
+    const trigger = document.createElement('button')
+    const editor = document.createElement('textarea')
+    document.body.append(trigger, editor)
+    trigger.focus()
+    const { rerender } = render(
+      React.createElement(SettingsPanel, { open: true, onClose }),
+      { wrapper: createAuthWrapper() },
+    )
+    editor.focus()
+    rerender(React.createElement(SettingsPanel, { open: false, onClose }))
+    expect(document.activeElement).toBe(editor)
+    trigger.remove()
+    editor.remove()
   })
 
   it('stays open when the area outside the panel is clicked (non-modal)', () => {
@@ -203,7 +290,7 @@ describe('SettingsPanel', () => {
       React.createElement(SettingsPanel, { open: true, onClose }),
       { wrapper: createAuthWrapper() },
     )
-    const overlay = screen.getByRole('dialog')
+    const overlay = document.querySelector('.settings-panel-overlay')!
     fireEvent.click(overlay)
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -213,7 +300,7 @@ describe('SettingsPanel', () => {
       React.createElement(SettingsPanel, { open: true, onClose }),
       { wrapper: createAuthWrapper() },
     )
-    const panel = screen.getByRole('dialog').querySelector('.settings-panel')!
+    const panel = screen.getByRole('dialog')
     fireEvent.click(panel)
     expect(onClose).not.toHaveBeenCalled()
   })

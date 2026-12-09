@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import React from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from '../../i18n'
@@ -32,7 +32,6 @@ export function StackedTabs({ onActivate, renderContent }: StackedTabsProps) {
   const { t } = useTranslation()
   const { tabState, tabDispatch } = useTabContext()
   const { tabs, activeTabId } = tabState
-  const rowRef = useRef<HTMLDivElement>(null)
 
   const activate = (tabId: string): void => {
     if (tabId !== activeTabId) tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId } })
@@ -40,7 +39,7 @@ export function StackedTabs({ onActivate, renderContent }: StackedTabsProps) {
   }
 
   return (
-    <div ref={rowRef} className="stacked-tabs" role="group" aria-label={t('splitPanes.stackedTabsLabel')}>
+    <div className="stacked-tabs" role="group" aria-label={t('splitPanes.stackedTabsLabel')}>
       {tabs.map((tab) => (
         <StackedColumn
           key={tab.id}
@@ -99,6 +98,7 @@ function StackedColumn({ tab, isActive, closeLabel, closeTitle, onActivate, onCl
         <button
           type="button"
           aria-current={isActive ? 'true' : undefined}
+          aria-expanded={isActive}
           className="stacked-tabs__title"
           title={tab.filePath}
           aria-label={tab.filePath}

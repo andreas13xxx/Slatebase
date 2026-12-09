@@ -168,7 +168,8 @@
   flex-direction: row;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .stacked-tabs__column {
@@ -184,6 +185,7 @@
 
 .stacked-tabs__column--active {
   flex: 1 1 0;
+  min-width: 320px;
   border-right: none;
 }
 
