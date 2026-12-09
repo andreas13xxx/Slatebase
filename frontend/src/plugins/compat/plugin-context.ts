@@ -118,7 +118,7 @@ function getWindowApp(): { internalPlugins?: unknown; plugins?: unknown; embedRe
  *
  * Currently just LiveSync: its PouchDB/IndexedDB replication state gets left
  * in a way its own startup code can't recover from without a fresh page load
- * (see PLUGIN-COMPAT.md's obsidian-livesync entry). Add an ID here only once
+ * (see docs/PLUGIN-COMPAT.md's obsidian-livesync entry). Add an ID here only once
  * a plugin is confirmed to need it — an unnecessary reload is a UX cost paid
  * by everyone toggling plugins, not just the one plugin that needs it.
  */

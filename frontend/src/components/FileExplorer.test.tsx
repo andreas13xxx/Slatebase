@@ -246,7 +246,7 @@ describe('FileExplorer', () => {
     // element. Its icon-restore pass on plugin load additionally only touches
     // a row whose title button has exactly 1 (file) or 2 (folder) direct
     // children, matching real Obsidian's pristine title shape. See
-    // PLUGIN-COMPAT.md for the full writeup.
+    // docs/PLUGIN-COMPAT.md for the full writeup.
 
     it('folder title button has data-path, nav-folder-title class, and exactly 2 direct children', async () => {
       const user = userEvent.setup()

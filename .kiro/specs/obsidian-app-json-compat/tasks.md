@@ -139,5 +139,5 @@ Spec zuerst. Pro Phase: Review (tsc, lint, neue und direkt betroffene Tests, Dif
   - _Requirements: 19.5, 20_
 
 - [x] 18. Abschluss
-  - [x] 18.1 Doku final: `docs/app-json.md`, `docs/hotkeys.md`, README, AGENTS.md, structure.md, `VAULT-ROUTE-AUTHORIZATION.md` (CHANGELOG pflegt release-please)
+  - [x] 18.1 Doku final: `docs/app-json.md`, `docs/hotkeys.md`, README, AGENTS.md, structure.md, `docs/VAULT-ROUTE-AUTHORIZATION.md` (CHANGELOG pflegt release-please)
   - [x] 18.2 Push, PR, CI, Sage-Review

@@ -55,7 +55,7 @@ eingeloggten Zustand.
 ### `workspace:copy-url`
 `core-commands-app.ts`: Handler bekommt `activeTab` + `selectedVaultId` (beides bereits im Handler-Ref);
 `unsupported: 'url-scheme'` entfernt, Eintrag in `UNSUPPORTED_REASONS` und die Tabelle „Geplant, aber noch nicht
-umgesetzt“ in `PLUGIN-COMPAT.md` gestrichen. Kopieren über `navigator.clipboard.writeText`, Fallback (R2.4) Toast mit Link.
+umgesetzt“ in `docs/PLUGIN-COMPAT.md` gestrichen. Kopieren über `navigator.clipboard.writeText`, Fallback (R2.4) Toast mit Link.
 Sentinel-Tabs (`__graph`, `__view::…`, `__webview::…`) haben keinen Dateipfad → Vault-Link.
 
 ## Sicherheit

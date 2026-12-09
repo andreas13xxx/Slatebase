@@ -269,7 +269,7 @@ jobs:
 
 ### Tier 2 — neuer Workflow `.github/workflows/e2e-docker.yml`
 
-Trigger: `schedule` (nightly, z.B. `0 3 * * *`) + `workflow_dispatch` + beim Erstellen eines Release-Tags (Hook in `release.yml`, nach dem Docker-Build-Job, vor Push zu `latest`, analog zum bestehenden Ansatz in `.kiro/specs/ci-cd-release`).
+Trigger: `schedule` (nightly, z.B. `0 3 * * *`) + `workflow_dispatch` + beim Erstellen eines Release-Tags (Hook in `release.yml`, nach dem Docker-Build-Job, vor Push zu `latest`, analog zum bestehenden Release-Workflow `.github/workflows/release.yml`).
 
 ```yaml
 name: E2E (Docker Stack)

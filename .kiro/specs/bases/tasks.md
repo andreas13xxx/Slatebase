@@ -64,7 +64,7 @@ Bases bringen eine deklarative Tabellenansicht über die vorhandene Metadaten-Sc
 
 - [x] 8. Dokumentation & Steering
   - [x] 8.1 `structure.md` (bases-Modul, basesRoutes), `product.md` (Feature-Zeile), `implementation-plan.md` (Prio 6 auf „Spec vorhanden" umstellen) aktualisieren
-  - [x] 8.2 `PLUGIN-COMPAT.md`: Vermerk, dass die Bases-No-Ops im Compat-Layer bewusst bestehen bleiben, bis die Plugin-Freigabe (Out of Scope v1) kommt
+  - [x] 8.2 `docs/PLUGIN-COMPAT.md`: Vermerk, dass die Bases-No-Ops im Compat-Layer bewusst bestehen bleiben, bis die Plugin-Freigabe (Out of Scope v1) kommt
   - _Requirements: —_
 
 ## Verifikation vor Abschluss

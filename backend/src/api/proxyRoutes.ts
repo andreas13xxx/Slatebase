@@ -10,7 +10,7 @@
  * - Default-deny: an empty `allowedOrigins` disables the route entirely (`PROXY_NOT_CONFIGURED`) —
  *   there is no "allow everything public" fallback, an admin must opt in per origin
  * - URL validated against `allowedOrigins` (`SLATEBASE_PROXY_ALLOWED_ORIGINS`)
- * - Rate-limited per user (`rateLimiter` — 60 requests/minute, configured where this
+ * - Rate-limited per user (`rateLimiter` — 600 requests/minute, configured where this
  *   module is wired up in `index.ts`)
  * - Request body size limited (max 10 MB)
  * - Response body size limited (max 50 MB), enforced while streaming — the response is never

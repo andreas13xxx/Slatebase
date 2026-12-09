@@ -39,7 +39,7 @@ Es gibt keine stabile Datei-ID (Phase 0.1). `PublicShareService` hängt sich an 
 `onFileDeleted`; gleiche Quelle für API und MCP) und schreibt `filePath` um, bei Ordnerverschiebung per Präfix. Wird die
 Datei außerhalb von Slatebase bewegt, findet `resolve()` sie nicht mehr und liefert 404 — nie eine andere Datei.
 Beim Löschen eines Vaults (`onVaultDeleted`) oder eines Nutzers (`onUserDeleted`, Admin- und Selbstlöschung) gehen dessen Links mit
-(`backend/src/deletion-hooks.ts`). Schutzmaßnahmen im Überblick: `SECURITY-AUDIT.md`, A01.
+(`backend/src/deletion-hooks.ts`). Schutzmaßnahmen im Überblick: `docs/SECURITY-AUDIT.md`, A01.
 
 ### Routen
 

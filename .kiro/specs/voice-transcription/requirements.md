@@ -4,7 +4,7 @@
 
 Slatebase soll eine native Diktier-/Spracherkennungsfunktion bekommen: Der Nutzer nimmt im Editor Sprache auf, das Backend transkribiert sie mit einer **self-hosted Whisper-Instanz** und der erkannte Text wird an der Cursorposition in die Notiz eingefügt. Zusätzlich kann die Audioaufnahme als Anhang im Vault gespeichert werden, und die Transkription unterstützt mehrere Sprachen.
 
-Diese native Lösung ersetzt bewusst den Weg über Obsidian-Community-Diktier-Plugins (Whisper-/Speech-to-Text-Plugins). Deren Einordnung und die Begründung für die native Entscheidung sind in `PLUGIN-COMPAT.md` (Abschnitt „Diktier-/Spracherkennungs-Plugins → native Lösung statt Compat-Layer") dokumentiert. Kernmotive: kostenlos (keine externen API-Gebühren), datenschutzkonform (Audio verlässt den eigenen Server nie), browserunabhängig.
+Diese native Lösung ersetzt bewusst den Weg über Obsidian-Community-Diktier-Plugins (Whisper-/Speech-to-Text-Plugins). Deren Einordnung und die Begründung für die native Entscheidung sind in `docs/PLUGIN-COMPAT.md` (Abschnitt „Diktier-/Spracherkennungs-Plugins → native Lösung statt Compat-Layer") dokumentiert. Kernmotive: kostenlos (keine externen API-Gebühren), datenschutzkonform (Audio verlässt den eigenen Server nie), browserunabhängig.
 
 Whisper braucht spürbar Rechenleistung. Das Feature ist deshalb **feature-getoggelt (kalt, standardmäßig aus)**, nur nutzbar wenn der Betreiber eine Whisper-Instanz konfiguriert hat, und **vom Admin serverweit abschaltbar**. Doku und Oberfläche weisen ausdrücklich auf die Geschwindigkeits-/Serveranforderung hin. Das Feature ist unabhängig von der `obsidian-plugin-compat`-Schicht.
 
@@ -84,7 +84,7 @@ Whisper braucht spürbar Rechenleistung. Das Feature ist deshalb **feature-getog
 
 1. THE Admin-Feature-Toggle-UI SHALL beim Feature `voice-transcription` einen sichtbaren Hinweis anzeigen, dass Whisper spürbar Rechenleistung (idealerweise GPU) benötigt und auf kleinen Servern langsam ist
 2. THE Diktier-UI SHALL bei laufender/erster Nutzung einen dezenten Hinweis auf mögliche Verarbeitungszeit anzeigen (z. B. während der Transkription eine „wird verarbeitet"-Anzeige mit `role="status"`)
-3. THE Dokumentation (`PLUGIN-COMPAT.md` und README/Steering-Produktbeschreibung) SHALL die Serveranforderung und die Admin-Abschaltbarkeit benennen
+3. THE Dokumentation (`docs/PLUGIN-COMPAT.md` und README/Steering-Produktbeschreibung) SHALL die Serveranforderung und die Admin-Abschaltbarkeit benennen
 
 ### Requirement 7: Zugriffskontrolle und Barrierefreiheit
 

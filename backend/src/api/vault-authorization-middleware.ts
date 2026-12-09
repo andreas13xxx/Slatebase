@@ -9,8 +9,11 @@
 // and the table-driven test (vault-authorization-middleware.test.ts) resolve levels through
 // the same `resolveRequiredLevel` export, so they cannot drift apart.
 //
-// See VAULT-ROUTE-AUTHORIZATION.md for the full route inventory this table was built from,
-// including why each exception preserves today's behavior rather than tightening it.
+// See docs/VAULT-ROUTE-AUTHORIZATION.md for the full route inventory and the reason for each
+// exception. Exceptions go both ways: some relax the method default because the operation is
+// read-only or must work for read-only collaborators (queries, update check, plugin settings);
+// others tighten it (public shares, keychain, private data such as mail, calendar and timeline,
+// and share/config/vault management).
 
 import type { MiddlewareHandler } from 'hono'
 import type { IVaultAccessControl } from '../business/index.js'
@@ -27,15 +30,17 @@ export interface VaultRouteLevelException {
 
 /**
  * Routes whose enforced level differs from the HTTP-method default.
- * Every entry here preserves an existing handler's actual behavior — verified route by
- * route in VAULT-ROUTE-AUTHORIZATION.md. Do not add an entry that changes behavior; if a
- * route needs a different level than it has today, that's a separate decision, not this table.
+ * An entry either relaxes the default (read-only operation behind a POST, or something
+ * read-only collaborators must be able to do) or tightens it (content that leaves the server,
+ * stored credentials, private data, vault management). Each one is justified in
+ * docs/VAULT-ROUTE-AUTHORIZATION.md; add the matching row there when you add or change an entry,
+ * and make it a deliberate decision, since a wrong level changes who may call the route.
  */
 export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   // --- read instead of the write/patch/delete default ---
-  // propertyRoutes.ts:143 — read-only filter, POST verb used for the query body only.
+  // propertyRoutes.ts — read-only filter, POST verb used for the query body only.
   { method: 'POST', pathPattern: '/properties/query', level: 'read' },
-  // basesRoutes.ts:101 — resolves a .base query against the vault's in-memory link index; reads only,
+  // basesRoutes.ts — resolves a .base query against the vault's in-memory link index; reads only,
   // POST verb used for the query body only. Read-only collaborators need it to open a .base view.
   { method: 'POST', pathPattern: '/bases/query', level: 'read' },
   // pluginRoutes.ts — plugin code and activation live in the vault (.obsidian/plugins/,
@@ -95,9 +100,9 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'DELETE', pathPattern: '/timeline/google-key', level: 'owner' },
   // The search near a point sends coordinates to a third party; reading rights are not enough for that.
   { method: 'GET', pathPattern: '/timeline/nearby', level: 'write' },
-  // vaultConfigRoutes.ts:71 — only the owner may change vault configuration.
+  // vaultConfigRoutes.ts — only the owner may change vault configuration.
   { method: 'PUT', pathPattern: '/config', level: 'owner' },
-  // index.ts:925 — deleteVaultWithChecks() requires ownership (business/index.ts:818).
+  // DELETE /vaults/:vaultId — deleteVaultWithChecks() requires ownership (business/index.ts).
   { method: 'DELETE', pathPattern: '', level: 'owner' },
   // PATCH /vaults/:vaultId renames the vault — renameVault() requires ownership.
   { method: 'PATCH', pathPattern: '', level: 'owner' },

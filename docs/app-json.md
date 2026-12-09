@@ -54,7 +54,7 @@ no function yet), **durchgereicht** (kept for Obsidian and plugins, no function 
 | `spellcheckLanguages` | string[] | `[]` | no | wirkt: language codes such as `en-US` or `de`; the part before the region picks the dictionary. Slatebase ships German and English and runs one dictionary at a time, so the first code with a dictionary is used, for everyone who opens the vault; other codes are kept in the file. Without one the personal language of the editor context menu applies. Switching the language in the menu then writes the file (needs write access). Settings → Editor and files has a select for it |
 | `showInlineTitle` | boolean | `true` | no | wirkt: an, der Dateiname steht als Überschrift über der Notiz (Editor und Leseansicht); reine Anzeige, nicht Teil des Inhalts |
 | `autoConvertHtml` | boolean | `false` | no | wirkt: an, wird beim Einfügen das `text/html` der Zwischenablage in Markdown umgewandelt statt roh eingefügt (eigener schlanker HTML→Markdown-Konverter, kein `turndown`) |
-| `showFrontmatter` (legacy), `trashOption` (`system` `local` `none`; Slatebase always uses its own trash), `userIgnoreFilters` | see `app-config.ts` | Obsidian-like | no | gespeichert |
+| `showFrontmatter` (legacy), `trashOption` (`system` `local` `none`; Slatebase always uses its own trash) | see `app-config.ts` | Obsidian-like | no | gespeichert |
 | `vimMode` | boolean | `false` | no | wirkt: an, nutzt der Editor Vim-Modi (`@replit/codemirror-vim`, wird erst beim ersten Einschalten geladen); gilt für alle, die den Vault öffnen. Settings → Editor and files hat eine Checkbox. `app.isVimEnabled()` für Plugins folgt dem Wert. `window.CodeMirrorAdapter.Vim` ist dieselbe Engine: Befehle, die Plugins dort registrieren, werden gemerkt und laufen, sobald sie geladen ist (`plugins/compat/vim-adapter.ts`) |
 | `mobilePullAction` (verified), `nativeMenus` | string / boolean | – | partly | durchgereicht |
 
@@ -83,6 +83,7 @@ to the theme and snippet services (same file, same lock) and are not part of thi
 | `baseFontSize` | number 10–30 | 16 | `--font-text-size` (only if not 16) |
 | `interfaceFontFamily`, `textFontFamily`, `monospaceFontFamily` | font list | empty | `--font-interface-override`, `--font-text-override`, `--font-monospace-override` |
 | `translucency`, `showViewHeader` | boolean | `false` | durchgereicht |
+| `showRibbon` | boolean | `true` | durchgereicht |
 
 Font lists may contain letters, digits, spaces and `, ' " . _ -`, so a value cannot leave its CSS
 declaration. Key names and values are assumptions (not verified against a real file).
@@ -193,7 +194,8 @@ views, graph nodes, Live Preview wikilinks); outline/heading bookmarks/`[[Note#H
 ```
 
 Command ID → list of `{ modifiers, key }`. A command the file does not name has its default; an empty
-list unbinds it. Modifiers are `Mod` (Ctrl, Cmd on macOS), `Ctrl`, `Meta`, `Shift`, `Alt`; letters are upper
+list unbinds it. Limits (guards): 5000 commands per file, 20 shortcuts per command, key names up to 30
+characters. Modifiers are `Mod` (Ctrl, Cmd on macOS), `Ctrl`, `Meta`, `Shift`, `Alt`; letters are upper
 case, the space bar is `" "`. Seen in real files: `Mod`, `Shift`, `Alt`, `Ctrl`, letters, `Tab`, arrows; `Meta`
 and other special keys are assumed.
 
@@ -272,5 +274,4 @@ user) is not written and is not synced.
 ## Not done yet
 
 The functions behind the `app.json` keys
-marked *gespeichert* above (they are kept and offered to plugins; Settings → Editor and files has the ones that work). See
-`.kiro/specs/obsidian-app-json-compat/tasks.md`. `core-plugins.json` is left to its own spec.
+marked *gespeichert* above (they are kept and offered to plugins; Settings → Editor and files has the ones that work). `core-plugins.json` is not handled here.

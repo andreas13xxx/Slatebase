@@ -42,4 +42,4 @@ Jede Phase wird einzeln grün (tsc, Lint, betroffene Tests) committet.
 
 ## Phase 6 — Dokumentation
 
-- [x] 6.1 `structure.md`, `product.md`, README (Routen), Welcome-Vault-Anleitung DE/EN, `SECURITY-AUDIT.md` (neue externe Hosts)
+- [x] 6.1 `structure.md`, `product.md`, README (Routen), Welcome-Vault-Anleitung DE/EN, `docs/SECURITY-AUDIT.md` (neue externe Hosts)

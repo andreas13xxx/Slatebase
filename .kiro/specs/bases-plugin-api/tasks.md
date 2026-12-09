@@ -40,7 +40,7 @@ Löst die inerten Bases-Plugin-API-No-Ops durch echte Implementierungen ab, soda
 - [x] 5. Kompatibilitäts-Report, Versionsaudit, Doku
   - [x] 5.1 `compatibility-analyzer.ts` — Bases-Referenzen nicht mehr pauschal `partial`; nur noch tatsächlich fehlende Teile markieren; Tests nachziehen
   - [x] 5.2 `OBSIDIAN_API_VERSION` nur anheben, wenn die APIs real sind (Projektregel)
-  - [x] 5.3 `PLUGIN-COMPAT.md` — den „bewusst No-Op"-Vermerk durch den tatsächlichen Stand ersetzen
+  - [x] 5.3 `docs/PLUGIN-COMPAT.md` — den „bewusst No-Op"-Vermerk durch den tatsächlichen Stand ersetzen
   - [x] 5.4 `bases-stub-types.test.ts` — von „never throws / no-op" auf echtes Verhalten umstellen (die alten Tests pinnen den jetzt überholten No-Op-Kontrakt)
   - [x] 5.5 Steering: `implementation-plan.md`/`product.md` Bases-Zeile um „Plugin-View-Freigabe" ergänzen
   - _Requirements: 4.1, 4.2, 4.3_

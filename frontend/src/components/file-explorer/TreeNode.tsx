@@ -124,7 +124,7 @@ export function TreeNode({
           row's title element is both the `[data-path]` anchor AND the direct
           parent of `.nav-folder-title-content`). Plugins that scrape the DOM
           directly instead of going through `fileItems` (Iconize's
-          `createIconNode`/`getIconNodeFromPath` — see PLUGIN-COMPAT.md) do
+          `createIconNode`/`getIconNodeFromPath` — see docs/PLUGIN-COMPAT.md) do
           `document.querySelector('[data-path="..."]')` and then
           `node.insertBefore(iconEl, node.querySelector('.nav-folder-title-content'))`,
           which throws unless that title-content span is a *direct* child of

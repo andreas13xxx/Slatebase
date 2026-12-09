@@ -5,6 +5,8 @@
 ```
 backend/          — Node.js REST API server
 frontend/         — React SPA (Vite)
+shared-contracts/ — Types, Zod schemas and pure logic shared by backend and frontend (file: dependency; Bases parser/formula engine, timeline, explorer sort ...)
+docs/             — Project documentation
 .kiro/specs/      — Feature specifications and design docs
 .kiro/steering/   — Steering rules for AI assistants
 ```
@@ -109,7 +111,7 @@ src/
 │   ├── pluginStoreRoutes.ts — Community plugin store routes (browse, install, update; per-vault and global mounts); install/update publish `vault:change`
 │   ├── themeStoreRoutes.ts  — Community theme store: `createThemeStoreRoutes` at `/api/v1/theme-store` (`GET /themes` catalog, `GET /screenshot`; session only, no vault) and `createVaultThemeStoreRoutes` at `/vaults/:vaultId/theme-store` (`GET /updates` read, `POST /install` write); both behind the `obsidian-theme-store` feature guard
 │   ├── spellcheckDictionaryRoutes.ts — Personal spellcheck words: `GET /vaults/:vaultId/spellcheck/words` (read), `POST …/words` and `POST …/words/remove` (write); 409 when `spellcheck-words.json` is unreadable
-│   ├── publicShareRoutes.ts — Public share links, feature `public-shares` (default off): `createPublicShareManagementRoutes` (per-vault create/list/preview/update/regenerate/revoke under `/vaults/:vaultId/public-shares`, plus the creator's own `/public-shares`; listing and preview are a write-level exception in the authorization middleware) and `createPublicShareReaderRoutes` at `/api/v1/public/s` (anonymous `GET /:token`, `POST /:token/unlock`, `GET /:token/asset`; no session/CSRF, bypassed in `auth/middleware.ts` via `isPublicSharePath`, own rate limits, 404 for unknown/expired/revoked links)
+│   ├── publicShareRoutes.ts — Public share links, feature `public-shares` (hot, default-on): `createPublicShareManagementRoutes` (per-vault create/list/preview/update/regenerate/revoke under `/vaults/:vaultId/public-shares`, plus the creator's own `/public-shares`; listing and preview are a write-level exception in the authorization middleware) and `createPublicShareReaderRoutes` at `/api/v1/public/s` (anonymous `GET /:token`, `POST /:token/unlock`, `GET /:token/asset`; no session/CSRF, bypassed in `auth/middleware.ts` via `isPublicSharePath`, own rate limits, 404 for unknown/expired/revoked links)
 │   ├── releaseRoutes.ts     — `GET /api/v1/releases`: the last published GitHub releases for the Release Notes modal, served from `release-info/` (session only; 502 `RELEASE_INFO_UNAVAILABLE` when GitHub was never reachable)
 │   ├── transcriptionRoutes.ts — `POST /vaults/:vaultId/transcribe` (multipart audio → text via the Whisper backend; write access, per-user rate limit); feature-gated on `voice-transcription`
 │   ├── healthRoutes.ts      — `GET /healthz` (liveness) and `GET /readyz` (readiness: session index and vault registry loaded); mounted at the app root, outside `/api/v1/*`, so no auth
@@ -138,9 +140,6 @@ src/
 │   ├── handlers.ts       — McpHandlers (MCP resource handlers: list, read); binary files return a base64 `blob` + real media type (via `vault/mime.ts`) instead of `text`
 │   ├── tool-handlers.ts  — MCP tool handlers (list_vaults, get_vault_structure, search_vault, read_file, write_file, create_directory, delete_file, move_file, rename_file, plus `query_base` from `query-base-tool.ts` when `ToolHandlerDeps.linkIndexResolver` is wired). `move_file`/`rename_file` run Link-Migration too via the optional `ToolHandlerDeps.migrateLinks` (wired to the same `LinkMigrationService` as the REST API in the composition root) — snapshots the pre-move tree, rewrites wikilinks elsewhere in the vault pointing at the old path, reports partial failures as `linkMigrationWarnings`. `read_file`/`write_file` support binary content via `encoding: 'base64'` (image/audio/resource content blocks by media type, `search_vault` skips binary files); size limit is `mcp.maxFileSize` (16 MB default), separate from and higher than the editor's `maxFileSize` (5 MB) since attachments run larger than notes. `write_file`/`delete_file`/`move_file`/`rename_file` also keep the link index in sync via the optional `ToolHandlerDeps.linkIndexHook` (same hook shape as the REST `VaultController`)
 │   ├── regex-engine.ts   — Installs RE2 (`re2` native addon, static import: no addon → no start) as the `.base` regex engine via `setRegexFactory` (shared-contracts); a JS-valid pattern RE2 rejects (lookaround, backreference) becomes `UnsupportedRegexError`. Imported by `query-base-tool.ts` (ReDoS fix M4)
-│   ├── binary-files.test.ts — Unit tests for MCP binary read/write (base64 encode/decode, media-type dispatch)
-│   ├── tool-handlers-link-index.test.ts — Unit tests for the MCP tool handlers' linkIndexHook wiring
-│   ├── tool-handlers-link-migration.test.ts — Unit tests for move_file/rename_file Link-Migration wiring
 │   └── server-factory.ts — McpServerFactory (creates configured McpServer instance)
 ├── oauth/                    — OAuth authorization server for the MCP endpoint (toggle `mcp-oauth`). Spec: `.kiro/specs/mcp-oauth/`.
 │   ├── types.ts              — OAuthClient, OAuthGrant (one per user+app, stable across token renewals), scopes `mcp:read`/`mcp:write`
@@ -156,51 +155,34 @@ src/
 │   ├── errors.ts             — SearchQueryValidationError, RegexValidationError, RegexTooLongError, SearchTimeoutError, ReplaceValidationError, FileChangedError
 │   ├── validation.ts         — Zod schemas (searchQuerySchema, multiVaultSearchSchema, replaceBodySchema)
 │   ├── regex-safety.ts       — MAX_REGEX_LENGTH + validateRegexPattern() (length check, syntax check, nested-quantifier ReDoS heuristic) — throws RegexTooLongError/RegexValidationError, shared by search and replace
-│   ├── regex-safety.test.ts  — Unit tests for regex-safety
 │   ├── search-service.ts     — SearchService (linear file iteration, plain-text + regex, context lines, multi-vault)
-│   ├── search-service.test.ts — Unit tests for SearchService
 │   ├── replace-service.ts    — ReplaceService (atomic write, max 100 files, partial failure)
-│   ├── replace-service.test.ts — Unit tests for ReplaceService
 │   ├── query-parser.ts       — parseSearchQuery() (extracts path:/file:/tag:/property: operators + negation from query string, returns ParsedQuery with operators + freeText)
-│   ├── query-parser.test.ts  — Unit tests for query parser
 │   ├── glob-match.ts         — globMatch() (minimal glob matching for path: operator — *, **, ?, case-insensitive, no external dependency)
-│   └── glob-match.test.ts    — Unit tests for glob-match
 ├── link-index/
 │   ├── index.ts              — Barrel export for link-index module
 │   ├── types.ts              — ILinkIndex interface, GraphData, GraphNode, GraphEdge, GraphQueryOptions, GraphMeta, ParsedWikilink, PropertyFilter, PropertyFilterOperator
 │   ├── wikilink-parser.ts    — Backend extractWikilinks() (code-block-aware, all formats)
-│   ├── wikilink-parser.test.ts — Unit tests for parser
 │   ├── tag-extractor.ts      — extractTags() (code-block-aware, nested tags, dedup)
-│   ├── tag-extractor.test.ts — Unit tests for tag extractor
 │   ├── property-extractor.ts — extractProperties() (YAML frontmatter, regex-based, CRLF-normalized)
-│   ├── property-extractor.test.ts — Unit tests for property extractor
 │   ├── canvas-parser.ts      — Canvas link extraction (extracts wikilinks from .canvas JSON files)
-│   ├── canvas-parser.test.ts — Unit tests for canvas link extraction
 │   ├── link-index-service.ts — LinkIndexService (rebuild, incremental updates, JSON v2 persistence, tags, properties, getGraph with options, getGraphMeta, getFilesByProperty, getPropertyKeys, getPropertyValues, queryByProperties), extractFrontmatterTags (Obsidian-compatible frontmatter tag extraction). `removeFile()`/`renameDirectory()` take folder paths, so a folder delete/move prunes every file inside it. `rebuild()` runs `pruneMissingFiles()` on load — the index is loaded verbatim and nothing else re-checks disk state, so entries for files gone from disk are dropped once at startup
-│   ├── link-index-service.test.ts — Unit tests for LinkIndexService v2
-│   ├── property-value-index.test.ts — Unit tests for inverse property-value-index and query methods
 │   ├── link-match-resolver.ts — resolveWikilinkTargetOnTree() — backend port of frontend/src/plugins/link-resolver.ts (same-folder → shortest-path → alphabetical disambiguation against a DirectoryTree). Needed because LinkIndexService.getBacklinks() only matches literal normalized paths and misses bare-name wikilinks (`[[Note]]`) to subfolder files
-│   ├── link-match-resolver.test.ts — Unit tests for the resolver (mirrors frontend link-resolver.test.ts fixtures)
 │   ├── link-migration-service.ts — LinkMigrationService.migrateLinks() (rewrites wikilinks vault-wide after a rename/move — candidates via getBacklinks() ∪ filename search, resolved against the pre-move DirectoryTree, written via IVaultService.saveFile), computeAffectedFilePairs() (file vs. folder move → {oldPath,newPath} pairs), rewriteWikilinksInContent()
-│   └── link-migration-service.test.ts — Unit tests for LinkMigrationService and its pure helpers
 ├── spellcheck-dictionary/        — Per-vault personal spellcheck words (`.slatebase/spellcheck-words.json`, sorted `{ words }`, one word per line so Git merges line by line; exempt in the Git Sync `.gitignore` block). Cap 5000 words. `SpellcheckDictionaryStore` refuses to write over a file that is not valid JSON (unresolved merge) — `SpellcheckDictionaryUnreadableError` → 409. Routes: `api/spellcheckDictionaryRoutes.ts` (GET read; POST write via the default level of the vault authorization middleware; removal is a POST with the word in the body). The file is never cut to the cap on read; adds are refused past it, no-op adds/removes do not write, and a file that is not a `{ words }` list is never overwritten (check runs inside the store's mutex)
 ├── property-type/                — Per-vault property type definitions for frontmatter keys.
 │   ├── index.ts              — Barrel export for property-type module
 │   ├── types.ts              — IPropertyTypeService, PropertyType, PropertyTypeEntry, PropertyTypeRegistry, RESERVED_PROPERTY_KEYS
 │   ├── validation.ts         — Zod schemas (propertyTypeSchema, propertyTypeEntrySchema, propertyTypeRegistrySchema)
 │   ├── property-type-store.ts — PropertyTypeStore (KeyedJsonFileStore in .slatebase/property-types.json, max 200 entries, reserved key enforcement for tags/aliases)
-│   └── property-type-store.test.ts — Unit tests for PropertyTypeStore
 ├── plugin/                   — Installed-plugin management (per vault). Not to be confused with `plugin-store/` (the marketplace).
 │   ├── index.ts              — Barrel export for plugin module
 │   ├── types.ts              — IInstalledPluginStore, PluginManifest, PluginFiles, PluginRegistryData interfaces
 │   ├── errors.ts             — PluginNotFoundError, PluginFileTooLargeError, PluginSettingsTooLargeError
 │   ├── validation.ts         — Zod schemas (pluginManifestSchema, pluginRegistrySchema)
 │   ├── installed-plugin-store.ts — InstalledPluginStore (plugin files + `data.json` in the vault at `.obsidian/plugins/<id>/`, enabled ids in `.obsidian/community-plugins.json`; the registry stays under `data/plugins/<vaultId>/`; symlinks leaving the vault are treated as absent; takes a vault-path resolver; atomic writes); `loadManifest` normalizes `manifest.id` to the directory name, since every other lookup is keyed by that and a manifest's self-declared id is upstream-controlled and can drift. The atomic write retries on EPERM/EACCES (Windows file locking from OneDrive sync or antivirus), then unlinks and retries, then falls back to a direct write — a transient lock must never surface as a lost write
-│   ├── installed-plugin-store.test.ts — Unit tests for InstalledPluginStore
 │   ├── plugin-installer.ts   — PluginInstaller (ZIP extraction, manifest validation, bundle integrity, version comparison)
-│   ├── plugin-installer.test.ts — Unit tests for PluginInstaller
 │   ├── plugin-service.ts     — PluginService (routes→service→store layer wrapping InstalledPluginStore + PluginInstaller; mirrors activation into the vault's `community-plugins.json`: a plugin counts as active only while approved in the registry AND listed there); `saveSettings()` publishes a `plugin-settings:change` broadcast so other tabs/devices reload instead of drifting
-│   └── plugin-service.test.ts — Unit tests for PluginService
 ├── plugin-store/             — Community plugin marketplace (browse/install/update from GitHub releases). Distinct from `plugin/` (installed plugins).
 │   ├── index.ts              — Barrel export for plugin-store module
 │   ├── types.ts              — IPluginStoreConfig, CommunityPluginEntry, RemotePluginManifest, UpdateCheckResult, etc.
@@ -216,7 +198,6 @@ src/
 │   ├── errors.ts             — SnippetNotFoundError, SnippetTooLargeError, InvalidSnippetFilenameError
 │   ├── validation.ts         — Zod schemas + `SNIPPET_FILENAME_PATTERN` (Obsidian-style names: spaces and dots allowed; no `/ \ % : * ? " < > |`, no leading dot), `MAX_SNIPPET_SIZE` (512 KB)
 │   ├── snippet-store.ts      — SnippetStore (atomic writes into the vault; takes the vault path, not the vault id)
-│   └── snippet-store.test.ts — Unit tests for SnippetStore
 ├── themes/                   — Obsidian themes. Vault content, not Slatebase data: `<vault>/.obsidian/themes/<id>/{theme.css,manifest.json}`; the active theme is `cssTheme` in `<vault>/.obsidian/appearance.json`. Symlinks are never followed.
 ├── theme-store/              — Community theme marketplace (browse/install/update from the Obsidian catalog `community-css-themes.json`). Fetches only from `raw.githubusercontent.com` and the download statistics `releases.obsidian.md/stats/theme` (merged into the catalog as `downloads`; optional, never blocks it) via `shared/guarded-fetch.ts` (host allowlist re-checked on every redirect, streaming size limit, no credentials, never the GitHub token). Installs through `ThemeService.saveTheme`; installed themes are matched to catalog entries by `manifest.name`. Catalog warmed at startup (not awaited) and persisted to `data/theme-store-cache.json`. Behind the `obsidian-theme-store` feature toggle.
 │   ├── index.ts              — Barrel export for themes module
@@ -224,7 +205,6 @@ src/
 │   ├── errors.ts             — ThemeNotFoundError, ThemeTooLargeError, InvalidThemeIdError, AppearanceFileInvalidError
 │   ├── validation.ts         — Zod schemas, `isValidThemeId`, `MAX_THEME_CSS_SIZE` (6 MB), `normalizeManifest`, `extractExternalHosts`
 │   ├── theme-service.ts      — ThemeService (read/write via `validateFilePath`, atomic writes with retries, `appearance.json` read-modify-write under a mutex that preserves foreign fields and never overwrites an invalid file)
-│   └── theme-service.test.ts — Unit tests for ThemeService and the validation helpers
 ├── feature-toggle/
 │   ├── index.ts              — Barrel export for feature-toggle module
 │   ├── types.ts              — IFeatureToggleService, IFeatureRegistry, FeatureToggleDefinition, FeatureToggleState, etc.
@@ -266,7 +246,7 @@ src/
 │   ├── index.ts              — Barrel export for cleanup module
 │   ├── types.ts              — ICleanupJob, CleanupConfig interfaces
 │   └── cleanup-job.ts        — CleanupJob (periodic trash purge + version prune + activity purge, per-file error isolation). Activity purge is per-vault (`activityRetentionDays` from vault-config) and only wired when the `activity-timeline` feature is on
-├── activity/                 — Per-vault activity event log for the Activity Timeline (feature toggle `activity-timeline`, cold/default-off). Append-only JSONL under `.slatebase/activity/YYYY-MM-DD.jsonl`, modeled on the audit logger but per-vault (visibility + retention are vault-bound).
+├── activity/                 — Per-vault activity event log for the Activity Timeline (feature toggle `activity-timeline`, cold/default-on). Append-only JSONL under `.slatebase/activity/YYYY-MM-DD.jsonl`, modeled on the audit logger but per-vault (visibility + retention are vault-bound).
 │   ├── index.ts              — Barrel export for activity module
 │   ├── types.ts              — IActivityService, ActivityEvent, ActivityEventType, ActivityQuery, ActivityPage
 │   ├── activity-store.ts     — ActivityStore (implements IActivityService directly, no separate service layer — like PreferencesStore). `record()` applies the 60-s trailing coalescing window for `note.edited` (frozen decision D1: one typing session = one event, `lastModified` advanced in place via temp→rename rewrite); `note.moved` is one event with old+new path (D3); `.slatebase/` dot-paths are never recorded (R1.5); recording is fire-and-forget (never fails the triggering write). `query()` is cursor-paginated newest-first with type/time filters; `purgeExpired()` drops day-files past retention (D2). Per-vault `KeyedMutex`
@@ -357,7 +337,7 @@ src/
 │   ├── validation.ts         — Zod schemas (transcribeFieldsSchema: language + saveAudio, vaultId param)
 │   ├── whisper-client.ts     — WhisperClient (multipart POST to the backend, AbortSignal timeout, lenient text-field parsing; the ONLY file that knows the backend's request/response shape)
 │   └── transcription-service.ts — TranscriptionService (isConfigured gate, max-audio enforcement, lazy client via factory; never persists audio)
-├── public-share/             — Public share links: let people without an account read a note (with the embeds it pulls in) through an unguessable URL. Feature toggle `public-shares` (cold, default off). The link token is the credential and is shown once; only its hash and a short hint are stored.
+├── public-share/             — Public share links: let people without an account read a note (with the embeds it pulls in) through an unguessable URL. Feature toggle `public-shares` (hot, default-on). The link token is the credential and is shown once; only its hash and a short hint are stored.
 │   ├── index.ts              — Barrel export for public-share module
 │   ├── types.ts              — PublicShare, create/update inputs, PublicNoteView/PublicAsset, IPublicShareVaultAccess
 │   ├── errors.ts             — PublicShareNotFoundError and the other domain errors
@@ -409,11 +389,8 @@ src/
 │   ├── internalLink.ts   — Builds the wikilink/embed text for a file dropped from the File Explorer; image/PDF extensions become `![[…]]` embeds, Markdown links drop its `.md` so the target matches what the wikilink resolver looks up
 │   ├── pluginIcon.ts     — Single resolution path for plugin icon names (addRibbonIcon, ItemView.getIcon, context-panel tabs): checks the plugin's own `addIcon()` SVGs first, then falls back to the shared Lucide resolver in `plugins/compat/lucide-icons.ts`. Centralized so a new render site cannot skip the custom-icon check
 │   ├── frontmatterWriter.ts — YAML frontmatter serialization + editing (locateFrontmatterBlock, serializeFrontmatter, applyFrontmatterChange) — custom line-builder for Obsidian-compatible output, no yaml lib for serialization. `null` writes a bare `key:` (a deliberately blank property survives round-trip); only `undefined` omits the key. Dates serialize via `toISOString()` and stay unquoted when bare (`ISO_DATE_RE`); other strings needing quotes escape `\n`/`\r`/`\t` too, not just backslash/quote — see lessons-learned.md
-│   ├── frontmatterWriter.test.ts — Unit tests for frontmatter writer
 │   ├── templatePlaceholders.ts — substituteTemplatePlaceholders(): client-side `{{title}}`/`{{date}}`/`{{time}}`/`{{date:FORMAT}}`/`{{time:FORMAT}}` rendering for "Insert template" (`insert-template`, never writes a file, so the server's own substitution in `POST /templates/create` doesn't apply) — a thin wrapper over `renderTemplatePlaceholders` in `shared-contracts/src/template-placeholders.ts`, the same function `TemplateService.replacePlaceholders` calls (Moment formats, single pass, unknown `{{...}}` kept, oversized formats kept literal)
-│   ├── templatePlaceholders.test.ts — Unit tests for templatePlaceholders
 │   ├── simpleMarkdownToHtml.ts — Regex-based Markdown→HTML for external, untrusted Markdown (plugin READMEs, GitHub release notes) — headings/bold/italic/code/links/images/lists/blockquotes/hr; sanitizes URLs (http(s)/mailto/relative only, others → `#`) and escapes attribute quotes before interpolation. Extracted from PluginDetailPanel.tsx so ReleaseNotesModal.tsx can reuse it
-│   ├── simpleMarkdownToHtml.test.ts — Unit tests for simpleMarkdownToHtml
 │   ├── imageResize.ts    — `resizeImageToDataUrl()`: centre-crops a picked/pasted image to a square, draws it into a 128×128 `<canvas>`, exports a WebP data URL (PNG fallback) and rejects a result over the backend's ~256 KB avatar-data limit (`ImageResizeError`). Backs the avatar image upload/paste; `imageBlobFromClipboard()` pulls the first image out of a paste event
 │   ├── dicebear.ts       — Pure DiceBear URL builder for the avatar gallery: `dicebearUrl(style, seed)` → `https://api.dicebear.com/9.x/<style>/svg?seed=…` (host pinned to match the backend `avatarDicebear` allowlist), a curated `DICEBEAR_STYLES` list and `dicebearSeeds()` for stable per-user seeds. No network — the gallery loads each URL via `<img>`, keeping DiceBear off the fetch/CSP surface
 ├── account/                  — Frontend of passkeys and mail recovery. accountApi.ts (fetch client for the public and signed-in account endpoints; separate from ApiClient because most calls run before a session exists), passkeyClient.ts (@simplewebauthn/browser wrapper, conditional UI), SecuritySection.tsx (Settings → Security: address + passkeys), AdminAccountSettingsSection.tsx (SMTP, link base, shared rpId; rendered under Server configuration), ResetPasswordPage / VerifyEmailPage (landing pages of mailed links at `/reset-password` and `/verify-email`; token read from the URL fragment and removed from the address bar; App.tsx renders them before the auth gate)
@@ -424,13 +401,13 @@ src/
 │   ├── parser.ts         — parseCanvas (Zod validation, passthrough unknown fields for forward-compat)
 │   ├── serializer.ts     — serializeCanvas (Model→JSON, round-trip compatible)
 │   ├── canvasToMarkdown.ts — Linearizes a canvas document into flat Markdown (reading order top-to-bottom/left-to-right, edges dropped); backs `canvas:convert-to-file`
-│   ├── canvasToMarkdown.test.ts — Unit tests for canvasToMarkdown
-│   └── parser.test.ts    — Unit tests for parser/serializer round-trip
+├── call/                — 1:1 video call between two users of a conversation (WebRTC browser-to-browser; the server only relays the signals, no STUN/TURN, so it works inside one network). `CallController.ts` (everything it needs from the page comes in through `CallEnv`, so it is testable), `browserCallEnv.ts`, `callBridge.ts`, `CallOverlay.tsx` + `call.css`
 ├── deep-link/            — Deep links `/open?vault=<id>&file=<path>[#Heading|#^block]` (spec `.kiro/specs/deep-links/`). `deepLink.ts` (pure: parse/build/validate, `resolveVaultRef`), `pendingDeepLink.ts` (target across the login in `sessionStorage`, 10 min TTL, consumed once, re-validated on read), `captureDeepLink.ts` (reads `/open` at module level in App.tsx and cleans the address bar), `useDeepLink.ts` (hook called in `AppContent` AFTER the vault-switch effect: selects the vault, fetches the file first, opens the tab; every failure shows one generic message), `copyDeepLink.ts` (`workspace:copy-url` and the tab menu's "Link kopieren"), `obsidianUri.ts` (maps an `obsidian://` link, e.g. in a diagram, to `/open?…` or `/obsidian?action=…`). Anchor jumps run through `state/anchorJumpBridge.ts` + `hooks/useAnchorJump.ts`, applied in `TabContent.tsx` (reading view: `utils/scrollToAnchor.ts`; editor: `utils/findAnchorOffset.ts`)
-├── bases/                — Frontend-only part of the Bases feature (toggle `bases`, cold/default-off). The REAL-Obsidian-format parser/serializer/types and the expression engine are NOT here any more: they live in `shared-contracts/src/bases/` (see `shared-contracts/README.md`) so the backend MCP `query_base` tool evaluates bases with the exact same code. This directory re-exports them and adds the API round-trip.
+├── bases/                — Frontend-only part of the Bases feature (toggle `bases`, cold/default-on). The REAL-Obsidian-format parser/serializer/types and the expression engine are NOT here any more: they live in `shared-contracts/src/bases/` (see `shared-contracts/README.md`) so the backend MCP `query_base` tool evaluates bases with the exact same code. This directory re-exports them and adds the API round-trip.
 │   ├── index.ts          — Barrel: re-exports the shared types/parser/serializer/expression API from `@slatebase/shared-contracts` + `buildQuerySpec`/`runBaseQuery`
 │   └── query-engine.ts   — `runBaseQuery(apiClient, vaultId, doc, view)` — fetches candidate rows from the query route, then `filterRows()` (shared) applies doc+view filters CLIENT-SIDE and the view `limit` AFTER filtering (the backend never sees filters or limit)
 ├── editor/
+│   ├── suggest/                — CodeMirror completion sources: `link-complete.ts` (`[[` / `![[` wikilinks: note names + aliases, headings, block ids; candidates are inserted as plain text), `metadata-complete.ts` (`#tags` in the text; property names/values in the YAML frontmatter)
 │   ├── types.ts              — Editor mode types, LivePreviewConfig, EditorMode ('source' | 'live-preview')
 │   ├── theme.ts              — CodeMirror theme (Design Tokens mapping, Dark/Light mode)
 │   ├── state-store.ts        — Per-tab EditorState persistence (Module-Level Map, cursor/scroll/history)
@@ -440,7 +417,6 @@ src/
 │   ├── token-class-node-prop.ts — Singleton NodeProp + Mapping (tokenClassNodeProp polyfill for Obsidian compat)
 │   ├── CodeMirrorEditor.tsx  — React wrapper (EditorView in useRef, props→effects sync, mode toggle); marks the wrapper's parent `.markdown-source-view` and publishes its grandparent as containerEl for plugin toolbars; `readableLineLength` toggles the `cm-full-width` class, `spellcheck`/`spellcheckLanguage` drive the spellcheck Compartment (the DOM `spellcheck` attribute is always `"false"` — Slatebase checks spelling itself). `commitFocusedWidgetEdit()` blurs a focused widget-hosted input while the view is still alive (before `saveCurrentState()`/`destroy()`, on both the tab-switch and unmount paths), since the frontmatter property inputs commit on blur and a destroyed view fires none. `openContextMenuAt()` is shared by the mouse handler and the keyboard-triggered `showContextMenu()`: it looks the misspelled word up in the lint diagnostics, opens the menu immediately, then swaps in the worker's suggestions when they arrive
 │   ├── folding.ts             — Markdown-specific CM6 `foldService` (heading-section + nested-list-item folding, since `@codemirror/lang-markdown` has no foldable-block grammar for the stock node-prop-based folding) + `foldMore`/`foldLess` (incremental by heading level) and `toggleFoldProperties` (frontmatter block); backs `fold-*`/`toggle-fold*`/`unfold-all`, registered via `codeFolding()` in CodeMirrorEditor.tsx
-│   ├── folding.test.ts        — Unit tests for folding
 │   ├── editor-context-menu.ts — Right-click menu inside the editor (replaces the browser's own): clipboard, link, text/paragraph/insert/table submenus (all delegating to `editor:*` core commands so the palette and the menu can't drift apart), "extract selection to new note", and the spelling block — suggestions, "add to dictionary", "ignore for this session", plus the Rechtschreibprüfung submenu (on/off + dictionary). Ends with plugin-contributed `editor-menu` items
 │   ├── spellcheck/
 │   │   ├── index.ts               — Barrel; module docstring records *why* this exists (the editor owns the context menu, and no browser hands its spelling suggestions to JavaScript)
@@ -508,7 +484,6 @@ src/
 │   │   ├── syntax.ts     — micromark tokenizer extension for ![[...|...]] syntax (with pipe separator for size/display), detectEmbedType() (image/pdf/audio/video/note)
 │   │   ├── mdast-util.ts — fromMarkdown + toMarkdown handlers (target, heading, display fields)
 │   │   ├── plugin.ts     — remark plugin wrapper (remarkEmbed)
-│   │   └── media-embed.test.ts — Unit tests for audio/video embed type detection (22 tests)
 │   ├── callout/
 │   │   ├── transform.ts  — MDAST transformer (blockquote → CalloutNode)
 │   │   ├── serializer.ts — toMarkdown serializer
@@ -518,7 +493,6 @@ src/
 │   │   ├── mdast-util.ts — fromMarkdown + toMarkdown handlers
 │   │   ├── plugin.ts     — remark plugin wrapper (remarkTag)
 │   │   ├── extract.ts    — extractTags()/extractInlineTags()/extractFrontmatterTags(): a deliberate port of the backend's `link-index/tag-extractor.ts`, not a reuse of this folder's tokenizer — predicts what the *indexer* will record for the currently-edited document (documentPanelActions.ts's `loadDocumentTags`, for TagsView's live overlay), so it must match the indexer's rules, not the editor's rendering rules. The two differ on `#` at a line start and a leading underscore; keep this in sync with the backend file by hand
-│   │   └── extract.test.ts — Unit tests for extract.ts
 │   ├── block-ref/
 │   │   ├── marker-parser.ts    — MDAST transformer for block reference markers (^block-id)
 │   │   ├── marker-serializer.ts — toMarkdown extension for block refs
@@ -527,19 +501,15 @@ src/
 │   │   └── plugin.ts     — remark plugin (remarkBreaks) converting soft line breaks to hard breaks (Obsidian default)
 │   ├── footnote/
 │   │   ├── plugin.ts     — remark plugin (remarkFootnotes) numbering GFM footnotes by reference order; stamps `fnNumber`/`fnFirstRef` on references and the ordered entry list on the root, which ViewMode renders as the footnote list below a note
-│   │   └── footnote.test.ts — Unit tests for numbering, repeated references, unreferenced definitions (6 tests)
 │   ├── math/
 │   │   ├── syntax.ts     — micromark tokenizer extension for inline $...$ math (boundary rules)
 │   │   ├── mdast-util.ts — fromMarkdown/toMarkdown handlers + mathBlockTransformer ($$...$$ → MathBlockNode)
 │   │   ├── types.ts      — MathInlineNode, MathBlockNode interfaces + mdast module augmentation
 │   │   ├── plugin.ts     — remark plugin wrapper (remarkMath: inline tokenizer + block transformer)
 │   │   ├── index.ts      — Barrel export
-│   │   └── math.test.ts  — Unit tests for syntax/serialization (14 tests)
 │   ├── appearance/           — User-facing appearance customization (CSS Snippets), distinct from plugin CSS
 │   │   ├── snippet-injector.ts — SnippetInjector (unscoped `<style data-snippet-id>` injection — deliberately does NOT reuse compat/css-injector.ts's `[data-plugin-id]` scoping, since user snippets must affect the whole app, e.g. `body`/`:root` overrides)
-│   │   └── snippet-injector.test.ts — Unit tests for SnippetInjector
 │   │   ├── theme-injector.ts — ThemeInjector (one `<style data-slatebase-theme>` placed before the snippet tags; sets `data-obsidian-theme` on <html>, which switches on theme-bridge.css)
-│   │   ├── theme-injector.test.ts — Unit tests for ThemeInjector
 │   │   ├── theme-bridge.css  — Gated on `:root[data-obsidian-theme]`: derives Slatebase tokens (`--bg-*`, `--text-*`, `--border-*`, `--accent*`, fonts) from Obsidian variables on `body`, and binds editor typography (headings, bold/italic, `--file-line-width`). Compat variables live on `:root`, the bridge on `body` — no cycle
 │   │   └── theme-bridge.test.ts — Guards the mapping, the marker gate and the compat defaults
 │   └── compat/           — Obsidian Plugin Compatibility Layer
@@ -631,11 +601,9 @@ src/
 │   ├── chatContext.ts    — ChatProvider + useChatContext hook
 │   ├── chatActions.ts    — loadConversations, sendMessage, leaveConversation, etc.
 │   ├── panelState.ts     — Generic split-section/tab-ordering reducer shared by both side panels (`side-panel/SidePanel.tsx`) — layout only, not document-derived content. MAX_SECTIONS 3
-│   ├── panelState.test.ts — Unit tests for panelState reducer
 │   ├── panelContext.ts   — LeftPanelProvider/RightPanelProvider + useLeftPanelContext/useRightPanelContext — both wrap the same `usePanelState` hook (reducer + `vaultSettingsStore`-backed persistence, per user *and* vault), differing only in which panel (`'sidebar'`/`'context'`) they pass to `persistence.ts` and their default view set
 │   ├── documentPanelData.ts — DocumentPanelState reducer + types (outline, forward/backlinks, unlinkedMentions, tags, properties, footnotes) and the `useDocumentPanelData` hook (owns the effects: document switch, debounced content re-parse, tag list reload — now on vault change, `directoryTree` change (create/delete/move/rename elsewhere going stale, most visibly a deleted note's tags lingering) or `documentPath` change (a save re-indexes without changing the file set) — live backlinks refresh, live unlinked-mentions refresh, all via `onRealtimeVaultChange`). Footnotes are parsed from the editor buffer in the document-switch and debounced-content effects (`extractFootnotes`). `applyDocumentTags()` layers the open document's own live-parsed tags (see `documentPanelActions.ts`'s `loadDocumentTags`) over the backend's vault-wide list, so typing a tag or deleting one shows up in the panel immediately rather than after the next save. Side-agnostic: doesn't care which panel currently hosts Outline/Links/Tags/Properties/Footnotes, see `panelState.ts`
 │   ├── documentPanelActions.ts — loadOutline, loadForwardLinks, loadBacklinks, loadUnlinkedMentions (search-based, filters out matches already inside a wikilink via extractWikilinks/resolveWikilinkTarget), linkUnlinkedMention (rewrites one occurrence into a wikilink and saves), loadTags (optional `showLoading` — false for a background refresh after a mutation, so an already-visible list doesn't flicker to "Loading…"), loadDocumentTags (parses the open document's tags client-side via `plugins/tag/extract.ts`, purely local), loadProperties, loadPropertyTypes, expandTag
-│   ├── documentPanelActions.test.ts — Unit tests for loadUnlinkedMentions/linkUnlinkedMention
 │   ├── propertyTypes.ts  — Frontend-side property type definitions (PropertyType, PropertyTypeEntry, PropertyTypeOptions, PropertyTypeRegistry) — mirrors backend types for API communication
 │   ├── featureState.ts   — Feature toggle reducer + types (FeatureToggleInfo, optimistic update/rollback)
 │   ├── featureContext.ts — FeatureProvider + useFeatureContext hook (isEnabled helper)
@@ -716,7 +684,6 @@ src/
 │   ├── ErrorBoundary.tsx — React Error Boundary (fallback UI, reset button)
 │   ├── ErrorBoundary.css — ErrorBoundary fallback styles
 │   ├── SidebarToolbar.tsx — Customisable vertical toolbar, dockable left/right of the editor pane (`toolbarStore.position`); built-in buttons and plugin ribbon icons (`PluginRibbonGlyph`) are normalized into one `ToolbarItem` shape (`buildEntries`) so ordering/hiding/colouring/drag-reorder and both context menus (`toolbar-context-menu.ts`) treat them identically
-│   ├── SidebarToolbar.test.tsx — Unit tests for SidebarToolbar
 │   ├── toolbar-context-menu.ts — Builds the toolbar's two right-click menus (background: per-button visibility/docking side/reset/hide-bar; button: hide/move/colour, with a toolbar submenu repeated at the bottom for a densely packed bar with no empty background to click)
 │   ├── tab-context-menu.ts    — Builds the tab strip's right-click menu (close/close others/close right, pin, reveal in explorer, rename, delete), reusing `state/fileNavigation.ts` for the explorer-backed operations
 │   ├── FileExplorer.tsx  — Unified multi-vault explorer (all vaults as expandable root entries, lazy-loading, DnD, context menu, favorites, statistics tooltip)
@@ -737,18 +704,16 @@ src/
 │   ├── SearchPanel.tsx   — Vault-wide search + replace panel (replaces FileExplorer when open, debounced search, result navigation, operator syntax highlighting + autocomplete)
 │   ├── SearchPanel.css   — SearchPanel styles with design tokens (incl. highlight layer, autocomplete dropdown, operator help popover)
 │   ├── search-operator-highlight.ts — Client-side search operator highlighting (mirrors backend query-parser regex, produces HighlightedSegment[] for shadow-layer rendering)
-│   ├── search-operator-highlight.test.ts — Unit tests for search operator highlighting
 │   ├── SearchOperatorHelp.tsx — Popover with search operator syntax table and examples
 │   ├── TabBar.tsx        — Unified horizontal tab strip: settings-page tabs (not draggable) + file tabs (draggable/reorderable) in one row; pinned tabs show a persistent pin icon instead of a close button (`workspace:toggle-pin`), pin/unpin also in `tab-context-menu.ts`
 │   ├── InfoModal.tsx     — Shared overlay/focus-trapped-panel/header/close-button/scrollable-body chrome for simple read-only info dialogs, so Debug Info and Release Notes don't duplicate the same markup (modeled on PluginDetailPanel's overlay/panel structure)
 │   ├── InfoModal.css     — InfoModal styles
 │   ├── DebugInfoModal.tsx — `app:show-debug-info`: version/browser/platform/active-vault dump with copy-to-clipboard, in an InfoModal
-│   ├── DebugInfoModal.test.tsx — Unit tests for DebugInfoModal
 │   ├── ReleaseNotesModal.tsx — `app:show-release-notes`: last 5 GitHub releases (via useReleaseNotes), bodies rendered through simpleMarkdownToHtml, in an InfoModal
-│   ├── ReleaseNotesModal.test.tsx — Unit tests for ReleaseNotesModal
 │   ├── NavigationControls.tsx — Back/forward buttons for the navigation history, disabled when the respective stack is empty
 │   ├── Breadcrumb.tsx    — Active file's folder path as clickable segments (vault name → folders → filename); collapses middle segments into a "…" dropdown past 2 visible folders; hidden for non-file tabs (graph, plugin views). Renders the three-mode editor switcher (Source · Live Preview · Reading) at its right end via `BreadcrumbModeSwitcher` when passed `mode`+`onModeChange` — this replaced the per-tab mode button in `TabBar.tsx`
 │   ├── TabContent.tsx    — Tab content orchestrator: `mode === 'source'`/`'live-preview'` → `EditMode` (CM6), `mode === 'reading'` → read-only `ViewMode` (same renderer as note embeds/hover preview), plus Binary/Canvas/Base/graph/plugin branches; wires upload + image paste + versions. Plugin file views (Kanban) render only in `reading`
+│   ├── mail/                     — Mail view (Outlook-style: folder tree | message list | reading pane) over the vault's mail-import accounts (`MailView.tsx` + `MailView.css`, `MailFolderTree`, `MailMessageList`, `MailReader`, `MailHtmlFrame`, `sanitizeMailHtml.ts`, `MailOAuthCallbackPage.tsx`). Read-only: the server opens mailboxes read-only; a click imports a mail as a note. Below 768 px one pane at a time
 │   ├── panes/                    — Split-pane rendering layer (presentational; the pane tree lives in `state/paneTreeState.ts`)
 │   │   ├── PaneTreeView.tsx      — Recursive tree renderer; a `renderPane` callback injects each pane's actual content (its own `PaneTabProvider` + `TabBar` + `TabContent`), so this stays integration-agnostic and testable. Renders four edge-drop zones per pane → `SPLIT_PANE_WITH_TAB`
 │   │   ├── StackedTabs.tsx       — Stacked tabs of one pane (toggle via `TOGGLE_PANE_STACKED`, pane menu, `workspace:toggle-stacked-tabs`): every tab is an open column (vertical title strip + content), Obsidian-style; each column gets its own tab context presenting its tab as active so the unchanged `TabContent` renders it; columns are `position: sticky` so scrolled-away ones pile up at the edges; working in a column activates its tab
@@ -763,7 +728,6 @@ src/
 │   ├── diagram-renderer.ts — Shared ```mermaid rendering with Pele (as Obsidian 1.15): `renderDiagram()` (lazy `pele/lazy`, `mountAsync`, zoom/pan with i18n labels, DOMPurify `sanitize` hook, link schemes http/https/mailto/obsidian), `handleDiagramLinkClick()` (`obsidian://` → deep link / protocol action, web links in a new tab). Used by MermaidRenderer and the Live Preview `MermaidWidget`
 │   ├── diagram-renderer.test.ts — Real-Pele tests: mount, parse error, javascript: link blocked, HTML label as text, sanitizer, link routing
 │   ├── MermaidRenderer.tsx — Reading-view wrapper around `renderDiagram()` (loading/rendered/error/load-failed; colours via `--pele-*` CSS variables, no re-render on theme switch)
-│   ├── MermaidRenderer.test.tsx — Unit tests for MermaidRenderer (real Pele in jsdom)
 │   ├── MathRenderer.tsx  — LaTeX math renderer (KaTeX, lazy-loaded, 5-state machine: loading/rendered/error/timeout/load-failed)
 │   ├── katex-loader.ts   — KaTeX lazy-loader (module-level cached promise, CSS injection, renderMathToString helper, MATH_RENDER_TIMEOUT_MS=2000)
 │   ├── BinaryViewer.tsx  — Binary file preview (images, PDF via PdfViewer, unsupported fallback)
@@ -787,17 +751,12 @@ src/
 │   ├── GlobalContextMenuFallback.tsx — Suppresses the browser's native context menu on every surface not already covered by a feature-specific menu. Sits on `document`, so it only runs for right-clicks no other handler called `preventDefault()` on
 │   ├── GlobalTooltip.css — GlobalTooltip styles
 │   ├── global-tooltip-position.ts — Pure geometry for placing the tooltip (viewport-edge flipping), testable without a browser layout
-│   ├── VaultSharing.tsx  — Vault sharing component (share list, add/revoke permissions)
 │   ├── GraphView.tsx     — Knowledge graph SVG visualization (d3-force, zoom/pan/drag/search, config-driven colors/layout, tag/property nodes). Optional `localGraphCenterPath` prop renders a Lokaler_Graph: full graph data filtered client-side to the center note's N-hop neighborhood (local-graph-utils.ts), no separate endpoint. Hop-radius stepper, center highlight, live-refresh, dedicated error state when the center note is deleted
-│   ├── GraphView.test.tsx — Unit tests for local-graph filtering/rendering behavior
 │   ├── local-graph-utils.ts — filterToNeighborhood() — pure BFS filter of GraphData to a center node's N-hop neighborhood (undirected edges)
-│   ├── local-graph-utils.test.ts — Unit tests for filterToNeighborhood
 │   ├── graph-utils.ts    — Pure graph utility functions (truncateLabel, clampZoom, computeNodeSize, filterNodes)
 │   ├── graph-config.ts   — GraphConfig interfaces + localStorage persistence (colors, layout, node toggles, localGraph.hops)
-│   ├── graph-config.test.ts — Unit tests for GraphConfig
 │   ├── GraphSettingsPanel.tsx — Collapsible graph settings (color pickers, sliders, toggles, property multi-select, reset)
 │   ├── GraphSettingsPanel.css — GraphSettingsPanel styles
-│   ├── GraphSettingsPanel.test.tsx — Unit tests for GraphSettingsPanel
 │   ├── canvas/
 │   │   ├── CanvasView.tsx        — Main container (viewport zoom/pan, keyboard shortcuts, context menus, DnD, edit-mode orchestration)
 │   │   ├── CanvasView.css        — All canvas styles (nodes, edges, editors, file-search dropdown, design tokens)
@@ -863,7 +822,6 @@ src/
 │   │       ├── extractFootnotes.ts — Footnote extraction (regex port of plugins/footnote/plugin.ts's MDAST numbering: reference-order numbering, orphan definitions flagged, fenced-code skipped) for FootnotesView
 │   │       ├── parseFrontmatter.ts — YAML frontmatter parsing
 │   │       ├── tagTree.ts    — buildTagTree(): groups a flat TagEntry[] into the hierarchy nested tag names (`Rezepte/Hauptspeise`) describe, sorted alphabetically at every level. `totalCount` per node counts distinct notes in the whole subtree (not summed child counts — a note tagged both parent and child is one note, matching what a click's file list shows); falls back to summing when a `TagEntry` has no `files` list
-│   │       └── tagTree.test.ts — Unit tests for tagTree
 │   ├── side-panel/               — Unified left/right side-panel shell (layout only — document content lives in `context-panel/` + `documentPanelData.ts`)
 │   │   ├── SidePanel.tsx         — Single shared implementation for both panels; `side` prop only selects which `PanelContext` instance, plugin view source, and CSS look applies — every built-in/plugin view can move freely between sides
 │   │   ├── SidePanel.css
@@ -900,7 +858,7 @@ src/
 │   │   ├── ThemesSection.tsx           — Per-vault Obsidian themes (Vault category); tabs Installiert / Entdecken (store feature) / Importieren
 │   │   ├── ThemeManager.tsx            — Theme list (radio selection, delete with ConfirmModal), external-host warning, one Style Settings hint plus an icon per theme with settings; applies the choice locally because `vault:change` excludes the acting user
 │   │   ├── ThemeImport.tsx             — Import tab: theme.css (+ optional manifest.json) via file picker / drag & drop; checks for an existing theme right before saving
-│   │   ├── themeImport.ts              — Pure import helpers (pick theme.css/manifest.json, derive a safe theme id, read manifest fields)
+│   │   ├── themeImportUtils.ts             — Pure import helpers (pick theme.css/manifest.json, derive a safe theme id, read manifest fields)
 │   │   ├── CompanionSection.tsx        — Per-vault companion settings (creature, name, size, speed, behaviour while typing, reminders, exercises, quiet hours, word goal, reset); every control saves at once, number/time/name fields keep a draft and commit on blur/Enter/unmount. Lives under the Integrationen category, gated on `companion`
 │   │   ├── GitSyncSection.tsx          — Per-vault git-sync: shared local branch + one or more remotes (URL, auth method, interval, SSH deploy key, sync-now, last-run line). Owner only, gated on the `git-sync` toggle
 │   │   ├── EditorFilesSection.tsx      — Vault settings from `.obsidian/app.json`: attachment location (note folder / vault root / subfolder of the note / fixed folder; helpers in `attachmentPath.ts`), readable line length, line numbers, spellcheck on/off. Saves at once; read-only for collaborators with read access

@@ -2,11 +2,11 @@
 
 ## Phase 0: Security-Hardening-Nachsorge (unabhängig, kann vorab laufen)
 
-Aus `SECURITY-AUDIT.md` (Fix-Backlog) und `implementation-plan.md` (Prio 11) explizit dieser Spec zugewiesen — siehe Design-Abschnitt "Security-Hardening-Nachsorge (R9)". Hängt nicht von Phase 1–7 ab, kann jederzeit separat umgesetzt werden.
+Aus `docs/SECURITY-AUDIT.md` (Fix-Backlog) und `implementation-plan.md` (Prio 11) explizit dieser Spec zugewiesen — siehe Design-Abschnitt "Security-Hardening-Nachsorge (R9)". Hängt nicht von Phase 1–7 ab, kann jederzeit separat umgesetzt werden.
 
-- [ ] Task 0a: Per-User-Rate-Limiter (`SlidingWindowRateLimiter`, 60/min) auf `POST /proxy` (`backend/src/api/proxyRoutes.ts`)
+- [x] Task 0a: Per-User-Rate-Limiter (`SlidingWindowRateLimiter`, 60/min) auf `POST /proxy` (`backend/src/api/proxyRoutes.ts`) — umgesetzt in `index.ts`, Limit tatsächlich 600/min je Nutzer (Stand 2026-12-09 gegen Code geprüft)
 - [ ] Task 0b: Per-User-Rate-Limiter (`SlidingWindowRateLimiter`, 20/Stunde) auf `POST /vaults/:vaultId/shares`
-- [ ] Task 0c: Per-User-Rate-Limiter auf `GET /search` und `GET /vaults/:vaultId/search` + Timeout in `SearchService`
+- [ ] Task 0c: Per-User-Rate-Limiter auf `GET /search` und `GET /vaults/:vaultId/search` + Timeout in `SearchService` — Teil Timeout bereits vorhanden (30 s global, `search-service.ts`); Rate-Limiter auf den Routen im Code nicht gefunden (nur das zentrale Session-Write-Limit)
 
 ## Phase 1: Klassifikation & Infrastruktur
 
@@ -63,4 +63,4 @@ Aus `SECURITY-AUDIT.md` (Fix-Backlog) und `implementation-plan.md` (Prio 11) exp
 - [ ] Task 33: Netzwerk-Allowlist-UI (pro Plugin konfigurierbar)
 - [ ] Task 34: Memory/CPU-Monitoring mit Auto-Kill bei Überschreitung
 - [ ] Task 35: Audit-Logging für Plugin-Aktionen (Dateiänderungen, Netzwerk-Requests)
-- [ ] Task 36: Sicherheits-Review: Sandbox-Escape-Vektoren identifizieren und mitigieren; bestätigt Schließung von `SECURITY-AUDIT.md` Fix-Backlog #4 (echte Isolation für server-capable Plugins) — Scope-Klarstellung nicht vergessen: browser-only-Plugins bleiben bei Proxy-basierter Soft-Isolation
+- [ ] Task 36: Sicherheits-Review: Sandbox-Escape-Vektoren identifizieren und mitigieren; bestätigt Schließung von `docs/SECURITY-AUDIT.md` Fix-Backlog #4 (echte Isolation für server-capable Plugins) — Scope-Klarstellung nicht vergessen: browser-only-Plugins bleiben bei Proxy-basierter Soft-Isolation

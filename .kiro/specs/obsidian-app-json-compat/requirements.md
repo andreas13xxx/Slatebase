@@ -12,7 +12,7 @@ Ziele:
 4. Abweichungen echter Obsidian-Dateien von diesen Annahmen in der Console melden (Requirement 8).
 5. Die übrigen Dateien in `.obsidian/` angleichen: `appearance.json`, Plugin-Größenlimits, `daily-notes.json`, `workspaces.json`, `bookmarks.json`, `hotkeys.json`, `graph.json`, `types.json` (Requirements 9 bis 16). `core-plugins.json` bleibt einer eigenen Spec vorbehalten (Requirement 17).
 
-Diese Spec ersetzt die Zurückstellungen aus `vault-keychain-obsidian-config` (Tasks 6.2, 6.4, 6.5) und die Entscheidung, `format` in `daily-notes.json` nicht umzusetzen.
+Diese Spec ersetzt die Zurückstellungen aus dem früheren, entfernten Spec `vault-keychain-obsidian-config` (Tasks 6.2, 6.4, 6.5) und die Entscheidung, `format` in `daily-notes.json` nicht umzusetzen.
 
 Grundlage: Eine echte Obsidian-Datei (Beleg, dass Obsidian nur Werte schreibt, die vom Default abweichen):
 
@@ -259,7 +259,7 @@ Grundlage: Eine echte Obsidian-Datei (Beleg, dass Obsidian nur Werte schreibt, d
 1. EACH Datei SHALL über den gemeinsamen Lock-/Merge-Helfer (`shared/obsidian-config-file.ts`) gelesen und geschrieben werden: unbekannte Schlüssel bleiben, eine Datei, die kein JSON-Objekt ist, wird nie überschrieben.
 2. EACH Datei SHALL bei `vault:change` ohne Neuladen übernommen werden (auch bei externer Änderung durch Obsidian oder Sync).
 3. EACH Migration (pro User → Vault-Datei) SHALL dem Muster aus Requirement 4 folgen: einmalig, idempotent, Marker pro Vault, vorhandene Dateiwerte gewinnen, Entfernen der alten Quelle erst nach erfolgreichem Schreiben.
-4. EACH Schreibzugriff SHALL Schreibrecht auf den Vault erfordern; die Routen SHALL in `VAULT-ROUTE-AUTHORIZATION.md` stehen.
+4. EACH Schreibzugriff SHALL Schreibrecht auf den Vault erfordern; die Routen SHALL in `docs/VAULT-ROUTE-AUTHORIZATION.md` stehen.
 5. THE Sync (Git-Sync, LiveSync) SHALL die Dateien wie andere Vault-Dateien behandeln; Konflikte SHALL nicht zu verlorenen Schlüsseln führen (Details: Requirement 19).
 
 ### Requirement 19: Git-Sync

@@ -10,7 +10,7 @@ Ziel: Ein reaktionsfähiges Layout für Tablet (768–1024px) und Mobile (<768px
 
 - **Styling:** Plain CSS, Custom Properties in `App.css`/`index.css`. Einziger bestehender Breakpoint: `SearchPanel.css` (`@media (max-width: 768px)`). CSS-Media-Query-Prefixer existiert bereits für Plugin-CSS (`frontend/src/plugins/compat/css-injector.ts`).
 - **Layout-Shell:** `App.tsx` → `.app-vault-layout` (Flex-Row): `<aside class="app-sidebar">` → `<SidebarToolbar>` → `<section class="app-content">` → `<aside class="app-right-panel">`. Resize/Toggle über `useResize` (`frontend/src/hooks/useResize.ts`, reiner Maus-Drag, persistierte Breiten 260px/240px Default) und vorhandene Show/Hide-Buttons (`App.tsx`).
-- **Viewport-Meta:** Bereits korrekt gesetzt (`frontend/index.html`), keine Zoom-Einschränkung — bleibt unverändert (Zoom-Fähigkeit ist auch a11y-relevant, siehe `[[accessibility-audit]]`).
+- **Viewport-Meta:** Bereits korrekt gesetzt (`frontend/index.html`), keine Zoom-Einschränkung — bleibt unverändert (Zoom-Fähigkeit ist auch a11y-relevant, siehe `docs/ACCESSIBILITY-AUDIT.md`).
 - **Touch:** Keine Touch-Handler im gesamten Frontend. `platform-detection.ts` liefert bereits `Platform.isPhone/isTablet/isMobile` via `navigator.maxTouchPoints`/`matchMedia('(pointer: coarse)')`/UA — ungenutzt außerhalb des Plugin-Compat-Layers.
 - **Canvas:** Custom Pan/Zoom (`CanvasView.tsx`, kein `react-zoom-pan-pinch`/`d3-zoom`), `onWheel` für Zoom, `onMouseDown/Move/Up` für Pan/Drag/Resize. Kein Pinch-to-Zoom.
 - **PWA:** Keine Manifest/Service-Worker/`vite-plugin-pwa`-Konfiguration vorhanden.
@@ -66,7 +66,7 @@ Ziel: Ein reaktionsfähiges Layout für Tablet (768–1024px) und Mobile (<768px
 ## Nicht-funktionale Anforderungen
 
 - NF1: Desktop-Verhalten (>1024px) darf durch keine der Änderungen sichtbar regressieren.
-- NF2: Viewport-Zoom (Pinch-to-Zoom der ganzen Seite) darf nicht deaktiviert werden (kein `user-scalable=no`/`maximum-scale=1`) — Überschneidung mit `[[accessibility-audit]]` R7.
+- NF2: Viewport-Zoom (Pinch-to-Zoom der ganzen Seite) darf nicht deaktiviert werden (kein `user-scalable=no`/`maximum-scale=1`) — Überschneidung mit `docs/ACCESSIBILITY-AUDIT.md` (Viewport-Zoom).
 - NF3: Pointer-Events-Migration bei Canvas darf bestehende Maus-Interaktion (Mitteltaste-Pan, Wheel-Zoom, Rechtsklick-Kontextmenü) nicht brechen.
 
 ## Abgrenzung

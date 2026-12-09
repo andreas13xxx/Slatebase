@@ -828,7 +828,7 @@ export class WorkspaceShim implements IWorkspaceShim {
 
   /**
    * Lazily builds the singleton leaf for `getLeavesOfType('file-explorer')`
-   * (Iconize's real access path, per PLUGIN-COMPAT.md). Deliberately built
+   * (Iconize's real access path, per docs/PLUGIN-COMPAT.md). Deliberately built
    * with `new WorkspaceLeaf(...)` rather than `viewRegistry.createLeaf()`:
    * the latter adds the leaf to `ViewRegistry`'s tracked `leaves` map, and
    * `ViewRegistry.clear()` — called on every vault switch — unconditionally

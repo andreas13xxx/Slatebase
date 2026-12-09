@@ -62,7 +62,7 @@ Der Ist-Zustand ist bewusst sicher: Ein Plugin, das `registerBasesView()` aufruf
 
 1. WHEN die Plugin-API-Freigabe implementiert ist, THE CompatibilityAnalyzer SHALL Plugins, die ausschließlich die jetzt echten Bases-API-Teile referenzieren, nicht mehr pauschal als „teilweise" einstufen, sondern nur noch Teile, die weiterhin fehlen.
 2. THE `OBSIDIAN_API_VERSION` SHALL nur dann auf die Bases-API-Version (1.10.x) angehoben werden, wenn die hier spezifizierten APIs WIRKLICH implementiert sind (Projektregel: nie als Selbstzweck anheben).
-3. THE PLUGIN-COMPAT.md SHALL aktualisiert werden: der bisherige „bewusst No-Op"-Vermerk zu `registerBasesView()`/`Value` wird durch den tatsächlichen Implementierungsstand ersetzt.
+3. THE docs/PLUGIN-COMPAT.md SHALL aktualisiert werden: der bisherige „bewusst No-Op"-Vermerk zu `registerBasesView()`/`Value` wird durch den tatsächlichen Implementierungsstand ersetzt.
 
 ### Requirement 5: Sicherheit und Isolation
 

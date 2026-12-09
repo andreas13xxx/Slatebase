@@ -7,7 +7,7 @@ The bindings of a vault live in `.obsidian/hotkeys.json` (format, command IDs an
 
 | Source | Commands | ID | Runs from a key |
 |---|---|---|---|
-| Slatebase's own | about 25 with a definition in `DEFAULT_KEYBINDINGS` (palette, search, tabs, history, settings, daily note, …) | `slatebase:…`, or Obsidian's ID where it has the command (`OBSIDIAN_COMMAND_ALIASES`) | own handlers, default shortcut or the file's |
+| Slatebase's own | 27 with a definition in `DEFAULT_KEYBINDINGS` (palette, search, tabs, history, settings, daily note, …) | `slatebase:…`, or Obsidian's ID where it has the command (`OBSIDIAN_COMMAND_ALIASES`) | own handlers, default shortcut or the file's |
 | Obsidian's core commands | about 180 in `plugins/compat/core-commands.ts` (`editor:*`) and `core-commands-app.ts` (`workspace:*`, `app:*`, `file-explorer:*`, `daily-notes`, `graph:*`, `canvas:*`, `bases:*`, `bookmarks:*`, `backlink:*`, `outline:*`, …) | Obsidian's own | `useRegistryHotkeys`, only if the file binds them |
 | Community plugins | whatever the plugin registers (`addCommand`) | `<plugin>:<command>` | `useRegistryHotkeys`, from the file or the plugin's declared `hotkeys` |
 
@@ -60,9 +60,10 @@ explains why it does nothing:
 | Command | Why |
 |---|---|
 | `workspace:close-window`, `workspace:move-to-new-window`, `window:toggle-always-on-top` | runs in a browser tab, no windows of its own |
-| `workspace:copy-url` | no `obsidian://` URL scheme |
 | `app:toggle-default-new-pane-mode` | no new-tab defaults |
 | `download-attachments` | remote attachments are not downloaded into the vault |
+
+Related commands that do work, in the browser's way: `workspace:copy-url` copies Slatebase's own link to the open file (or vault), not an `obsidian://` URL; `workspace:new-window` and `workspace:open-in-new-window` open the vault or the open file in a new browser tab.
 
 ## Not checked
 
