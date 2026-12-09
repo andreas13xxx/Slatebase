@@ -1,6 +1,261 @@
+/* Plugin management page. Cards, buttons, inputs and tabs come from the shared settings UI; this file only holds
+   what is specific to a plugin row. No page padding / max-width: the settings window owns the layout. */
 
-.plugin-management-keychain-hint {
-  margin: 0 0 12px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
+.plugin-management-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
+
+.plugin-management-tab__badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.plugin-management-loading,
+.plugin-settings-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.plugin-management-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-default);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: plugin-spin 0.7s linear infinite;
+}
+
+@keyframes plugin-spin { to { transform: rotate(360deg); } }
+
+.plugin-spinning { animation: plugin-spin 0.7s linear infinite; }
+
+.plugin-management-error,
+.plugin-settings-error,
+.plugin-card-error,
+.plugin-card-eval-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-management-error > span,
+.plugin-card-error-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.plugin-card-error svg,
+.plugin-card-eval-warning svg {
+  flex-shrink: 0;
+}
+
+.plugin-management-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 0;
+  text-align: center;
+}
+
+.plugin-management-empty-icon { color: var(--text-subtle); opacity: 0.5; margin-bottom: 12px; }
+.plugin-management-empty-title { margin: 0 0 6px; font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
+.plugin-management-empty-text { margin: 0; max-width: 340px; font-size: 0.8125rem; color: var(--text-secondary); }
+
+/* ─── Update actions ───────────────────────────────────────────────────────── */
+
+.plugin-management-update-summary,
+.plugin-management-all-up-to-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.plugin-management-all-up-to-date { color: var(--success); }
+
+.plugin-management-update-hint {
+  padding: 1px 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-full);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* ─── Installed list: compact rows inside one card ─────────────────────────── */
+
+.plugin-management-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plugin-card > * { max-width: 100%; box-sizing: border-box; }
+.plugin-card > .st-message { align-self: stretch; }
+
+.plugin-card-header {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 12px;
+}
+
+.plugin-card-info { flex: 1; min-width: 0; }
+.plugin-card-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plugin-card-name { font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
+.plugin-card-version { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-subtle); }
+
+.plugin-card-description {
+  margin: 2px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.plugin-card-status {
+  padding: 1px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.plugin-card-status--active { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
+.plugin-card-status--inactive { background: var(--bg-elevated); color: var(--text-subtle); }
+.plugin-card-status--error { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
+.plugin-card-status--loading { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+
+.plugin-compat-icon { flex-shrink: 0; }
+.plugin-compat-icon--full { color: var(--success); }
+.plugin-compat-icon--partial { color: var(--warning); }
+.plugin-compat-icon--unsupported { color: var(--danger); }
+.plugin-compat-icon--unknown { color: var(--text-subtle); }
+
+.plugin-card-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+.plugin-card-btn--delete { color: var(--danger-text); }
+
+.plugin-card-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  cursor: pointer;
+}
+
+.plugin-card-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.plugin-card-toggle-slider {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  transition: background var(--transition-fast);
+}
+
+.plugin-card-toggle-slider::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-inverse);
+  transition: transform var(--transition-fast);
+}
+
+.plugin-card-toggle input:checked + .plugin-card-toggle-slider { background: var(--accent); }
+.plugin-card-toggle input:checked + .plugin-card-toggle-slider::before { transform: translateX(16px); }
+.plugin-card-toggle input:disabled + .plugin-card-toggle-slider { opacity: 0.5; }
+.plugin-card-toggle input:focus-visible + .plugin-card-toggle-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ─── Folded details ───────────────────────────────────────────────────────── */
+
+.plugin-card-details {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  font-size: 0.8125rem;
+}
+
+.plugin-card-detail-row { display: flex; gap: 12px; padding: 2px 0; }
+.plugin-card-detail-label { min-width: 100px; flex-shrink: 0; color: var(--text-subtle); }
+.plugin-card-detail-value { display: flex; align-items: center; gap: 4px; color: var(--text-primary); }
+.plugin-card-detail-value--mono { font-family: var(--font-mono); font-size: 0.75rem; }
+
+.plugin-card-detail-reasons,
+.plugin-card-detail-apicalls { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
+.plugin-card-reasons-list { margin: 0; padding-left: 18px; color: var(--text-secondary); }
+.plugin-card-apicalls-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.plugin-card-apicall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.plugin-card-apicall-method { font-family: var(--font-mono); font-size: 0.75rem; }
+.plugin-card-apicall-badge { font-size: 0.6875rem; color: var(--text-subtle); }
+.plugin-card-apicall-badge--supported { color: var(--success); }
+.plugin-card-apicall-badge--partial { color: var(--warning); }
+.plugin-card-apicall-badge--unsupported { color: var(--danger-text); }
+
+/* ─── A plugin's own settings, shown in place of the list ──────────────────── */
+
+.plugin-settings-inline-header { display: flex; align-items: center; gap: 12px; }
+
+.plugin-settings-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.plugin-settings-inline-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.plugin-settings-inline-footer { justify-content: flex-end; }
+.plugin-settings-native { min-height: 100px; }

@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { X, Loader2, ExternalLink } from 'lucide-react'
 import type { IApiClient } from '../../api'
 import { useTranslation } from '../../i18n'
+import { Button } from '../settings/ui'
 import { extractErrorMessage } from '../../utils/error'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { markdownToHtml } from '../../utils/simpleMarkdownToHtml'
@@ -25,7 +26,8 @@ export interface PluginDetailPanelProps {
   onInstall: (pluginId: string, repo: string) => void
   /** Called when user clicks update. */
   onUpdate: (pluginId: string) => void
-  /** Called when user closes the panel. */
+  /** Called when user clicks activate on an installed but inactive plugin. */
+  onEnable?: (pluginId: string) => void
   onClose: () => void
 }
 
@@ -38,6 +40,7 @@ export function PluginDetailPanel({
   apiClient,
   onInstall,
   onUpdate,
+  onEnable,
   onClose,
 }: PluginDetailPanelProps) {
   const { t } = useTranslation()
@@ -101,36 +104,30 @@ export function PluginDetailPanel({
               {plugin.installedVersion && ` · ${t('pluginStore.detailVersion')} ${plugin.installedVersion}`}
             </span>
           </div>
-          <button
-            className="plugin-detail-panel__close"
-            onClick={onClose}
-            aria-label={t('pluginStore.detailClose')}
-          >
-            <X size={18} />
-          </button>
+          <Button variant="ghost" size="sm" onClick={onClose} aria-label={t('pluginStore.detailClose')}>
+            <X size={18} aria-hidden="true" />
+          </Button>
         </div>
 
         {/* Actions bar */}
         <div className="plugin-detail-panel__actions">
           {plugin.hasUpdate && (
-            <button
-              className="plugin-store-card__button plugin-store-card__button--update"
-              disabled={isBusy}
-              onClick={() => onUpdate(plugin.id)}
-            >
+            <Button variant="primary" size="sm" disabled={isBusy} onClick={() => onUpdate(plugin.id)}>
               {isBusy && <Loader2 size={14} className="spin" aria-hidden="true" />}
               {t('pluginStore.update')}
-            </button>
+            </Button>
           )}
           {!plugin.isInstalled && !isDesktopOnly && (
-            <button
-              className="plugin-store-card__button plugin-store-card__button--install"
-              disabled={isBusy}
-              onClick={() => onInstall(plugin.id, plugin.repo)}
-            >
+            <Button variant="primary" size="sm" disabled={isBusy} onClick={() => onInstall(plugin.id, plugin.repo)}>
               {isBusy && <Loader2 size={14} className="spin" aria-hidden="true" />}
               {t('pluginStore.install')}
-            </button>
+            </Button>
+          )}
+          {plugin.isInstalled && plugin.isInactive === true && onEnable && (
+            <Button variant="primary" size="sm" disabled={plugin.isEnabling === true} onClick={() => onEnable(plugin.id)}>
+              {plugin.isEnabling === true && <Loader2 size={14} className="spin" aria-hidden="true" />}
+              {t('pluginStore.activate')}
+            </Button>
           )}
           {plugin.isInstalled && !plugin.hasUpdate && (
             <span className="plugin-store-card__badge plugin-store-card__badge--installed">

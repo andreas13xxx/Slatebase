@@ -1,7 +1,9 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useId } from 'react'
 import { Upload, CheckCircle, AlertTriangle, Loader } from 'lucide-react'
 import type { IApiClient, PluginInstallResult } from '../api'
 import { useTranslation, translateNow } from '../i18n'
+import { Button, SettingSection } from './settings/ui'
+import './PluginUpload.css'
 
 /** Maximum ZIP file size in bytes (10 MB). */
 const MAX_ZIP_SIZE = 10 * 1024 * 1024
@@ -31,6 +33,7 @@ export interface PluginUploadProps {
 export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAfterInstall = false, onActivateAfterInstallChange, onActivate }: PluginUploadProps) {
   const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const activateId = useId()
 
   // Upload state
   const [uploading, setUploading] = useState(false)
@@ -91,95 +94,90 @@ export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAf
   }, [apiClient, vaultId, onPluginInstalled, activateAfterInstall, onActivate])
 
   return (
-    <div className="plugin-upload">
-      {/* Upload Section */}
-      <div className="plugin-upload__section">
-        <div className="plugin-upload__header">
-          <h3 className="plugin-upload__title">{t('commonUi.c_pu_install')}</h3>
-        </div>
-
-        <div className="plugin-upload__area">
-          <button
-            className="plugin-upload__button"
+    <SettingSection className="plugin-upload" title={t('commonUi.c_pu_install')}>
+      <div className="st-field">
+        <div className="st-actions">
+          <Button
             onClick={handleUploadClick}
             disabled={uploading}
             aria-label={t('commonUi.c_pu_uploadZip')}
           >
             {uploading ? (
               <>
-                <Loader size={16} className="plugin-upload__spinner" />
+                <Loader size={16} className="plugin-upload__spinner" aria-hidden="true" />
                 <span>{t('commonUi.c_pu_uploading')}</span>
               </>
             ) : (
               <>
-                <Upload size={16} />
+                <Upload size={16} aria-hidden="true" />
                 <span>ZIP-Datei hochladen</span>
               </>
             )}
-          </button>
-          <p className="plugin-upload__hint">
-            Obsidian-Plugin als ZIP-Datei hochladen (max. 5 MB). Die ZIP muss eine manifest.json und main.js enthalten.
-            Das Plugin wird im Ordner .obsidian/plugins/ des Vaults abgelegt.
-          </p>
+          </Button>
         </div>
-
-        {onActivateAfterInstallChange && (
-          <label className="plugin-upload__activate">
-            <input
-              type="checkbox"
-              checked={activateAfterInstall}
-              onChange={(e) => onActivateAfterInstallChange(e.target.checked)}
-            />
-            {t('pluginStore.activateAfterInstall')}
-          </label>
-        )}
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".zip"
-          onChange={handleFileChange}
-          className="plugin-upload__file-input"
-          aria-hidden="true"
-          tabIndex={-1}
-        />
-
-        {/* Success message */}
-        {uploadSuccess && (
-          <div className="plugin-upload__message plugin-upload__message--success">
-            <CheckCircle size={14} />
-            <span>
-              {uploadSuccess.isUpgrade ? 'Plugin aktualisiert' : 'Plugin installiert'}:{' '}
-              <strong>{uploadSuccess.manifest.name}</strong> v{uploadSuccess.manifest.version}
-            </span>
-          </div>
-        )}
-
-        {/* A running plugin keeps its old bundle until the page is reloaded */}
-        {uploadSuccess?.isUpgrade && (
-          <div className="plugin-upload__message plugin-upload__message--warning">
-            <AlertTriangle size={14} />
-            <span>{t('commonUi.c_pu_reloadNote')}</span>
-          </div>
-        )}
-
-        {/* Eval usage warning after install */}
-        {uploadSuccess && uploadSuccess.warnings && uploadSuccess.warnings.some((w) => w.includes('eval(') || w.includes('new Function(')) && (
-          <div className="plugin-upload__message plugin-upload__message--warning">
-            <AlertTriangle size={14} />
-            <span>{t('pluginStore.evalWarningMessage')}</span>
-          </div>
-        )}
-
-        {/* Error message */}
-        {uploadError && (
-          <div className="plugin-upload__message plugin-upload__message--error">
-            <AlertTriangle size={14} />
-            <span>{uploadError}</span>
-          </div>
-        )}
+        <p className="st-field__hint">
+          Obsidian-Plugin als ZIP-Datei hochladen (max. 5 MB). Die ZIP muss eine manifest.json und main.js enthalten.
+          Das Plugin wird im Ordner .obsidian/plugins/ des Vaults abgelegt.
+        </p>
       </div>
-    </div>
+
+      {onActivateAfterInstallChange && (
+        <label className="st-check" htmlFor={activateId}>
+          <input
+            id={activateId}
+            type="checkbox"
+            checked={activateAfterInstall}
+            onChange={(e) => onActivateAfterInstallChange(e.target.checked)}
+          />
+          {t('pluginStore.activateAfterInstall')}
+        </label>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".zip"
+        onChange={handleFileChange}
+        className="plugin-upload__file-input"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+
+      {/* Success message */}
+      {uploadSuccess && (
+        <div className="st-message st-message--success plugin-upload__message" role="status">
+          <CheckCircle size={14} aria-hidden="true" />
+          <span>
+            {uploadSuccess.isUpgrade ? 'Plugin aktualisiert' : 'Plugin installiert'}:{' '}
+            <strong>{uploadSuccess.manifest.name}</strong> v{uploadSuccess.manifest.version}
+          </span>
+        </div>
+      )}
+
+      {/* A running plugin keeps its old bundle until the page is reloaded */}
+      {uploadSuccess?.isUpgrade && (
+        <div className="st-message plugin-upload__message" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{t('commonUi.c_pu_reloadNote')}</span>
+        </div>
+      )}
+
+      {/* Eval usage warning after install */}
+      {uploadSuccess && uploadSuccess.warnings && uploadSuccess.warnings.some((w) => w.includes('eval(') || w.includes('new Function(')) && (
+        <div className="st-message plugin-upload__message" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{t('pluginStore.evalWarningMessage')}</span>
+        </div>
+      )}
+
+      {/* Error message */}
+      {uploadError && (
+        <div className="st-message st-message--error plugin-upload__message" role="alert">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{uploadError}</span>
+        </div>
+      )}
+    </SettingSection>
   )
 }
 

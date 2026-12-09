@@ -120,7 +120,7 @@ export function PluginStoreSearch({
           <Search size={15} className="plugin-store-search__icon" aria-hidden="true" />
           <input
             type="text"
-            className="plugin-store-search__input"
+            className="st-input plugin-store-search__input"
             placeholder={t('pluginStore.searchPlaceholder')}
             aria-label={t('pluginStore.searchAriaLabel')}
             value={localValue}
@@ -168,7 +168,7 @@ export function PluginStoreSearch({
 
         {categories.length > 0 && (
           <select
-            className="plugin-store-search__category-select"
+            className="st-select plugin-store-search__select"
             value={selectedCategory}
             onChange={(e) => onCategoryChange(e.target.value)}
             aria-label={t('pluginStore.categoryLabel')}
@@ -182,7 +182,7 @@ export function PluginStoreSearch({
 
         <div className="plugin-store-search__sort">
           <select
-            className="plugin-store-search__sort-select"
+            className="st-select plugin-store-search__select"
             value={sortField}
             onChange={(e) => onSortFieldChange(e.target.value as PluginStoreSortField)}
             aria-label={t('pluginStore.sortLabel')}

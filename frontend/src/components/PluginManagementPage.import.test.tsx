@@ -34,7 +34,7 @@ async function renderOnImportTab(result: PluginInstallResult, setPluginEnabled: 
       <PluginManagementPage apiClient={createApi(result)} vaultId="v" />
     </PluginContext.Provider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Importieren' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Importieren' }))
   return view
 }
 
@@ -44,10 +44,17 @@ function pickZip(container: HTMLElement) {
 }
 
 describe('PluginManagementPage import tab', () => {
+  it('moves between the tabs with the arrow keys and marks the active one', async () => {
+    await renderOnImportTab(installResult(), vi.fn())
+    expect(screen.getByRole('tab', { name: 'Importieren' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' })
+    expect(screen.getByRole('tab', { name: 'Installierte Plugins' })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('moves the ZIP upload from "Installierte Plugins" to "Importieren"', async () => {
     const view = await renderOnImportTab(installResult(), vi.fn())
     expect(screen.getByLabelText('Plugin-ZIP hochladen')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Installierte Plugins' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Installierte Plugins' }))
     expect(view.container.querySelector('.plugin-upload')).toBeNull()
   })
 
