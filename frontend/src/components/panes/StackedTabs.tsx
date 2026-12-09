@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import React from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from '../../i18n'
@@ -20,28 +20,18 @@ export interface StackedTabsProps {
 }
 
 /**
- * Stacked tabs of one pane, as in Obsidian ("Toggle stacked tabs"). Every tab is
- * an open column side by side: a vertical title strip followed by the tab's own
- * content. The row scrolls sideways; strips stick to the left and right edges so
- * a scrolled-away tab stays reachable. Must be rendered inside the pane's
- * `PaneTabProvider`.
+ * Stacked tabs of one pane, as in Obsidian ("Toggle stacked tabs"). Every tab has
+ * a vertical title strip; only the active tab is expanded and fills the remaining
+ * width, all others show just their strip. Clicking a strip makes that tab the
+ * active one. Must be rendered inside the pane's `PaneTabProvider`.
  *
- * Each column gets its own tab context whose `activeTabId` is that column's tab,
- * so `TabContent`/`EditMode` render it unchanged. Dispatches still reach the
- * pane. Working in a column (click or focus) makes its tab the pane's active tab.
+ * The expanded column gets a tab context whose `activeTabId` is its tab, so
+ * `TabContent`/`EditMode` render it unchanged. Dispatches still reach the pane.
  */
 export function StackedTabs({ onActivate, renderContent }: StackedTabsProps) {
   const { t } = useTranslation()
   const { tabState, tabDispatch } = useTabContext()
   const { tabs, activeTabId } = tabState
-  const rowRef = useRef<HTMLDivElement>(null)
-
-  // Bring the active column into view (switching from the tab list, quick switcher, …).
-  useEffect(() => {
-    if (!activeTabId) return
-    const column = rowRef.current?.querySelector<HTMLElement>(`[data-stacked-tab-id="${CSS.escape(activeTabId)}"]`)
-    column?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [activeTabId])
 
   const activate = (tabId: string): void => {
     if (tabId !== activeTabId) tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId } })
@@ -49,13 +39,11 @@ export function StackedTabs({ onActivate, renderContent }: StackedTabsProps) {
   }
 
   return (
-    <div ref={rowRef} className="stacked-tabs" role="group" aria-label={t('splitPanes.stackedTabsLabel')}>
-      {tabs.map((tab, index) => (
+    <div className="stacked-tabs" role="group" aria-label={t('splitPanes.stackedTabsLabel')}>
+      {tabs.map((tab) => (
         <StackedColumn
           key={tab.id}
           tab={tab}
-          index={index}
-          count={tabs.length}
           isActive={tab.id === activeTabId}
           closeLabel={t('tabs.closeTabAriaLabel', { name: tab.fileName })}
           closeTitle={t('tabs.closeTab')}
@@ -69,15 +57,8 @@ export function StackedTabs({ onActivate, renderContent }: StackedTabsProps) {
   )
 }
 
-/** True if the event target is (inside) a strip's close button. */
-function isCloseButton(target: EventTarget): boolean {
-  return target instanceof Element && target.closest('.stacked-tabs__close') !== null
-}
-
 interface StackedColumnProps {
   tab: TabEntry
-  index: number
-  count: number
   isActive: boolean
   closeLabel: string
   closeTitle: string
@@ -87,7 +68,7 @@ interface StackedColumnProps {
   renderContent: () => ReactNode
 }
 
-function StackedColumn({ tab, index, count, isActive, closeLabel, closeTitle, onActivate, onClose, parent, renderContent }: StackedColumnProps) {
+function StackedColumn({ tab, isActive, closeLabel, closeTitle, onActivate, onClose, parent, renderContent }: StackedColumnProps) {
   const title = tab.filePath.startsWith('__') ? tab.fileName : getDisplayName(tab.fileName)
   const hasUnsaved = tab.editBuffer !== null && tab.editBuffer !== tab.content
 
@@ -97,21 +78,10 @@ function StackedColumn({ tab, index, count, isActive, closeLabel, closeTitle, on
     [parent.tabState, parent.tabDispatch, tab.id],
   )
 
-  // Sticky offsets: columns pile up at the left edge (in order) and the right edge (in reverse).
-  const stickyStyle = {
-    '--stacked-left': String(index),
-    '--stacked-right': String(count - 1 - index),
-  } as React.CSSProperties
-
   return (
     <div
       className={`stacked-tabs__column${isActive ? ' stacked-tabs__column--active' : ''}`}
       data-stacked-tab-id={tab.id}
-      style={stickyStyle}
-      // Capture runs on this column before the close button sees the event, so
-      // the close button is excluded here: closing must not activate the tab first.
-      onMouseDownCapture={(e) => { if (!isCloseButton(e.target)) onActivate() }}
-      onFocusCapture={(e) => { if (!isCloseButton(e.target)) onActivate() }}
     >
       <div className="stacked-tabs__spine">
         {!tab.pinned && (
@@ -128,6 +98,7 @@ function StackedColumn({ tab, index, count, isActive, closeLabel, closeTitle, on
         <button
           type="button"
           aria-current={isActive ? 'true' : undefined}
+          aria-expanded={isActive}
           className="stacked-tabs__title"
           title={tab.filePath}
           aria-label={tab.filePath}
@@ -136,9 +107,11 @@ function StackedColumn({ tab, index, count, isActive, closeLabel, closeTitle, on
           {hasUnsaved ? `● ${title}` : title}
         </button>
       </div>
-      <div className="stacked-tabs__content" role="region" aria-label={tab.filePath}>
-        {React.createElement(TabContext.Provider, { value }, renderContent())}
-      </div>
+      {isActive && (
+        <div className="stacked-tabs__content" role="region" aria-label={tab.filePath}>
+          {React.createElement(TabContext.Provider, { value }, renderContent())}
+        </div>
+      )}
     </div>
   )
 }

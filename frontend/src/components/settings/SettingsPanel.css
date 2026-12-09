@@ -7,22 +7,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-overlay);
-  animation: settings-overlay-fade-in var(--transition-base) forwards;
-}
-
-@keyframes settings-overlay-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  /* Non-modal: no backdrop; only the panel itself takes pointer input. */
+  pointer-events: none;
 }
 
 .settings-panel {
   container-type: inline-size;
   position: relative;
-  width: 90vw;
-  max-width: 1000px;
-  height: 80vh;
-  max-height: 700px;
+  pointer-events: auto;
+  resize: both; /* native resize grip, bottom-right */
+  width: min(90vw, 1000px);
+  min-width: 320px;
+  max-width: 95vw;
+  height: min(80vh, 700px);
+  min-height: 240px;
+  max-height: 95vh;
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
@@ -45,6 +44,9 @@
 }
 
 .settings-panel-header {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -518,9 +520,16 @@
     max-width: none;
     height: 100dvh;
     max-height: none;
+    resize: none;
     border: none;
     border-radius: 0;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Not movable on a phone: it is the whole screen. */
+  .settings-panel-header {
+    cursor: default;
+    touch-action: auto;
   }
 }
 

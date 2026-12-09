@@ -50,33 +50,44 @@ function setup() {
 }
 
 describe('StackedTabs', () => {
-  it('renders every tab as an open column with its own content', () => {
+  it('expands only the active tab; the others show just their title strip', () => {
     setup()
     const panels = screen.getAllByRole('region')
-    expect(panels).toHaveLength(3)
-    expect(panels.map((p) => within(p).getByTestId('probe').textContent)).toEqual(['v::a.md', 'v::b.md', 'v::c.md'])
+    expect(panels).toHaveLength(1)
+    expect(within(panels[0]!).getByTestId('probe').textContent).toBe('v::b.md')
     expect(title('b.md').getAttribute('aria-current')).toBe('true')
+    // The other tabs still have a strip to click.
+    expect(title('a.md')).toBeInTheDocument()
+    expect(title('c.md')).toBeInTheDocument()
   })
 
-  it('makes a column active when the user works in it', () => {
+  it('expands a tab when its strip is clicked and collapses the previous one', () => {
     setup()
-    fireEvent.mouseDown(screen.getAllByRole('region')[2]!)
+    fireEvent.click(title('c.md'))
     expect(screen.getByTestId('active').textContent).toBe('v::c.md')
+    const panels = screen.getAllByRole('region')
+    expect(panels).toHaveLength(1)
+    expect(within(panels[0]!).getByTestId('probe').textContent).toBe('v::c.md')
     fireEvent.click(title('a.md'))
     expect(screen.getByTestId('active').textContent).toBe('v::a.md')
   })
 
   it('closes a tab from its strip without activating it first; pinned tabs have no close button', () => {
     setup()
-    fireEvent.click(title('c.md'))
     const close = screen.getByRole('button', { name: /schließen: a\.md/i })
-    fireEvent.mouseDown(close)
-    fireEvent.focus(close)
     fireEvent.click(close)
     expect(document.querySelector('[data-stacked-tab-id="v::a.md"]')).toBeNull()
-    // Closing a background tab keeps the active one; activating `a` first would have moved focus to `b`.
-    expect(screen.getByTestId('active').textContent).toBe('v::c.md')
+    // Closing a background tab keeps the active one.
+    expect(screen.getByTestId('active').textContent).toBe('v::b.md')
     expect(screen.queryByRole('button', { name: /schließen: c\.md/i })).toBeNull()
+  })
+
+  it('moves the expanded column to a neighbour when the active tab is closed', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: /schließen: b\.md/i }))
+    expect(document.querySelector('[data-stacked-tab-id="v::b.md"]')).toBeNull()
+    expect(screen.getAllByRole('region')).toHaveLength(1)
+    expect(screen.getByTestId('active').textContent).not.toBe('v::b.md')
   })
 
   it('has no axe violations', async () => {
