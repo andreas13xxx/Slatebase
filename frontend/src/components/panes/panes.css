@@ -158,38 +158,33 @@
   }
 }
 
-/* Stacked tabs (Obsidian style): every tab is an open column — a vertical
-   title strip, then the tab's content. The row scrolls sideways; strips stick
-   to the left edge (in tab order) and the right edge (reverse order), so a
-   scrolled-away tab stays one click away. Colours come from tokens only. */
+/* Stacked tabs (Obsidian style): every tab has a vertical title strip; only the
+   active tab is expanded (strip + content, filling the rest of the pane), the
+   others collapse to their strip. Colours come from tokens only. */
 .stacked-tabs {
   --stacked-tab-spine: 32px;
-  --stacked-tab-width: 700px;
   display: flex;
   flex: 1;
   flex-direction: row;
   min-width: 0;
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
+  overflow: hidden;
 }
 
 .stacked-tabs__column {
-  /* The whole column sticks, not only its strip (a sticky child cannot leave
-     its parent): scrolled to the left, columns pile up under each other with
-     only their strips showing; to the right they do the same in reverse. */
-  --stacked-column-width: min(var(--stacked-tab-width), 100%);
-  position: sticky;
-  left: calc(var(--stacked-left) * var(--stacked-tab-spine));
-  right: calc(var(--stacked-right) * var(--stacked-tab-spine) + var(--stacked-tab-spine) - var(--stacked-column-width));
+  /* Collapsed: only the title strip. The active column below takes all remaining width. */
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 0 var(--stacked-tab-spine);
   flex-direction: row;
+  min-width: 0;
   min-height: 0;
-  width: var(--stacked-column-width);
   background: var(--bg-base);
-  box-shadow: -2px 0 6px -2px var(--bg-overlay);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.stacked-tabs__column--active {
+  flex: 1 1 0;
+  border-right: none;
 }
 
 .stacked-tabs__spine {
