@@ -77,7 +77,7 @@ Filesystem-based, no database. All under `backend/data/`:
 - `chat/`, `mcp/tokens/`, `plugins/<vaultId>/`, `features.json`
 - About `plugins/<vaultId>/` — server-side plugin data only: `_registry.json` (permissions, compatibility, approval). Plugin secrets are not there any more: they live in the vault keychain (`module-secrets/<vaultId>/keychain/`). The plugins themselves are vault content like themes: `<vault>/.obsidian/plugins/<id>/` (files + `data.json`), enabled ones in `<vault>/.obsidian/community-plugins.json`. A plugin runs only while approved in `_registry.json` **and** listed there; never make a plugin that merely appears in the vault start on its own. The old plugin files under `plugins/<vaultId>/<id>/` are migrated at startup and no longer read
 - `server-config.json` — admin overrides from `PUT /admin/config`. Precedence: `config/default.json` < this file < `SLATEBASE_*` env
-- `users/<userId>-preferences.json` — recent files, bookmarks (`favorites`), keybindings, `uiSettings` (account-wide), `vaultSettings[vaultId]` (per user *and* vault)
+- `users/<userId>-preferences.json` — recent files, bookmarks (`favorites`), `uiSettings` (account-wide), `vaultSettings[vaultId]` (per user *and* vault)
 - Encrypted secrets, AES-256-GCM per value, key from `SLATEBASE_MODULE_SECRET_KEY`, else `data/.module-secret-key`: `module-secrets/<vaultId>/<moduleId>/secrets.json` for git-sync, mail-import, the vault keychain (`moduleId` `keychain`; the server-wide SMTP password uses vault `_server`, module `account`; IDs `[a-z0-9]` with single hyphens; names are shared by all plugins of the vault).
 
 ## Common Pitfalls
@@ -91,7 +91,7 @@ Filesystem-based, no database. All under `backend/data/`:
 - Only a server 401 ends a session — a failed read (backend) or a failed request (frontend) is "unknown", never "gone"
 - New per-file/per-key JSON persistence goes through `shared/json-file-store.ts`, not a hand-rolled copy
 - `@modelcontextprotocol/sdk` is a backend dependency (MCP transport)
-- `shared-contracts/` is installed into `backend/` and `frontend/` as a *copy* (`file:`), not a symlink — after editing it, `npm run build` there and `npm install` in both consumers, or they keep compiling against the stale copy. The Bases parser/expression engine lives there (shared with the MCP `query_base` tool), not in `frontend/src/bases/`
+- `shared-contracts/` is a third package, consumed through `file:` by both. `backend/` installs it as a packed *copy* (`npm ci --install-links`; `backend/.npmrc` sets `install-links=true`), `frontend/` as a symlink (plain `npm ci`) — never mix the two forms, see `.kiro/steering/tech.md`. After editing it, `npm run build` there; the frontend sees the result at once, the backend copy only after a fresh install (a stale copy keeps compiling against the old build). The Bases parser/expression engine lives there (shared with the MCP `query_base` tool), not in `frontend/src/bases/`
 
 **Frontend**
 - `noUncheckedIndexedAccess` → null-check array/object access

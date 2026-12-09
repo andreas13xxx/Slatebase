@@ -2,7 +2,7 @@
 
 ## Overview
 
-Natives Diktier-Feature mit self-hosted Whisper: Frontend nimmt via `MediaRecorder` auf, Backend reicht das Audio an ein betreiber-konfiguriertes Whisper-Backend weiter und gibt Text zurück, Editor fügt ihn am Cursor ein. Optional Audio als Vault-Anhang + Embed, mehrsprachig. Feature-getoggelt (kalt, default aus), admin-abschaltbar, mit Serveranforderungs-Warnung. Kein Compat-Plugin — Begründung/Vorlagen in `PLUGIN-COMPAT.md`.
+Natives Diktier-Feature mit self-hosted Whisper: Frontend nimmt via `MediaRecorder` auf, Backend reicht das Audio an ein betreiber-konfiguriertes Whisper-Backend weiter und gibt Text zurück, Editor fügt ihn am Cursor ein. Optional Audio als Vault-Anhang + Embed, mehrsprachig. Feature-getoggelt (kalt, default aus), admin-abschaltbar, mit Serveranforderungs-Warnung. Kein Compat-Plugin — Begründung/Vorlagen in `docs/PLUGIN-COMPAT.md`.
 
 Reihenfolge: Backend zuerst vollständig (Tasks 1–5), dann Frontend (6–9), dann Verdrahtung/Doku (10–11).
 
@@ -65,7 +65,7 @@ Reihenfolge: Backend zuerst vollständig (Tasks 1–5), dann Frontend (6–9), d
 - [x] 11. Doku + Deployment
   - [x] 11.1 `docker-compose.yml`: auskommentierter `onerahmet/openai-whisper-asr-webservice`-Service + GPU-`deploy.resources`-Block; `SLATEBASE_TRANSCRIPTION_*`-Env in `backend/.env.example`
   - [x] 11.2 `product.md` (Feature + Feature-Toggle-Liste), `structure.md` (backend `transcription/`, frontend `editor/dictation/`, Hook, Indicator); `implementation-plan.md` Prio 10 ergänzt
-  - [x] 11.3 `PLUGIN-COMPAT.md`-Abschnitt vorhanden + Querverweis geprüft
+  - [x] 11.3 `docs/PLUGIN-COMPAT.md`-Abschnitt vorhanden + Querverweis geprüft
   - _Requirements: 6.1, 6.3_
 
 - [x] 12. Checkpoint — Frontend `npx eslint . --quiet` 0 Errors (Fix `no-useless-assignment`), `npm run build` exit 0, `npm run test:coverage` Schwellen gehalten (52.4/44.6/48.6/54.1 ≥ 46/38/43/48), `editor/dictation` ~93%. Keine neuen i18n-Keys (direkte deutsche Strings, konsistent mit git-sync/mail-import/CSS-Snippet-Sections). (3 Full-Suite-Fehler in `plugins/compat/*` = 5s-Timeout-Flakiness unter Last, isoliert 49/49 grün.)

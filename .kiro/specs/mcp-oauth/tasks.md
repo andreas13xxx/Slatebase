@@ -58,7 +58,7 @@ Jede Phase wird einzeln grün (tsc, `npm run lint`, `npm run build`, betroffene 
 ## Phase 6 — Aufräumen und Härtung
 
 - [x] 6.1 `CleanupJob`: unbenutzte Clients (7 Tage), alte Freigaben (30 Tage)
-- [x] 6.2 `SECURITY-AUDIT.md` ergänzen (Redirect-Prüfung, offene Registrierung, Token-Rotation)
+- [x] 6.2 `docs/SECURITY-AUDIT.md` ergänzen (Redirect-Prüfung, offene Registrierung, Token-Rotation)
 - [ ] 6.3 Echtes Verbinden mit claude.ai über eine öffentliche Test-Domain, danach Widerruf prüfen — Stand 2026-12-06: Verbindung mit claude.ai ist produktiv im Einsatz; Widerruf noch nicht gezielt geprüft
 
 ## Stand der Umsetzung

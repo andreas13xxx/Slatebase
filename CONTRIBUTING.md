@@ -38,6 +38,8 @@ npm run dev
 
 The frontend runs on `http://localhost:5173` and proxies `/api` requests to the backend (`localhost:3000`).
 
+`shared-contracts/` (Zod schemas and pure logic used by both sides, e.g. the Bases engine) is built automatically: `npm run dev`, `build`, `test` and `test:coverage` in `backend/` and `frontend/` run `build:contracts` first. The backend installs it as a packed copy, so use `npm install` (`backend/.npmrc` sets `install-links=true`) or, as CI and Docker do, `npm ci --install-links`; the frontend uses a plain `npm ci`/`npm install` (symlink). Never mix the two forms — details in `.kiro/steering/tech.md`.
+
 **Default login:** `admin` / `admin` (password change is enforced on first login).
 
 ### Git Hooks
@@ -64,7 +66,9 @@ This catches the same lint/type errors CI would fail on, before you push. Skip i
 |---------|---------|
 | `npm run dev` | Dev server with hot reload (tsx watch) |
 | `npm run start` | Production start (Node.js native TS stripping) |
+| `npm run start:dist` | Start the compiled output (`dist/index.js`) |
 | `npm run build` | Compile TypeScript to `dist/` |
+| `npm run lint` | ESLint check |
 | `npm run test` | Run tests once (vitest --run) |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Run tests with coverage + thresholds (what CI runs) |
@@ -85,7 +89,7 @@ This catches the same lint/type errors CI would fail on, before you push. Skip i
 
 ## Project Structure
 
-Slatebase is a monorepo with two independent packages — each has its own `package.json` and `node_modules`. No workspace-level tooling.
+Slatebase is a monorepo of three packages — `backend/`, `frontend/` and `shared-contracts/` — each with its own `package.json` and `node_modules`. No workspace-level tooling.
 
 ```
 backend/           — Node.js REST API (Hono + TypeScript, ESM)
@@ -103,6 +107,8 @@ backend/           — Node.js REST API (Hono + TypeScript, ESM)
 │   ├── chat/      — Messaging system
 │   ├── mcp/       — MCP server (AI integration)
 │   ├── activity/  — Per-vault activity log for the activity timeline
+│   ├── calendar/  — Read-only Google Calendar view (per-vault OAuth app and accounts)
+│   ├── timeline/  — Google Maps `Timeline.json` import → one Markdown file per day
 │   ├── search/    — Full-text search + replace
 │   ├── link-index/— Knowledge graph indexing, backlinks, link migration on rename/move
 │   ├── property-type/ — Per-vault frontmatter property type registry
@@ -130,7 +136,7 @@ backend/           — Node.js REST API (Hono + TypeScript, ESM)
 │   ├── welcome-vault/ — Tutorial vault creation
 │   ├── shared-secrets/ — Encrypted at-rest credentials shared by git-sync, mail-import and the vault keychain
 │   ├── git-sync/  — Per-vault git remotes (sync engine, scheduler, SSH keygen)
-│   ├── mail-import/ — IMAP polling → Markdown notes (client, converter, writer, scheduler)
+│   ├── mail-import/ — IMAP polling → Markdown notes (client, converter, writer, scheduler, OAuth sign-in for Google/Microsoft)
 │   ├── upload/    — File upload handling
 │   └── import/    — File/folder import
 ├── config/        — Default configuration (default.json)
@@ -141,15 +147,21 @@ Two sync paths exist side by side: **Git-Sync** (`git-sync/`) runs server-side a
 frontend/          — React SPA (Vite + TypeScript)
 ├── src/
 │   ├── components/  — React components
-│   ├── state/       — Reducers, contexts, action creators
+│   ├── state/       — Reducers, contexts, action creators, settings stores
 │   ├── plugins/     — Markdown plugins + Obsidian compat layer
-│   ├── editor/      — CodeMirror 6 Live Preview editor + spellchecker
+│   ├── editor/      — CodeMirror 6 Live Preview editor + spellchecker + Vim mode
 │   ├── canvas/      — Obsidian `.canvas` whiteboard editor
+│   ├── bases/       — Bases query round-trip; the parser/expression engine lives in `shared-contracts`
+│   ├── companion/   — Optional animated companion
+│   ├── call/        — Chat video calls (WebRTC)
+│   ├── account/, oauth/, public-share/, deep-link/ — Passkeys and password reset, MCP OAuth consent, public links, deep links
 │   ├── hooks/       — Reusable hooks (focus trap, resize, shortcuts, workspace restore)
 │   ├── i18n/        — Internationalization (de, en)
 │   ├── api/         — API client (IApiClient interface)
 │   └── utils/       — Shared utilities
 └── public/        — Static assets
+
+shared-contracts/  — Zod schemas and pure logic shared by backend and frontend (Bases parser/expression engine, `.obsidian/*.json` key tables, timeline); own tests (`npm test`)
 ```
 
 ### Architecture
@@ -250,10 +262,9 @@ cd frontend && npm run test:e2e  # (backend must be running)
 
 ### Before Submitting a PR
 
-- [ ] `npm test` passes in both `backend/` and `frontend/`
-- [ ] `npm run build` succeeds in `frontend/`
-- [ ] `npx tsc --noEmit` succeeds in `backend/`
-- [ ] `npm run lint` passes in `frontend/`
+- [ ] `npm test` passes in `backend/` and `frontend/` (and in `shared-contracts/` if you touched it)
+- [ ] `npm run build` succeeds in `frontend/` and `backend/`
+- [ ] `npm run lint` passes in `backend/` and `frontend/`
 - [ ] No `console.log` — use the logger
 
 ---
@@ -363,10 +374,20 @@ Backend configuration via `backend/config/default.json`, overridden by `SLATEBAS
 | `SLATEBASE_PORT` | `3000` | Server port |
 | `SLATEBASE_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in Docker) |
 | `SLATEBASE_LOG_LEVEL` | `info` | debug / info / warn / error |
-| `SLATEBASE_MAX_FILE_SIZE` | `5242880` | Max file size in bytes (5 MB) |
+| `SLATEBASE_MAX_FILE_SIZE` | `5242880` | Max size of a file the API reads or writes, in bytes (5 MB) |
+| `SLATEBASE_DATA_DIR` | `./data` | Data directory (`/app/data` in Docker) |
+| `SLATEBASE_COOKIE_SECURE` | `auto` | `Secure` flag of the session cookie: `auto` (HTTPS detected via a trusted proxy), `true`, `false` |
+| `SLATEBASE_SESSION_DURATION_HOURS` | `24` | Sliding session lifetime in hours |
+| `SLATEBASE_SESSION_MAX_LIFETIME_DAYS` | `7` | Absolute session lifetime in days |
+| `SLATEBASE_MAX_IMPORT_FILE_SIZE` / `_FILES` / `_DEPTH` | `524288000` / `500` / `10` | Limits for file/folder import (bytes / file count / folder depth) |
+| `SLATEBASE_LINK_INDEX_MAX_LOADED` | `20` | Max vault link indexes kept in memory |
+| `SLATEBASE_WRITE_RATE_LIMIT_MODE` | `log-only` | Per-user write rate limit: `log-only`, `enforce` or `off` |
+| `SLATEBASE_PROXY_ALLOWED_ORIGINS` | *(admin-managed)* | Hosts the plugin request proxy may reach; setting it pins the list, an empty value turns the proxy off |
+| `SLATEBASE_SSE_MAX_CONNECTIONS` / `_MAX_PER_USER` | `1000` / `3` | SSE connection limits (total / per user); further `SLATEBASE_SSE_*` tune heartbeat, replay buffer and batching, see `docker.env.example` |
+| `SLATEBASE_TRANSCRIPTION_BACKEND_URL` | *(none)* | Whisper backend for voice dictation (feature `voice-transcription`, off by default); also `_TIMEOUT_MS` and `_MAX_AUDIO_MB` |
 | `SLATEBASE_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS origins (comma-separated) |
 | `SLATEBASE_TRUSTED_PROXIES` | *(empty)* | Trusted reverse proxy IPs/CIDRs |
-| `SLATEBASE_CSRF_SECRET` | *(random)* | Persistent CSRF secret |
+| `SLATEBASE_CSRF_SECRET` | *(generated once, kept in `data/.csrf-secret`)* | Persistent CSRF secret; set it if the data directory is not durable |
 | `SLATEBASE_MODULE_SECRET_KEY` | *(auto)* | Encrypts the vault keychain (plugin secrets), Git-Sync remote credentials and Mail-Import mailbox passwords. Falls back to a key file in the data directory if unset |
 | `SLATEBASE_VAULT_PATHS` | *(from config)* | Comma-separated pre-configured vault paths (overrides `config/default.json` vaults) |
 | `SLATEBASE_TEMPLATES_DIR` | `./assets/templates` | Custom directory for welcome vault templates |
@@ -471,13 +492,20 @@ data/
 ├── audit/                — Append-only audit logs (JSONL, daily rotation)
 ├── chat/                 — Conversations, messages, unread counts
 ├── mcp/tokens/            — API tokens (SHA-256 hashes)
+├── mcp/oauth/             — OAuth clients, grants and tokens for MCP clients
 ├── plugins/<vaultId>/     — `_registry.json` only (approval, permissions); plugin files live in the vault
-├── plugin-store/          — Cached community plugin list and manifests
+├── plugin-store/          — Update-check state; `plugin-store-cache.json` (community plugin list) and `theme-store-cache.json` sit next to it
 ├── git-sync/              — Remote configs, run status, known-hosts
-├── mail-import/           — IMAP configs and run status
-├── module-secrets/        — Encrypted git-sync / mail-import credentials and the vault keychain
+├── mail-import/           — IMAP configs, run status, imported-message index, per-vault OAuth app settings
+├── calendar/              — Per-vault Google OAuth app settings and connected accounts
+├── account/               — `settings.json`: SMTP, link base, shared passkey domain
+├── module-secrets/        — Encrypted secrets: git-sync / mail-import credentials, calendar and mail OAuth client secrets and refresh tokens, the SMTP password, and the vault keychain
+├── logs/                  — Server log files
+├── public-shares.json     — Public note links (hashed tokens)
 ├── features.json          — Feature toggle overrides
-└── server-config.json     — Admin overrides from PUT /admin/config
+├── server-config.json     — Admin overrides from PUT /admin/config
+├── .csrf-secret           — Generated CSRF secret (unless `SLATEBASE_CSRF_SECRET` is set)
+└── .module-secret-key     — Generated key for `module-secrets/` (unless `SLATEBASE_MODULE_SECRET_KEY` is set)
 ```
 
 ---
@@ -486,7 +514,7 @@ data/
 
 | Problem | Solution |
 |---------|----------|
-| Sessions invalidated after restart | Set `SLATEBASE_CSRF_SECRET` in `docker.env` |
+| Sessions invalidated after restart | The data directory is not durable (the CSRF secret lives in `data/.csrf-secret`) — mount a persistent volume, or set `SLATEBASE_CSRF_SECRET` in `docker.env` |
 | 502 Bad Gateway | Backend not ready yet — wait ~10s for healthcheck |
 | File upload fails (413) | Nginx `client_max_body_size` is 512 MB; adjust in `frontend/nginx.conf` |
 | `EADDRINUSE` in dev | Previous process still bound — wait 5–10s |

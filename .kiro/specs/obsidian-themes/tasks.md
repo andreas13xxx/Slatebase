@@ -103,7 +103,7 @@ Umsetzung in Phasen; jede Phase einzeln committbar und grün (tsc, lint, Tests).
       bleibt Slatebases). Offen/bewusst: Buttons (`--interactive-normal/-hover`), Tab-Leiste und semantische Farben
       bleiben bei Slatebase.
 - [x] 7.2 Doku: Welcome-Vault-Seite `Features/Themes` (DE + EN) mit Verlinkung in Übersicht/Einstellungen,
-      README (Feature-Zeile + Themes-API), `VAULT-ROUTE-AUTHORIZATION.md` (Nachtrag), `structure.md`,
+      README (Feature-Zeile + Themes-API), `docs/VAULT-ROUTE-AUTHORIZATION.md` (Nachtrag), `structure.md`,
       `AGENTS.md` (Abschnitt „Themes"). Grenzen (Struktur-Selektoren, Style Settings) stehen auf der Themes-Seite
 - [x] 7.4 Code-Review (`/code-review`): neun Punkte, alle behoben (Tests ergänzt):
       (1) Löschen prüft die Existenz per `themeExists` (Stat) statt `loadTheme`, ein Theme über dem Limit bleibt

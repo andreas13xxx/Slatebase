@@ -2,7 +2,7 @@
 
 ## Overview
 
-Diese Spec liefert drei unabhängige, jeweils für sich testbare Ergänzungen um bestehende Infrastruktur — den Link_Index_Service (`backend/src/link-index/link-index-service.ts`), den vault-weiten Graph_View (`frontend/src/components/GraphView.tsx`) und die Links_View im Context Panel (`frontend/src/components/context-panel/LinksView.tsx`). Es entsteht **keine neue Kernarchitektur**; alle drei Features docken an bestehende Provider, Services und Datenflüsse an, exakt wie bei `navigation-link-polish`.
+Diese Spec liefert drei unabhängige, jeweils für sich testbare Ergänzungen um bestehende Infrastruktur — den Link_Index_Service (`backend/src/link-index/link-index-service.ts`), den vault-weiten Graph_View (`frontend/src/components/GraphView.tsx`) und die Links_View im Context Panel (`frontend/src/components/context-panel/LinksView.tsx`). Es entsteht **keine neue Kernarchitektur**; alle drei Features docken an bestehende Provider, Services und Datenflüsse an, exakt wie bei der früheren, entfernten Spec `navigation-link-polish`.
 
 **Kernentscheidungen:**
 
@@ -159,7 +159,7 @@ Dieser Nachbearbeitungsschritt läuft im Frontend (nicht im Backend), weil `extr
 ### Wiring in `useDocumentPanelData`
 
 - Im Dokumentwechsel-Effekt (`documentPanelData.ts:174-193`, nach dem bestehenden `loadBacklinks`-Aufruf): `void loadUnlinkedMentions(dispatch, apiClient, vaultId, documentPath, ...)`, aber **nicht** in derselben Microtask-Kette wie Outline/Forward-Links/Properties — läuft unabhängig und blockiert das Rendering der übrigen Sektionen nicht (Requirement 2.10).
-- Ein `AbortController`- bzw. Request-Token-Ref (analog zum bestehenden `prevDocumentPathRef`-Muster) verwirft veraltete Ergebnisse, falls der Benutzer währenddessen die Datei wechselt (Requirement 2.9) — derselbe Grundsatz wie in Requirement 5.5 der `navigation-link-polish`-Spec.
+- Ein `AbortController`- bzw. Request-Token-Ref (analog zum bestehenden `prevDocumentPathRef`-Muster) verwirft veraltete Ergebnisse, falls der Benutzer währenddessen die Datei wechselt (Requirement 2.9) — derselbe Grundsatz wie in Requirement 5.5 der früheren, entfernten `navigation-link-polish`-Spec.
 - Der bestehende Live-Refresh-Effekt (`documentPanelData.ts:236-259`) wird um einen zweiten, ebenfalls 1000ms debounced Aufruf von `loadUnlinkedMentions()` ergänzt (Requirement 2.11) — läuft im selben `onRealtimeVaultChange`-Callback wie der Backlinks-Refresh, aber mit eigenem Debounce-Timer-Ref, damit ein Fehlschlag der einen Anfrage die andere nicht blockiert.
 
 ### `LinksView.tsx` — neue Sektion

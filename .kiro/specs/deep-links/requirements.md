@@ -1,7 +1,7 @@
 # Deep-Links (URL-Schema) — Requirements
 
 Status: Entwurf (2026-11-13). Anlass: Obsidians Befehl `workspace:copy-url` ("Obsidian-URL der aktuellen
-Datei kopieren") ist in Slatebase ein Stub (`unsupported: 'url-scheme'`, siehe `PLUGIN-COMPAT.md`). Es gibt kein
+Datei kopieren") ist in Slatebase ein Stub (`unsupported: 'url-scheme'`, siehe `docs/PLUGIN-COMPAT.md`). Es gibt kein
 Schema, das Vault + Datei auf einen wiederverwendbaren Link abbildet; die App kennt heute nur die Landing-Pages
 `/reset-password`, `/verify-email` und `/s/<token>` (öffentliche Freigabe).
 

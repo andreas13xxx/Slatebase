@@ -50,7 +50,7 @@ cp docker.env.example docker.env
 ### 3. Configure secrets
 
 ```bash
-# Generate a CSRF secret (required for session persistence across restarts)
+# Generate a CSRF secret (recommended: keeps sessions valid even if the data volume is lost)
 openssl rand -hex 32
 # → Paste the output as SLATEBASE_CSRF_SECRET in docker.env
 ```
@@ -71,11 +71,11 @@ All settings live in `docker.env`. Key options:
 |----------|---------|-------------|
 | `SLATEBASE_EXTERNAL_PORT` | `8080` | Port exposed on the host |
 | `SLATEBASE_ALLOWED_ORIGINS` | `http://localhost:8080` | Your public URL (for CORS). Also editable in Admin → Server configuration and now applied without a restart |
-| `SLATEBASE_CSRF_SECRET` | *(random)* | Persistent CSRF secret — **set this!** |
+| `SLATEBASE_CSRF_SECRET` | *(generated once, kept in `data/.csrf-secret`)* | Persistent CSRF secret — set it so sessions survive a lost or non-durable data directory |
 | `SLATEBASE_MODULE_SECRET_KEY` | *(auto)* | Encrypts the vault keychain, Git-Sync and Mail-Import credentials — set if you use any of them |
 | `SLATEBASE_TRUSTED_PROXIES` | *(empty)* | Reverse proxy IPs/CIDRs for real client IPs |
 | `SLATEBASE_COOKIE_SECURE` | `auto` | `Secure` attribute on the session cookie: `auto` detects HTTPS via a trusted proxy, or force `true`/`false` |
-| `SLATEBASE_MAX_FILE_SIZE` | `5242880` | Max upload size in bytes (5 MB) |
+| `SLATEBASE_MAX_FILE_SIZE` | `5242880` | Max size of a file the editor/API reads or writes, in bytes (5 MB). Uploads have their own limit (100 MB per file) |
 | `SLATEBASE_LINK_INDEX_MAX_LOADED` | `20` | Max vaults' link indexes kept loaded in memory at once; idle ones beyond this are evicted (and reloaded on next access) |
 | `SLATEBASE_WRITE_RATE_LIMIT_MODE` | `log-only` | Per-user rate limit for session write requests (default 600/min, editor autosave 1500/min, stricter limits for costly routes such as sync, installs, vault delete, admin actions, mail sending, passkeys, chat creation). `log-only` counts and logs `would block` (max. one warning per user and rule per minute) without rejecting; `enforce` answers `429 RATE_LIMITED` with `Retry-After`; `off` disables it; an invalid value logs a warning at startup and falls back to `log-only` |
 | `SLATEBASE_PROXY_ALLOWED_ORIGINS` | *(admin-managed — GitHub hosts by default)* | Comma-separated hosts the plugin request proxy (`POST /api/v1/proxy`) may reach, `*.` prefix for subdomains — e.g. `api.example.com,*.couchdb.example.com`. The allowlist is normally managed in **Admin → Server configuration → Plugin proxy** (GitHub hosts are seeded by default for plugin updates/language packs). Setting this variable *pins* the list and locks the UI field; an empty value (`=`) turns the proxy off entirely |
@@ -106,6 +106,8 @@ Mail accounts can be added with a "Sign in with Google / Microsoft" button inste
 3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
 4. Vault owner: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set for that vault. Credentials that earlier versions kept server-wide are not read any more and have to be entered again per vault.
 
+A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
+
 ### Calendar (Google Calendar, read-only)
 
 The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the vault owner in day, week, month and year views. Accounts belong to the vault, like mail accounts, and only its owner connects and reads them. The sign-in is read-only (`calendar.readonly`).
@@ -113,8 +115,6 @@ The calendar view (command palette → *Open calendar*; feature `calendar`, on b
 1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the owner's settings show the exact address).
 2. The vault owner enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per vault, owner only). The secret is stored encrypted and never shown again.
 3. The vault owner then connects an account in the same section. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
-
-A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
 
 ### Passkeys, password reset by mail, and the reverse proxy
 
@@ -134,18 +134,18 @@ Two features, both on by default (`passkeys`, `mail-recovery`); their UI appears
 
 ### Public links and the reverse proxy
 
-If you enable `public-shares`, the paths `/s/*` (the reading page) and `/api/v1/public/*` must be reachable by people outside
+If `public-shares` is on (the default), the paths `/s/*` (the reading page) and `/api/v1/public/*` must be reachable by people outside
 your network — that is the point. Everything else can stay restricted. The links carry a 192-bit random token that is stored
 only as a hash; reader routes are rate-limited per address, answer 404 for unknown, expired and revoked links alike, and are
 never indexed. Revoke a link in the note's dialog or under *Settings → Public links*.
 
 ### Production Secrets
 
-Slatebase uses three secrets in production. Without them it falls back to a value generated on startup or kept in the data directory — meaning sessions are invalidated and encrypted data becomes unreadable whenever that state is lost. The first is always required; the other two only if you use the feature they protect.
+Slatebase uses two secrets in production. Without them it falls back to a value generated on startup or kept in the data directory — meaning sessions are invalidated and encrypted data becomes unreadable whenever that state is lost. The first is always required; the other two only if you use the feature they protect.
 
 | Variable | Purpose |
 |----------|---------|
-| `SLATEBASE_CSRF_SECRET` | HMAC-based CSRF token generation. Without it, all user sessions break on server restart. |
+| `SLATEBASE_CSRF_SECRET` | HMAC-based CSRF token generation. Without it a secret is generated once and kept in `data/.csrf-secret`; sessions break if that file is lost. |
 | `SLATEBASE_MODULE_SECRET_KEY` | Encrypts the vault keychain (secrets of plugins), Git-Sync remote credentials and Mail-Import mailbox passwords at rest. Falls back to a key file in the data directory, so set this if that directory is not durable. Only required if you use plugins that store credentials, Git-Sync or Mail-Import. |
 
 **Generate a secure secret:**
@@ -228,27 +228,30 @@ oversight — but it means:
 |---------|-------------|
 | 📁 **Multi-Vault Management** | Create, delete, import, and switch between multiple vaults |
 | 🌳 **File Explorer** | Navigate your vault's directory tree with context menus, drag & drop, and an optional "follow active file" auto-reveal |
-| 📝 **Markdown Editor** | CodeMirror 6 editor with Live Preview, auto-save, and keyboard shortcuts — formatting via Command Palette or an Obsidian toolbar plugin. Typing `[[` suggests notes, aliases, `#` headings and `^` blocks (`[[##` for headings across the vault); `#` suggests tags, and the Properties block suggests property names and tag values |
+| 📝 **Markdown Editor** | CodeMirror 6 editor with Live Preview, auto-save, optional Vim key bindings (vault setting `vimMode`, as in Obsidian), and keyboard shortcuts — formatting via Command Palette or an Obsidian toolbar plugin. Typing `[[` suggests notes, aliases, `#` headings and `^` blocks (`[[##` for headings across the vault); `#` suggests tags, and the Properties block suggests property names and tag values |
 | ✅ **Spellchecker** | Built in, with corrections — not the browser's. Unknown words are underlined; right-click offers suggestions, "add to dictionary", and "ignore for this session". Your own words are stored in the vault and travel with Git Sync. German and English dictionaries, switchable per editor; German compounds are resolved by splitting |
 | 🎙️ **Voice Dictation** | Record in the browser and transcribe to text at the cursor via a self-hosted Whisper backend — multilingual, optional audio attachment. Off by default (`voice-transcription` toggle); the Whisper backend is operator-provided |
 | 👁️ **Markdown Viewer** | Rendered view with GFM, syntax highlighting, frontmatter, collapsible headings, and colored `==highlights==` (yellow + 🔴🟠🟢🔵🟣, with `==` autocomplete) |
 | 🗂️ **Tabs & Navigation** | Open multiple files simultaneously with unsaved indicators; split the editor into resizable panes (side-by-side or stacked, drag tabs between them, optional stacked-tabs view per pane); browser-like back/forward history, fuzzy Quick Switcher (Ctrl+O), Ctrl+Shift+]/[ tab cycling, and a clickable folder breadcrumb |
 | 📱 **Touch & iPad** | Works with a finger: long-press opens the context menus (canvas, explorer, reading-mode links), the graph pans, drags and pinch-zooms, split and panel dividers can be dragged, and targets are 44 px on touch screens. Everything you can drag has a menu alternative ("Move to…" for files and folders, move tabs left/right/to another pane, move bookmarks up/down). Add it to the Home Screen on iPad for a full-screen app; Cmd works as the primary key with a hardware keyboard |
 | 👥 **Multi-User & Sharing** | Invite others to your vaults with read or write access, transfer ownership |
-| 🔗 **Public Links** | Share a single note read-only with people who have no account: a link with optional password and expiry that always shows the current note, embedded notes and media included. Off by default (`public-shares` toggle); see [Public links and the reverse proxy](#public-links-and-the-reverse-proxy) |
+| 🔗 **Public Links** | Share a single note read-only with people who have no account: a link with optional password and expiry that always shows the current note, embedded notes and media included. On by default (`public-shares` toggle); see [Public links and the reverse proxy](#public-links-and-the-reverse-proxy) |
 | 💬 **Real-time Chat** | Messaging between users with unread badges, archiving, and pagination. Optional one-to-one **video calls** in direct conversations (WebRTC, browser to browser; the server only relays signaling; no TURN server yet, so calls work inside one network). Off by default (`chat-video` toggle) |
 | 🔒 **Authentication** | Session-based auth with argon2id hashing, CSRF protection, rate limiting. Optional **passkeys** (WebAuthn) next to the password, and **password reset by mail** with confirmed addresses; see [Passkeys, password reset by mail, and the reverse proxy](#passkeys-password-reset-by-mail-and-the-reverse-proxy) |
 | 🔄 **Vault Sync** | Via Obsidian LiveSync plugin (running in plugin compat layer with server-side CORS proxy) |
 | 🗃️ **Git-Sync** | Sync a vault with one or more git remotes — HTTPS token or SSH deploy key, shared branch, per-remote interval, manual sync; a pull acts like a normal edit — deleted files go to the trash, changed files get a version, every file shows up in the activity timeline; credentials encrypted at rest |
 | 📧 **Mail-Import** | Poll IMAP mailboxes server-side and file unread mails as Markdown notes with attachments — mailbox tree picker, target folder, per-config interval. An Outlook-style **mail view** (folders, messages, reading pane) lets the vault owner read a mailbox without marking anything read and import single mails or a selection by click; accounts can be added with **Google or Microsoft sign-in** (see [Mail sign-in with Google or Microsoft](#mail-sign-in-with-google-or-microsoft)) |
-| 🤖 **MCP Context Server** | AI assistants (Claude, Cursor, etc.) read and write your vaults via MCP — with an API token or, for remote clients such as claude.ai, via OAuth (`mcp-oauth` toggle); see [MCP.md](MCP.md) |
+| 🤖 **MCP Context Server** | AI assistants (Claude, Cursor, etc.) read and write your vaults via MCP — with an API token or, for remote clients such as claude.ai, via OAuth (`mcp-oauth` toggle); see [MCP.md](docs/MCP.md) |
 | 🎨 **Canvas** | Open and edit Obsidian `.canvas` whiteboards: text, file, link, and group nodes with edges, drag, resize, zoom/pan, minimap, file-path search, and auto-save |
 | 🕸️ **Knowledge Graph** | Interactive visualization of vault link structure with zoom, pan, drag, and search; a time-lapse replays how the vault grew |
 | 🎞️ **Presentation** | Show a note as full-screen slides (`---` separates slides, `slides:start`) |
 | 📑 **Context Panel** | Right-side panel with document outline, forward/backlinks, unlinked mentions, tags, a footnotes list, and typed frontmatter properties — properties are also editable inline in the link hover preview |
-| 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas and `file.embeds`, but not objects. Off by default (`bases` toggle) |
+| 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas and `file.embeds`, but not objects. On by default (`bases` toggle) |
 | 🔖 **Bookmarks** | Bookmark files, headings, blocks, or saved searches — reorder by drag and drop, rename, and bookmark all open tabs at once |
 | 🐈 **Companion** | An optional animated creature (cat, ghost, dog, owl, axolotl) that lives over the app, reacts to your work and delivers reminders — breaks, stretching, a missing daily note, an optional daily word goal — with quiet hours and snooze. Per user and vault, stores only numbers and dates, no network access; off below 768 px. On by default (`companion` toggle), configurable under Settings → Integrationen |
+| 🗓️ **Calendar** | Read-only view of the vault owner's Google calendars in day, week, month and year views; per-vault OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
+| 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. On by default (`timeline` toggle), configured under Settings → Integrations |
+| 🕒 **Activity Timeline** | Chronological activity of a vault (note created, edited, moved, deleted, restored, …) as a tab and sidebar; Git-Sync pulls and imports show up too. On by default (`activity-timeline` toggle) |
 | 📟 **Status Bar** | Clock, vault name, word/character count, and cursor position with click-to-"go to line" — each item toggleable |
 | 🖌️ **Obsidian Themes** | Obsidian themes read straight from the vault's `.obsidian/themes/` folder (the active one is Obsidian's `cssTheme` in `.obsidian/appearance.json`, so the choice applies to everyone using the vault and a vault brought over from Obsidian shows its themes without an import). Works for themes built on Obsidian CSS variables — colors, fonts, headings, line width, plus the editor's Obsidian classes (`mod-cm6`, `HyperMD-*`, `cm-inline-code`, `cm-strong`, `cm-formatting-*`, …) so rules such as Minimal's tables and editor width apply; error/success backgrounds, shadow color, code background, toolbar background, tab divider and the active search match follow the theme's variables too. Themes that restyle Obsidian's own layout (tabs, sidebars, title bars) are only partly applied, and Options a theme offers through the Style Settings plugin work in part: the plugin runs here (variable-based options take full effect, class toggles only where Slatebase has the element — about 11 of 64 for Minimal), and the theme list hints at themes that have such options. Besides "Slatebase (Standard)", the list has a built-in **Obsidian (Standard)** that reproduces the look of Obsidian's default theme (reference: Obsidian 1.14.5, light and dark): its colors, accent, system font, radii, heading scale and the chrome — tab bar, pane header, ribbon, file tree, floating status bar, command palette, dialogs and settings. It ships with Slatebase (no import, not deletable) and is selected per vault like any theme; it is stored as `cssTheme: "builtin:obsidian"`, which Obsidian itself does not know: it shows its own default there and may overwrite the value when it next saves its appearance settings (Slatebase then falls back to "Slatebase (Standard)"; select the theme again). A **community catalog** (Settings → Themes → Discover, about 900 themes from Obsidian's catalog) installs themes with one click and checks for updates on demand; the server fetches everything from `raw.githubusercontent.com`, the browser never contacts GitHub, and an admin can switch it off (feature `obsidian-theme-store`) |
 | 🎨 **CSS Snippets** | Per-vault custom CSS, uploaded or written in an embedded editor, enabled and disabled individually |
@@ -277,7 +280,7 @@ oversight — but it means:
 
 Slatebase includes a built-in [Model Context Protocol](https://modelcontextprotocol.io/) server. AI assistants like Claude, Cursor, or Continue can list vaults, read files, search content, and create/edit/delete/move files — all respecting your vault permissions.
 
-For setup instructions, available tools, and configuration details, see **[MCP.md](MCP.md)**.
+For setup instructions, available tools, and configuration details, see **[MCP.md](docs/MCP.md)**.
 
 ## Tech Stack
 
@@ -303,12 +306,13 @@ All routes under `/api/v1`. Authentication required (session cookie or Bearer to
 |--------|------|-------------|
 | GET | `/vaults` | List vaults (filtered by access) |
 | POST | `/vaults` | Create vault |
+| PATCH | `/vaults/:vaultId` | Rename vault |
 | DELETE | `/vaults/:vaultId` | Delete vault |
 | GET | `/vaults/:vaultId/tree` | Directory tree |
 | GET | `/vaults/:vaultId/files?path=` | Read file |
 | PUT | `/vaults/:vaultId/files` | Save file |
-| POST | `/vaults/:vaultId/rename` | Rename file/folder (rewrites wikilinks vault-wide) |
-| POST | `/vaults/:vaultId/move` | Move file/folder (rewrites wikilinks vault-wide) |
+| PUT | `/vaults/:vaultId/rename` | Rename file/folder (rewrites wikilinks vault-wide) |
+| PUT | `/vaults/:vaultId/move` | Move file/folder (rewrites wikilinks vault-wide) |
 | POST | `/vaults/:vaultId/upload` | Upload file (multipart) |
 | POST | `/vaults/:vaultId/import/file` | Import file |
 | POST | `/vaults/:vaultId/import/folder` | Import folder |
@@ -348,7 +352,7 @@ All routes under `/api/v1`. Authentication required (session cookie or Bearer to
 
 ### Public links
 
-Behind the `public-shares` feature toggle (off by default). The first group needs a session; the reader routes are anonymous.
+Behind the `public-shares` feature toggle (on by default). The first group needs a session; the reader routes are anonymous.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -370,6 +374,7 @@ Behind the `public-shares` feature toggle (off by default). The first group need
 |--------|------|-------------|
 | POST | `/auth/login` | Login |
 | POST | `/auth/logout` | Logout |
+| GET | `/auth/session` | Current session's user plus a fresh CSRF token |
 | GET | `/auth/sessions` | List own sessions |
 | DELETE | `/auth/sessions/:sessionId` | Invalidate session |
 | GET | `/users/search?q=` | Search users |
@@ -394,6 +399,9 @@ Behind the `public-shares` feature toggle (off by default). The first group need
 | POST | `/admin/users` | Create user |
 | DELETE | `/admin/users/:userId` | Delete user |
 | PUT | `/admin/users/:userId/role` | Change role |
+| PUT | `/admin/users/:userId/password` | Reset a user's password |
+| GET | `/admin/users/:userId/sessions` | List a user's sessions |
+| DELETE | `/admin/users/:userId/sessions/:sessionId` | Invalidate one of a user's sessions |
 | PUT | `/admin/users/:userId/suspend` | Suspend user |
 | PUT | `/admin/users/:userId/unsuspend` | Unsuspend user |
 | GET | `/admin/audit` | Audit log |
@@ -462,7 +470,7 @@ Behind the `public-shares` feature toggle (off by default). The first group need
 | GET/PUT | `/vaults/:vaultId/plugins/registry` | Registry (permissions, compatibility, approval; enabled state is mirrored to `.obsidian/community-plugins.json`) |
 | GET | `/vaults/:vaultId/plugins/:pluginId/secrets` | Plugin SecretStorage — IDs only, never values |
 | GET/PUT/DELETE | `/vaults/:vaultId/plugins/:pluginId/secrets/:secretId` | Read / set / delete one secret |
-| GET | `/plugins` | Community plugin list (store) |
+| GET | `/plugin-store/plugins` | Community plugin list (store); also `/plugin-store/plugins/stats` and `/plugin-store/plugins/:pluginId/manifest` |
 | POST | `/vaults/:vaultId/plugins/store-install` | Install from a GitHub release |
 | POST | `/vaults/:vaultId/plugins/check-updates` | Check all installed plugins for updates |
 | POST | `/vaults/:vaultId/plugins/:pluginId/update` | Update one plugin |
@@ -504,18 +512,39 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/vaults/:vaultId/git-sync` | Remotes + branch for a vault |
-| PUT | `/vaults/:vaultId/git-sync/branch` | Set the shared local branch |
+| PATCH | `/vaults/:vaultId/git-sync/branch` | Set the shared local branch |
 | POST | `/vaults/:vaultId/git-sync/remotes` | Add a remote |
-| PUT/DELETE | `/vaults/:vaultId/git-sync/remotes/:remoteId` | Update / remove a remote |
+| PATCH/DELETE | `/vaults/:vaultId/git-sync/remotes/:remoteId` | Update / remove a remote |
 | POST | `/vaults/:vaultId/git-sync/generate-ssh-key` | Generate an SSH deploy keypair |
 | GET | `/vaults/:vaultId/git-sync/remotes/:remoteId/status` | Last run, result, error |
 | POST | `/vaults/:vaultId/git-sync/remotes/:remoteId/sync-now` | Run a sync immediately |
 | GET | `/vaults/:vaultId/mail-import` | List IMAP configs |
 | POST | `/vaults/:vaultId/mail-import` | Create IMAP config |
-| PUT/DELETE | `/vaults/:vaultId/mail-import/:configId` | Update / remove a config |
+| PATCH/DELETE | `/vaults/:vaultId/mail-import/:configId` | Update / remove a config |
 | GET | `/vaults/:vaultId/mail-import/:configId/mailbox-tree` | Browse the account's mailboxes |
 | GET | `/vaults/:vaultId/mail-import/:configId/status` | Last run, counts, error |
 | POST | `/vaults/:vaultId/mail-import/:configId/import-now` | Run an import immediately |
+| GET | `/vaults/:vaultId/mail-import/:configId/folders/messages` · `/folders/message` · `/folders/message/attachment` | Mail view: list messages of a folder · read one message · fetch an attachment (read-only, nothing is marked read) |
+| POST | `/vaults/:vaultId/mail-import/:configId/import` | Import the selected mails of one folder from the mail view |
+| GET/PUT | `/vaults/:vaultId/mail-oauth/providers[/:provider]` | Per-vault OAuth app (client ID/secret) for Google/Microsoft sign-in (PUT: owner; the secret is never returned) |
+| POST | `/vaults/:vaultId/mail-oauth/start` · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
+
+### Calendar (feature `calendar`; every route is owner-only)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/PUT | `/vaults/:vaultId/calendar-oauth/providers[/:provider]` | Per-vault Google OAuth app (PUT: owner; the secret is never returned) |
+| POST | `/vaults/:vaultId/calendar-oauth/start` · `/calendar-oauth/complete` | Start the Google sign-in · finish it from the callback page |
+| GET/DELETE | `/vaults/:vaultId/calendar/accounts[/:accountId]` | List connected accounts · disconnect one |
+| GET | `/vaults/:vaultId/calendar/calendars` · `/vaults/:vaultId/calendar/events` | Calendars of all connected accounts · events in a time window |
+
+### Activity, Dictation & Releases
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/vaults/:vaultId/activity` | Activity timeline of the vault (`activity-timeline` toggle) |
+| POST | `/vaults/:vaultId/transcribe` | Transcribe recorded audio via the configured Whisper backend (`voice-transcription` toggle) |
+| GET | `/releases` | Slatebase's own release list for the update hint and release notes (fetched server-side) |
 
 ### Timeline (feature `timeline`)
 
@@ -536,7 +565,6 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 |--------|------|-------------|
 | GET/PUT | `/users/me/recent-files` | Recent files |
 | GET/PUT | `/users/me/favorites` | Bookmarks |
-| GET/PUT | `/users/me/keybindings` | Keyboard shortcut overrides |
 | GET/PATCH | `/users/me/ui-settings` | Account-wide UI settings |
 | GET/PATCH | `/users/me/vault-settings/:vaultId` | Per-vault UI settings |
 

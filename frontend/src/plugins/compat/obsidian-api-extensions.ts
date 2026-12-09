@@ -350,7 +350,7 @@ export class Scope {
    * across the stack) is driven by {@link dispatchKeydownToScopeStack}, which
    * walks each scope's parent chain exactly once. Having both this method AND
    * the dispatcher recurse into `parent` would consult a shared parent twice
-   * for one keydown (see PLUGIN-COMPAT.md).
+   * for one keydown (see docs/PLUGIN-COMPAT.md).
    */
   handleKey(evt: KeyboardEvent): boolean {
     for (let i = this.handlers.length - 1; i >= 0; i--) {

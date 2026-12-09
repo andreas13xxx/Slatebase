@@ -124,7 +124,7 @@ weit, wie Slatebase die Struktur hat (Befund 3).
   alle Nutzer des Vaults, wie das Theme selbst; das ist stimmig, sollte aber so dokumentiert werden.
 - Das Plugin ist über den Plugin-Store installierbar. Soll die Themes-Seite darauf hinweisen (Theme hat `@settings` →
   „Dieses Theme bietet Einstellungen: Plugin Style Settings installieren")?
-- `PLUGIN-COMPAT.md` führt Style Settings als „Voll kompatibel" nach **statischer Analyse**. Mit den beiden Fixes live
+- `docs/PLUGIN-COMPAT.md` führt Style Settings als „Voll kompatibel" nach **statischer Analyse**. Mit den beiden Fixes live
   bestätigt (Einstellungsseite, Klassen, Variablen, Persistenz); Eintrag auf „Live getestet" anpassen.
 - Minimal hat ein eigenes Plugin **Minimal Theme Settings** (`obsidian-minimal-settings`, 1,7 Mio. Downloads, im Plugin-
   Katalog). Nicht geprüft.

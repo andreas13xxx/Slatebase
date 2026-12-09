@@ -64,7 +64,6 @@ CI fährt `test:coverage` (nicht `test`) — ein Unterschreiten der Schwellen br
 - [ ] API-Error-Format: `{ code, message, timestamp }`
 - [ ] Frontend: `IApiClient` erweitert falls neuer Endpoint
 - [ ] Neue i18n-Keys in `de.ts` UND `en.ts` ergänzt (Struktur muss identisch sein)
-- [ ] Frontend: `IApiClient` erweitert falls neuer Endpoint
 
 
 ### Accessibility (WCAG 2.1 AA)
@@ -96,7 +95,7 @@ CI fährt `test:coverage` (nicht `test`) — ein Unterschreiten der Schwellen br
 - Zod im Controller-Layer, BEVOR Business-Logik aufgerufen wird
 - Zwei Schichten: Zod (Controller) + Business-Validierung
 - Max-Längen definieren (Vault-Name: 128, Pfade: sinnvoll)
-- Jedes Route-Modul, das Body/Query/Params entgegennimmt, hat Zod-Schemas (aktuell 24; die übrigen fünf nehmen gar keine Eingabe entgegen). Neue Routen MÜSSEN vor Merge validiert sein — ein CI-Test prüft die 400-Responses.
+- Jedes Route-Modul, das Body/Query/Params entgegennimmt, hat Zod-Schemas. Neue Routen MÜSSEN vor Merge validiert sein — Test der 400-Antworten mitliefern.
 
 ### Secrets & Credentials
 - Keine Secrets in Logs (Pino: sensible Felder exclude)
@@ -117,7 +116,7 @@ CI fährt `test:coverage` (nicht `test`) — ein Unterschreiten der Schwellen br
 - Jeder state-changing Endpoint, der nur durch eine gültige Session geschützt ist (kein zusätzliches Secret wie CSRF-Token oder MFA), ist durch ein Rate-Limit begrenzt — Session-Diebstahl/CSRF-Bypass ist die Bedrohung, nicht nur der ursprüngliche Login. Der Default greift zentral (`auth/session-write-rate-limit.ts`: 600 Writes/min/User, Autosave `PUT /vaults/:id/files` eigener Bucket 1500/min), neue Routen sind damit abgedeckt. Teure oder gefährliche Routen (Netzwerk/Prozess-Spawn, Installationen, Löschen/Transfer, Admin-Aktionen, Regex-Suche) gehören zusätzlich in die deklarative Tabelle `EXPENSIVE_ROUTE_RULES` ([session-write-rate-limit.ts](../../backend/src/auth/session-write-rate-limit.ts)). Die Tabelle deckt u.a. auch Mail-Versand (`PUT /users/me/email`, `POST /admin/account-settings/test`), Chat-Anlage, MCP-Token-Widerruf, `PUT /admin/config`, Passkey-Routen und Public-Share-`regenerate` ab; Suche (240/min) gilt auch für HEAD. Routen mit eigenem Limit (Login, Passwort, MCP-Transport und Token-Anlage, Chat-Nachrichten, Proxy, Transkription, Welcome-Vault) stehen in der Ausnahmeliste dort, damit nicht doppelt gezählt wird. Modus per `SLATEBASE_WRITE_RATE_LIMIT_MODE` (`log-only` Voreinstellung, `enforce`, `off`; ungültiger Wert: Warnung beim Start, Fallback `log-only`). Im `log-only`-Modus wird pro User und Bucket höchstens eine Warnung pro Minute geloggt (mit Zähler `suppressedSinceLastWarning`).
 
 ### Security-Header
-- `hono/secure-headers` global aktiv. Vollständige CSP: `default-src 'self'`, `script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'` (Plugin-Bundles via Blob URL + dynamic import; `'unsafe-eval'`/`'wasm-unsafe-eval'` bewusst gesetzt, damit Drittanbieter-Obsidian-Plugins wie Templater, Excalidraw und Kanban lauffähig bleiben — trust-on-install-Modell, siehe SECURITY-AUDIT.md), `style-src 'self' 'unsafe-inline'` (Plugin-CSS-Injection), `img-src 'self' data: https:` (Inline-/Externe Bilder), `connect-src 'self'`, `frame-src 'self' https:` (Canvas Link-Node iframes), `object-src 'none'`, `frame-ancestors 'none'`. HSTS `max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- `hono/secure-headers` global aktiv. Vollständige CSP: `default-src 'self'`, `script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'` (Plugin-Bundles via Blob URL + dynamic import; `'unsafe-eval'`/`'wasm-unsafe-eval'` bewusst gesetzt, damit Drittanbieter-Obsidian-Plugins wie Templater, Excalidraw und Kanban lauffähig bleiben — trust-on-install-Modell, siehe docs/SECURITY-AUDIT.md), `style-src 'self' 'unsafe-inline'` (Plugin-CSS-Injection), `img-src 'self' data: https:` (Inline-/Externe Bilder), `connect-src 'self'`, `frame-src 'self' https:` (Canvas Link-Node iframes), `object-src 'none'`, `frame-ancestors 'none'`. HSTS `max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
 - `crossOriginResourcePolicy` bewusst deaktiviert: Frontend und Backend laufen laut `allowedOrigins`-Konfiguration auf unterschiedlichen Origins — `same-origin` CORP würde `<img src>`-Ladevorgänge von Vault-Dateien (raw-file-Endpoint) blockieren.
 - Rohes SVG/HTML (`raw=true`-Dateiendpoint) niemals mit `Content-Disposition: inline` ausliefern — beide können `<script>` enthalten und werden bei direkter Navigation (geteilter Link, neuer Tab) ausgeführt. `attachment` erzwingt Download statt Rendern; `<img>`-Einbettung im Frontend bleibt unbetroffen (Disposition wirkt nur bei Top-Level-Navigation).
 

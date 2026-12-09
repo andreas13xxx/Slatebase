@@ -2,7 +2,7 @@
 
 ## Introduction
 
-„Graph-Politur & Link-Integrität" ist der Rest-Scope aus der ursprünglich als „Navigation & Verknüpfungs-Politur" geplanten Spec (siehe `.kiro/specs/implementation-plan.md`, Prio 15): die drei Punkte, die nicht in der tatsächlich umgesetzten `navigation-link-polish`-Spec mitgeliefert wurden. Alle drei bauen auf bereits bestehender, funktionierender Infrastruktur auf — dem Link_Index_Service, dem vault-weiten Graph_View und der Links_View im Context Panel — und schließen jeweils eine konkrete Lücke gegenüber Obsidians Kernverhalten:
+„Graph-Politur & Link-Integrität" ist der Rest-Scope aus der ursprünglich als „Navigation & Verknüpfungs-Politur" geplanten Spec (Planungsstand im Git-Verlauf von `.kiro/specs/implementation-plan.md`): die drei Punkte, die nicht in der tatsächlich umgesetzten `navigation-link-polish`-Spec mitgeliefert wurden. Alle drei bauen auf bereits bestehender, funktionierender Infrastruktur auf — dem Link_Index_Service, dem vault-weiten Graph_View und der Links_View im Context Panel — und schließen jeweils eine konkrete Lücke gegenüber Obsidians Kernverhalten:
 
 1. **Lokaler Graph**: Der Befehl `graph:open-local` ist aktuell ein literaler No-Op (`frontend/src/plugins/compat/core-commands-app.ts:484`). Es soll eine auf die n-Hop-Nachbarschaft einer einzelnen Notiz gefilterte Graph-Ansicht entstehen, als Filterung der bestehenden vault-weiten `/vaults/:id/graph`-Antwort.
 2. **Ungelinkte Erwähnungen**: Textstellen, an denen der Dateiname einer Notiz in anderen Dateien als reiner Text vorkommt, ohne dass dort ein Wikilink gesetzt wurde, sollen im Context Panel unterhalb der Backlinks sichtbar werden.
@@ -10,7 +10,7 @@
 
 ## Glossary
 
-Wiederverwendete Begriffe aus `knowledge-graph`, `knowledge-graph-v2` und `navigation-link-polish` (nicht neu definiert, siehe dortige Glossare): **Backlink**, **Forward_Link**, **Link_Index_Service**, **Graph_View**, **Graph_Node**, **Graph_Edge**, **Vault_Change_Event**, **Quell-Datei**, **Mehrdeutiger_Link**.
+Wiederverwendete Begriffe aus den früheren, entfernten Specs `knowledge-graph`, `knowledge-graph-v2` und `navigation-link-polish` (nicht neu definiert, Glossare im Git-Verlauf): **Backlink**, **Forward_Link**, **Link_Index_Service**, **Graph_View**, **Graph_Node**, **Graph_Edge**, **Vault_Change_Event**, **Quell-Datei**, **Mehrdeutiger_Link**.
 
 Neue Begriffe für diese Spec:
 

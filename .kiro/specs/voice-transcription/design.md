@@ -4,7 +4,7 @@
 
 Native Diktier-/Spracherkennungsfunktion mit self-hosted Whisper. Das Frontend nimmt Mikrofon-Audio via `MediaRecorder` auf und lädt es an einen neuen Backend-Endpunkt; das Backend reicht das Audio an ein vom Betreiber konfiguriertes **Transcription_Backend** (whisper.cpp/faster-whisper über HTTP) weiter und gibt den Text zurück; der Editor fügt ihn an der Cursorposition ein. Optional wird die Aufnahme als Vault-Anhang gespeichert und als Audio-Embed verlinkt.
 
-Bewusst gewählt statt eines Compat-Plugins (Begründung + Vorlagen: `PLUGIN-COMPAT.md`, Abschnitt „Diktier-/Spracherkennungs-Plugins → native Lösung statt Compat-Layer").
+Bewusst gewählt statt eines Compat-Plugins (Begründung + Vorlagen: `docs/PLUGIN-COMPAT.md`, Abschnitt „Diktier-/Spracherkennungs-Plugins → native Lösung statt Compat-Layer").
 
 **Kernprinzipien:**
 - Audio verlässt den eigenen Server nie — kein externer Dienst, keine API-Gebühren.

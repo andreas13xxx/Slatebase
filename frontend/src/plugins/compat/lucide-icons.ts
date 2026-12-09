@@ -296,7 +296,7 @@ let allIconsPreloadPromise: Promise<void> | null = null
  * icon. Previously this scanned each plugin bundle's source text for
  * icon-id-shaped string literals and preloaded only those; that missed
  * bundlers that hide icon names behind a computed lookup table instead of a
- * literal string at the call site (see Iconize in PLUGIN-COMPAT.md). Eagerly
+ * literal string at the call site (see Iconize in docs/PLUGIN-COMPAT.md). Eagerly
  * loading the whole set removes that failure mode entirely, at the cost of
  * ~2000 parallel dynamic imports the first time — acceptable since plugin
  * loading is itself already deferred until after First Contentful Paint.

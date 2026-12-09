@@ -95,6 +95,7 @@ Threshold rules live in `quality.md`.
 | argon2 | Password hashing (argon2id) |
 | re2 | Linear-time regex engine for `.base` regex literals in MCP `query_base` (ReDoS fix, `mcp/regex-engine.ts`). Native addon that **needs a prebuilt binary**: published for Node 22/24/26 (ABI 127/137/147) on linux glibc+musl, macOS and Windows (x64/arm64). Its source build fallback is broken on purpose by the `tar` override (`^8.1.5`, set because `re2 → node-gyp` pulls a `tar` 7 with high advisories; node-gyp 13 wants `tar ^7`) — so Node 23/25 or a platform without prebuild fails `npm ci`. Remove the override once node-gyp accepts tar 8. The Docker build stage checks that `re2` and `argon2` load |
 | adm-zip | ZIP extraction (plugin upload) |
+| undici | `fetch` + `Agent` for the `/api/v1/proxy` route: each hop's connection is pinned to the validated IP (SSRF protection against DNS rebinding, `api/proxyRoutes.ts`) |
 | imapflow | IMAP client (mail-import) |
 | nodemailer | SMTP delivery of confirmation and password-reset mails (account/) |
 | @simplewebauthn/server · @simplewebauthn/browser | WebAuthn passkeys (backend ceremonies · frontend prompts) |
@@ -120,6 +121,8 @@ Threshold rules live in `quality.md`.
 | lucide-react | Icons |
 | jszip | ZIP export (Firefox fallback) |
 | html-to-image | Renders the live canvas DOM to a PNG blob (`canvas:export-as-image`) |
+| brotli-dec-wasm | Lazy Brotli decoder (~200 KB WASM) for plugin bundles that call `zlib.brotliDecompressSync` (`plugins/compat/brotli-decoder.ts`) |
+| pdfjs-dist / pixi.js / prismjs | Lazy-loaded only when a plugin calls Obsidian's `loadPdfJs()` / `loadPixi()` / `loadPrism()` (`plugins/compat/obsidian-api-extensions.ts`); Slatebase's own UI does not use them |
 | d3-force | Knowledge graph layout |
 | pele | Diagram rendering for ```mermaid blocks (Obsidian's renderer since 1.15, MIT, no dependencies; pinned exactly; lazy-loaded per diagram type via `pele/lazy`; full module only when a plugin calls `loadMermaid()`) |
 | katex | LaTeX math rendering (lazy-loaded) |
@@ -131,6 +134,7 @@ Threshold rules live in `quality.md`.
 | @codemirror/language-data | CodeMirror 6 code-block language registry |
 | @codemirror/autocomplete | CodeMirror 6 autocompletion |
 | @codemirror/search | CodeMirror 6 search/replace |
+| @replit/codemirror-vim | Vim keybindings, lazy-loaded on first use (`editor/vim-mode.ts`) |
 | @codemirror/lint | CodeMirror 6 lint infrastructure — re-exported to plugins (`window.__codemirrorLint`) **and** used by the core editor to draw the spellchecker's underlines |
 | nspell | Hunspell-compatible spell checker (MIT), runs in the spellcheck Web Worker |
 | dictionary-de | German Hunspell dictionary, 1.1 MB (GPL-2.0 OR GPL-3.0 — compatible with Slatebase's AGPL-3.0; an MIT project could not ship it) |
@@ -217,21 +221,7 @@ Kein Express/Fastify/Koa, kein Redux/Zustand, kein ORM, kein DI-Container, kein 
 - Bewusst kein `AsyncLocalStorage`-Äquivalent: alle Plugins laufen im selben JS-Realm ohne Iframes/Worker, und die Call-Sites mit bekannter pluginId sind abzählbar.
 - Ausnahme vom Scoping: Obsidians Host-Marker-Klassen (`OBSIDIAN_HOST_BODY_CLASSES` in `body-classes.ts`) sitzen auf `<body>` und bleiben als Prefix *vor* dem Scope stehen — auf jeder erzeugten Alternative. Siehe `lessons-learned.md`.
 
-### Icon-Auflösung → lucide-react Dynamic-Import-Map
-- Obsidian bundlet den kompletten Lucide-Satz; `setIcon(el, 'chevron-down')` funktioniert dort für jeden Namen. Unsere `addIcon()`-Registry allein ließ Plugin-Buttons leer.
-- `lucide-icons.ts` nutzt `lucide-react/dynamicIconImports` (Dependency ist ohnehin da) — lazy pro Icon, kein Vorab-Bundle von ~1500 Icons, keine neue Dependency.
-- Obsidian-Eigennamen (`*-glyph`) treffen meist nach Strippen des Suffix; Rest über `EXPLICIT_ALIASES`.
-
 ### Plugin-Store-Statistiken → aggregierter CDN-Feed statt API-Fanout
 - `community-plugin-stats.json` (Obsidians eigene Aggregation: Downloads + Last-Updated pro Plugin-ID) statt `releases/latest` pro Repo.
 - Ein CDN-Request ohne Rate-Limit, unabhängig von der Plugin-Anzahl — der Fanout hätte das geteilte GitHub-Limit bei ~6000 Plugins sofort erschöpft.
 - Fehlerpfad: Fallback auf Stale-Cache, sonst `UpstreamError`.
-
-### Plugin File-View Rendering (TextFileView-Plugins wie Kanban)
-- `file-view-registry.ts`: Matcher-basiertes Routing (Frontmatter-Check für `.md`-Dateien, Extension-Check für andere)
-- `TabContent.tsx`: Plugin-File-View Branch MUSS `mode !== 'edit'` prüfen, sonst ist Edit-Mode unerreichbar
-- Container MUSS `data-plugin-id={pluginId}` Attribut haben (CSS-Scoping)
-- `onViewActivated`-Callback: TextFileView-basierte Views NICHT in `activeViews` aufnehmen (sonst DOM-Raub durch PluginViewPanel)
-- `view-registry.ts setViewState()`: `_loaded = true` direkt auf View setzen VOR `onOpen()` (kein `view.load()` — triggert unerwünschtes `onload()`)
-- `TextFileView.addChild()`: MUSS `if (this._loaded) child.load()` aufrufen (nicht No-Op)
-- `createEl(tag, stringArg)`: String-Argument ist className, NICHT textContent (Obsidian-Konvention)

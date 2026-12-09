@@ -47,7 +47,7 @@ Ein leerer/ungültiger Anker macht den ganzen Link ungültig statt die Notiz obe
 - [x] 2.1 Handler in `core-commands-app.ts` verdrahten, `unsupported: 'url-scheme'` entfernen
 - [x] 2.2 Clipboard + Fallback-Toast, i18n de/en (`deepLink.*`)
 - [x] 2.3 „Link kopieren“ im Tab-Kontextmenü (`tab-context-menu.ts`) und im Explorer-Kontextmenü (`FileExplorer.tsx`, nur für Dateien; auch für Nutzer mit Leserecht, da das Kopieren nur Lesezugriff braucht)
-- [x] 2.4 `UNSUPPORTED_REASONS`-Eintrag und PLUGIN-COMPAT.md-Tabelle („Geplant, aber noch nicht umgesetzt“) bereinigen
+- [x] 2.4 `UNSUPPORTED_REASONS`-Eintrag und docs/PLUGIN-COMPAT.md-Tabelle („Geplant, aber noch nicht umgesetzt“) bereinigen
 - [x] 2.5 Tests (Datei-Tab, Sentinel-Tab, kein Vault)
 
 ## Phase 3 — Link öffnen
@@ -78,6 +78,6 @@ Ein leerer/ungültiger Anker macht den ganzen Link ungültig statt die Notiz obe
 
 ## Phase 4 — Abschluss
 
-- [x] 4.1 `product.md` (Navigation & Discovery), `structure.md` (neues Verzeichnis `deep-link/`), `PLUGIN-COMPAT.md`, Welcome-Vault-Guide (DE `Features/Links zu Notizen.md`, EN `Features/Links to Notes.md`, beide in der Übersicht verlinkt) ergänzt
+- [x] 4.1 `product.md` (Navigation & Discovery), `structure.md` (neues Verzeichnis `deep-link/`), `docs/PLUGIN-COMPAT.md`, Welcome-Vault-Guide (DE `Features/Links zu Notizen.md`, EN `Features/Links to Notes.md`, beide in der Übersicht verlinkt) ergänzt
 - [x] 4.2 `implementation-plan.md`: Zeile „Deep-Links“ auf umgesetzt gesetzt (Reste vermerkt)
 - [ ] 4.3 **Noch nicht gemacht** (braucht einen echten Browser gegen eine laufende Instanz; Befund 4 des Reviews — späte Tab-Wiederherstellung nach Vault-Wechsel — hängt daran). Manueller Test: abgemeldet → Link → Login → Notiz; falscher Vault; fremder Vault; Datei gelöscht; Reload bleibt auf `/`

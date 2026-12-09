@@ -31,7 +31,7 @@ Je Phase: lint + tsc + Tests grün, Review, ein Commit. Danach Doku (`PRODUCT`-Z
 ## Phase 5 -- Abschluss
 
 - [x] 5.1 Doku: Einrichtung bei Google und Microsoft (Schritt für Schritt, Redirect-URI, Testmodus-Grenze).
-- [x] 5.2 `SECURITY-AUDIT.md` ergänzen, Steering (`product.md`, `structure.md`) nachziehen.
+- [x] 5.2 `docs/SECURITY-AUDIT.md` ergänzen, Steering (`product.md`, `structure.md`) nachziehen.
 - [ ] 5.3 Echt-Test: ein Google-Konto und ein Passwort-Konto durch die Ansicht. (Nur der Betreiber kann das: braucht eigene Google-/Microsoft-App.)
 
 ## Abweichungen von der Spec (bewusst)

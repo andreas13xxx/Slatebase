@@ -1,5 +1,7 @@
 # Requirements Document
 
+> **Status (geprüft 2026-12-09):** teilweise umgesetzt. Es gibt einen echten Smoke-Test (rontend/e2e/smoke.spec.ts: Login, Datei bearbeiten, speichern, neu laden, Inhalt bleibt), der mit isoliertem Datenverzeichnis (rontend/playwright.config.ts) im CI-Job mit Playwright/Chromium läuft (.github/workflows/ci.yml). Offen: Page-Objects/data-testid, Kern-Workflows, Zwei-Browser-Realtime-Tests, Docker-Stufe (nightly/Release). Die Einleitung unten beschreibt den Stand vor dem Smoke-Test.
+
 ## Introduction
 
 Slatebase hat heute umfangreiche Unit- und Integrationstests (Vitest, 80 Backend- und 154 Frontend-Testdateien) sowie eine Playwright-Konfiguration im Frontend (`frontend/playwright.config.ts`). Es existiert jedoch **kein echter End-to-End-Test**: Die einzige vorhandene Spec (`frontend/e2e/demo-recording.spec.ts`) enthält keine Assertions, dient nur der Aufnahme eines Marketing-GIFs und läuft nicht in der CI. Dadurch ist ungetestet, ob Backend und Frontend als reales, über HTTP verbundenes System (inkl. Auth, Realtime/SSE, Dateisystem-Persistenz und Docker-Deployment) tatsächlich zusammen funktionieren.

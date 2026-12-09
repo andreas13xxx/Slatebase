@@ -736,7 +736,7 @@ app.use(
 // Content-Security-Policy: explicit directives per resource type.
 // - `blob:` in scriptSrc: plugin bundles execute via Blob URL + dynamic import()
 // - `'unsafe-eval'` + `'wasm-unsafe-eval'` in scriptSrc: plugins are trust-on-install
-//   (see SECURITY-AUDIT.md A08) and the install-time scanner already detects and warns
+//   (see docs/SECURITY-AUDIT.md A08) and the install-time scanner already detects and warns
 //   about eval/new Function usage rather than blocking it — several real, popular
 //   community plugins (Templater's WASM engine, Excalidraw, Kanban) rely on eval/Function/
 //   WebAssembly internally. Blocking it via CSP breaks them without adding a real boundary:
