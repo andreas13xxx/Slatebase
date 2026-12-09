@@ -9,6 +9,7 @@
 import { useId, type CSSProperties } from 'react'
 import type { CompanionSettings } from '../api'
 import type { CompanionState } from './types'
+import { AxolotlSide, DogSide, GhostSide, OwlSide } from './CompanionSideSprites'
 
 /** Props of {@link CompanionSprite}. */
 export interface CompanionSpriteProps {
@@ -249,7 +250,7 @@ export function CompanionSprite({ creature, state, facing, customSrc = null }: C
     )
   }
   const isCat = creature !== 'ghost' && creature !== 'dog' && creature !== 'owl' && creature !== 'axolotl'
-  const sideView = isCat && (state === 'walk' || state === 'play' || state === 'toy')
+  const sideView = state === 'walk' || state === 'play' || state === 'toy'
   const curled = isCat && state === 'sleep'
   // Gradients give the shapes volume; every shape gets its own highlight (bounding-box units).
   const shading = { '--fur': `url(#${id}-fur)`, '--belly': `url(#${id}-belly)`, '--ghost': `url(#${id}-ghost)` } as CSSProperties
@@ -280,12 +281,12 @@ export function CompanionSprite({ creature, state, facing, customSrc = null }: C
         </linearGradient>
       </defs>
       {isCat && !sideView && !curled && <Cat closedEyes={closedEyes} />}
-      {sideView && <CatSide />}
+      {isCat && sideView && <CatSide />}
       {curled && <CatCurled />}
-      {creature === 'ghost' && <Ghost closedEyes={closedEyes} />}
-      {creature === 'dog' && <Dog closedEyes={closedEyes} />}
-      {creature === 'owl' && <Owl closedEyes={closedEyes} />}
-      {creature === 'axolotl' && <Axolotl closedEyes={closedEyes} />}
+      {creature === 'ghost' && (sideView ? <GhostSide /> : <Ghost closedEyes={closedEyes} />)}
+      {creature === 'dog' && (sideView ? <DogSide /> : <Dog closedEyes={closedEyes} />)}
+      {creature === 'owl' && (sideView ? <OwlSide /> : <Owl closedEyes={closedEyes} />)}
+      {creature === 'axolotl' && (sideView ? <AxolotlSide /> : <Axolotl closedEyes={closedEyes} />)}
       {state === 'sleep' && (
         <g className="companion-zzz">
           <text x="44" y="14" fontSize="10">z</text>
