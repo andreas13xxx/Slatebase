@@ -24,9 +24,11 @@ interface TestWidget {
 
 function mermaidWidget(code: string): TestWidget {
   const doc = 'Text\n\n```mermaid\n' + code + '\n```\n'
-  const state = EditorState.create({ doc, extensions: [markdown({ extensions: GFM })] })
-  // Parse the whole document; the lazy parser may stop early on a slow host or a long diagram.
-  ensureSyntaxTree(state, state.doc.length, 30000)
+  const created = EditorState.create({ doc, extensions: [markdown({ extensions: GFM })] })
+  // The lazy parser may stop early on a slow host or a long diagram: finish it, then let an empty
+  // transaction pick up the finished tree (syntaxTree() reads the state field, not the parse).
+  ensureSyntaxTree(created, created.doc.length, 30000)
+  const state = created.update({}).state
   const result = buildWidgetDecorations(state, { vaultId: 'v1' })
   const deco = result.decorations.find((r) => {
     const spec = r.value.spec as { widget?: { constructor?: { name?: string } } }
