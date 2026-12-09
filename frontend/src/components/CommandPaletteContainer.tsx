@@ -3,7 +3,7 @@ import { dateOfDayNote, todayLocal } from './timeline/timelineTab'
 import { openTimelineDay } from './timeline/openTimelineDay'
 import { notifyCompanion } from '../companion/companionBridge'
 import { getVaultSettings } from '../state/vaultSettingsStore'
-import { useState, useEffect, useCallback, useRef, type Dispatch } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, type Dispatch } from 'react'
 import { EXPLORER_SORT_ORDERS } from '@slatebase/shared-contracts'
 import { changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
 import { CommandPalette } from './CommandPalette'
@@ -475,7 +475,7 @@ export function CommandPaletteContainer({
   // Registered once; commands read fresh state via this ref instead of stale closures
   // (same ref-indirection idiom EditMode.tsx uses for onSave — see its onSaveRef).
   const coreHandlersRef = useRef<CoreAppCommandHandlers>(null as unknown as CoreAppCommandHandlers)
-  coreHandlersRef.current = {
+  const coreHandlers: CoreAppCommandHandlers = {
     vaultId: state.selectedVaultId,
     vaultName: state.vaults.find((v) => v.id === state.selectedVaultId)?.name ?? '',
     directoryTree: (state.selectedVaultId ? state.vaultTrees[state.selectedVaultId] : null) ?? state.directoryTree,
@@ -536,6 +536,10 @@ export function CommandPaletteContainer({
     searchRegex: searchState.regex,
     basesEnabled: isEnabled('bases'),
   }
+  // Hand the current handlers to the ref before any passive effect or event reads them.
+  useLayoutEffect(() => {
+    coreHandlersRef.current = coreHandlers
+  })
 
   useEffect(() => {
     registerCoreAppCommands(commandRegistry, () => coreHandlersRef.current, locale)
@@ -557,7 +561,7 @@ export function CommandPaletteContainer({
   // A ref keeps the latest pane tree + wiring without re-subscribing on every
   // render; the subscription itself is mounted once.
   const openInSplitRef = useRef<(vaultId: string, filePath: string, fileName: string) => void>(() => {})
-  openInSplitRef.current = (vaultId, filePath, fileName) => {
+  const openInSplit = (vaultId: string, filePath: string, fileName: string): void => {
     if (!apiClient) return
     // Split the active pane into a fresh EMPTY pane, then open the file into
     // THAT pane by reusing openTab with a PANE-SCOPED dispatch adapter. We
@@ -575,6 +579,9 @@ export function CommandPaletteContainer({
       paneTreeDispatch({ type: 'PANE_TAB_ACTION', payload: { paneId: newPaneId, action } })
     void openTab(paneDispatch, appDispatch, apiClient, vaultId, filePath, fileName)
   }
+  useLayoutEffect(() => {
+    openInSplitRef.current = openInSplit
+  })
   useEffect(() => {
     return onOpenInSplit((req) => openInSplitRef.current(req.vaultId, req.filePath, req.fileName))
   }, [])
@@ -583,7 +590,6 @@ export function CommandPaletteContainer({
   const isAdmin = authState.user?.role === 'admin'
   const hasVault = state.selectedVaultId !== null
   const selectedVault = state.vaults.find((v) => v.id === state.selectedVaultId) ?? null
-  const isVaultOwner = selectedVault?.permission === 'owner'
   const hasWriteAccess = selectedVault?.permission === 'owner' || selectedVault?.permission === 'write'
 
   // ─── Keyboard shortcut: Command Palette (default: Ctrl+P / Cmd+P) ────────────
@@ -709,25 +715,6 @@ export function CommandPaletteContainer({
     if (vaultId !== state.selectedVaultId) await selectVault(appDispatch, apiClient, vaultId)
     await openTab(tabDispatch, appDispatch, apiClient, vaultId, startNote, startNote)
   }
-
-  const handleExecute = useCallback((commandId: string) => {
-    if (commandId === 'slatebase:new-from-template') {
-      openTemplateSelector()
-      return
-    }
-    // Try built-in commands first (they use the callback directly)
-    const builtIn = buildBuiltinCommands()
-    const builtInCmd = builtIn.find((c) => c.id === commandId)
-    if (builtInCmd) {
-      builtInCmd.callback?.()
-      return
-    }
-    // Fall through to plugin command registry
-    if (pluginCompatEnabled) {
-      commandRegistry.executeCommand(commandId)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginCompatEnabled, commandRegistry, hasVault, isAdmin, isVaultOwner, hasWriteAccess])
 
   /** Handle template file creation — open in tab and refresh tree. */
   const handleTemplateFileCreated = useCallback((filePath: string, fileName: string) => {
@@ -1442,6 +1429,27 @@ export function CommandPaletteContainer({
     ? commandRegistry.getCommands().filter((c) => !DUPLICATE_OF_NATIVE_COMMAND.has(c.id))
     : []
   const allCommands = [...builtinCommands, ...pluginCommands]
+
+  /**
+   * Runs a palette command. Built-in commands come from THIS render's list, so their
+   * callbacks see the current vault, tree and tabs. A memoized handler would run the
+   * callbacks of the render it was created in and act on stale state (a vault tree
+   * that had not loaded yet made "Open random note" silently do nothing).
+   */
+  function handleExecute(commandId: string): void {
+    if (commandId === 'slatebase:new-from-template') {
+      openTemplateSelector()
+      return
+    }
+    const builtInCmd = builtinCommands.find((c) => c.id === commandId)
+    if (builtInCmd) {
+      builtInCmd.callback?.()
+      return
+    }
+    if (pluginCompatEnabled) {
+      commandRegistry.executeCommand(commandId)
+    }
+  }
 
   // Read live from the tab, so edits show up and a closed tab ends the presentation.
   const slidesTab = slides ? (tabState.tabs.find((t) => t.id === slides) ?? null) : null
