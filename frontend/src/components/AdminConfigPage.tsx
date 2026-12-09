@@ -1,7 +1,8 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, type FormEvent, type ReactNode } from 'react'
 import type { IApiClient } from '../api'
 import { useTranslation } from '../i18n'
-import { Settings, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { VersionCheckCard } from './VersionCheckCard'
 import { FeatureTogglesSection } from './settings/FeatureTogglesSection'
 
@@ -290,15 +291,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
 
 
   if (isLoading) {
-    return <div className="admin-config-page"><p className="admin-config-loading">{t('common.loading')}</p></div>
+    return <p role="status" className="st-field__hint">{t('common.loading')}</p>
   }
 
   if (loadError) {
-    return (
-      <div className="admin-config-page">
-        <div className="admin-config-message admin-config-message--error">{loadError}</div>
-      </div>
-    )
+    return <p role="alert" className="st-message st-message--error">{loadError}</p>
   }
 
   if (!config) return null
@@ -306,43 +303,32 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
   /** True when a config key is pinned by an environment variable. */
   const isPinned = (key: string): boolean => shadowedByEnv.includes(key)
 
-  /** Renders the shared "pinned by environment" hint for a field. */
-  const envHint = (key: string) =>
-    isPinned(key) ? <p className="admin-config-hint">{t('admin.config.envPinned')}</p> : null
-
   /** True when the cards of a tab are shown (all of them without a tab filter). */
   const showTab = (name: ServerConfigTab): boolean => tab === undefined || tab === name
 
   return (
-    <div className="admin-config-page">
-      {tab === undefined && (
-      <div className="admin-config-header">
-        <Settings size={22} color="var(--accent-text)" />
-        <h1 className="admin-config-title">{t('admin.config.title')}</h1>
-      </div>
-      )}
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('admin.config.title')}</SettingsPageHeading>
 
       {/* Version Check */}
       {showTab('general') && <VersionCheckCard />}
 
       {/* Feature-Toggles section */}
       {!hideFeatureToggles && (
-      <section className="admin-config-card">
-        <h2 className="admin-config-card-title">{t('commonUi.c_ac_featureToggles')}</h2>
-        <FeatureTogglesSection apiClient={apiClient} />
-      </section>
+        <SettingSection title={t('commonUi.c_ac_featureToggles')}>
+          <FeatureTogglesSection apiClient={apiClient} />
+        </SettingSection>
       )}
 
-      {/* Network section */}
-      <form className="admin-config-form" onSubmit={handleSubmit} noValidate>
+      <form className="appearance-section" onSubmit={handleSubmit} noValidate>
         {showTab('general') && (<>
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.networkTitle')}</h2>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-port">{t('admin.config.portLabel')}</label>
+        {/* Network section */}
+        <SettingSection title={t('admin.config.networkTitle')}>
+          <div className="st-form">
+            <Field id="config-port" label={t('admin.config.portLabel')} pinned={isPinned('port')} error={errors.port}>
               <input
                 id="config-port"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 max={65535}
@@ -351,46 +337,44 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 disabled={isPinned('port')}
                 aria-invalid={errors.port !== undefined}
               />
-              {envHint('port')}
-              {errors.port && <p className="admin-config-field-error">{errors.port}</p>}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-host">{t('admin.config.hostLabel')}</label>
+            </Field>
+            <Field id="config-host" label={t('admin.config.hostLabel')} pinned={isPinned('host')} error={errors.host}>
               <input
                 id="config-host"
+                className="st-input"
                 type="text"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
                 disabled={isPinned('host')}
                 aria-invalid={errors.host !== undefined}
               />
-              {envHint('host')}
-              {errors.host && <p className="admin-config-field-error">{errors.host}</p>}
-            </div>
-          </div>
-          <div className="admin-config-field">
-            <label htmlFor="config-allowed-origins">{t('admin.config.allowedOriginsLabel')}</label>
-            <input
+            </Field>
+            <Field
               id="config-allowed-origins"
-              type="text"
-              value={allowedOrigins}
-              onChange={(e) => setAllowedOrigins(e.target.value)}
-              disabled={isPinned('allowedOrigins')}
-              placeholder="http://localhost:5173, https://example.com"
-            />
-            <p className="admin-config-hint">{t('admin.config.allowedOriginsHint')}</p>
-            {envHint('allowedOrigins')}
+              label={t('admin.config.allowedOriginsLabel')}
+              hint={t('admin.config.allowedOriginsHint')}
+              pinned={isPinned('allowedOrigins')}
+            >
+              <input
+                id="config-allowed-origins"
+                className="st-input"
+                type="text"
+                value={allowedOrigins}
+                onChange={(e) => setAllowedOrigins(e.target.value)}
+                disabled={isPinned('allowedOrigins')}
+                placeholder="http://localhost:5173, https://example.com"
+              />
+            </Field>
           </div>
-        </section>
+        </SettingSection>
 
         {/* Limits section */}
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.limitsTitle')}</h2>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-max-file-size">{t('admin.config.maxFileSizeLabel')}</label>
+        <SettingSection title={t('admin.config.limitsTitle')}>
+          <div className="st-form">
+            <Field id="config-max-file-size" label={t('admin.config.maxFileSizeLabel')} pinned={isPinned('maxFileSize')} error={errors.maxFileSize}>
               <input
                 id="config-max-file-size"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 value={maxFileSize}
@@ -398,13 +382,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 disabled={isPinned('maxFileSize')}
                 aria-invalid={errors.maxFileSize !== undefined}
               />
-              {envHint('maxFileSize')}
-              {errors.maxFileSize && <p className="admin-config-field-error">{errors.maxFileSize}</p>}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-log-level">{t('admin.config.logLevelLabel')}</label>
+            </Field>
+            <Field id="config-log-level" label={t('admin.config.logLevelLabel')} pinned={isPinned('logLevel')} error={errors.logLevel}>
               <select
                 id="config-log-level"
+                className="st-select"
                 value={logLevel}
                 onChange={(e) => setLogLevel(e.target.value)}
                 disabled={isPinned('logLevel')}
@@ -415,21 +397,22 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 <option value="warn">Warn</option>
                 <option value="error">Error</option>
               </select>
-              {envHint('logLevel')}
-              {errors.logLevel && <p className="admin-config-field-error">{errors.logLevel}</p>}
-            </div>
+            </Field>
           </div>
-        </section>
+        </SettingSection>
 
         {/* Protection / Schutzmaßnahmen section */}
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.protectionTitle')}</h2>
-          <p className="admin-config-hint">{t('admin.config.protectionHint')}</p>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-trash-retention">{t('admin.config.trashRetentionDaysLabel')}</label>
+        <SettingSection title={t('admin.config.protectionTitle')} description={t('admin.config.protectionHint')}>
+          <div className="st-form">
+            <Field
+              id="config-trash-retention"
+              label={t('admin.config.trashRetentionDaysLabel')}
+              hint={t('admin.config.trashRetentionDaysHint')}
+              error={errors.trashRetentionDays}
+            >
               <input
                 id="config-trash-retention"
+                className="st-input st-input--short"
                 type="number"
                 min={0}
                 max={365}
@@ -437,13 +420,16 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setTrashRetentionDays(e.target.value)}
                 aria-invalid={errors.trashRetentionDays !== undefined}
               />
-              <p className="admin-config-hint">{t('admin.config.trashRetentionDaysHint')}</p>
-              {errors.trashRetentionDays && <p className="admin-config-field-error">{errors.trashRetentionDays}</p>}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-versions-max">{t('admin.config.versionsMaxPerFileLabel')}</label>
+            </Field>
+            <Field
+              id="config-versions-max"
+              label={t('admin.config.versionsMaxPerFileLabel')}
+              hint={t('admin.config.versionsMaxPerFileHint')}
+              error={errors.versionsMaxPerFile}
+            >
               <input
                 id="config-versions-max"
+                className="st-input st-input--short"
                 type="number"
                 min={0}
                 max={100}
@@ -451,209 +437,22 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setVersionsMaxPerFile(e.target.value)}
                 aria-invalid={errors.versionsMaxPerFile !== undefined}
               />
-              <p className="admin-config-hint">{t('admin.config.versionsMaxPerFileHint')}</p>
-              {errors.versionsMaxPerFile && <p className="admin-config-field-error">{errors.versionsMaxPerFile}</p>}
-            </div>
+            </Field>
           </div>
-        </section>
+        </SettingSection>
 
-        </>)}
-
-        {/* Vaults & Uploads — limits that were previously config-file only */}
-        {showTab('content') && (<>
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('commonUi.c_ac_vaultsUploads')}</h2>
-          <p className="admin-config-hint">
-            {t('commonUi.c_ac_intro1')} <code>config/default.json</code>{t('commonUi.c_ac_intro2')}
-          </p>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-max-vaults-per-user">{t('commonUi.c_ac_vaultsPerUser')}</label>
-              <input
-                id="config-max-vaults-per-user"
-                type="number"
-                min={1}
-                max={1000}
-                value={maxVaultsPerUser}
-                onChange={(e) => setMaxVaultsPerUser(e.target.value)}
-                aria-invalid={errors.maxVaultsPerUser !== undefined}
-              />
-              <p className="admin-config-hint">
-                {t('commonUi.c_ac_vaultsPerUserHint')}
-              </p>
-              {errors.maxVaultsPerUser && <p className="admin-config-field-error">{errors.maxVaultsPerUser}</p>}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-max-directory-depth">{t('commonUi.c_ac_maxDepth')}</label>
-              <input
-                id="config-max-directory-depth"
-                type="number"
-                min={1}
-                max={200}
-                value={maxDirectoryDepth}
-                onChange={(e) => setMaxDirectoryDepth(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_maxDepthHint')}</p>
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-upload-max-size">{t('commonUi.c_ac_uploadSize')}</label>
-              <input
-                id="config-upload-max-size"
-                type="number"
-                min={1}
-                value={uploadMaxFileSize}
-                onChange={(e) => setUploadMaxFileSize(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_uploadSizeHint')}</p>
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-upload-max-files">{t('commonUi.c_ac_filesPerUpload')}</label>
-              <input
-                id="config-upload-max-files"
-                type="number"
-                min={1}
-                max={1000}
-                value={uploadMaxFilesPerDrop}
-                onChange={(e) => setUploadMaxFilesPerDrop(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_filesPerUploadHint')}</p>
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-upload-paste-size">{t('commonUi.c_ac_pasteSize')}</label>
-              <input
-                id="config-upload-paste-size"
-                type="number"
-                min={1}
-                value={uploadMaxImagePasteSize}
-                onChange={(e) => setUploadMaxImagePasteSize(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_pasteSizeHint')}</p>
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-cleanup-interval">{t('commonUi.c_ac_cleanup')}</label>
-              <input
-                id="config-cleanup-interval"
-                type="number"
-                min={1}
-                max={720}
-                value={cleanupIntervalHours}
-                onChange={(e) => setCleanupIntervalHours(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_cleanupHint')}</p>
-            </div>
-          </div>
-        </section>
-
-        {/* Import & MCP */}
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.importTitle')}</h2>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-import-max-size">{t('commonUi.c_ac_importSize')}</label>
-              <input
-                id="config-import-max-size"
-                type="number"
-                min={1}
-                value={importMaxFileSize}
-                onChange={(e) => setImportMaxFileSize(e.target.value)}
-                disabled={isPinned('maxImportFileSize')}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_importSizeHint')}</p>
-              {envHint('maxImportFileSize')}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-import-max-files">{t('commonUi.c_ac_importFiles')}</label>
-              <input
-                id="config-import-max-files"
-                type="number"
-                min={1}
-                value={importMaxFiles}
-                onChange={(e) => setImportMaxFiles(e.target.value)}
-                disabled={isPinned('maxImportFiles')}
-              />
-              {envHint('maxImportFiles')}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-import-max-depth">{t('commonUi.c_ac_importDepth')}</label>
-              <input
-                id="config-import-max-depth"
-                type="number"
-                min={1}
-                max={100}
-                value={importMaxDepth}
-                onChange={(e) => setImportMaxDepth(e.target.value)}
-                disabled={isPinned('maxImportDepth')}
-              />
-              {envHint('maxImportDepth')}
-            </div>
-          </div>
-        </section>
-        </>)}
-
-        {/* MCP limits */}
-        {showTab('mcp') && (
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.mcpTitle')}</h2>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-mcp-max-size">{t('commonUi.c_ac_mcpSize')}</label>
-              <input
-                id="config-mcp-max-size"
-                type="number"
-                min={1}
-                value={mcpMaxFileSize}
-                onChange={(e) => setMcpMaxFileSize(e.target.value)}
-              />
-              <p className="admin-config-hint">
-                {t('commonUi.c_ac_mcpSizeHint')}
-              </p>
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-mcp-rate-limit">{t('commonUi.c_ac_mcpRate')}</label>
-              <input
-                id="config-mcp-rate-limit"
-                type="number"
-                min={1}
-                value={mcpRateLimit}
-                onChange={(e) => setMcpRateLimit(e.target.value)}
-              />
-              <p className="admin-config-hint">{t('commonUi.c_ac_perToken')}</p>
-            </div>
-          </div>
-        </section>
-        )}
-
-        {/* Plugin request proxy — SSRF allowlist for the Obsidian requestUrl() proxy */}
-        {showTab('content') && (
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.proxyTitle')}</h2>
-          <p className="admin-config-hint">{t('admin.config.proxyHint')}</p>
-          <div className="admin-config-field">
-            <label htmlFor="config-proxy-origins">{t('admin.config.proxyAllowedOriginsLabel')}</label>
-            <textarea
-              id="config-proxy-origins"
-              rows={5}
-              value={proxyAllowedOrigins}
-              onChange={(e) => setProxyAllowedOrigins(e.target.value)}
-              disabled={isPinned('proxy')}
-              placeholder={'api.github.com\nraw.githubusercontent.com\n*.githubusercontent.com'}
-            />
-            <p className="admin-config-hint">{t('admin.config.proxyAllowedOriginsHint')}</p>
-            {envHint('proxy')}
-          </div>
-        </section>
-        )}
-
-        {/* Sessions & Realtime */}
-        {showTab('general') && (
-        <section className="admin-config-card">
-          <h2 className="admin-config-card-title">{t('admin.config.sessionsRealtimeTitle')}</h2>
-          <p className="admin-config-hint">{t('admin.config.sessionsRealtimeHint')}</p>
-          <div className="admin-config-grid">
-            <div className="admin-config-field">
-              <label htmlFor="config-session-duration">{t('admin.config.sessionDurationLabel')}</label>
+        {/* Sessions & Realtime — rarely changed, folded; its limit errors show below the cards */}
+        <SettingSection
+          title={t('admin.config.sessionsRealtimeTitle')}
+          description={t('admin.config.sessionsRealtimeHint')}
+          collapsible
+          defaultOpen={false}
+        >
+          <div className="st-form">
+            <Field id="config-session-duration" label={t('admin.config.sessionDurationLabel')} hint={t('admin.config.sessionDurationHint')} pinned={isPinned('sessionDurationHours')}>
               <input
                 id="config-session-duration"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 max={8760}
@@ -661,13 +460,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setSessionDurationHours(e.target.value)}
                 disabled={isPinned('sessionDurationHours')}
               />
-              <p className="admin-config-hint">{t('admin.config.sessionDurationHint')}</p>
-              {envHint('sessionDurationHours')}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-session-lifetime">{t('admin.config.sessionLifetimeLabel')}</label>
+            </Field>
+            <Field id="config-session-lifetime" label={t('admin.config.sessionLifetimeLabel')} hint={t('admin.config.sessionLifetimeHint')} pinned={isPinned('sessionMaxLifetimeDays')}>
               <input
                 id="config-session-lifetime"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 max={365}
@@ -675,13 +472,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setSessionMaxLifetimeDays(e.target.value)}
                 disabled={isPinned('sessionMaxLifetimeDays')}
               />
-              <p className="admin-config-hint">{t('admin.config.sessionLifetimeHint')}</p>
-              {envHint('sessionMaxLifetimeDays')}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-sse-max-connections">{t('admin.config.sseMaxConnectionsLabel')}</label>
+            </Field>
+            <Field id="config-sse-max-connections" label={t('admin.config.sseMaxConnectionsLabel')} hint={t('admin.config.sseMaxConnectionsHint')} pinned={isPinned('sse')}>
               <input
                 id="config-sse-max-connections"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 max={100000}
@@ -689,13 +484,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setSseMaxConnections(e.target.value)}
                 disabled={isPinned('sse')}
               />
-              <p className="admin-config-hint">{t('admin.config.sseMaxConnectionsHint')}</p>
-              {envHint('sse')}
-            </div>
-            <div className="admin-config-field">
-              <label htmlFor="config-sse-max-per-user">{t('admin.config.sseMaxPerUserLabel')}</label>
+            </Field>
+            <Field id="config-sse-max-per-user" label={t('admin.config.sseMaxPerUserLabel')} hint={t('admin.config.sseMaxPerUserHint')} pinned={isPinned('sse')}>
               <input
                 id="config-sse-max-per-user"
+                className="st-input st-input--short"
                 type="number"
                 min={1}
                 max={1000}
@@ -703,31 +496,220 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
                 onChange={(e) => setSseMaxPerUser(e.target.value)}
                 disabled={isPinned('sse')}
               />
-              <p className="admin-config-hint">{t('admin.config.sseMaxPerUserHint')}</p>
-              {envHint('sse')}
-            </div>
+            </Field>
           </div>
-        </section>
+        </SettingSection>
+        </>)}
+
+        {/* Vaults & Uploads — limits that were previously config-file only */}
+        {showTab('content') && (<>
+        <SettingSection title={t('commonUi.c_ac_vaultsUploads')}>
+          <div className="st-form">
+            <p className="st-field__hint">
+              {t('commonUi.c_ac_intro1')} <code>config/default.json</code>{t('commonUi.c_ac_intro2')}
+            </p>
+            <Field id="config-max-vaults-per-user" label={t('commonUi.c_ac_vaultsPerUser')} hint={t('commonUi.c_ac_vaultsPerUserHint')} error={errors.maxVaultsPerUser}>
+              <input
+                id="config-max-vaults-per-user"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                max={1000}
+                value={maxVaultsPerUser}
+                onChange={(e) => setMaxVaultsPerUser(e.target.value)}
+                aria-invalid={errors.maxVaultsPerUser !== undefined}
+              />
+            </Field>
+            <Field id="config-max-directory-depth" label={t('commonUi.c_ac_maxDepth')} hint={t('commonUi.c_ac_maxDepthHint')}>
+              <input
+                id="config-max-directory-depth"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                max={200}
+                value={maxDirectoryDepth}
+                onChange={(e) => setMaxDirectoryDepth(e.target.value)}
+              />
+            </Field>
+            <Field id="config-upload-max-size" label={t('commonUi.c_ac_uploadSize')} hint={t('commonUi.c_ac_uploadSizeHint')}>
+              <input
+                id="config-upload-max-size"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={uploadMaxFileSize}
+                onChange={(e) => setUploadMaxFileSize(e.target.value)}
+              />
+            </Field>
+            <Field id="config-upload-max-files" label={t('commonUi.c_ac_filesPerUpload')} hint={t('commonUi.c_ac_filesPerUploadHint')}>
+              <input
+                id="config-upload-max-files"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                max={1000}
+                value={uploadMaxFilesPerDrop}
+                onChange={(e) => setUploadMaxFilesPerDrop(e.target.value)}
+              />
+            </Field>
+            <Field id="config-upload-paste-size" label={t('commonUi.c_ac_pasteSize')} hint={t('commonUi.c_ac_pasteSizeHint')}>
+              <input
+                id="config-upload-paste-size"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={uploadMaxImagePasteSize}
+                onChange={(e) => setUploadMaxImagePasteSize(e.target.value)}
+              />
+            </Field>
+            <Field id="config-cleanup-interval" label={t('commonUi.c_ac_cleanup')} hint={t('commonUi.c_ac_cleanupHint')}>
+              <input
+                id="config-cleanup-interval"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                max={720}
+                value={cleanupIntervalHours}
+                onChange={(e) => setCleanupIntervalHours(e.target.value)}
+              />
+            </Field>
+          </div>
+        </SettingSection>
+
+        {/* Import — rarely changed, folded */}
+        <SettingSection title={t('admin.config.importTitle')} collapsible defaultOpen={false}>
+          <div className="st-form">
+            <Field id="config-import-max-size" label={t('commonUi.c_ac_importSize')} hint={t('commonUi.c_ac_importSizeHint')} pinned={isPinned('maxImportFileSize')}>
+              <input
+                id="config-import-max-size"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={importMaxFileSize}
+                onChange={(e) => setImportMaxFileSize(e.target.value)}
+                disabled={isPinned('maxImportFileSize')}
+              />
+            </Field>
+            <Field id="config-import-max-files" label={t('commonUi.c_ac_importFiles')} pinned={isPinned('maxImportFiles')}>
+              <input
+                id="config-import-max-files"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={importMaxFiles}
+                onChange={(e) => setImportMaxFiles(e.target.value)}
+                disabled={isPinned('maxImportFiles')}
+              />
+            </Field>
+            <Field id="config-import-max-depth" label={t('commonUi.c_ac_importDepth')} pinned={isPinned('maxImportDepth')}>
+              <input
+                id="config-import-max-depth"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                max={100}
+                value={importMaxDepth}
+                onChange={(e) => setImportMaxDepth(e.target.value)}
+                disabled={isPinned('maxImportDepth')}
+              />
+            </Field>
+          </div>
+        </SettingSection>
+
+        {/* Plugin request proxy — SSRF allowlist for the Obsidian requestUrl() proxy; folded */}
+        <SettingSection title={t('admin.config.proxyTitle')} description={t('admin.config.proxyHint')} collapsible defaultOpen={false}>
+          <div className="st-form">
+            <Field
+              id="config-proxy-origins"
+              label={t('admin.config.proxyAllowedOriginsLabel')}
+              hint={t('admin.config.proxyAllowedOriginsHint')}
+              pinned={isPinned('proxy')}
+            >
+              <textarea
+                id="config-proxy-origins"
+                className="st-textarea st-textarea--mono"
+                rows={5}
+                value={proxyAllowedOrigins}
+                onChange={(e) => setProxyAllowedOrigins(e.target.value)}
+                disabled={isPinned('proxy')}
+                placeholder={'api.github.com\nraw.githubusercontent.com\n*.githubusercontent.com'}
+              />
+            </Field>
+          </div>
+        </SettingSection>
+        </>)}
+
+        {/* MCP limits */}
+        {showTab('mcp') && (
+        <SettingSection title={t('admin.config.mcpTitle')}>
+          <div className="st-form">
+            <Field id="config-mcp-max-size" label={t('commonUi.c_ac_mcpSize')} hint={t('commonUi.c_ac_mcpSizeHint')}>
+              <input
+                id="config-mcp-max-size"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={mcpMaxFileSize}
+                onChange={(e) => setMcpMaxFileSize(e.target.value)}
+              />
+            </Field>
+            <Field id="config-mcp-rate-limit" label={t('commonUi.c_ac_mcpRate')} hint={t('commonUi.c_ac_perToken')}>
+              <input
+                id="config-mcp-rate-limit"
+                className="st-input st-input--short"
+                type="number"
+                min={1}
+                value={mcpRateLimit}
+                onChange={(e) => setMcpRateLimit(e.target.value)}
+              />
+            </Field>
+          </div>
+        </SettingSection>
         )}
 
-        {/* Limit errors can come from fields of another tab, so they show on every tab */}
-        {errors.limits && <p className="admin-config-field-error" role="alert">{errors.limits}</p>}
+        {/* Limit errors can come from fields of a folded card or another tab, so they show on every tab */}
+        {errors.limits && <p className="st-message st-message--error" role="alert">{errors.limits}</p>}
 
         {/* Messages */}
-        {saveMessage && <div className="admin-config-message admin-config-message--success">{saveMessage}</div>}
+        {saveMessage && <p className="st-message st-message--success" role="status">{saveMessage}</p>}
         {shadowedByEnv.length > 0 && (
-          <div className="admin-config-message admin-config-message--error">
+          <p className="st-message st-message--error">
             {t('admin.config.envPinnedSummary')}: {shadowedByEnv.join(', ')}
-          </div>
+          </p>
         )}
-        {saveError && <div className="admin-config-message admin-config-message--error">{saveError}</div>}
+        {saveError && <p className="st-message st-message--error" role="alert">{saveError}</p>}
 
-        <button type="submit" className="admin-config-btn admin-config-btn--primary" disabled={isSaving}>
-          <Save size={14} />
-          {isSaving ? t('admin.config.saving') : t('admin.config.saveConfig')}
-        </button>
+        <div className="st-actions">
+          <Button type="submit" variant="primary" disabled={isSaving}>
+            <Save size={14} aria-hidden="true" />
+            {isSaving ? t('admin.config.saving') : t('admin.config.saveConfig')}
+          </Button>
+        </div>
       </form>
+    </div>
+  )
+}
 
+interface FieldProps {
+  id: string
+  label: string
+  hint?: string
+  /** True when the value is pinned by an environment variable. */
+  pinned?: boolean
+  error?: string
+  children: ReactNode
+}
+
+/** A labelled form field: label, control, hint, env-pinned note and validation error. */
+function Field({ id, label, hint, pinned = false, error, children }: FieldProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="st-field">
+      <label className="st-field__label" htmlFor={id}>{label}</label>
+      {children}
+      {hint !== undefined && <p className="st-field__hint">{hint}</p>}
+      {pinned && <p className="st-field__hint">{t('admin.config.envPinned')}</p>}
+      {error && <p className="st-message st-message--error">{error}</p>}
     </div>
   )
 }

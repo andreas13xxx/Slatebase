@@ -74,11 +74,11 @@ export function CompanionSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.generalTitle')}>
+      <SettingSection title={t('companion.settings.generalTitle')} collapsible>
         <SettingRow label={t('companion.settings.creature')} htmlFor="companion-creature">
           <select
             id="companion-creature"
-            className="settings-field-input"
+            className="st-select"
             value={settings.creature}
             disabled={off}
             onChange={(e) => {
@@ -114,7 +114,7 @@ export function CompanionSection() {
         <SettingRow label={t('companion.settings.size')} htmlFor="companion-size">
           <select
             id="companion-size"
-            className="settings-field-input"
+            className="st-select"
             value={settings.size}
             disabled={off}
             onChange={(e) => { update({ size: e.target.value as typeof settings.size }) }}
@@ -128,7 +128,7 @@ export function CompanionSection() {
         <SettingRow label={t('companion.settings.speed')} htmlFor="companion-speed">
           <select
             id="companion-speed"
-            className="settings-field-input"
+            className="st-select"
             value={settings.speed}
             disabled={off}
             onChange={(e) => { update({ speed: e.target.value as typeof settings.speed }) }}
@@ -142,7 +142,7 @@ export function CompanionSection() {
         <SettingRow label={t('companion.settings.whileTyping')} htmlFor="companion-typing">
           <select
             id="companion-typing"
-            className="settings-field-input"
+            className="st-select"
             value={settings.whileTyping}
             disabled={off}
             onChange={(e) => { update({ whileTyping: e.target.value as typeof settings.whileTyping }) }}
@@ -164,7 +164,7 @@ export function CompanionSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.remindersTitle')}>
+      <SettingSection title={t('companion.settings.remindersTitle')} collapsible defaultOpen={false}>
         <SettingRow label={t('companion.settings.breakEnabled')} htmlFor="companion-break">
           <input
             id="companion-break"
@@ -281,7 +281,7 @@ export function CompanionSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.wordsTitle')}>
+      <SettingSection title={t('companion.settings.wordsTitle')} collapsible defaultOpen={false}>
         <SettingRow label={t('companion.settings.wordGoalEnabled')} htmlFor="companion-goal">
           <input
             id="companion-goal"
@@ -308,7 +308,7 @@ export function CompanionSection() {
         <SettingRow label={t('companion.settings.wordGoalShow')} htmlFor="companion-goal-show" nested>
           <select
             id="companion-goal-show"
-            className="settings-field-input"
+            className="st-select"
             value={settings.wordGoal.show}
             disabled={off || !settings.wordGoal.enabled}
             onChange={(e) => { update({ wordGoal: { show: e.target.value as typeof settings.wordGoal.show } }) }}
@@ -326,7 +326,7 @@ export function CompanionSection() {
 
       <CompanionOwnCreature />
 
-      <div className="settings-actions">
+      <div className="st-actions">
         <Button variant="secondary" onClick={reset}>{t('companion.settings.reset')}</Button>
       </div>
     </>

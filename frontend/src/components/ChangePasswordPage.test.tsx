@@ -292,4 +292,24 @@ describe('ChangePasswordPage', () => {
     await user.type(screen.getByLabelText('Aktuelles Passwort'), 'a')
     expect(screen.queryByText('Aktuelles Passwort darf nicht leer sein.')).not.toBeInTheDocument()
   })
+
+  it('embedded: renders a settings card with the shared form look instead of the login page', () => {
+    const contextValue: AuthContextValue = {
+      authState: { ...initialAuthState, isAuthenticated: true },
+      authDispatch: vi.fn(),
+    }
+    const { container } = render(
+      React.createElement(
+        AuthContext.Provider,
+        { value: contextValue },
+        React.createElement(ChangePasswordPage, { apiClient: createMockApiClient(), embedded: true }),
+      ),
+    )
+
+    expect(container.querySelector('.login-page')).toBeNull()
+    expect(container.querySelector('.setting-section')).not.toBeNull()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.getByRole('heading', { level: 3, name: 'Passwort ändern' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Aktuelles Passwort')).toHaveClass('st-input')
+  })
 })

@@ -158,14 +158,14 @@ export function TimelineSection() {
   if (!vaultId) return null
 
   return (
-    <div className="timeline-section">
+    <div className="appearance-section">
       <SettingSection title={t('timeline.folderTitle')} description={t('timeline.folderDesc')}>
-        {error && <p className="settings-error" role="alert">{error}</p>}
+        {error && <p className="st-message st-message--error" role="alert">{error}</p>}
         <SettingRow label={t('timeline.folderLabel')} htmlFor="timeline-folder">
           <input
             id="timeline-folder"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={folder}
             maxLength={200}
             onChange={(e) => setFolder(e.target.value)}
@@ -182,7 +182,7 @@ export function TimelineSection() {
           />
         </SettingRow>
         {!isOwner && <p className="setting-row__hint">{t('timeline.ownerOnly')}</p>}
-        <div className="settings-actions">
+        <div className="st-actions">
           <Button variant="primary" onClick={() => void handleSave()} disabled={!isOwner || !dirty || saving || folder.trim() === ''}>
             {saving ? t('timeline.saving') : t('timeline.save')}
           </Button>
@@ -193,7 +193,7 @@ export function TimelineSection() {
         <SettingRow label={t('timeline.namesService')} htmlFor="timeline-geocoder">
           <select
             id="timeline-geocoder"
-            className="settings-field-input"
+            className="st-select"
             value={config?.geocoder ?? 'none'}
             onChange={(e) => void handleGeocoder(e.target.value as TimelineConfigInfo['geocoder'])}
             disabled={!isOwner || config === null}
@@ -210,7 +210,7 @@ export function TimelineSection() {
             <SettingRow label={t('timeline.googleKeyLabel')} htmlFor="timeline-google-key" hint={config?.googleKeySet ? t('timeline.googleKeyStored') : t('timeline.googleKeyHint')}>
               <PasswordInput
                 id="timeline-google-key"
-                className="settings-field-input"
+                className="st-input"
                 value={keyInput}
                 autoComplete="off"
                 maxLength={400}
@@ -218,8 +218,8 @@ export function TimelineSection() {
                 disabled={keyBusy}
               />
             </SettingRow>
-            {keyError && <p className="settings-error" role="alert">{keyError}</p>}
-            <div className="settings-actions">
+            {keyError && <p className="st-message st-message--error" role="alert">{keyError}</p>}
+            <div className="st-actions">
               <Button variant="secondary" onClick={() => void handleSaveKey()} disabled={keyBusy || keyInput.trim() === ''}>
                 {t('timeline.googleKeySave')}
               </Button>
@@ -233,18 +233,18 @@ export function TimelineSection() {
         )}
 
         {config !== null && config.geocoder !== 'none' && canWrite && (
-          <div className="settings-actions">
+          <div className="st-actions">
             <Button variant="secondary" onClick={() => void handleStartNaming()} disabled={running}>
               {t('timeline.namesRun')}
             </Button>
           </div>
         )}
-        {namingError && <p className="settings-error" role="alert">{namingError}</p>}
+        {namingError && <p className="st-message st-message--error" role="alert">{namingError}</p>}
         {naming && naming.state !== 'idle' && (
           <div role="status" aria-live="polite">
             {naming.state === 'running' && <p>{t('timeline.namesRunning', { done: naming.done, total: naming.total })}</p>}
             {naming.state === 'done' && <p>{t('timeline.namesDone', { done: naming.done, total: naming.total, files: naming.filesChanged })}</p>}
-            {naming.state === 'error' && naming.error && <p className="settings-error">{t('timeline.namesStopped', { reason: naming.error })}</p>}
+            {naming.state === 'error' && naming.error && <p className="st-message st-message--error">{t('timeline.namesStopped', { reason: naming.error })}</p>}
             {naming.failed > 0 && naming.state !== 'running' && <p>{t('timeline.namesFailed', { n: naming.failed })}</p>}
           </div>
         )}
@@ -262,13 +262,13 @@ export function TimelineSection() {
             disabled={!canWrite || importing}
           />
         </SettingRow>
-        <div className="settings-actions">
+        <div className="st-actions">
           <Button variant="primary" onClick={() => void handleImport()} disabled={!canWrite || file === null || importing}>
             {importing ? t('timeline.importing') : t('timeline.importButton')}
           </Button>
         </div>
         {importing && <p role="status" aria-live="polite">{t('timeline.importing')}</p>}
-        {importError && <p className="settings-error" role="alert">{importError}</p>}
+        {importError && <p className="st-message st-message--error" role="alert">{importError}</p>}
         {result && <ImportResult result={result} />}
       </SettingSection>
     </div>
@@ -278,8 +278,8 @@ export function TimelineSection() {
 function ImportResult({ result }: { result: TimelineImportResultInfo }) {
   const { t } = useTranslation()
   return (
-    <div className="timeline-result" role="status" aria-live="polite">
-      <h4>{t('timeline.resultTitle')}</h4>
+    <div role="status" aria-live="polite" className="st-form">
+      <p className="st-field__label">{t('timeline.resultTitle')}</p>
       <p>{t('timeline.resultDays', { created: result.daysCreated, updated: result.daysUpdated, unchanged: result.daysUnchanged })}</p>
       <p>{t('timeline.resultEntries', { added: result.entriesAdded, skipped: result.entriesSkipped })}</p>
       {result.rowsIgnored > 0 && <p>{t('timeline.resultIgnored', { n: result.rowsIgnored })}</p>}

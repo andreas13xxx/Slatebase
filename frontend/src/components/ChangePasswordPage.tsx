@@ -3,6 +3,7 @@ import { useAuthContext } from '../state/authContext'
 import { useTranslation } from '../i18n'
 import type { IApiClient } from '../api'
 import { PasswordInput } from './PasswordInput'
+import { Button, SettingSection } from './settings/ui'
 
 /** Props for the ChangePasswordPage component. */
 export interface ChangePasswordPageProps {
@@ -95,22 +96,26 @@ export function ChangePasswordPage({ apiClient, embedded }: ChangePasswordPagePr
     }
   }
 
-  const formClass = embedded ? 'profile-form' : 'login-form'
-  const fieldClass = embedded ? 'profile-field' : 'login-field'
-  const labelClass = embedded ? 'profile-label' : 'login-label'
-  const inputClass = embedded ? 'profile-input' : 'login-input'
+  // Embedded (settings window) uses the shared settings look; the forced-change page keeps the login look.
+  const formClass = embedded ? 'st-form' : 'login-form'
+  const fieldClass = embedded ? 'st-field' : 'login-field'
+  const labelClass = embedded ? 'st-field__label' : 'login-label'
+  const inputClass = embedded ? 'st-input' : 'login-input'
+  const fieldErrorClass = embedded ? 'st-message st-message--error' : 'login-field-error'
 
   const formContent = (
     <form className={formClass} onSubmit={handleSubmit} noValidate>
       {!embedded && <h1 className="login-title">{t('auth.changePassword')}</h1>}
       {userName && (
-        <p className="change-password-user">
+        <p className={embedded ? 'st-field__label' : 'change-password-user'}>
           {t('auth.changePasswordFor', { name: userName })}
         </p>
       )}
-      <p className="change-password-info">
-        {t('auth.changePasswordInfo')}
-      </p>
+      {!embedded && (
+        <p className="change-password-info">
+          {t('auth.changePasswordInfo')}
+        </p>
+      )}
 
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="change-current-password">
@@ -130,7 +135,7 @@ export function ChangePasswordPage({ apiClient, embedded }: ChangePasswordPagePr
           autoComplete="current-password"
         />
         {currentPasswordError && (
-          <p id="change-current-password-error" className="login-field-error" role="alert">
+          <p id="change-current-password-error" className={fieldErrorClass} role="alert">
             {currentPasswordError}
           </p>
         )}
@@ -154,7 +159,7 @@ export function ChangePasswordPage({ apiClient, embedded }: ChangePasswordPagePr
           autoComplete="new-password"
         />
         {newPasswordError && (
-          <p id="change-new-password-error" className="login-field-error" role="alert">
+          <p id="change-new-password-error" className={fieldErrorClass} role="alert">
             {newPasswordError}
           </p>
         )}
@@ -178,30 +183,42 @@ export function ChangePasswordPage({ apiClient, embedded }: ChangePasswordPagePr
           autoComplete="new-password"
         />
         {confirmPasswordError && (
-          <p id="change-confirm-password-error" className="login-field-error" role="alert">
+          <p id="change-confirm-password-error" className={fieldErrorClass} role="alert">
             {confirmPasswordError}
           </p>
         )}
       </div>
 
       {apiError && (
-        <p className="login-error" role="alert">
+        <p className={embedded ? 'st-message st-message--error' : 'login-error'} role="alert">
           {apiError}
         </p>
       )}
 
-      <button
-        type="submit"
-        className="login-submit"
-        disabled={isPending}
-      >
-        {isPending ? t('auth.changingPassword') : t('auth.changePassword')}
-      </button>
+      {embedded ? (
+        <div className="st-actions">
+          <Button type="submit" variant="primary" disabled={isPending}>
+            {isPending ? t('auth.changingPassword') : t('auth.changePassword')}
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="submit"
+          className="login-submit"
+          disabled={isPending}
+        >
+          {isPending ? t('auth.changingPassword') : t('auth.changePassword')}
+        </button>
+      )}
     </form>
   )
 
   if (embedded) {
-    return formContent
+    return (
+      <SettingSection title={t('auth.changePassword')} description={t('auth.changePasswordInfo')}>
+        {formContent}
+      </SettingSection>
+    )
   }
 
   return (

@@ -89,7 +89,7 @@ function ProfileDisplaySettings() {
       >
         <select
           id="appearance-color-scheme"
-          className="settings-field-input"
+          className="st-select"
           value={colorScheme}
           onChange={(e) => { void save({ colorScheme: e.target.value as 'light' | 'dark' | 'system' }) }}
         >
@@ -102,7 +102,7 @@ function ProfileDisplaySettings() {
       <SettingRow label={t('settingsUi.language')} htmlFor="appearance-language">
         <select
           id="appearance-language"
-          className="settings-field-input"
+          className="st-select"
           value={language}
           onChange={(e) => { void save({ preferredLanguage: e.target.value as 'de' | 'en' }) }}
         >
@@ -138,6 +138,8 @@ export function AppearanceSection() {
       <SettingSection
         title={t('settingsUi.statusBar')}
         description={t('settingsUi.statusBarDesc')}
+        collapsible
+        defaultOpen={false}
       >
         <SettingRow label={t('settingsUi.showStatusBar')} htmlFor="statusbar-toggle">
           <input id="statusbar-toggle" type="checkbox" checked={visible} onChange={toggle} />
@@ -151,6 +153,8 @@ export function AppearanceSection() {
       <SettingSection
         title={t('settingsUi.toolbar')}
         description={t('settingsUi.toolbarDesc')}
+        collapsible
+        defaultOpen={false}
       >
         <SettingRow label={t('settingsUi.showToolbar')} htmlFor="toolbar-visible">
           <input
@@ -164,7 +168,7 @@ export function AppearanceSection() {
         <SettingRow label={t('settingsUi.position')} htmlFor="toolbar-position">
           <select
             id="toolbar-position"
-            className="settings-field-input"
+            className="st-select"
             value={toolbar.position}
             onChange={(e) => { setToolbarPosition(e.target.value as ToolbarPosition) }}
           >
@@ -191,7 +195,7 @@ export function AppearanceSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('settingsUi.fileExplorer')}>
+      <SettingSection title={t('settingsUi.fileExplorer')} collapsible defaultOpen={false}>
         <SettingRow
           label={t('settingsUi.followActive')}
           htmlFor="explorer-follow-active-file"

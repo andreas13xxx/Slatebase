@@ -9,25 +9,14 @@
  * @module components/settings/ServerConfigSection
  */
 
-import { lazy, Suspense, useCallback, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense } from 'react'
 import type { IApiClient } from '../../api'
 import { useTranslation } from '../../i18n'
-import type { TranslationKey } from '../../i18n'
 import { AdminAccountSettingsSection } from '../../account/AdminAccountSettingsSection'
-import './ServerConfigSection.css'
+import { SettingTabs } from './ui'
+import type { ServerConfigTab } from '../AdminConfigPage'
 
 const AdminConfigPage = lazy(() => import('../AdminConfigPage').then((m) => ({ default: m.AdminConfigPage })))
-
-/** Identifier of a tab of the server configuration. */
-export type ServerConfigSectionTab = 'general' | 'content' | 'signin' | 'mail' | 'mcp'
-
-const TABS: ReadonlyArray<{ id: ServerConfigSectionTab; labelKey: TranslationKey }> = [
-  { id: 'general', labelKey: 'admin.config.tabs.general' },
-  { id: 'content', labelKey: 'admin.config.tabs.content' },
-  { id: 'signin', labelKey: 'admin.config.tabs.signin' },
-  { id: 'mail', labelKey: 'admin.config.tabs.mail' },
-  { id: 'mcp', labelKey: 'admin.config.tabs.mcp' },
-]
 
 /** Props for {@link ServerConfigSection}. */
 export interface ServerConfigSectionProps {
@@ -38,65 +27,34 @@ export interface ServerConfigSectionProps {
 /** Tabbed server configuration for admins. */
 export function ServerConfigSection({ apiClient }: ServerConfigSectionProps) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<ServerConfigSectionTab>('general')
-  const baseId = useId()
-  const tabRefs = useRef<Record<ServerConfigSectionTab, HTMLButtonElement | null>>({
-    general: null, content: null, signin: null, mail: null, mcp: null,
-  })
 
-  // Arrow keys move between the tabs, as the ARIA tabs pattern expects.
-  const handleKeyDown = useCallback((e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
-    e.preventDefault()
-    const index = TABS.findIndex((tb) => tb.id === tab)
-    const next =
-      e.key === 'Home' ? 0
-        : e.key === 'End' ? TABS.length - 1
-          : (index + (e.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length
-    const target = TABS[next]
-    if (target === undefined) return
-    setTab(target.id)
-    tabRefs.current[target.id]?.focus()
-  }, [tab])
-
-  const formTab = tab === 'general' || tab === 'content' || tab === 'mcp' ? tab : null
+  // The form tabs render the same element type at the same position, so React keeps
+  // the form (and its unsaved edits) mounted while switching between them.
+  const form = (tab: ServerConfigTab) => (
+    <Suspense fallback={<p role="status" aria-live="polite">{t('common.loading')}</p>}>
+      <AdminConfigPage apiClient={apiClient} hideFeatureToggles tab={tab} />
+    </Suspense>
+  )
 
   return (
-    <div className="server-config">
-      <div className="server-config-tabs" role="tablist" aria-label={t('admin.config.title')}>
-        {TABS.map((tb) => (
-          <button
-            key={tb.id}
-            ref={(node) => { tabRefs.current[tb.id] = node }}
-            type="button"
-            role="tab"
-            id={`${baseId}-tab-${tb.id}`}
-            aria-selected={tab === tb.id}
-            aria-controls={`${baseId}-panel`}
-            tabIndex={tab === tb.id ? 0 : -1}
-            className="server-config-tab"
-            onClick={() => setTab(tb.id)}
-            onKeyDown={handleKeyDown}
-          >
-            {t(tb.labelKey)}
-          </button>
-        ))}
-      </div>
-
-      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${tab}`}>
-        {formTab !== null && (
-          <Suspense fallback={<p role="status" aria-live="polite">{t('common.loading')}</p>}>
-            <AdminConfigPage apiClient={apiClient} hideFeatureToggles tab={formTab} />
-          </Suspense>
-        )}
-        {tab === 'signin' && <AdminAccountSettingsSection apiClient={apiClient} part="signin" />}
-        {tab === 'mail' && (
-          <>
-            <AdminAccountSettingsSection apiClient={apiClient} part="mail" />
-          </>
-        )}
-        {tab === 'mcp' && <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />}
-      </div>
-    </div>
+    <SettingTabs
+      label={t('admin.config.title')}
+      tabs={[
+        { id: 'general', label: t('admin.config.tabs.general'), content: form('general') },
+        { id: 'content', label: t('admin.config.tabs.content'), content: form('content') },
+        { id: 'signin', label: t('admin.config.tabs.signin'), content: <AdminAccountSettingsSection apiClient={apiClient} part="signin" /> },
+        { id: 'mail', label: t('admin.config.tabs.mail'), content: <AdminAccountSettingsSection apiClient={apiClient} part="mail" /> },
+        {
+          id: 'mcp',
+          label: t('admin.config.tabs.mcp'),
+          content: (
+            <>
+              {form('mcp')}
+              <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />
+            </>
+          ),
+        },
+      ]}
+    />
   )
 }

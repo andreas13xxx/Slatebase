@@ -209,24 +209,30 @@ export function KeybindingsSection() {
   ].filter(g => g.items.length > 0)
 
   return (
-    <div className="keybindings-section">
-      <p className="settings-field-hint">
+    <div className="appearance-section">
+      <p className="st-message">
         {t('settingsUi.hotkeysIntro1')}<code>.obsidian/hotkeys.json</code>{t('settingsUi.hotkeysIntro2')}
       </p>
       <input
         type="search"
-        className="keybindings-search"
+        className="st-input"
         value={query}
         onChange={e => setQuery(e.target.value)}
         placeholder={t('settingsUi.searchCommandsPh')}
         aria-label={t('settingsUi.searchCommands')}
       />
-      {grouped.length === 0 && <p className="settings-field-hint">{t('settingsUi.noCommand')}</p>}
+      {grouped.length === 0 && <p className="st-message">{t('settingsUi.noCommand')}</p>}
 
-      {grouped.map(group => (
-        <SettingSection key={group.category} title={group.label}>
+      {/* Only the first group starts open; a search opens every group that matches (the key remounts them once). */}
+      {grouped.map((group, index) => (
+        <SettingSection
+          key={`${group.category}${needle === '' ? '' : '-found'}`}
+          title={group.label}
+          collapsible
+          defaultOpen={index === 0 || needle !== ''}
+        >
           <div className="table-scroll">
-          <table className="keybindings-table data-table">
+          <table className="st-table keybindings-table data-table">
             <thead>
               <tr>
                 <th className="keybindings-col-command">{t('settingsUi.colCommand')}</th>
@@ -244,29 +250,28 @@ export function KeybindingsSection() {
                         <input
                           ref={inputRef}
                           type="text"
-                          className="keybindings-input"
+                          className="st-input st-input--short"
                           value={recordedKeys ? formatShortcut(recordedKeys) : ''}
                           placeholder={t('settingsUi.pressKey')}
                           onKeyDown={handleKeyDown}
                           readOnly
                         />
-                        <button
-                          type="button"
-                          className="keybindings-btn keybindings-btn--save"
+                        <Button
+                          variant="primary"
+                          size="sm"
                           onClick={handleSaveShortcut}
                           disabled={!recordedKeys}
                           title={t('settingsUi.save')}
                         >
                           ✓
-                        </button>
-                        <button
-                          type="button"
-                          className="keybindings-btn keybindings-btn--cancel"
+                        </Button>
+                        <Button
+                          size="sm"
                           onClick={handleCancelEdit}
                           title={t('settingsUi.cancel')}
                         >
                           ✕
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       <button
@@ -283,50 +288,47 @@ export function KeybindingsSection() {
                     {editingId !== item.commandId && item.effectiveShortcuts.length > 1 && (
                       <span className="keybindings-extra">
                         {item.effectiveShortcuts.map(shortcut => (
-                          <button
+                          <Button
                             key={shortcut}
-                            type="button"
-                            className="keybindings-btn keybindings-btn--unbind"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => { setShortcuts(item.commandId, shortcutsOf(item.commandId).filter(s => s !== shortcut)); refreshBindings() }}
                             title={t('settingsUi.removeOnly', { keys: formatShortcut(shortcut) })}
                             aria-label={t('settingsUi.removeOnly', { keys: formatShortcut(shortcut) })}
                           >
                             {formatShortcut(shortcut)} ✕
-                          </button>
+                          </Button>
                         ))}
                       </span>
                     )}
                   </td>
                   <td className="keybindings-cell-actions">
                     {item.effectiveShortcut && editingId !== item.commandId && (
-                      <button
-                        type="button"
-                        className="keybindings-btn keybindings-btn--add"
+                      <Button
+                        size="sm"
                         onClick={() => handleEdit(item.commandId, true)}
                         title={t('settingsUi.addShortcut')}
                       >
                         +
-                      </button>
+                      </Button>
                     )}
                     {item.effectiveShortcut && editingId !== item.commandId && (
-                      <button
-                        type="button"
-                        className="keybindings-btn keybindings-btn--unbind"
+                      <Button
+                        size="sm"
                         onClick={() => handleUnbind(item.commandId)}
                         title={t('settingsUi.removeBinding')}
                       >
                         {t('settingsUi.remove')}
-                      </button>
+                      </Button>
                     )}
                     {item.isOverridden && editingId !== item.commandId && (
-                      <button
-                        type="button"
-                        className="keybindings-btn keybindings-btn--reset"
+                      <Button
+                        size="sm"
                         onClick={() => handleResetOne(item.commandId)}
                         title={t('settingsUi.restoreDefault')}
                       >
                         {t('settingsUi.default')}
-                      </button>
+                      </Button>
                     )}
                   </td>
                 </tr>
@@ -337,7 +339,7 @@ export function KeybindingsSection() {
         </SettingSection>
       ))}
 
-      <div className="settings-actions">
+      <div className="st-actions">
         <Button variant="secondary" onClick={handleResetAll}>
           {t('settingsUi.resetAll')}
         </Button>

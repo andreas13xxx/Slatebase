@@ -13,7 +13,7 @@ import type { GitSyncRemoteInfo, GitSyncRemoteStatusInfo, GitAuthMethod } from '
 import { extractErrorMessage } from '../../utils/error'
 import { ConfirmModal } from '../ConfirmModal'
 import { PasswordInput } from '../PasswordInput'
-import { SettingSection, Button } from './ui'
+import { SettingSection, SettingRow, Button } from './ui'
 import { formatLastRun, resultLabel, resultBadgeClass } from './syncStatusFormat'
 import './SyncSection.css'
 
@@ -291,25 +291,25 @@ export function GitSyncSection() {
   if (!vaultId) return null
 
   return (
-    <div className="git-sync-section">
-      {error && <p className="settings-error" role="alert">{error}</p>}
+    <div className="appearance-section">
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       <SettingSection
         title={t('settingsUi.branch')}
         description={t('settingsUi.branchDesc')}
       >
-        <div className="settings-field">
-          <label htmlFor="git-sync-branch" className="settings-field-label">{t('settingsUi.branch')}</label>
+        <div className="st-field">
+          <label htmlFor="git-sync-branch" className="st-field__label">{t('settingsUi.branch')}</label>
           <input
             id="git-sync-branch"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={branchInput}
             onChange={(e) => setBranchInput(e.target.value)}
             disabled={loading || savingBranch}
           />
         </div>
-        <div className="settings-actions">
+        <div className="st-actions">
           <Button variant="primary" onClick={() => void handleSaveBranch()} disabled={savingBranch || branchInput.trim() === branch || branchInput.trim() === ''}>
             {savingBranch ? t('settingsUi.saving') : t('settingsUi.save')}
           </Button>
@@ -317,129 +317,124 @@ export function GitSyncSection() {
       </SettingSection>
 
       <SettingSection title={t('settingsUi.remotes')} description={t('settingsUi.remotesDesc')}>
-        {loading && <p className="settings-loading">{t('settingsUi.loadingShort')}</p>}
+        {loading && <p className="st-field__hint">{t('settingsUi.loadingShort')}</p>}
 
         {!loading && remotes.length === 0 && (
-          <p className="sync-section__empty">{t('settingsUi.noRemotes')}</p>
-        )}
-
-        {!loading && remotes.length > 0 && (
-          <ul className="sync-section__list" role="list">
-            {remotes.map((remote) => {
-              const status = statuses[remote.id]
-              return (
-                <li key={remote.id} className="sync-section__item">
-                  <div className="sync-section__item-header">
-                    <label className="sync-section__toggle">
-                      <input
-                        type="checkbox"
-                        checked={remote.enabled}
-                        onChange={() => void handleToggleEnabled(remote)}
-                        aria-label={t('settingsUi.enableNamed', { name: remote.name })}
-                      />
-                    </label>
-                    <span className="sync-section__item-name">{remote.name}</span>
-                  </div>
-
-                  <span className="sync-section__item-detail">{remote.remoteUrl}</span>
-
-                  <div className="sync-section__item-meta">
-                    <span>{remote.authMethod === 'https-token' ? t('settingsUi.httpsToken') : t('settingsUi.sshKey')}</span>
-                    <span>{t('settingsUi.everyMin', { n: remote.intervalMinutes })}</span>
-                  </div>
-
-                  {remote.authMethod === 'ssh-key' && remote.publicKey && (() => {
-                    const publicKey = remote.publicKey
-                    return (
-                      <div className="sync-section__item-publickey">
-                        <code>{publicKey}</code>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopyPublicKey(publicKey)}>
-                          <Copy size={12} aria-hidden="true" /> {t('settingsUi.copy')}
-                        </Button>
-                      </div>
-                    )
-                  })()}
-
-                  <div className="sync-section__item-status">
-                    <span className={`sync-status-badge ${resultBadgeClass(status?.lastResult ?? null)}`}>
-                      {resultLabel(status?.lastResult ?? null)}
-                    </span>
-                    <span>{formatLastRun(status?.lastRunAt ?? null)}</span>
-                    {status?.lastResult === 'success' && (status.lastPulledFiles !== null || status.lastPushedFiles !== null) && (
-                      <span>{t('settingsUi.filesPulledPushed', { pulled: status.lastPulledFiles ?? 0, pushed: status.lastPushedFiles ?? 0 })}</span>
-                    )}
-                  </div>
-
-                  {status?.lastResult === 'conflict' && status.conflictFiles.length > 0 && (
-                    <p className="sync-section__item-error">
-                      {t('settingsUi.conflictIn', { files: status.conflictFiles.join(', ') })}
-                    </p>
-                  )}
-                  {status?.lastResult === 'error' && status.lastError && (
-                    <p className="sync-section__item-error">{status.lastError}</p>
-                  )}
-
-                  <div className="sync-section__item-actions">
-                    <Button size="sm" onClick={() => void handleSyncNow(remote)} disabled={syncingId === remote.id}>
-                      <RefreshCw size={14} aria-hidden="true" /> {syncingId === remote.id ? t('settingsUi.syncing') : t('settingsUi.syncNow')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEditForm(remote)}>
-                      <Pencil size={14} aria-hidden="true" /> {t('settingsUi.edit')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setDeleting(remote)}>
-                      <Trash2 size={14} aria-hidden="true" /> {t('settingsUi.remove')}
-                    </Button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <p className="st-field__hint">{t('settingsUi.noRemotes')}</p>
         )}
 
         {!formOpen && (
-          <div className="settings-actions">
+          <div className="st-actions">
             <Button variant="secondary" onClick={openCreateForm}>
               <Plus size={14} aria-hidden="true" /> {t('settingsUi.addRemote')}
             </Button>
           </div>
         )}
+      </SettingSection>
 
-        {formOpen && (
-          <form className="sync-section__form" onSubmit={(e) => void handleFormSubmit(e)}>
-            {formError && <p className="settings-error" role="alert">{formError}</p>}
-
-            <div className="settings-field">
-              <label htmlFor="git-sync-form-name" className="settings-field-label">{t('settingsUi.name')}</label>
+      {!loading && remotes.map((remote) => {
+        const status = statuses[remote.id]
+        return (
+          <SettingSection key={remote.id} title={remote.name}>
+            <SettingRow label={t('settingsUi.enableNamed', { name: remote.name })} htmlFor={`git-sync-enabled-${remote.id}`}>
               <input
-                id="git-sync-form-name"
-                type="text"
-                className="settings-field-input"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder={t('settingsUi.namePhGit')}
-                disabled={formSaving}
+                id={`git-sync-enabled-${remote.id}`}
+                type="checkbox"
+                checked={remote.enabled}
+                onChange={() => void handleToggleEnabled(remote)}
               />
+            </SettingRow>
+
+            <span className="sync-section__detail">{remote.remoteUrl}</span>
+
+            <div className="sync-section__meta">
+              <span>{remote.authMethod === 'https-token' ? t('settingsUi.httpsToken') : t('settingsUi.sshKey')}</span>
+              <span>{t('settingsUi.everyMin', { n: remote.intervalMinutes })}</span>
             </div>
 
-            <div className="settings-field">
-              <label htmlFor="git-sync-form-url" className="settings-field-label">{t('settingsUi.remoteUrl')}</label>
-              <input
-                id="git-sync-form-url"
-                type="text"
-                className="settings-field-input"
-                value={form.remoteUrl}
-                onChange={(e) => setForm((f) => ({ ...f, remoteUrl: e.target.value }))}
-                placeholder="https://github.com/user/repo.git"
-                disabled={formSaving}
-              />
+            {remote.authMethod === 'ssh-key' && remote.publicKey && (() => {
+              const publicKey = remote.publicKey
+              return (
+                <div className="sync-section__publickey">
+                  <code>{publicKey}</code>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopyPublicKey(publicKey)}>
+                    <Copy size={12} aria-hidden="true" /> {t('settingsUi.copy')}
+                  </Button>
+                </div>
+              )
+            })()}
+
+            <div className="sync-section__status">
+              <span className={`sync-status-badge ${resultBadgeClass(status?.lastResult ?? null)}`}>
+                {resultLabel(status?.lastResult ?? null)}
+              </span>
+              <span>{formatLastRun(status?.lastRunAt ?? null)}</span>
+              {status?.lastResult === 'success' && (status.lastPulledFiles !== null || status.lastPushedFiles !== null) && (
+                <span>{t('settingsUi.filesPulledPushed', { pulled: status.lastPulledFiles ?? 0, pushed: status.lastPushedFiles ?? 0 })}</span>
+              )}
             </div>
 
-            <div className="sync-section__form-row">
-              <div className="settings-field">
-                <label htmlFor="git-sync-form-auth" className="settings-field-label">{t('settingsUi.authMethod')}</label>
+            {status?.lastResult === 'conflict' && status.conflictFiles.length > 0 && (
+              <p className="st-message st-message--error">
+                {t('settingsUi.conflictIn', { files: status.conflictFiles.join(', ') })}
+              </p>
+            )}
+            {status?.lastResult === 'error' && status.lastError && (
+              <p className="st-message st-message--error">{status.lastError}</p>
+            )}
+
+            <div className="st-actions">
+              <Button size="sm" onClick={() => void handleSyncNow(remote)} disabled={syncingId === remote.id}>
+                <RefreshCw size={14} aria-hidden="true" /> {syncingId === remote.id ? t('settingsUi.syncing') : t('settingsUi.syncNow')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => openEditForm(remote)}>
+                <Pencil size={14} aria-hidden="true" /> {t('settingsUi.edit')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDeleting(remote)}>
+                <Trash2 size={14} aria-hidden="true" /> {t('settingsUi.remove')}
+              </Button>
+            </div>
+          </SettingSection>
+        )
+      })}
+
+      {formOpen && (
+        <form className="appearance-section" onSubmit={(e) => void handleFormSubmit(e)}>
+          {formError && <p className="st-message st-message--error" role="alert">{formError}</p>}
+
+          <SettingSection title={editingId === null ? t('settingsUi.addRemote') : t('settingsUi.edit')}>
+            <div className="st-form">
+              <div className="st-field">
+                <label htmlFor="git-sync-form-name" className="st-field__label">{t('settingsUi.name')}</label>
+                <input
+                  id="git-sync-form-name"
+                  type="text"
+                  className="st-input"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder={t('settingsUi.namePhGit')}
+                  disabled={formSaving}
+                />
+              </div>
+
+              <div className="st-field">
+                <label htmlFor="git-sync-form-url" className="st-field__label">{t('settingsUi.remoteUrl')}</label>
+                <input
+                  id="git-sync-form-url"
+                  type="text"
+                  className="st-input"
+                  value={form.remoteUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, remoteUrl: e.target.value }))}
+                  placeholder="https://github.com/user/repo.git"
+                  disabled={formSaving}
+                />
+              </div>
+
+              <div className="st-field">
+                <label htmlFor="git-sync-form-auth" className="st-field__label">{t('settingsUi.authMethod')}</label>
                 <select
                   id="git-sync-form-auth"
-                  className="settings-field-input"
+                  className="st-select"
                   value={form.authMethod}
                   onChange={(e) => {
                     setForm((f) => ({ ...f, authMethod: e.target.value as GitAuthMethod, credential: '' }))
@@ -451,99 +446,105 @@ export function GitSyncSection() {
                   <option value="ssh-key">{t('settingsUi.sshKey')}</option>
                 </select>
               </div>
-              <div className="settings-field">
-                <label htmlFor="git-sync-form-interval" className="settings-field-label">{t('settingsUi.intervalMinutes')}</label>
+
+              <div className="st-field">
+                <label htmlFor="git-sync-form-credential" className="st-field__label">
+                  {form.authMethod === 'https-token' ? t('settingsUi.personalToken') : t('settingsUi.privateSshKey')}
+                </label>
+                <p className="st-field__hint">
+                  {editingId !== null
+                    ? t('settingsUi.credKeep')
+                    : form.authMethod === 'https-token'
+                      ? t('settingsUi.credEncrypted')
+                      : t('settingsUi.credSshHint')}
+                </p>
+                {form.authMethod === 'https-token' ? (
+                  <PasswordInput
+                    id="git-sync-form-credential"
+                    className="st-input"
+                    value={form.credential}
+                    onChange={(e) => setForm((f) => ({ ...f, credential: e.target.value }))}
+                    disabled={formSaving}
+                    autoComplete="off"
+                  />
+                ) : (
+                  <>
+                    <textarea
+                      id="git-sync-form-credential"
+                      className="st-textarea st-textarea--mono"
+                      rows={6}
+                      value={form.credential}
+                      onChange={(e) => handleCredentialChange(e.target.value)}
+                      disabled={formSaving || generatingKey}
+                      placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    />
+                    <div className="st-actions">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleGenerateKey()}
+                        disabled={formSaving || generatingKey}
+                      >
+                        <KeyRound size={14} aria-hidden="true" /> {generatingKey ? t('settingsUi.generating') : t('settingsUi.generateKey')}
+                      </Button>
+                    </div>
+                    {displayedPublicKey && (
+                      <div className="ssh-public-key-box">
+                        <code className="ssh-public-key-box__value">{displayedPublicKey}</code>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopyPublicKey(displayedPublicKey)}>
+                          <Copy size={14} aria-hidden="true" /> {publicKeyCopied ? t('settingsUi.copied') : t('settingsUi.copy')}
+                        </Button>
+                      </div>
+                    )}
+                    <p className="st-field__hint">
+                      {t('settingsUi.deployKeyHint')}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          </SettingSection>
+
+          <SettingSection title={t('settingsUi.advancedOptions')} collapsible defaultOpen={false}>
+            <div className="st-form">
+              <div className="st-field">
+                <label htmlFor="git-sync-form-interval" className="st-field__label">{t('settingsUi.intervalMinutes')}</label>
                 <input
                   id="git-sync-form-interval"
                   type="number"
                   min={1}
                   max={1440}
-                  className="settings-field-input"
+                  className="st-input st-input--short"
                   value={form.intervalMinutes}
                   onChange={(e) => setForm((f) => ({ ...f, intervalMinutes: e.target.value }))}
                   disabled={formSaving}
                 />
               </div>
-            </div>
 
-            <div className="settings-field">
-              <label htmlFor="git-sync-form-credential" className="settings-field-label">
-                {form.authMethod === 'https-token' ? t('settingsUi.personalToken') : t('settingsUi.privateSshKey')}
-              </label>
-              <p className="settings-field-hint">
-                {editingId !== null
-                  ? t('settingsUi.credKeep')
-                  : form.authMethod === 'https-token'
-                    ? t('settingsUi.credEncrypted')
-                    : t('settingsUi.credSshHint')}
-              </p>
-              {form.authMethod === 'https-token' ? (
-                <PasswordInput
-                  id="git-sync-form-credential"
-                  className="settings-field-input"
-                  value={form.credential}
-                  onChange={(e) => setForm((f) => ({ ...f, credential: e.target.value }))}
+              <SettingRow label={t('settingsUi.enabled')} htmlFor="git-sync-form-enabled">
+                <input
+                  id="git-sync-form-enabled"
+                  type="checkbox"
+                  checked={form.enabled}
+                  onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
                   disabled={formSaving}
-                  autoComplete="off"
                 />
-              ) : (
-                <>
-                  <textarea
-                    id="git-sync-form-credential"
-                    className="settings-field-input"
-                    rows={6}
-                    value={form.credential}
-                    onChange={(e) => handleCredentialChange(e.target.value)}
-                    disabled={formSaving || generatingKey}
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                  />
-                  <div className="settings-actions">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void handleGenerateKey()}
-                      disabled={formSaving || generatingKey}
-                    >
-                      <KeyRound size={14} aria-hidden="true" /> {generatingKey ? t('settingsUi.generating') : t('settingsUi.generateKey')}
-                    </Button>
-                  </div>
-                  {displayedPublicKey && (
-                    <div className="ssh-public-key-box">
-                      <code className="ssh-public-key-box__value">{displayedPublicKey}</code>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopyPublicKey(displayedPublicKey)}>
-                        <Copy size={14} aria-hidden="true" /> {publicKeyCopied ? t('settingsUi.copied') : t('settingsUi.copy')}
-                      </Button>
-                    </div>
-                  )}
-                  <p className="settings-field-hint">
-                    {t('settingsUi.deployKeyHint')}
-                  </p>
-                </>
-              )}
+              </SettingRow>
             </div>
+          </SettingSection>
 
-            <label className="settings-field-checkbox-label">
-              <input
-                type="checkbox"
-                checked={form.enabled}
-                onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
-                disabled={formSaving}
-              />
-              {t('settingsUi.enabled')}
-            </label>
+          <div className="st-actions">
+            <Button type="submit" variant="primary" disabled={formSaving}>
+              {formSaving ? t('settingsUi.saving') : t('settingsUi.save')}
+            </Button>
+            <Button type="button" variant="ghost" onClick={closeForm} disabled={formSaving}>
+              {t('settingsUi.cancel')}
+            </Button>
+          </div>
+        </form>
+      )}
 
-            <div className="settings-actions">
-              <Button type="submit" variant="primary" disabled={formSaving}>
-                {formSaving ? t('settingsUi.saving') : t('settingsUi.save')}
-              </Button>
-              <Button type="button" variant="ghost" onClick={closeForm} disabled={formSaving}>
-                {t('settingsUi.cancel')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </SettingSection>
 
       <ConfirmModal
         open={deleting !== null}

@@ -6,6 +6,7 @@ import type { PublicUserInfo } from '../state/authState'
 import { extractErrorMessage } from '../utils/error'
 import { PasswordInput } from './PasswordInput'
 import { AvatarEditor, type AvatarValue } from './AvatarEditor'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 
 /** Props for the ProfilePage component. */
 export interface ProfilePageProps {
@@ -312,244 +313,239 @@ export function ProfilePage({ apiClient, mode = 'full' }: ProfilePageProps) {
 
   if (profileLoading) {
     return (
-      <div className="profile-page" aria-busy="true">
+      <div className="appearance-section" aria-busy="true">
         <p>{t('profile.profileLoading')}</p>
       </div>
     )
   }
 
   return (
-    <div className="profile-page">
-      <h1 className="profile-title">{t('profile.title')}</h1>
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('profile.title')}</SettingsPageHeading>
 
-      {/* --- Profile Section --- */}
-      <section className="profile-section" aria-labelledby="profile-section-heading">
-        <h2 id="profile-section-heading" className="profile-section-title">{t('profile.sectionProfile')}</h2>
-        <form className="profile-form" onSubmit={handleProfileSubmit} noValidate>
-          <div className="profile-field">
-            <label className="profile-label" htmlFor="profile-display-name">
-              {t('profile.displayName')}
-            </label>
-            <input
-              id="profile-display-name"
-              className="profile-input"
-              type="text"
-              maxLength={50}
-              value={displayName}
-              onChange={(e) => {
-                setDisplayName(e.target.value)
-                if (profileErrors.displayName) setProfileErrors((prev) => ({ ...prev, displayName: null }))
-              }}
-              aria-invalid={profileErrors.displayName !== null}
-              aria-describedby={profileErrors.displayName ? 'profile-display-name-error' : undefined}
-            />
-            {profileErrors.displayName && (
-              <p id="profile-display-name-error" className="profile-field-error" role="alert">
-                {profileErrors.displayName}
-              </p>
-            )}
-          </div>
+      {/* --- Profile + avatar: one form, two cards; the avatar editor is big, so it folds away --- */}
+      <form className="appearance-section" onSubmit={handleProfileSubmit} noValidate>
+        <SettingSection title={t('profile.sectionProfile')}>
+          <div className="st-form">
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="profile-display-name">
+                {t('profile.displayName')}
+              </label>
+              <input
+                id="profile-display-name"
+                className="st-input"
+                type="text"
+                maxLength={50}
+                value={displayName}
+                onChange={(e) => {
+                  setDisplayName(e.target.value)
+                  if (profileErrors.displayName) setProfileErrors((prev) => ({ ...prev, displayName: null }))
+                }}
+                aria-invalid={profileErrors.displayName !== null}
+                aria-describedby={profileErrors.displayName ? 'profile-display-name-error' : undefined}
+              />
+              {profileErrors.displayName && (
+                <p id="profile-display-name-error" className="st-message st-message--error" role="alert">
+                  {profileErrors.displayName}
+                </p>
+              )}
+            </div>
 
-          <div className="profile-field">
-            <label className="profile-label" htmlFor="profile-email">
-              {t('profile.email')}
-            </label>
-            <input
-              id="profile-email"
-              className="profile-input"
-              type="email"
-              maxLength={254}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                if (profileErrors.email) setProfileErrors((prev) => ({ ...prev, email: null }))
-              }}
-              aria-invalid={profileErrors.email !== null}
-              aria-describedby={profileErrors.email ? 'profile-email-error' : undefined}
-            />
-            {profileErrors.email && (
-              <p id="profile-email-error" className="profile-field-error" role="alert">
-                {profileErrors.email}
-              </p>
-            )}
-          </div>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="profile-email">
+                {t('profile.email')}
+              </label>
+              <input
+                id="profile-email"
+                className="st-input"
+                type="email"
+                maxLength={254}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (profileErrors.email) setProfileErrors((prev) => ({ ...prev, email: null }))
+                }}
+                aria-invalid={profileErrors.email !== null}
+                aria-describedby={profileErrors.email ? 'profile-email-error' : undefined}
+              />
+              {profileErrors.email && (
+                <p id="profile-email-error" className="st-message st-message--error" role="alert">
+                  {profileErrors.email}
+                </p>
+              )}
+            </div>
 
-          <div className="profile-field">
-            <span className="profile-label">{t('profile.avatar.heading')}</span>
-            <AvatarEditor
-              username={username}
-              displayName={displayName}
-              value={avatar}
-              onChange={(next) => {
-                setAvatar(next)
-                if (profileErrors.avatarUrl) setProfileErrors((prev) => ({ ...prev, avatarUrl: null }))
-              }}
-            />
+            {/*
+              Language and colour scheme moved to Einstellungen → Darstellung:
+              they are display settings, and this section is about who you are,
+              not how the app looks. They are still sent with this form's PATCH
+              (see handleProfileSubmit) so a save here never clears them.
+            */}
+
+            {/* Outside the folded avatar card, so a failed avatar validation is never hidden */}
             {profileErrors.avatarUrl && (
-              <p id="profile-avatar-url-error" className="profile-field-error" role="alert">
+              <p id="profile-avatar-url-error" className="st-message st-message--error" role="alert">
                 {profileErrors.avatarUrl}
               </p>
             )}
+
+            {profileApiError && (
+              <p className="st-message st-message--error" role="alert">
+                {profileApiError}
+              </p>
+            )}
+
+            {profileSuccess && (
+              <p className="st-message st-message--success" role="status">
+                {profileSuccess}
+              </p>
+            )}
+
+            <div className="st-actions">
+              <Button type="submit" variant="primary" disabled={profilePending}>
+                {profilePending ? t('profile.savingProfile') : t('profile.saveProfile')}
+              </Button>
+            </div>
           </div>
+        </SettingSection>
 
-          {/*
-            Language and colour scheme moved to Einstellungen → Darstellung:
-            they are display settings, and this section is about who you are,
-            not how the app looks. They are still sent with this form's PATCH
-            (see handleProfileSubmit) so a save here never clears them.
-          */}
-
-          {profileApiError && (
-            <p className="profile-error" role="alert">
-              {profileApiError}
-            </p>
-          )}
-
-          {profileSuccess && (
-            <p className="profile-success" role="status">
-              {profileSuccess}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="profile-submit"
-            disabled={profilePending}
-          >
-            {profilePending ? t('profile.savingProfile') : t('profile.saveProfile')}
-          </button>
-        </form>
-      </section>
+        <SettingSection title={t('profile.avatar.heading')} collapsible defaultOpen={false}>
+          <AvatarEditor
+            username={username}
+            displayName={displayName}
+            value={avatar}
+            onChange={(next) => {
+              setAvatar(next)
+              if (profileErrors.avatarUrl) setProfileErrors((prev) => ({ ...prev, avatarUrl: null }))
+            }}
+          />
+        </SettingSection>
+      </form>
 
       {/* --- Password Change Section --- */}
       {mode === 'full' && (
-      <section className="profile-section" aria-labelledby="password-section-heading">
-        <h2 id="password-section-heading" className="profile-section-title">{t('profile.sectionPassword')}</h2>
-        <form className="profile-form" onSubmit={handlePasswordSubmit} noValidate>
-          <div className="profile-field">
-            <label className="profile-label" htmlFor="profile-current-password">
-              {t('auth.currentPassword')}
-            </label>
-            <PasswordInput
-              id="profile-current-password"
-              className="profile-input"
-              maxLength={128}
-              value={currentPassword}
-              onChange={(e) => {
-                setCurrentPassword(e.target.value)
-                if (passwordErrors.currentPassword) setPasswordErrors((prev) => ({ ...prev, currentPassword: null }))
-              }}
-              aria-invalid={passwordErrors.currentPassword !== null}
-              aria-describedby={passwordErrors.currentPassword ? 'profile-current-password-error' : undefined}
-              autoComplete="current-password"
-            />
-            {passwordErrors.currentPassword && (
-              <p id="profile-current-password-error" className="profile-field-error" role="alert">
-                {passwordErrors.currentPassword}
+        <SettingSection title={t('profile.sectionPassword')} collapsible defaultOpen={false}>
+          <form className="st-form" onSubmit={handlePasswordSubmit} noValidate>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="profile-current-password">
+                {t('auth.currentPassword')}
+              </label>
+              <PasswordInput
+                id="profile-current-password"
+                className="st-input"
+                maxLength={128}
+                value={currentPassword}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value)
+                  if (passwordErrors.currentPassword) setPasswordErrors((prev) => ({ ...prev, currentPassword: null }))
+                }}
+                aria-invalid={passwordErrors.currentPassword !== null}
+                aria-describedby={passwordErrors.currentPassword ? 'profile-current-password-error' : undefined}
+                autoComplete="current-password"
+              />
+              {passwordErrors.currentPassword && (
+                <p id="profile-current-password-error" className="st-message st-message--error" role="alert">
+                  {passwordErrors.currentPassword}
+                </p>
+              )}
+            </div>
+
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="profile-new-password">
+                {t('auth.newPassword')}
+              </label>
+              <PasswordInput
+                id="profile-new-password"
+                className="st-input"
+                maxLength={128}
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value)
+                  if (passwordErrors.newPassword) setPasswordErrors((prev) => ({ ...prev, newPassword: null }))
+                }}
+                aria-invalid={passwordErrors.newPassword !== null}
+                aria-describedby={passwordErrors.newPassword ? 'profile-new-password-error' : undefined}
+                autoComplete="new-password"
+              />
+              {passwordErrors.newPassword && (
+                <p id="profile-new-password-error" className="st-message st-message--error" role="alert">
+                  {passwordErrors.newPassword}
+                </p>
+              )}
+            </div>
+
+            {passwordApiError && (
+              <p className="st-message st-message--error" role="alert">
+                {passwordApiError}
               </p>
             )}
-          </div>
 
-          <div className="profile-field">
-            <label className="profile-label" htmlFor="profile-new-password">
-              {t('auth.newPassword')}
-            </label>
-            <PasswordInput
-              id="profile-new-password"
-              className="profile-input"
-              maxLength={128}
-              value={newPassword}
-              onChange={(e) => {
-                setNewPassword(e.target.value)
-                if (passwordErrors.newPassword) setPasswordErrors((prev) => ({ ...prev, newPassword: null }))
-              }}
-              aria-invalid={passwordErrors.newPassword !== null}
-              aria-describedby={passwordErrors.newPassword ? 'profile-new-password-error' : undefined}
-              autoComplete="new-password"
-            />
-            {passwordErrors.newPassword && (
-              <p id="profile-new-password-error" className="profile-field-error" role="alert">
-                {passwordErrors.newPassword}
+            {passwordSuccess && (
+              <p className="st-message st-message--success" role="status">
+                {passwordSuccess}
               </p>
             )}
-          </div>
 
-          {passwordApiError && (
-            <p className="profile-error" role="alert">
-              {passwordApiError}
-            </p>
-          )}
-
-          {passwordSuccess && (
-            <p className="profile-success" role="status">
-              {passwordSuccess}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="profile-submit"
-            disabled={passwordPending}
-          >
-            {passwordPending ? t('auth.changingPassword') : t('auth.changePassword')}
-          </button>
-        </form>
-      </section>
+            <div className="st-actions">
+              <Button type="submit" variant="primary" disabled={passwordPending}>
+                {passwordPending ? t('auth.changingPassword') : t('auth.changePassword')}
+              </Button>
+            </div>
+          </form>
+        </SettingSection>
       )}
 
       {/* --- Account Deletion Section --- */}
       {mode === 'full' && (
-      <section className="profile-section profile-section--danger" aria-labelledby="delete-section-heading">
-        <h2 id="delete-section-heading" className="profile-section-title">{t('profile.sectionDelete')}</h2>
-        <p className="profile-danger-info">
-          {t('profile.deleteWarning')}
-        </p>
-        <form className="profile-form" onSubmit={handleDeleteSubmit} noValidate>
-          <div className="profile-field">
-            <label className="profile-label" htmlFor="profile-delete-password">
-              {t('profile.deletePasswordLabel')}
-            </label>
-            <PasswordInput
-              id="profile-delete-password"
-              className="profile-input"
-              maxLength={128}
-              value={deletePassword}
-              onChange={(e) => {
-                setDeletePassword(e.target.value)
-                if (deletePasswordError) setDeletePasswordError(null)
-                if (deleteConfirm) setDeleteConfirm(false)
-              }}
-              aria-invalid={deletePasswordError !== null}
-              aria-describedby={deletePasswordError ? 'profile-delete-password-error' : undefined}
-              autoComplete="current-password"
-            />
-            {deletePasswordError && (
-              <p id="profile-delete-password-error" className="profile-field-error" role="alert">
-                {deletePasswordError}
+        <SettingSection title={t('profile.sectionDelete')} description={t('profile.deleteWarning')} variant="danger" collapsible defaultOpen={false}>
+          <form className="st-form" onSubmit={handleDeleteSubmit} noValidate>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="profile-delete-password">
+                {t('profile.deletePasswordLabel')}
+              </label>
+              <PasswordInput
+                id="profile-delete-password"
+                className="st-input"
+                maxLength={128}
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value)
+                  if (deletePasswordError) setDeletePasswordError(null)
+                  if (deleteConfirm) setDeleteConfirm(false)
+                }}
+                aria-invalid={deletePasswordError !== null}
+                aria-describedby={deletePasswordError ? 'profile-delete-password-error' : undefined}
+                autoComplete="current-password"
+              />
+              {deletePasswordError && (
+                <p id="profile-delete-password-error" className="st-message st-message--error" role="alert">
+                  {deletePasswordError}
+                </p>
+              )}
+            </div>
+
+            {deleteApiError && (
+              <p className="st-message st-message--error" role="alert">
+                {deleteApiError}
               </p>
             )}
-          </div>
 
-          {deleteApiError && (
-            <p className="profile-error" role="alert">
-              {deleteApiError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="profile-submit profile-submit--danger"
-            disabled={deletePending}
-            aria-label={deleteConfirm ? t('profile.deleteAccountAriaConfirm') : t('profile.deleteAccount')}
-          >
-            {deletePending
-              ? t('profile.deletingAccount')
-              : deleteConfirm
-                ? t('profile.deleteAccountConfirm')
-                : t('profile.deleteAccount')}
-          </button>
-        </form>
-      </section>
+            <div className="st-actions">
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={deletePending}
+                aria-label={deleteConfirm ? t('profile.deleteAccountAriaConfirm') : t('profile.deleteAccount')}
+              >
+                {deletePending
+                  ? t('profile.deletingAccount')
+                  : deleteConfirm
+                    ? t('profile.deleteAccountConfirm')
+                    : t('profile.deleteAccount')}
+              </Button>
+            </div>
+          </form>
+        </SettingSection>
       )}
     </div>
   )

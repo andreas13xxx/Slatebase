@@ -53,6 +53,8 @@ export function CompanionCustomReminders() {
   return (
     <SettingSection
       title={t('companion.settings.customTitle')}
+      collapsible
+      defaultOpen={false}
       description={t('companion.settings.customIntro', { max: String(MAX_CUSTOM_REMINDERS) })}
     >
       {list.map((r) => (
@@ -67,14 +69,14 @@ export function CompanionCustomReminders() {
           />
           <input
             type="time"
-            className="settings-field-input"
+            className="st-input"
             value={r.time}
             disabled={off}
             aria-label={t('companion.settings.customTime')}
             onChange={(e) => { if (e.target.value !== '') change(r.id, { time: e.target.value }) }}
           />
           <select
-            className="settings-field-input"
+            className="st-select"
             value={r.repeat}
             disabled={off}
             aria-label={t('companion.settings.customRepeat')}
@@ -95,7 +97,7 @@ export function CompanionCustomReminders() {
         <input
           id="companion-custom-text"
           type="text"
-          className="settings-field-input"
+          className="st-input"
           value={text}
           maxLength={CUSTOM_REMINDER_TEXT_MAX}
           disabled={off || list.length >= MAX_CUSTOM_REMINDERS}
@@ -104,14 +106,14 @@ export function CompanionCustomReminders() {
         />
         <input
           type="time"
-          className="settings-field-input"
+          className="st-input"
           value={time}
           disabled={off}
           aria-label={t('companion.settings.customTime')}
           onChange={(e) => { setTime(e.target.value) }}
         />
         <select
-          className="settings-field-input"
+          className="st-select"
           value={repeat}
           disabled={off}
           aria-label={t('companion.settings.customRepeat')}

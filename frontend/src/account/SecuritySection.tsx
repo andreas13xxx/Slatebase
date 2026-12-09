@@ -135,7 +135,7 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
   }
 
   if (loadError !== null) {
-    return <p className="admin-users-message admin-users-message--error" role="alert">{loadError}</p>
+    return <p className="st-message st-message--error" role="alert">{loadError}</p>
   }
   if (overview === null) return null
 
@@ -156,17 +156,18 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
         </SettingRow>
 
         {overview.pendingEmail !== null && (
-          <p className="admin-users-message admin-users-message--info">
+          <p className="st-message">
             {t('account.security.emailPending', { email: overview.pendingEmail })}
           </p>
         )}
 
         {overview.mailAvailable ? (
-          <form className="account-form" onSubmit={(e) => void handleEmailSubmit(e)}>
-            <div className="account-field">
-              <label htmlFor="account-new-email">{t('account.security.emailNew')}</label>
+          <form className="st-form" onSubmit={(e) => void handleEmailSubmit(e)}>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="account-new-email">{t('account.security.emailNew')}</label>
               <input
                 id="account-new-email"
+                className="st-input"
                 type="email"
                 value={newEmail}
                 maxLength={254}
@@ -175,10 +176,11 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
                 required
               />
             </div>
-            <div className="account-field">
-              <label htmlFor="account-email-password">{t('account.security.emailPassword')}</label>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="account-email-password">{t('account.security.emailPassword')}</label>
               <PasswordInput
                 id="account-email-password"
+                className="st-input"
                 value={emailPassword}
                 maxLength={256}
                 onChange={(e) => setEmailPassword(e.target.value)}
@@ -186,16 +188,18 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
                 required
               />
             </div>
-            <Button type="submit" variant="primary" disabled={emailBusy || newEmail.trim() === '' || emailPassword === ''}>
-              {emailBusy ? t('account.security.emailSending') : t('account.security.emailSend')}
-            </Button>
+            <div className="st-actions">
+              <Button type="submit" variant="primary" disabled={emailBusy || newEmail.trim() === '' || emailPassword === ''}>
+                {emailBusy ? t('account.security.emailSending') : t('account.security.emailSend')}
+              </Button>
+            </div>
           </form>
         ) : (
-          <p className="admin-users-message admin-users-message--info">{t('account.security.mailUnavailable')}</p>
+          <p className="st-message">{t('account.security.mailUnavailable')}</p>
         )}
 
         {emailMessage !== null && (
-          <p className={`admin-users-message admin-users-message--${emailMessage.kind}`} role={emailMessage.kind === 'error' ? 'alert' : 'status'}>
+          <p className={`st-message st-message--${emailMessage.kind}`} role={emailMessage.kind === 'error' ? 'alert' : 'status'}>
             {emailMessage.text}
           </p>
         )}
@@ -203,14 +207,14 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
 
       <SettingSection title={t('account.security.passkeysTitle')} description={t('account.security.passkeysIntro')}>
         {!isPasskeySupported() && (
-          <p className="admin-users-message admin-users-message--info">{t('account.security.passkeysUnsupported')}</p>
+          <p className="st-message">{t('account.security.passkeysUnsupported')}</p>
         )}
         {isPasskeySupported() && capabilities !== null && !capabilities.passkey && (
-          <p className="admin-users-message admin-users-message--info">{t('account.security.passkeysUnavailable')}</p>
+          <p className="st-message">{t('account.security.passkeysUnavailable')}</p>
         )}
 
         {overview.passkeys.length === 0 ? (
-          <p>{t('account.security.passkeysEmpty')}</p>
+          <p className="st-field__hint">{t('account.security.passkeysEmpty')}</p>
         ) : (
           <ul className="account-passkey-list">
             {overview.passkeys.map((p) => (
@@ -218,6 +222,7 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
                 {renaming?.id === p.id ? (
                   <form className="account-passkey-rename" onSubmit={(e) => void handleRename(e)}>
                     <input
+                      className="st-input"
                       aria-label={t('account.security.passkeysName')}
                       value={renaming.name}
                       maxLength={64}
@@ -254,21 +259,23 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
         )}
 
         {passkeyPossible && adding && (
-          <form className="account-form" onSubmit={(e) => void handleAddPasskey(e)}>
-            <div className="account-field">
-              <label htmlFor="account-passkey-name">{t('account.security.passkeysName')}</label>
+          <form className="st-form" onSubmit={(e) => void handleAddPasskey(e)}>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="account-passkey-name">{t('account.security.passkeysName')}</label>
               <input
                 id="account-passkey-name"
+                className="st-input"
                 value={passkeyName}
                 maxLength={64}
                 onChange={(e) => setPasskeyName(e.target.value)}
                 required
               />
             </div>
-            <div className="account-field">
-              <label htmlFor="account-passkey-password">{t('account.security.passkeysPassword')}</label>
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="account-passkey-password">{t('account.security.passkeysPassword')}</label>
               <PasswordInput
                 id="account-passkey-password"
+                className="st-input"
                 value={passkeyPassword}
                 maxLength={256}
                 onChange={(e) => setPasskeyPassword(e.target.value)}
@@ -276,7 +283,7 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
                 required
               />
             </div>
-            <div className="account-form-actions">
+            <div className="st-actions">
               <Button type="submit" variant="primary" disabled={passkeyBusy || passkeyName.trim() === '' || passkeyPassword === ''}>
                 {passkeyBusy ? t('account.security.passkeysCreating') : t('account.security.passkeysCreate')}
               </Button>
@@ -286,7 +293,7 @@ export function SecuritySection({ apiClient }: SecuritySectionProps) {
         )}
 
         {passkeyMessage !== null && (
-          <p className={`admin-users-message admin-users-message--${passkeyMessage.kind}`} role={passkeyMessage.kind === 'error' ? 'alert' : 'status'}>
+          <p className={`st-message st-message--${passkeyMessage.kind}`} role={passkeyMessage.kind === 'error' ? 'alert' : 'status'}>
             {passkeyMessage.text}
           </p>
         )}

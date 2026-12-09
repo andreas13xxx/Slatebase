@@ -56,8 +56,8 @@ export function PagePreviewSection() {
   }
 
   return (
-    <div className="page-preview-section">
-      {!canWrite && <p className="settings-field-hint">{t('settingsUi.misc_vaultSettingsHint')}</p>}
+    <div className="appearance-section">
+      {!canWrite && <p className="st-message">{t('settingsUi.misc_vaultSettingsHint')}</p>}
       <SettingSection title={t('pagePreview.title')} description={t('pagePreview.hint')}>
         {rows.map((row) => (
           <SettingRow key={row.key} label={row.label} htmlFor={`page-preview-${row.key}`}>

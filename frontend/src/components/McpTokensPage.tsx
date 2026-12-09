@@ -5,8 +5,9 @@ import type { IApiClient, McpTokenInfo, McpTokenCreateResult } from '../api'
 import { Key, Plus, Trash2, Copy, AlertTriangle } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
 import { extractErrorMessage } from '../utils/error'
-import { Button } from './settings/ui'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { ConnectedApps } from '../oauth/ConnectedApps'
+import './McpTokensPage.css'
 
 /** Props for the McpTokensPage component. */
 export interface McpTokensPageProps {
@@ -170,25 +171,22 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
   const limitReached = activeTokenCount >= 10
 
   return (
-    <div className="mcp-tokens-page">
-      <div className="admin-config-card">
-        <h2 className="admin-config-card-title"><Key size={18} /> {t('mcpTokens.title')}</h2>
-        <p className="mcp-tokens-description">{t('mcpTokens.description')}</p>
-      </div>
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('mcpTokens.title')}</SettingsPageHeading>
 
       {/* Create Token Form */}
-      <div className="admin-config-card">
-        <h3 className="admin-config-card-title">{t('mcpTokens.createTitle')}</h3>
+      <SettingSection title={t('mcpTokens.createTitle')} description={t('mcpTokens.description')}>
         {limitReached && (
-          <p className="mcp-tokens-limit-warning">
-            <AlertTriangle size={14} /> {t('mcpTokens.limitReached')}
+          <p className="st-message mcp-tokens-notice">
+            <AlertTriangle size={14} aria-hidden="true" /> {t('mcpTokens.limitReached')}
           </p>
         )}
-        <form onSubmit={handleCreate} className="mcp-tokens-form">
-          <div className="mcp-tokens-form-row">
-            <label htmlFor="token-name">{t('mcpTokens.nameLabel')}</label>
+        <form onSubmit={handleCreate} className="st-form">
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="token-name">{t('mcpTokens.nameLabel')}</label>
             <input
               id="token-name"
+              className="st-input"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -197,10 +195,11 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
               disabled={creating || limitReached}
             />
           </div>
-          <div className="mcp-tokens-form-row">
-            <label htmlFor="token-expiry">{t('mcpTokens.expiryLabel')}</label>
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="token-expiry">{t('mcpTokens.expiryLabel')}</label>
             <input
               id="token-expiry"
+              className="st-input st-input--short"
               type="number"
               value={expiryDays}
               onChange={e => setExpiryDays(Number(e.target.value))}
@@ -208,56 +207,57 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
               max={365}
               disabled={creating || limitReached}
             />
-            <span className="mcp-tokens-hint">{t('mcpTokens.expiryHint')}</span>
+            <span className="st-field__hint">{t('mcpTokens.expiryHint')}</span>
           </div>
-          {createError && <p className="mcp-tokens-error">{createError}</p>}
-          <Button type="submit" variant="primary" disabled={creating || limitReached}>
-            <Plus size={14} />
-            {creating ? t('mcpTokens.creating') : t('mcpTokens.create')}
-          </Button>
+          {createError && <p className="st-message st-message--error" role="alert">{createError}</p>}
+          <div className="st-actions">
+            <Button type="submit" variant="primary" disabled={creating || limitReached}>
+              <Plus size={14} aria-hidden="true" />
+              {creating ? t('mcpTokens.creating') : t('mcpTokens.create')}
+            </Button>
+          </div>
         </form>
-      </div>
+      </SettingSection>
 
       {/* New Token Display (shown once after creation) */}
       {newToken && (
-        <div className="admin-config-card mcp-tokens-new-token">
-          <h3 className="admin-config-card-title">{t('mcpTokens.createSuccess')}</h3>
-          <p className="mcp-tokens-token-warning">
-            <AlertTriangle size={14} /> {t('mcpTokens.tokenWarning')}
+        <SettingSection title={t('mcpTokens.createSuccess')}>
+          <p className="st-message mcp-tokens-notice">
+            <AlertTriangle size={14} aria-hidden="true" /> {t('mcpTokens.tokenWarning')}
           </p>
           <div className="mcp-tokens-token-display">
             <code className="mcp-tokens-token-value">{newToken.token}</code>
             <Button variant="secondary" onClick={handleCopy} title={t('mcpTokens.copyToken')}>
-              <Copy size={14} />
+              <Copy size={14} aria-hidden="true" />
               {copied ? t('mcpTokens.tokenCopied') : t('mcpTokens.copyToken')}
             </Button>
           </div>
-          <Button variant="secondary" className="mcp-tokens-close-btn" onClick={handleCloseTokenDialog}>
-            {t('mcpTokens.closeTokenDialog')}
-          </Button>
-        </div>
+          <div className="st-actions">
+            <Button variant="secondary" onClick={handleCloseTokenDialog}>
+              {t('mcpTokens.closeTokenDialog')}
+            </Button>
+          </div>
+        </SettingSection>
       )}
 
-      {/* Apps connected through OAuth (hidden while OAuth is unavailable and nothing is connected) */}
-      <ConnectedApps getCsrfToken={() => apiClient.getCsrfToken()} />
-
       {/* Token List */}
-      <div className="admin-config-card">
-        <h3 className="admin-config-card-title">{t('mcpTokens.title')}</h3>
+      <SettingSection title={t('mcpTokens.title')}>
         {invalidTokenCount > 0 && (
-          <Button variant="secondary" size="sm" onClick={() => setPurgeOpen(true)}>
-            <Trash2 size={12} />
-            {t('mcpTokens.purgeRevoked')}
-          </Button>
+          <div className="st-actions">
+            <Button variant="secondary" size="sm" onClick={() => setPurgeOpen(true)}>
+              <Trash2 size={12} aria-hidden="true" />
+              {t('mcpTokens.purgeRevoked')}
+            </Button>
+          </div>
         )}
-        {loading && <p>{t('mcpTokens.loading')}</p>}
-        {error && <p className="mcp-tokens-error">{error}</p>}
+        {loading && <p className="st-field__hint">{t('mcpTokens.loading')}</p>}
+        {error && <p className="st-message st-message--error" role="alert">{error}</p>}
         {!loading && !error && tokens.length === 0 && (
-          <p className="mcp-tokens-empty">{t('mcpTokens.empty')}</p>
+          <p className="st-field__hint">{t('mcpTokens.empty')}</p>
         )}
         {!loading && tokens.length > 0 && (
           <div className="mcp-tokens-table-wrapper">
-            <table className="mcp-tokens-table data-table data-table--cards" role="table">
+            <table className="mcp-tokens-table st-table data-table data-table--cards" role="table">
               <thead>
                 <tr role="row">
                   <th role="columnheader">{t('mcpTokens.tableNameHeader')}</th>
@@ -272,9 +272,11 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
                 {tokens.map(token => (
                   <tr role="row" key={token.tokenId} className={token.status !== 'active' ? 'mcp-tokens-inactive' : ''}>
                     <td role="cell" className="mcp-tokens-name-cell">
-                      <Key size={12} />
-                      <span>{token.name}</span>
-                      <code className="mcp-tokens-masked">{token.maskedToken}</code>
+                      <div className="mcp-tokens-name">
+                        <Key size={12} aria-hidden="true" />
+                        <span>{token.name}</span>
+                        <code className="mcp-tokens-masked">{token.maskedToken}</code>
+                      </div>
                     </td>
                     <td role="cell" data-label={t('mcpTokens.tableStatusHeader')}>
                       <span className={`mcp-tokens-status mcp-tokens-status-${token.status}`}>
@@ -292,7 +294,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
                           onClick={() => setRevokeTarget(token)}
                           title={t('mcpTokens.revoke')}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={12} aria-hidden="true" />
                           {t('mcpTokens.revoke')}
                         </Button>
                       ) : (
@@ -302,7 +304,7 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
                           onClick={() => void handleRemove(token.tokenId)}
                           title={t('mcpTokens.remove')}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={12} aria-hidden="true" />
                           {t('mcpTokens.remove')}
                         </Button>
                       )}
@@ -313,7 +315,10 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
             </table>
           </div>
         )}
-      </div>
+      </SettingSection>
+
+      {/* Apps connected through OAuth (hidden while OAuth is unavailable and nothing is connected) */}
+      <ConnectedApps getCsrfToken={() => apiClient.getCsrfToken()} />
 
       {/* Purge Revoked Confirmation Modal */}
       {purgeOpen && (

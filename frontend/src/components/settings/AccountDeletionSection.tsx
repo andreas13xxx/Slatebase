@@ -3,6 +3,7 @@ import { useAuthContext } from '../../state/authContext'
 import { useTranslation } from '../../i18n'
 import type { IApiClient } from '../../api'
 import { PasswordInput } from '../PasswordInput'
+import { Button, SettingSection } from './ui'
 
 /** Props for the AccountDeletionSection component. */
 export interface AccountDeletionSectionProps {
@@ -65,21 +66,15 @@ export function AccountDeletionSection({ apiClient }: AccountDeletionSectionProp
   }
 
   return (
-    <section className="profile-section profile-section--danger" aria-labelledby="delete-section-heading">
-      <h2 id="delete-section-heading" className="profile-section-title" tabIndex={-1}>
-        {t('profile.sectionDelete')}
-      </h2>
-      <p className="profile-danger-info">
-        {t('profile.deleteWarning')}
-      </p>
-      <form className="profile-form" onSubmit={handleDeleteSubmit} noValidate>
-        <div className="profile-field">
-          <label className="profile-label" htmlFor="settings-delete-password">
+    <SettingSection title={t('profile.sectionDelete')} description={t('profile.deleteWarning')} variant="danger">
+      <form className="st-form" onSubmit={handleDeleteSubmit} noValidate>
+        <div className="st-field">
+          <label className="st-field__label" htmlFor="settings-delete-password">
             {t('profile.deletePasswordLabel')}
           </label>
           <PasswordInput
             id="settings-delete-password"
-            className="profile-input"
+            className="st-input"
             maxLength={128}
             value={deletePassword}
             onChange={(e) => {
@@ -92,31 +87,33 @@ export function AccountDeletionSection({ apiClient }: AccountDeletionSectionProp
             autoComplete="current-password"
           />
           {deletePasswordError && (
-            <p id="settings-delete-password-error" className="profile-field-error" role="alert">
+            <p id="settings-delete-password-error" className="st-message st-message--error" role="alert">
               {deletePasswordError}
             </p>
           )}
         </div>
 
         {deleteApiError && (
-          <p className="profile-error" role="alert">
+          <p className="st-message st-message--error" role="alert">
             {deleteApiError}
           </p>
         )}
 
-        <button
-          type="submit"
-          className="profile-submit profile-submit--danger"
-          disabled={deletePending}
-          aria-label={deleteConfirm ? t('profile.deleteAccountAriaConfirm') : t('profile.deleteAccount')}
-        >
-          {deletePending
-            ? t('profile.deletingAccount')
-            : deleteConfirm
-              ? t('profile.deleteAccountConfirm')
-              : t('profile.deleteAccount')}
-        </button>
+        <div className="st-actions">
+          <Button
+            type="submit"
+            variant="danger"
+            disabled={deletePending}
+            aria-label={deleteConfirm ? t('profile.deleteAccountAriaConfirm') : t('profile.deleteAccount')}
+          >
+            {deletePending
+              ? t('profile.deletingAccount')
+              : deleteConfirm
+                ? t('profile.deleteAccountConfirm')
+                : t('profile.deleteAccount')}
+          </Button>
+        </div>
       </form>
-    </section>
+    </SettingSection>
   )
 }

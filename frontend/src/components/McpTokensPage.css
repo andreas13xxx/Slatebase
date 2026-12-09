@@ -1,0 +1,88 @@
+/* Token list and the one-time token display. Cards, forms, buttons and messages come from the shared settings UI. */
+.mcp-tokens-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning);
+}
+
+.mcp-tokens-token-display {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mcp-tokens-token-value {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  word-break: break-all;
+  user-select: all;
+}
+
+.mcp-tokens-table-wrapper {
+  overflow-x: auto;
+}
+
+.mcp-tokens-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mcp-tokens-table tr.mcp-tokens-inactive td {
+  opacity: 0.5;
+}
+
+.mcp-tokens-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mcp-tokens-name span {
+  font-weight: 500;
+}
+
+.mcp-tokens-masked {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}
+
+.mcp-tokens-status {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.mcp-tokens-status-active {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.mcp-tokens-status-expired {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.mcp-tokens-status-revoked {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Card layout on narrow screens: App.css turns each row into a card; keep the cells flush. */
+@media (max-width: 767px) {
+  .mcp-tokens-table.data-table--cards td {
+    padding: 8px 14px;
+    border-bottom: none;
+  }
+}

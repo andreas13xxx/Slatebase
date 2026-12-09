@@ -1,0 +1,62 @@
+/* Session list inside a settings card. Page chrome (padding, title, buttons, messages) comes from the shared settings UI. */
+.sessions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sessions-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sessions-item:last-child {
+  border-bottom: none;
+}
+
+.sessions-item--current {
+  background: var(--accent-light);
+  border-radius: var(--radius-md);
+}
+
+.sessions-item-icon {
+  flex-shrink: 0;
+  color: var(--text-subtle);
+}
+
+.sessions-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sessions-item-agent {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sessions-item-meta {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sessions-current-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  background: var(--accent-light);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link2Off } from 'lucide-react'
 import { useTranslation } from '../i18n'
 import { ConfirmModal } from '../components/ConfirmModal'
-import { Button } from '../components/settings/ui'
+import { Button, SettingSection } from '../components/settings/ui'
 import { extractErrorMessage } from '../utils/error'
 import { createOAuthApi } from './oauthApi'
 import type { OAuthGrantInfo } from './oauthApi'
@@ -64,11 +64,9 @@ export function ConnectedApps({ getCsrfToken }: ConnectedAppsProps) {
   if (!loaded || (!available && grants.length === 0 && error === null)) return null
 
   return (
-    <div className="admin-config-card">
-      <h3 className="admin-config-card-title">{t('oauth.apps.title')}</h3>
-      <p className="account-field-hint">{t('oauth.apps.description')}</p>
-      {error !== null && <p className="mcp-tokens-error" role="alert">{error}</p>}
-      {grants.length === 0 && error === null && <p className="mcp-tokens-empty">{t('oauth.apps.empty')}</p>}
+    <SettingSection title={t('oauth.apps.title')} description={t('oauth.apps.description')}>
+      {error !== null && <p className="st-message st-message--error" role="alert">{error}</p>}
+      {grants.length === 0 && error === null && <p className="st-field__hint">{t('oauth.apps.empty')}</p>}
       {grants.length > 0 && (
         <ul className="connected-apps-list">
           {grants.map((grant) => (
@@ -104,6 +102,6 @@ export function ConnectedApps({ getCsrfToken }: ConnectedAppsProps) {
           onCancel={() => setTarget(null)}
         />
       )}
-    </div>
+    </SettingSection>
   )
 }

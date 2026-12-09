@@ -18,6 +18,7 @@ import { ConfirmModal } from '../ConfirmModal'
 import { StyleSettingsHint } from './StyleSettingsHint'
 import { useStyleSettingsPluginState } from './useStyleSettingsPluginState'
 import { formatThemeSize } from './themeImportUtils'
+import { Button } from './ui'
 import './ThemeManager.css'
 
 /** Radio value for "no theme" — cannot collide with a theme id (ids start alphanumeric). */
@@ -133,7 +134,7 @@ export function ThemeManager() {
         {t('settingsUi.themeNote2')}
       </p>
 
-      {error && <p className="theme-manager__error" role="alert">{error}</p>}
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
       {!loading && anyStyleSettings && <StyleSettingsHint state={styleSettingsState} />}
       {loading && <p className="theme-manager__loading">{t('settingsUi.loadingShort')}</p>}
 
@@ -193,14 +194,14 @@ export function ThemeManager() {
                 </p>
               )}
               {theme.hasStyleSettings && <span id={`theme-settings-${theme.id}`} className="theme-manager__sr-only">{t('settingsUi.hasOwnSettings')}</span>}
-              <button
-                type="button"
-                className="theme-manager__action-btn"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setDeleting(theme)}
                 aria-label={t('settingsUi.deleteNamed', { name: theme.manifest.name })}
               >
-                <Trash2 size={14} />
-              </button>
+                <Trash2 size={14} aria-hidden="true" />
+              </Button>
             </div>
           ))}
         </fieldset>

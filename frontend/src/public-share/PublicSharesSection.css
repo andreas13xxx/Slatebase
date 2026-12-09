@@ -1,24 +1,9 @@
-.public-shares-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.public-shares-table th,
-.public-shares-table td {
-  padding: 6px 8px;
-  text-align: left;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.public-shares-table thead th {
-  font-weight: 600;
-  color: var(--text-subtle);
-}
-
+/* Table look comes from .st-table; only the row header (note path) and the screen-reader helper are specific here. */
 .public-shares-table tbody th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
   font-weight: 500;
+  text-align: left;
   word-break: break-all;
 }
 

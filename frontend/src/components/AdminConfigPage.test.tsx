@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { AdminConfigPage } from './AdminConfigPage'
@@ -204,6 +204,23 @@ describe('AdminConfigPage', () => {
     await user.click(screen.getByRole('button', { name: 'Konfiguration speichern' }))
 
     expect(screen.getByText('Muss eine positive Ganzzahl sein.')).toBeInTheDocument()
+  })
+
+  it('shows a limit error even when the invalid field sits in a folded card', async () => {
+    mockFetchWithVersion(new Response(JSON.stringify(SAMPLE_CONFIG), { status: 200 }))
+    const user = userEvent.setup()
+    renderAdminConfigPage(createMockApiClient())
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Erlaubte Proxy-Ziele (Hosts)')).toBeInTheDocument()
+    })
+    // The import card starts folded; its field is still in the DOM.
+    const importDepth = document.getElementById('config-import-max-depth') as HTMLInputElement
+    expect(importDepth.closest('.setting-section__body')).toHaveAttribute('hidden')
+    fireEvent.change(importDepth, { target: { value: '' } })
+    await user.click(screen.getByRole('button', { name: 'Konfiguration speichern' }))
+
+    expect(screen.getByText(/Ungültiger Wert: Import-Tiefe/)).toBeVisible()
   })
 
   it('submits valid config via PUT', async () => {

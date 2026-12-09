@@ -124,7 +124,7 @@ function AppearanceForm({ stored, disabled, onSave }: {
           type="number"
           min={10}
           max={30}
-          className="settings-field-input"
+          className="st-input st-input--short"
           value={draft.baseFontSize}
           onChange={(e) => set('baseFontSize')(e.target.value)}
           aria-invalid={found.baseFontSize !== undefined}
@@ -138,7 +138,7 @@ function AppearanceForm({ stored, disabled, onSave }: {
           <input
             id={`appearance-${key}`}
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={draft[key]}
             onChange={(e) => set(key)(e.target.value)}
             aria-invalid={found[key] !== undefined}
@@ -162,14 +162,14 @@ function AppearanceForm({ stored, disabled, onSave }: {
       ))}
 
       {canQueryLocalFonts() && allFonts === null && (
-        <div className="settings-actions">
+        <div className="st-actions">
           <Button variant="secondary" disabled={disabled} onClick={() => void loadAllFonts()}>
             {t('settingsUi.misc_fontListAll')}
           </Button>
         </div>
       )}
 
-      <div className="settings-actions">
+      <div className="st-actions">
         <Button variant="primary" disabled={disabled || !changed || invalid} onClick={() => onSave(draft)}>
           {t('settingsUi.misc_save')}
         </Button>
@@ -206,7 +206,7 @@ export function VaultAppearanceSettings() {
       title={t('settingsUi.misc_vaultLook')}
       description={t('settingsUi.misc_vaultLookDesc')}
     >
-      {!canWrite && <p className="settings-field-hint">{t('settingsUi.misc_vaultLookReadOnly')}</p>}
+      {!canWrite && <p className="st-message">{t('settingsUi.misc_vaultLookReadOnly')}</p>}
 
       <SettingRow
         label={t('settingsUi.misc_baseTheme')}
@@ -215,7 +215,7 @@ export function VaultAppearanceSettings() {
       >
         <select
           id="appearance-theme"
-          className="settings-field-input"
+          className="st-select"
           value={stored.theme}
           onChange={(e) => void save({ theme: e.target.value as AppearanceConfigValues['theme'] })}
           disabled={disabled}
