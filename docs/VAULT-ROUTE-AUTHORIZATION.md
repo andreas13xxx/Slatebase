@@ -15,9 +15,11 @@ route has a level other than its HTTP-method default.
   document, so the document cannot be checked against the code mechanically — keep it
   current by hand when a route or its level changes.
 
-Verified against `origin/master` @ `760ab310` (v0.104.0, 2026-12-09). The route inventory
-was derived from the route registrations in `backend/src/api/*Routes.ts`, the mounts in
-`backend/src/index.ts` and the exception table. This document deliberately gives **no line
+Verified against `origin/master` @ `4c7b69f7` (2026-12-09, after v0.104.0). The route
+inventory was derived from a scripted AST scan of every route registration in
+`backend/src/api/*Routes.ts`, the mounts and feature guards in `backend/src/index.ts` and
+the exception table; the vault-scoped part was cross-checked against the live `app.routes`
+of the test harness (see "Counts"). This document deliberately gives **no line
 numbers**: look a route up by file and function name (`rg "'/vaults/:vaultId/…'"`), line
 numbers go stale with every edit.
 
@@ -36,13 +38,15 @@ Exactly one place checks vault access for REST: the middleware
 - no session → **401**, unknown vault → **404**, known vault without the required level
   → **403** (`FORBIDDEN`).
 - Handlers do not call `accessControl.check*` any more. Searching `backend/src/api` for
-  `checkReadAccess`/`checkWriteAccess`/`checkOwnerAccess` finds only `access-check.ts` and the
-  middleware itself. The remaining callers are outside Hono: the MCP transport
-  (`mcp/tool-handlers.ts`, `mcp/handlers.ts`, `mcp/query-base-tool.ts`) and the per-vault
-  filtering inside `search/search-service.ts`.
+  `checkReadAccess`/`checkWriteAccess`/`checkOwnerAccess` finds only `access-check.ts` (the
+  middleware goes through its `checkVaultAccess()`). The remaining callers are outside Hono:
+  the MCP transport (`mcp/tool-handlers.ts`, `mcp/handlers.ts`, `mcp/query-base-tool.ts`),
+  the per-vault filtering inside `search/search-service.ts` and the public-share service
+  (`public-share/public-share-service.ts`, wired in `index.ts`), which re-checks the link
+  creator's write access.
 - Some handlers keep a session/vault-existence helper (`requireSession` in
-  `vaultShareRoutes.ts`, `requireVaultContext` in `gitSyncRoutes.ts` and
-  `mailImportRoutes.ts`). They extract the session or the vault entry, not an access level.
+  `vaultShareRoutes.ts`, `calendarRoutes.ts` and `mailOAuthRoutes.ts`, `requireVaultContext`
+  in `gitSyncRoutes.ts` and `mailImportRoutes.ts`). They extract the session or the vault entry, not an access level.
 - The config route factories (`createObsidianConfigRoutes()` and everything built on it, see
   below) take an `accessControl` dependency, but only to compute the recipients of the
   `vault:change` event (`publishVaultChange`). They perform **no** access check of their own;
@@ -82,6 +86,38 @@ The `write` and `owner` exceptions **tighten** access relative to the method def
 (secrets, mailbox, calendar, third-party calls, share and config management). The `read`
 exceptions relax the method default on purpose, because the operation is read-only (query,
 update check) or because plugins write their own settings at run time.
+
+## Feature guards
+
+Feature toggles are a second gate, mounted in `index.ts` after the vault middleware: a
+request first has to pass the session and the vault level, then the feature guard
+(`createFeatureGuard`, answers **403** while the feature is off). The guards below were read
+from `index.ts`; the defaults are the `defaultEnabled` values of `featureRegistry.register`
+there.
+
+| Feature (default) | Guarded routes |
+|---|---|
+| `obsidian-plugin-compat` (on) | `/vaults/:vaultId/plugins[/*]` (installed plugins and the vault store routes), `/plugin-store[/*]` |
+| `obsidian-theme-store` (on) | `/theme-store[/*]`, `/vaults/:vaultId/theme-store[/*]` |
+| `chat` (on) | `/chat/*` |
+| `chat-video` (**off**) | `/chat/conversations/:conversationId/call/*` |
+| `mcp` (on) | `/mcp/tokens[/*]` (the routes are registered only if `mcp` is on at start-up, it is a cold toggle) |
+| `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
+| `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
+| `mail-import` (on) | `/vaults/:vaultId/mail-import[/*]`, `/vaults/:vaultId/mail-oauth/*`, `/mail-oauth/*` |
+| `calendar` (on) | `/vaults/:vaultId/calendar/*`, `/vaults/:vaultId/calendar-oauth/*`, `/calendar-oauth/*` |
+| `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
+| `bases` (on) | `/vaults/:vaultId/bases/*` |
+| `public-shares` (on) | `/vaults/:vaultId/public-shares[/*]`, `/public-shares[/*]`; the anonymous reader `/public/s/*` answers **404** instead of 403 |
+| `activity-timeline` (on) | `/vaults/:vaultId/activity` |
+| `passkeys` (on) | `/auth/passkey/*`, `/users/me/passkeys/*`, `/admin/users/:userId/passkeys` |
+| `mail-recovery` (on) | `/auth/password-reset/*`, `/auth/email/*`, `/users/me/email` |
+
+No route guard exists for `mcp-oauth` (its endpoints are only registered when the OAuth
+service exists and answer 404 while OAuth is unavailable, see `MCP.md`) or `companion` (no
+backend routes). Routes that are not in this table (core vault routes, graph, properties,
+search, snippets, themes, keychain, config files, auth, admin, preferences, welcome vault,
+proxy, events, releases, features) are always available.
 
 ## Vault-scoped routes by module
 
@@ -312,10 +348,10 @@ content, except where the table says how access is restricted.
 | GET | `/.well-known/oauth-protected-resource[…]`, `/.well-known/oauth-authorization-server` | `oauthMetadataRoutes.ts` | none (public OAuth metadata) |
 | POST | `/api/v1/oauth/register`, `/oauth/token`, `/oauth/revoke` | `oauthRoutes.ts` | no session; called by the MCP client (listed in `PUBLIC_AUTH_POST_PATHS`), own rate limits; credentials are the PKCE code / refresh token |
 | GET, POST, DELETE | `/api/v1/oauth/authorize/request`, `/oauth/authorize/decision`, `/oauth/grants`, `/oauth/grants/:grantId` | `oauthRoutes.ts` | session (own consent and grants) |
-| ANY | `/api/v1/mcp` | `mcpRoutes.ts` | handled outside Hono in the HTTP server; own Bearer token (skipped in session auth and CSRF). Vault access is checked per tool, see "MCP tools" |
-| GET, POST, DELETE | `/api/v1/mcp/tokens[/…]` | `mcpTokenRoutes.ts` | session, feature `mcp` (own tokens) |
+| ANY | `/api/v1/mcp` | `mcpRoutes.ts` | handled outside Hono by the `node:http` server in `index.ts` (exact match on `req.url === '/api/v1/mcp'`, only if the MCP handler exists; POST/GET/DELETE are served, `OPTIONS` is answered, anything else gets 405); own Bearer token (skipped in session auth and CSRF). Vault access is checked per tool, see "MCP tools" |
+| GET, POST, DELETE | `/api/v1/mcp/tokens[/…]` | `mcpTokenRoutes.ts` | session, feature `mcp`, registered only if `mcp` is on at start-up (own tokens; creating one has its own limiter) |
 | POST | `/api/v1/auth/login`, `/auth/logout`, `/auth/sse-ticket`; GET `/auth/session`, `/auth/sessions`; DELETE `/auth/sessions[/:sessionId]` | `authRoutes.ts` | login is public; the others need a session (own sessions) |
-| POST, GET | `/api/v1/auth/passkey/login/*`, `/auth/passkey/register/*`; PUT, DELETE `/users/me/passkeys/:id`; DELETE `/admin/users/:userId/passkeys` | `passkeyRoutes.ts` | login options/verify are public (Origin checked instead of CSRF); the rest need a session, the admin route an admin; feature `passkeys` |
+| POST | `/api/v1/auth/passkey/login/{options,verify}`, `/auth/passkey/register/{options,verify}`; PUT, DELETE `/users/me/passkeys/:id`; DELETE `/admin/users/:userId/passkeys` | `passkeyRoutes.ts` | login options/verify are public (Origin checked instead of CSRF); the rest need a session, the admin route an admin; feature `passkeys` |
 | GET, POST | `/api/v1/auth/capabilities`, `/auth/password-reset/*`, `/auth/email/verify` | `accountRoutes.ts` | public (`isPublicAuthPath`); feature `mail-recovery` for the reset/verify routes |
 | GET, PUT | `/api/v1/users/me/security`, `/users/me/email` | `accountRoutes.ts` | session (own account) |
 | GET, PUT, DELETE | `/api/v1/users/me`, `/users/me/password`, `/users/search` | `userRoutes.ts` | session (own account; search by user) |
@@ -323,17 +359,19 @@ content, except where the table says how access is restricted.
 | GET, PATCH | `/api/v1/users/me/vault-settings/:vaultId` | `preferencesRoutes.ts` | session only — see F4 |
 | POST | `/api/v1/welcome-vault` | `welcomeVaultRoutes.ts` | session + per-user rate limit; creates a brand-new vault for the caller |
 | GET | `/api/v1/releases` | `releaseRoutes.ts` | session (GitHub release list, cached by `release-info/`) |
-| GET | `/api/v1/features`; admin routes under `/api/v1/admin/features` | `featureRoutes.ts` | session; the admin routes need an admin |
-| various | `/api/v1/admin/users*`, `/admin/config`, `/admin/restart`, `/admin/audit`, `/admin/logs`, `/admin/account-settings*` | `adminRoutes.ts`, `accountSettingsRoutes.ts` | session + admin role; not vault-scoped (admin role checks not re-verified in this inventory) |
+| GET | `/api/v1/features`; admin routes under `/api/v1/admin/features` | `featureRoutes.ts` | session; the admin routes need an admin (via the admin sub-app guard, see the admin row below) |
+| various | `/api/v1/admin/users*`, `/admin/config`, `/admin/restart`, `/admin/audit`, `/admin/logs`, `/admin/account-settings*` | `adminRoutes.ts`, `accountSettingsRoutes.ts` | session + admin role; not vault-scoped. The admin role is enforced by the `app.use('*')` guard of the admin sub-app in `adminRoutes.ts` (`session.role !== 'admin'` → 403), which covers `/admin/users*`, `/admin/config`, `/admin/restart`, `/admin/audit` and `/admin/logs`; `accountSettingsRoutes.ts` additionally calls `requireAdmin` itself. `/admin/features*` has **no own check**: it is protected only because the router (with that guard) is mounted at `/api/v1` (`app.route('/api/v1', router)` in `index.ts`) before `adminFeatureApp` is mounted at `/api/v1/admin`) — reproduced with a small Hono test (403 without admin, 200 with); the protection depends on that mount order |
 | POST | `/api/v1/proxy` | `proxyRoutes.ts` | session; CORS-free HTTP proxy for plugins; default-deny by `allowedOrigins`, SSRF protection, rate limit (see the module header) |
-| GET | `/api/v1/events` | `sseRoutes.ts` | SSE ticket or token (`ticketOrTokenMiddleware`); event delivery targets are set by the publisher (`kind: 'users'` with the users that have access to the vault); delivery filtering inside `realtime/` was not re-verified here |
+| GET | `/api/v1/events` | `sseRoutes.ts` | SSE ticket or session token. In production the request is answered by the `node:http` intercept in `index.ts` before Hono sees it (ticket, or Bearer/cookie session, parsed by hand); the Hono route with `ticketOrTokenMiddleware` is registered as well but is shadowed for `GET`. Event delivery targets are set by the publisher (`kind: 'users'` with the users that have access to the vault); delivery filtering inside `realtime/` was not re-verified here |
 | GET | `/api/v1/search` | `searchRoutes.ts` | session; `vaultIds` come from the query, access is checked per vault inside `SearchService.searchMultiVault` |
 | GET | `/api/v1/plugin-store/plugins`, `/plugins/stats`, `/plugins/:pluginId/manifest` | `pluginStoreRoutes.ts` | session, feature `obsidian-plugin-compat`; community catalog, no `:vaultId`. `accessControl`/`vaultRegistry` are on its dependency interface but unused |
 | GET | `/api/v1/theme-store/themes`, `/theme-store/screenshot` | `themeStoreRoutes.ts` | session, feature `obsidian-theme-store`; no vault |
 | POST | `/api/v1/mail-oauth/complete`, `/calendar-oauth/complete` | `mailOAuthRoutes.ts`, `calendarRoutes.ts` | session; bound to the starting user by the single-use `state` |
 | GET, DELETE | `/api/v1/public-shares`, `/public-shares/:id` | `publicShareRoutes.ts` | session, own links only (creator only for DELETE) |
 | GET, POST | `/api/v1/public/s/:token`, `…/unlock`, `…/asset` | `publicShareRoutes.ts` (reader) | anonymous; bypass session auth and CSRF via `isPublicSharePath` (strict token pattern, exactly those three method/path combinations) |
-| GET, POST, … | `/api/v1/chat/*` | `chatRoutes.ts` | session, feature `chat` (own conversations); call signalling additionally needs `chat-video` |
+| GET, POST, DELETE | `/api/v1/chat/*` (7 routes) | `chatRoutes.ts` | session, feature `chat` (own conversations); call signalling additionally needs `chat-video` |
+
+Conditional registration: `/api/v1/mcp/tokens*` (5 routes) only while the `mcp` feature is on at start-up and the token service exists; `/api/v1/oauth/*` (7 routes) and the `/.well-known/oauth-*` documents (3 routes) only if the OAuth service exists; `ANY /api/v1/mcp` only if the MCP handler exists. That is 16 of the 99 routes below.
 
 The link token of the public share reader routes is the credential. The routes have their
 own rate limits and answer 404 for unknown, expired and revoked links alike (and for
@@ -399,7 +437,7 @@ the success and `VaultNotFoundError` mapping tests; the 403 coverage lives in
 `app` by hand in `vault-authorization-middleware.test.ts`; it mounts the core vault routes
 and most feature modules but **not** themes (6 routes), theme-store vault routes (2),
 hotkeys-config, page-preview-config, explorer-sort-config and workspaces-config (2 each),
-activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7). Bases is
+activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7), 43 routes in all. Bases (the 44th route) is
 covered by a separate small harness in the same file. For the unmounted modules only
 `resolveRequiredLevel` assertions exist (for example the timeline and rename cases), so
 the 403 sweep cannot detect a missing guard on those routes. The middleware itself is
@@ -409,14 +447,21 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 
 ## Counts
 
-Static count of route registrations that fall under `/api/v1/vaults/:vaultId/*` in the
-modules above (derived from the registrations, not dumped from `app.routes`): **143**. Of
-these, **44** are in modules the test sweep does not mount (see F8), so the sweep itself sees
-about **99** (not re-run; the sweep asserts only that it found more than 50).
+Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **242** routes — **143** under
+`/api/v1/vaults/:vaultId/*` (53 read, 64 write, 26 owner; 34 of them are exception rows) and
+**99** outside that pattern (98 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
+Of the 143, **44** are in modules the test sweep does not mount (see F8), so the sweep
+itself sees exactly **99**: dumped from `app.routes` of the test harness at this commit,
+method, path and level of all 99 are identical to the scan, and the 174 tests in
+`vault-authorization-middleware.test.ts` pass. The sweep itself only asserts that it found
+more than 50.
 
 | Item | Count |
 |---|---|
 | `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 34 (4 read, 4 write, 26 owner) |
-| Vault-scoped routes by module | 143 (registration count) |
-| Routes outside the middleware pattern | see "Routes outside the vault middleware" |
+| All route registrations | 242 |
+| Vault-scoped routes by module | 143 (53 read, 64 write, 26 owner) |
+| Vault routes not covered by the test sweep | 44 (43 unmounted, plus Bases with its own harness) |
+| Routes outside the middleware pattern | 99, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |

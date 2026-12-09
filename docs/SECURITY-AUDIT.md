@@ -9,10 +9,11 @@ still open. It is not a change log — resolved findings are removed once they a
 | # | Item | Category | Severity | Trigger / Precondition |
 |---|------|----------|----------|------------------------|
 | 1 | The central session write rate limit runs in `log-only` mode by default — it blocks nothing until `SLATEBASE_WRITE_RATE_LIMIT_MODE=enforce` is set (see Rate-Limit Coverage) | A04 Insecure Design | Medium | Switch the default to `enforce` once the "would block" warnings of a real deployment show that the limits (an estimate) do not hit legitimate use |
-| 2 | Dedicated limit for `POST /vaults/:vaultId/shares` beyond the central rules | A01 Access Control | Low | When share notifications are added (there is no notification channel today). Until then the route is bounded by the `vault-destructive` rule (10 / 15 min per user, only effective in `enforce` mode) and `MAX_SHARES_PER_VAULT = 20` |
+| 2 | Dedicated limit for `POST /vaults/:vaultId/shares` beyond the central rules | A01 Access Control | Low | When share notifications are added (no share notification is sent today; the SSE type `notification:toast` is defined, but the backend never publishes it). Until then the route is bounded by the `vault-destructive` rule (10 / 15 min per user, only effective in `enforce` mode) and `MAX_SHARES_PER_VAULT = 20` |
 | 3 | Search ReDoS and cost: `GET /search` and `GET /vaults/:vaultId/search` use the JavaScript regex engine, not RE2 | A05 Misconfiguration | Low | If DoS via complex regex queries becomes a concern. Present: `search` rule (240 / min per user, also for `HEAD`; `enforce` mode only), `validateRegexPattern` (length 1000, nested-quantifier heuristic), `SearchService` timeouts (30 s global, 5 s per file). The timeouts are checked between files, so they cannot interrupt a single `exec()`; the heuristic does not detect alternation overlap such as `(a\|a)+` |
 | 4 | Real plugin sandbox isolation (Worker / VM / iframe) | A08 Data Integrity | Low | Scoped in the `server-side-plugins` spec — do not attempt without it |
-| 5 | CSP drift: `frontend/security-headers.conf` (nginx, SPA document) has `object-src 'none'`, the backend has `'self' blob:` for the PDF viewer's `<object>` | A05 Misconfiguration | Low | Decide which policy is intended and align both. Not checked in a browser whether the production document blocks the PDF viewer; `'none'` is the stricter side |
+| 5 | CSP drift on `object-src`: `frontend/security-headers.conf` (nginx, sets the CSP of the SPA document) has `object-src 'none'`; `backend/src/index.ts` (API responses only) has `'self' blob:`. The PDF viewer (`PdfViewer` in `BinaryViewer.tsx`) embeds a Blob URL in `<object type="application/pdf">`, which `'none'` forbids | A05 Misconfiguration | Low | **Dev:** the Vite dev server sends no CSP (no match in `vite.config.ts` or `index.html`), so the viewer works there — that says nothing about production. **Production:** not checked in a browser; as long as nginx sends `object-src 'none'` the viewer is expected to be blocked. Fix option: `object-src 'self' blob:` in `security-headers.conf` (what the backend already has; widens the document policy to same-origin and `blob:` objects). Verify against a production build (nginx + the `/api` proxy) before and after; the CSP configuration itself is unchanged by this audit |
+| 6 | `PATCH` requests are not CSRF-validated: `createCsrfMiddleware` checks only `POST`, `PUT` and `DELETE` (`CSRF_METHODS` in `auth/middleware.ts`), although several routes use `PATCH` (vault rename, git-sync branch/remote, mail-import config, `.obsidian` config routes, UI/vault preferences, timeline entries) and the frontend sends the CSRF header on `PATCH` | A01 Access Control | Low | Add `PATCH` to `CSRF_METHODS`. Mitigated today by the `SameSite=Lax` session cookie (not sent on cross-site `PATCH`) and by the CORS `allowMethods` list, which has no `PATCH` (a cross-origin `PATCH` fails its preflight); neither covers a same-site attacker (e.g. a sibling subdomain). Side effect to check at the same time: the missing `PATCH` in CORS also breaks `PATCH` calls from a frontend on another origin (not tested) |
 
 Item 1 is a one-line default change plus a look at the logs; the dedicated share limiter in item 2
 would be ~1h with the existing `SlidingWindowRateLimiter`. The ReDoS through `.base`
@@ -31,7 +32,7 @@ cleanup writes, untested deletion wiring) are closed; see the A01 addendum on pu
 |------|-----------|
 | No global per-IP limiter; the central session write limit (`createSessionWriteRateLimit`) is per user, in memory and `log-only` by default | **Residual risk:** with the default `SLATEBASE_WRITE_RATE_LIMIT_MODE=log-only` the central limit only logs `Write rate limit: would block` and rejects nothing (open item 1); only the routes with their own limiter (login, password change, MCP, chat messages, proxy, transcription, welcome vault, OAuth client endpoints, public shares, passkey login, password reset) block today. Even in `enforce` mode the default bucket counts only POST/PUT/PATCH/DELETE of authenticated sessions: reads are covered only by the `search`, `mail-read`, `calendar-read` and `timeline-nearby` rules; unauthenticated routes and credential stuffing from many IPs are covered by their own limiters only (login: `username:ip`). Counters live in memory (single process) and reset on restart. Session auth remains the primary barrier. |
 | Plugin sandbox is proxy-based soft isolation, not a security boundary | Plugins are trust-on-install, exactly as in Obsidian — see A08. |
-| `PUT /admin/users/:userId/password` has no dedicated limiter | Admin-role-gated, and single-user deployments are the norm. Revisit if admin accounts become high-value targets. |
+| `PUT /admin/users/:userId/password` has no dedicated limiter | Admin-role-gated; it falls only under the central `admin-users` rule (20 / 15 min per admin, effective in `enforce` mode only). Single-user deployments are the norm. Revisit if admin accounts become high-value targets. |
 | Dev-dependency advisories (`brace-expansion`, `esbuild`, `@babel/core`) | Dev-only, never shipped — Docker images install with `--omit=dev`. Tracked by Dependabot; see A06. |
 | Public share link removals that could not be written are held in memory only | If every write to `public-shares.json` keeps failing until a restart, a link of a deleted/moved note comes back. Needs a persistently unwritable data dir (logged as `Public share cleanup failed`); links of deleted vaults/users stay dead anyway via the creator check. See A01, public share links. |
 | Public share links do not see changes made on the file system past Slatebase | A note deleted or replaced directly on disk (shell, external sync) fires no hook, so the link keeps pointing at the path. Same trust level as server admin access. |
@@ -82,7 +83,7 @@ Details, vollständiges Routeninventar und die Begründung jeder Ausnahme:
 | `validateFilePath()` | `saveFile`, `getFileContent`, `deleteContent`, `moveContent`, and everything layered on them (`TrashService`, `VersionService`, `TemplateService`) |
 | `validateContentName()` | Rename/move targets — blocks `/`, `\`, `\0`, and the literal names `.` and `..` |
 | Resolved-prefix check | `renameContent` additionally verifies `resolvedTargetPath.startsWith(vault.info.path + path.sep)` and throws `InvalidMoveError` otherwise |
-| Id regex + prefix check | `InstalledPluginStore.getPluginDir` (`^[a-z0-9][a-z0-9-]{0,63}$`) |
+| Id check + prefix check | `InstalledPluginStore.getPluginDir`: `assertValidPluginId` (`PLUGIN_ID_PATTERN` = `^(?!.*\.$)[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, no separators) and then `validateFilePath()` |
 
 `validateContentName()` alone is **not** sufficient: it validates a *name*, but
 `path.join(dir, '..')` is a legal path operation that leaves the vault. The resolved-prefix
@@ -117,7 +118,7 @@ beliebigen `path`-Query-Parameter und konsultiert den Tree gar nicht.
 | Ebene | Maßnahme |
 |-------|----------|
 | Entstehung | `GitCli.run()` — dem einzigen Chokepoint für jeden `git`-Aufruf — wird `-c core.symlinks=false` vor jedes Subkommando gesetzt. Git checkt Symlinks damit als reguläre Dateien mit dem Zielpfad als Inhalt aus. Bewusst per `-c` statt `git config` in `init()`: Letzteres erreicht nur selbst initialisierte Repos und ließe bestehende Arbeitskopien ungeschützt. Für legitime Repos geht nichts verloren — der Eintrag bleibt in der History Modus `120000`. |
-| Zugriff | `assertRealPathInsideVault()` (`vault/index.ts`) prüft asynchron den `realpath` gegen den ebenfalls aufgelösten Vault-Root, bei Verstoß `PathTraversalError` (403 `PATH_TRAVERSAL`) plus `logger.warn` mit Vault-ID und angefragtem Pfad. Angewendet an den Stellen, die das Dateisystem tatsächlich anfassen: `VaultReader.readFile` sowie `saveFile`, `deleteContent`, `moveContent`, `renameContent`. `validateFilePath()` bleibt synchron und unverändert der billige erste Filter vor allen 34 Call-Sites. |
+| Zugriff | `assertRealPathInsideVault()` (`vault/index.ts`) prüft asynchron den `realpath` gegen den ebenfalls aufgelösten Vault-Root, bei Verstoß `PathTraversalError` (die Datei-, Versions- und Upload-Routen antworten darauf mit 400 `PATH_TRAVERSAL`) plus `logger.warn` mit Vault-ID und angefragtem Pfad. Angewendet an den Stellen, die das Dateisystem tatsächlich anfassen: `VaultReader.readFile` sowie `saveFile`, `deleteContent`, `moveContent`, `renameContent`, ferner Upload, Ordner-Import, Plugin-Installation, die MCP-Dateizugriffe (`mcp/real-path.ts`), öffentliche Freigaben und Timeline. `validateFilePath()` bleibt synchron und unverändert der billige erste Filter vor allen Call-Sites (Stand `4c7b69f7`). |
 | Bestand | `VaultService.initializeVaults()` scannt jeden geladenen Vault einmalig (fire-and-forget) und loggt pro vorhandenem Symlink eine Warnung mit Pfad und Ziel. Nur Sichtbarkeit — es wird nichts gelöscht oder blockiert. |
 
 Der Root wird selbst aufgelöst und gecacht: `dataDir` liegt in Docker- und NAS-Setups
@@ -150,7 +151,7 @@ schreibbaren `_index.json`).
 ### Öffentliche Freigabe-Links (`public-share/`) — Status: **Implemented**
 
 Ein Freigabe-Link macht eine Notiz samt eingebetteter Bilder/Notizen für Leute ohne Konto
-lesbar. Feature `public-shares`, Standard **aus**. Routen und Rechtestufen:
+lesbar. Feature `public-shares`, Standard **an** (`defaultEnabled: true`, ein Admin kann es abschalten). Routen und Rechtestufen:
 `VAULT-ROUTE-AUTHORIZATION.md` (Nachträge `publicShareRoutes.ts`).
 
 **Bedrohungsmodell.** (1) Ein Fremder rät oder sammelt Tokens. (2) Ein Link zeigt mehr als die
@@ -163,7 +164,7 @@ entzogen, Vault oder Nutzer gelöscht. (4) Lese-Routen ohne Login als DoS- oder 
 | Token | 24 Byte Zufall (base64url); gespeichert nur SHA-256 (`public-shares.json`, Modus `0600`), Klartext nur einmal bei Anlage. Unbekannt, abgelaufen, widerrufen, Ersteller ohne Recht → immer 404. |
 | Nur eine Notiz | `normalizeNotePath`: nur sichtbare `.md`, kein `..`, kein `.`-Segment, kein `\0`. Embeds nur transitiv aus der Notiz (Limits in `DEFAULT_EMBED_LIMITS`); Assets über `assertRealPathInsideVault` und ein offenes Datei-Handle (kein Symlink-Tausch nach der Prüfung). |
 | Ersteller muss noch dürfen | Bei jedem Abruf (Seite, Asset, `/unlock`, `unlockVersion`): Nutzer existiert **und** hat Schreibrecht auf den Vault (`createCreatorAuthorizer`). Fehler → kein Zugriff (fail closed). Deckt Rechteentzug, gelöschten Vault und gelöschten Nutzer auch dann, wenn das Aufräumen fehlschlug. |
-| Passwort / `/unlock` | scrypt-Hash; 5 Versuche / 15 min je IP+Link; Unlock-Cookie HMAC-signiert, `HttpOnly`, `SameSite=Strict`, auf den Link-Pfad begrenzt, 30 min; neues Passwort macht alte Cookies ungültig. |
+| Passwort / `/unlock` | scrypt-Hash; 5 Versuche / 15 min je IP+Link; Unlock-Cookie HMAC-signiert, `HttpOnly`, `SameSite=Strict`, `Secure` nach `SLATEBASE_COOKIE_SECURE`, auf den Link-Pfad begrenzt, 30 min; neues Passwort macht alte Cookies ungültig. |
 | Range / Größe | Assets bis 50 MB (`MAX_PUBLIC_ASSET_BYTES`), größer → 404. Gestreamt, nur der angefragte Bereich; ungültiger Bereich → 416 (Handle wird geschlossen). |
 | Lese-Routen | 300 Anfragen/min je IP, `Cache-Control: no-store`, `X-Robots-Tag: noindex`. Ohne Session und CSRF nur genau diese drei Routen (`isPublicSharePath`). |
 | Aufräumen | Löschen und Verschieben (REST, MCP, Git-Sync, Papierkorb) laufen über `linkIndexHook` → `onFileDeleted`/`onFileRenamed`, abgewartet vor der Antwort. Vault-Löschung → `onVaultDeleted` (`createVaultDeletionHook`, `deletion-hooks.ts`). Admin- und Selbstlöschung eines Nutzers → `onUserDeleted` (`createUserDeletionHook`, nach dem Löschen des Datensatzes). |
@@ -177,7 +178,7 @@ an Slatebase).
 
 ## A02 Cryptographic Failures
 
-- **Password hashing:** argon2id (`argon2` package), default cost parameters.
+- **Password hashing:** argon2id (`argon2` package) with explicit parameters (`ARGON2_OPTIONS` in `user/index.ts`): 64 MiB memory, 3 iterations, parallelism 4.
 - **Session tokens:** 128-character opaque tokens from `crypto.randomBytes(64)` (512 bits) —
   adequate entropy, and was never the question. What was missing, and is fixed as of AP5:
   only `SHA-256(rawToken)` is persisted to `data/sessions/<id>.json` and held in the
@@ -192,7 +193,7 @@ an Slatebase).
   no longer persisted alongside it either, since it's fully derivable from the session ID
   and the server's CSRF secret and carried no independent value at rest.
 - **Session token transport (AP3):** the raw token now travels in an `HttpOnly`,
-  `SameSite=Lax` cookie (`slatebase_session`) rather than `localStorage` — JavaScript,
+  `SameSite=Lax` cookie (`slatebase_session`, `Max-Age` = the absolute session lifetime) rather than `localStorage` — JavaScript,
   including third-party plugin code running in the same document, can no longer read it.
   `Secure` is set based on `SLATEBASE_COOKIE_SECURE` (`auto` detects HTTPS via a trusted
   proxy's `X-Forwarded-Proto`, or force `true`/`false`). The `Authorization: Bearer` path
@@ -202,7 +203,7 @@ an Slatebase).
   file (`<img src>`) and SSE requests used is gone — those now authenticate via the
   cookie automatically, closing the token-in-URL leak via access logs, `Referer`, and
   browser history that the old fallback's own docstring already called out.
-- **CSRF tokens:** HMAC-SHA256 over session ID + server secret, compared with
+- **CSRF tokens** (enforced for `POST`, `PUT` and `DELETE`; `PATCH` is not checked, open item 6): HMAC-SHA256 over session ID + server secret, compared with
   `timingSafeEqual`. Kept in memory only on the frontend (never persisted) — the
   double-submit property depends on it being readable by same-origin JS but not carried
   automatically like a cookie would be.
@@ -229,7 +230,7 @@ an Slatebase).
 The backend has 55 `*Routes.ts` modules in `backend/src/api/`. 47 of them accept a request body, query or path
 parameter and validate it with Zod (`schema.safeParse(...)`, or the shared `requestSchema` of the
 Obsidian config routes in `obsidianConfigRoutes.ts`) before the handler acts on it; the vault file
-routes in `api/index.ts` do the same. The remaining eight take no validated input:
+routes in `api/index.ts` do the same for save, move, rename and vault rename; `createVault` checks `name` with a `typeof` test, the two multipart imports check their file fields by hand, and a file path in `GET`/`DELETE` goes through `validateFilePath()` in the service. Eight of the 47 modules are thin wrappers around `createObsidianConfigRoutes` (`app`, `appearance`, `bookmarks`, `explorerSort`, `graph`, `hotkeys`, `pagePreview` and `workspaces` config). A few inputs are checked by hand instead of with Zod: the paging of `GET …/properties/:key/values` (clamped), `GET /theme-store/screenshot?repo=` (`isValidRepo`) and the plugin id of `POST …/plugins/:pluginId/update` and `GET /plugin-store/plugins/:pluginId/manifest` (looked up in the community list). The remaining eight take no validated input:
 `sseRoutes` (ticket check), `versionRoutes`, `statisticsRoutes`, `welcomeVaultRoutes`,
 `healthRoutes`, `releaseRoutes`, `oauthMetadataRoutes` (well-known documents) and `mcpRoutes`
 (JSON-RPC, parsed and validated by the MCP SDK behind its own token auth and body-size limit).
@@ -297,7 +298,7 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
 
 ## A05 Security Misconfiguration
 
-`hono/secure-headers` is active globally with a complete CSP:
+`hono/secure-headers` is active globally (`backend/src/index.ts`, API responses) with the CSP below. `frontend/security-headers.conf` sends the same policy on the SPA document through nginx (checked directive by directive: identical except `object-src`). The Vite dev server sends no CSP at all (no match in `vite.config.ts` or `index.html`), so the policy is only in effect behind nginx or on backend responses.
 
 | Directive | Value | Rationale |
 |-----------|-------|-----------|
@@ -311,8 +312,14 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
 | `object-src` | `'self' blob:` (backend); `'none'` (nginx) | The PDF viewer (`BinaryViewer.tsx`) embeds a PDF it fetched itself as a Blob URL in an `<object>`, which needs `blob:`. The backend policy (API responses) has `'self' blob:`; `frontend/security-headers.conf`, which nginx sets on the SPA document, still has `'none'` — the two policies are no longer identical (open item 5) |
 | `frame-ancestors` | `'none'` | Clickjacking protection |
 
-Plus `Strict-Transport-Security: max-age=63072000; includeSubDomains`,
-`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+Plus, from the backend: `Strict-Transport-Security: max-age=63072000; includeSubDomains`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and the remaining `hono/secure-headers` defaults
+(`Cross-Origin-Opener-Policy: same-origin`, `Origin-Agent-Cluster`, `X-Frame-Options: SAMEORIGIN`, `X-DNS-Prefetch-Control`, `X-Download-Options`,
+`X-Permitted-Cross-Domain-Policies`, `X-XSS-Protection: 0`). nginx sends only the CSP, `X-Content-Type-Options`, `Referrer-Policy`
+and `X-Frame-Options: SAMEORIGIN`; HSTS is not set by nginx. The policies have no `base-uri`
+and no `form-action` directive, so neither is restricted.
+
+**CORS** (`index.ts`): the allowed origin is read per request from `allowedOrigins` (default `http://localhost:5173`), methods `GET, POST, PUT, DELETE, OPTIONS` (no `PATCH`, open item 6), headers `Content-Type, Authorization, X-CSRF-Token, X-Request-Id`. `/.well-known/mcp.json` and `/.well-known/oauth-*` answer any origin.
 
 **`unsafe-eval`/`wasm-unsafe-eval` (2026-09):** previously believed unnecessary — "plugin
 bundles run via Blob URL + dynamic `import()`, not `eval()`/`new Function()`... don't add it
@@ -384,14 +391,19 @@ development.
 - argon2id password hashing, resistant to GPU/ASIC attacks.
 - Login responds identically for unknown usernames (dummy argon2 verify) — no user
   enumeration via timing.
-- Sessions: 24h sliding expiry, 7d absolute lifetime; session files on disk with an
+- Sessions: 24h sliding expiry, 7d absolute lifetime (defaults; `sessionDurationHours` / `sessionMaxLifetimeDays` in the server config, env `SLATEBASE_SESSION_DURATION_HOURS` / `SLATEBASE_SESSION_MAX_LIFETIME_DAYS`); session files on disk with an
   in-memory index for O(1) validation. Expired files are swept periodically.
-- Login rate limit: composite `username:ip` key, 5 attempts / 15 min — stops credential
+- Login rate limit: composite `username:ip` key, 5 failed attempts (401 and 403 both count) / 15 min, then a block of 15 min that doubles with every further block up to 24 h; a successful login clears the key — stops credential
   stuffing without enabling account lockout.
 - Password change: per-userId limit (5 / 15 min), so a hijacked session cannot brute-force
   the current password.
-- No default credentials baked in; admin-created temporary passwords carry
-  `mustChangePassword`.
+- **Default credentials on a fresh instance:** with no users, `ensureDefaultAdmin` (`user/index.ts`) creates `admin` / `admin` flagged `mustChangePassword`.
+  Until that password is changed, the must-change middleware answers 403 to everything except `PUT /users/me/password`, `POST /auth/logout`, the MCP transport and
+  `GET /auth/session` — but the account exists with a publicly known password, so change it before exposing a new instance. Admin-created temporary
+  passwords carry `mustChangePassword` as well.
+- **Routes reachable without a session** (they also skip CSRF): `POST /auth/login`, `GET /version`, `GET /auth/capabilities`, `POST /auth/passkey/login/options|verify`,
+  `POST /auth/password-reset/request|confirm`, `POST /auth/email/verify`, `POST /oauth/register|token|revoke`, the three public share reader routes, and the MCP
+  transport `/mcp` (own Bearer-token auth). Outside `/api/v1`: `/healthz`, `/readyz`, `/.well-known/*`. Everything else, including `PATCH`, needs a session.
 
 ### Nachtrag: OAuth für den MCP-Endpoint — Status: **Implemented**
 
@@ -413,7 +425,7 @@ The attack surface and the decisions behind it:
   check; the server re-validates the whole request and builds the redirect itself.
 - **PKCE S256 is mandatory**, codes are single-use, 60 s, 256 bit, memory-only; a second
   redemption revokes the grant the first one created.
-- **Tokens:** 256 bit, stored as SHA-256 only, prefixed (`slo_`/`slr_`) so a leaked token is
+- **Tokens:** 256 bit (access token 1 h, refresh token 30 days, at most 20 grants per user), stored as SHA-256 only, prefixed (`slo_`/`slr_`) so a leaked token is
   recognisable in a log. Refresh tokens rotate; an old one presented after a 10 s retry window
   ends the grant (`OAUTH_REFRESH_REUSE_DETECTED`).
 - **The issuer is configuration, not input:** `oauthIssuerUrl` must be an allowed secure origin;
@@ -507,10 +519,14 @@ Real process-level isolation is scoped in the `server-side-plugins` spec.
 
 - **Audit log:** append-only JSONL (`data/audit/YYYY-MM-DD.jsonl`), daily rotation.
   Mandatory fields: ISO-8601 timestamp, userId, action, target, IP, success/failure.
-- **Coverage:** login attempts, session lifecycle, vault CRUD, shares, user management,
-  config changes, MCP token operations, OAuth grants (`OAUTH_*`), passkeys (`PASSKEY_REGISTERED`),
-  mail password reset (`PASSWORD_RESET_BY_MAIL`), public share events. MCP tool calls and failed MCP token authentications
-  are not audited; they appear only in the Pino server log.
+- **Coverage** (`AuditAction` in `audit/index.ts`, all of these are emitted): `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`; `PASSWORD_CHANGED`,
+  `PASSWORD_RESET`, `PASSWORD_RESET_BY_MAIL`, `EMAIL_VERIFIED`; `PASSKEY_REGISTERED`, `PASSKEY_REMOVED`, `PASSKEY_LOGIN_FAILED`; `USER_CREATED`,
+  `USER_DELETED`, `USER_SUSPENDED`, `USER_UNSUSPENDED`, `ROLE_CHANGED`; `VAULT_SHARE_CREATED|UPDATED|REVOKED`, `VAULT_RENAMED`,
+  `VAULT_OWNERSHIP_TRANSFERRED`; `CONFIG_CHANGED`, `ACCOUNT_SETTINGS_CHANGED`, `FEATURE_TOGGLED`; `PUBLIC_SHARE_CREATED|UPDATED|REVOKED|ACCESSED|DENIED`;
+  `OAUTH_CLIENT_REGISTERED`, `OAUTH_GRANT_APPROVED|DENIED|REVOKED`, `OAUTH_REFRESH_REUSE_DETECTED`. MCP token creation, revocation and purge are logged as
+  `CONFIG_CHANGED` with `details.operation` (`mcp_token_created`, …) and the placeholder IP `0.0.0.0`.
+  **Gaps:** vault creation and deletion, an admin ending a user session, plugin/theme installs, MCP tool calls and failed MCP token authentications
+  are not audited (the last two appear only in the Pino server log); there is no separate session-lifecycle action beyond login and logout.
 - **Tamper resistance:** never overwritten or deleted; admins can read via `GET
   /admin/audit` but not modify.
 - **Server logs:** Pino JSON with request-ID correlation. Every response carries
@@ -581,7 +597,7 @@ anything** (open item 1). The route-specific limiters in the first table are alw
 
 | Limiter | Type | Scope | Config |
 |---------|------|-------|--------|
-| `RateLimiter` (`auth/ratelimit.ts`) | Login only | Composite `username:ip` | 5 attempts / 15 min, 15 min block |
+| `RateLimiter` (`auth/ratelimit.ts`) | Login only | Composite `username:ip` | 5 failed attempts / 15 min (401 and 403 count), then a 15 min block that doubles with each repeated block up to 24 h; a successful login resets the key |
 | `SlidingWindowRateLimiter` | Per-userId | `PUT /users/me/password` | 5 / 15 min |
 | `SlidingWindowRateLimiter` | Per-userId | `POST /mcp/tokens` | 10 / 15 min |
 | `ChatRateLimiter` | Per-userId | `POST /chat/.../messages` | 30 / 60 s |
@@ -596,7 +612,8 @@ anything** (open item 1). The route-specific limiters in the first table are alw
 | `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/token` | 300 / 60 s (keyed by IP only; a client-supplied id would dodge it) |
 | `SlidingWindowRateLimiter` | Per-IP | `POST /oauth/revoke` | 60 / 60 s |
 | `SlidingWindowRateLimiter` | Per-IP | Public share reader routes (`publicShareRoutes.ts`) | 300 / min |
-| `SlidingWindowRateLimiter` | Per-IP + link | Public share `/unlock` password attempts | 5 / 15 min |
+| `SlidingWindowRateLimiter` | Per-IP + link | Public share `/unlock` password attempts | 5 / 15 min (every attempt counts, a correct password clears the key) |
+| `SlidingWindowRateLimiter` | Per-IP (+ link) | Audit lines of the public share reader (`PUBLIC_SHARE_DENIED`, `PUBLIC_SHARE_ACCESSED`) | denied 10 / min per IP; viewed 1 / min per IP and link — caps the log, not the access |
 | `AccountRecoveryService` | Per-IP / per-account | `POST /auth/password-reset/request`, `…/confirm`, `/auth/email/verify` | request 5 / 15 min per IP and 3 / h per account; redeem 20 / 15 min per IP; verification mails 5 / h per user |
 | `PasskeyService` | Per-IP / per-user | `POST /auth/passkey/login/options`, `…/login/verify`, registration | options 30 / min per IP; failed logins 10 / 15 min per IP; registration 10 / 15 min per user |
 
@@ -627,8 +644,8 @@ The numbers are estimates "to be validated with log-only data" (source comment).
 | `timeline-nearby` | `GET …/timeline/nearby` | 60 / min |
 | `plugin-theme-install` | plugin install/update, plugin-store and theme-store install | 10 / 10 min |
 | `check-updates` | plugin update checks | 6 / 10 min |
-| `vault-destructive` | `DELETE/PUT/POST` on `/vaults/:id`, `transfer`, `shares` (incl. `POST /shares`) | 10 / 15 min |
-| `admin-users` | admin user create/update/delete, role, password, suspend, `restart` | 20 / 15 min |
+| `vault-destructive` | `DELETE/PUT/POST` on `/vaults/:id`, `transfer`, `shares` (incl. `POST /shares`); not the `PATCH` rename | 10 / 15 min |
+| `admin-users` | admin user create/delete, role, password, suspend/unsuspend, `POST /admin/restart` | 20 / 15 min |
 | `import-upload` | `import/file`, `import/folder`, `upload` | 30 / min |
 | `replace` | `POST …/replace` | 20 / min |
 | `search` | `GET`/`HEAD` on `/search` and `/vaults/:id/search` | 240 / min |
@@ -642,6 +659,6 @@ The numbers are estimates "to be validated with log-only data" (source comment).
 | `oauth-grant-revoke` | `DELETE /oauth/grants/:id` | 20 / 10 min |
 | `public-share-regenerate` | `POST …/public-shares/:id/regenerate` | 10 / 15 min |
 
-`createRateLimitMiddleware` is mounted on `/api/v1/*` but only processes `POST /api/v1/auth/login`.
+`createRateLimitMiddleware` is mounted on `/api/v1/*` but only processes `POST /api/v1/auth/login`. Middleware order on `/api/v1/*`: auth → CSRF → login limiter → central write limit → must-change-password; the central limit skips requests without a session.
 There is no per-IP limiter across all routes. Counters are in memory (single process) and reset on restart.
 Reading routes without a rule (all other `GET`s) are not limited centrally.
