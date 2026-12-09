@@ -9,7 +9,7 @@
  * @module components/settings/ServerConfigSection
  */
 
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import type { IApiClient } from '../../api'
 import { useTranslation } from '../../i18n'
 import { AdminAccountSettingsSection } from '../../account/AdminAccountSettingsSection'
@@ -28,12 +28,15 @@ export interface ServerConfigSectionProps {
 export function ServerConfigSection({ apiClient }: ServerConfigSectionProps) {
   const { t } = useTranslation()
 
-  // The form tabs render the same element type at the same position, so React keeps
-  // the form (and its unsaved edits) mounted while switching between them.
-  const form = (tab: ServerConfigTab) => (
-    <Suspense fallback={<p role="status" aria-live="polite">{t('common.loading')}</p>}>
-      <AdminConfigPage apiClient={apiClient} hideFeatureToggles tab={tab} />
-    </Suspense>
+  // The three form tabs render a fragment of the same shape (form first, optional extra second), so React keeps
+  // the form - and its unsaved edits - mounted while switching between them.
+  const form = (tab: ServerConfigTab, extra?: ReactNode) => (
+    <>
+      <Suspense fallback={<p role="status" aria-live="polite">{t('common.loading')}</p>}>
+        <AdminConfigPage apiClient={apiClient} hideFeatureToggles tab={tab} />
+      </Suspense>
+      {extra ?? null}
+    </>
   )
 
   return (
@@ -47,12 +50,7 @@ export function ServerConfigSection({ apiClient }: ServerConfigSectionProps) {
         {
           id: 'mcp',
           label: t('admin.config.tabs.mcp'),
-          content: (
-            <>
-              {form('mcp')}
-              <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />
-            </>
-          ),
+          content: form('mcp', <AdminAccountSettingsSection apiClient={apiClient} part="oauth" />),
         },
       ]}
     />

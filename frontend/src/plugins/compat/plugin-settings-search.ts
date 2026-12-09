@@ -45,17 +45,24 @@ function collectTexts(root: HTMLElement): string[] {
   return [...texts]
 }
 
-async function probe(tab: ProbeableSettingTab): Promise<string[]> {
+/**
+ * Draws the tab off-screen and reads its texts. Returns null when nothing trustworthy came out: the tab is in use in
+ * the settings dialog (it must not be touched), drawing threw (e.g. the plugin is not ready yet), or the dialog took
+ * the tab while it was being drawn. Callers must not cache null.
+ */
+async function probe(tab: ProbeableSettingTab): Promise<string[] | null> {
+  if (tab.containerEl.isConnected) return null
   const host = document.createElement('div')
   host.setAttribute('aria-hidden', 'true')
   host.setAttribute('inert', '')
   Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: '640px', visibility: 'hidden', pointerEvents: 'none' })
   document.body.appendChild(host)
   try {
+    let drawn: Promise<void> = Promise.resolve()
     mountSettingTab(host, tab, () => {
       const defs = tab.getSettingDefinitions?.()
       if (Array.isArray(defs) && defs.length > 0) {
-        void import('./declarative-settings-renderer').then(({ renderSettingDefinitions }) => {
+        drawn = import('./declarative-settings-renderer').then(({ renderSettingDefinitions }) => {
           renderSettingDefinitions(
             defs as import('./declarative-settings-renderer').SettingDefinitionItem[],
             tab.containerEl,
@@ -66,29 +73,36 @@ async function probe(tab: ProbeableSettingTab): Promise<string[]> {
         tab.display()
       }
     })
+    await drawn
     await new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS))
+    // The settings dialog may have mounted this tab meanwhile: then it is not ours any more.
+    if (tab.containerEl.parentElement !== host) return null
     return collectTexts(tab.containerEl)
   } catch {
-    return []
+    return null
   } finally {
-    try { tab.hide?.() } catch { /* a tab that fails to hide must not break the search */ }
+    if (tab.containerEl.parentElement === host) {
+      try { tab.hide?.() } catch { /* a tab that fails to hide must not break the search */ }
+      tab.containerEl.replaceChildren()
+    }
     host.remove()
   }
 }
 
 /**
- * Returns the searchable texts of a plugin's settings tab (cached). A tab that is currently shown in the settings
- * dialog is left alone and yields an empty list, uncached, so the dialog's DOM is never disturbed.
+ * Returns the searchable texts of a plugin's settings tab. A found result is cached; a failed or empty probe is not,
+ * so the next search tries again. A tab that is currently shown in the settings dialog is left alone and yields an
+ * empty list, so the dialog's DOM is never disturbed.
  */
 export function indexPluginSettings(pluginId: string, version: string, tab: ProbeableSettingTab): Promise<string[]> {
   const key = `${pluginId}@${version}`
   const cached = cache.get(key)
   if (cached !== undefined) return Promise.resolve(cached)
-  if (tab.containerEl.isConnected) return Promise.resolve([])
   const run = queue.then(async () => {
     const again = cache.get(key)
     if (again !== undefined) return again
     const texts = await probe(tab)
+    if (texts === null || texts.length === 0) return []
     cache.set(key, texts)
     return texts
   })

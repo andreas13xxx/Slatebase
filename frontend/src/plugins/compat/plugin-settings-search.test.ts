@@ -59,4 +59,38 @@ describe('indexPluginSettings', () => {
     const tab = createMockTab(() => { throw new Error('not ready') })
     await expect(indexPluginSettings('p4', '1.0.0', tab)).resolves.toEqual([])
   })
+
+  it('does not cache a failed or empty probe, so the next search tries again', async () => {
+    let calls = 0
+    const tab = createMockTab((el) => {
+      calls += 1
+      if (calls === 1) throw new Error('not ready')
+      drawSetting(el, 'Date format', 'How dates are shown')
+    })
+    expect(await indexPluginSettings('p5', '1.0.0', tab)).toEqual([])
+    expect(await indexPluginSettings('p5', '1.0.0', tab)).toEqual(['Date format', 'How dates are shown'])
+    expect(tab.display).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not leave the plugin DOM behind after reading it', async () => {
+    const tab = createMockTab((el) => { drawSetting(el, 'A', 'b') })
+    await indexPluginSettings('p6', '1.0.0', tab)
+    expect(tab.containerEl.childElementCount).toBe(0)
+  })
+
+  it('does not hide or empty a tab that the settings dialog took while it was probed', async () => {
+    const tab = createMockTab((el) => { drawSetting(el, 'A', 'b') })
+    const dialog = document.createElement('div')
+    document.body.appendChild(dialog)
+    tab.display.mockImplementation(() => {
+      drawSetting(tab.containerEl, 'A', 'b')
+      // the dialog mounts the tab while the probe waits
+      setTimeout(() => { dialog.appendChild(tab.containerEl) }, 50)
+    })
+    expect(await indexPluginSettings('p7', '1.0.0', tab)).toEqual([])
+    expect(tab.hide).not.toHaveBeenCalled()
+    expect(tab.containerEl.parentElement).toBe(dialog)
+    expect(tab.containerEl.childElementCount).toBeGreaterThan(0)
+    dialog.remove()
+  })
 })

@@ -15,7 +15,9 @@ export interface SettingsSearchTarget {
 }
 
 let current: SettingsSearchTarget | null = null
-let pendingPlugin: { pluginId: string; text: string } | null = null
+let pendingPlugin: { pluginId: string; text: string; at: number } | null = null
+/** A plugin request nobody picked up (page never mounted) must not open a dialog much later. */
+const PLUGIN_REQUEST_TTL_MS = 15_000
 let counter = 0
 const listeners = new Set<() => void>()
 
@@ -26,7 +28,7 @@ const listeners = new Set<() => void>()
 export function requestSettingsReveal(section: SettingsSection, text: string, pluginId?: string): void {
   counter += 1
   current = pluginId === undefined ? { id: counter, section, text } : { id: counter, section, text, pluginId }
-  pendingPlugin = pluginId === undefined ? null : { pluginId, text }
+  pendingPlugin = pluginId === undefined ? null : { pluginId, text, at: Date.now() }
   listeners.forEach((l) => { l() })
 }
 
@@ -40,7 +42,8 @@ export function subscribeSettingsReveal(listener: () => void): () => void {
 export function takePluginRevealRequest(): { pluginId: string; text: string } | null {
   const request = pendingPlugin
   pendingPlugin = null
-  return request
+  if (request === null || Date.now() - request.at > PLUGIN_REQUEST_TTL_MS) return null
+  return { pluginId: request.pluginId, text: request.text }
 }
 
 /** The latest request, or null. */

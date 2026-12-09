@@ -271,6 +271,18 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     }
   }, [])
 
+  // Leaving the section or closing the window while a plugin's settings are open must still call hide() on its tab.
+  const openSettingsPluginRef = useRef<string | null>(null)
+  useEffect(() => {
+    openSettingsPluginRef.current = settingsModal?.pluginId ?? null
+  }, [settingsModal])
+  useEffect(() => () => {
+    const id = openSettingsPluginRef.current
+    if (id === null) return
+    const tab = pluginContextRef.current?.settingTabRegistry.get(id)
+    if (tab) { try { tab.hide() } catch { /* ignore */ } }
+  }, [])
+
   // Check for available updates on mount (for badge on "Verfügbare Plugins" tab)
   useEffect(() => {
     void (async () => {

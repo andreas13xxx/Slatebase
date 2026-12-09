@@ -7,6 +7,8 @@
 
 const HIGHLIGHT_CLASS = 'settings-search-highlight'
 const HIGHLIGHT_MS = 2500
+/** Pause between opening one tab after the other while looking for a text. */
+const TAB_WALK_MS = 350
 
 function normalize(s: string): string {
   return s.replace(/\s+/g, ' ').trim().toLowerCase()
@@ -64,10 +66,29 @@ export function revealSettingText(root: HTMLElement, text: string, timeoutMs = 4
   if (!attempt()) {
     observer.observe(root, { childList: true, subtree: true, characterData: true })
   }
-  const giveUp = setTimeout(() => { observer.disconnect() }, timeoutMs)
+
+  // Only the selected tab of a tabbed page is in the DOM. When the text is not there, open the other tabs one by
+  // one (each switch re-renders, which the observer above picks up) and go back to the first one if nothing matches.
+  const initialTab = root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  const triedTabs = new Set<HTMLElement>()
+  const tabWalker = setInterval(() => {
+    if (done) { clearInterval(tabWalker); return }
+    const next = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"][aria-selected="false"]'))
+      .find((tab) => !triedTabs.has(tab) && tab !== initialTab)
+    if (next === undefined) { clearInterval(tabWalker); return }
+    triedTabs.add(next)
+    next.click()
+  }, TAB_WALK_MS)
+
+  const giveUp = setTimeout(() => {
+    observer.disconnect()
+    clearInterval(tabWalker)
+    if (!done && triedTabs.size > 0) initialTab?.click()
+  }, timeoutMs)
 
   return () => {
     observer.disconnect()
+    clearInterval(tabWalker)
     clearTimeout(giveUp)
     if (highlightTimer !== null) clearTimeout(highlightTimer)
     highlighted?.classList.remove(HIGHLIGHT_CLASS)
