@@ -7,7 +7,8 @@
 // longer race a stale read against each other's write (lost updates) or land
 // their renames out of order (stale data winning on disk).
 
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { AsyncMutex, KeyedMutex } from './async-mutex.js'
@@ -70,8 +71,66 @@ export async function writeJsonFileAtomic(filePath: string, value: unknown, mode
 }
 
 /**
+ * Thrown by `mutate()`/`write()` instead of writing, when the file exists but
+ * could not be read (EACCES, EIO, a Windows lock, ...). Writing then would
+ * replace data the store never saw with the default value or with a value
+ * derived from it.
+ */
+export class JsonFileReadError extends Error {
+  constructor(readonly filePath: string, options?: { cause?: unknown }) {
+    super(`Cannot read ${filePath}; refusing to overwrite it`, options)
+    this.name = 'JsonFileReadError'
+  }
+}
+
+type LoadResult<T> =
+  | { status: 'ok'; value: T }
+  | { status: 'missing' }
+  /** Not JSON (`error` set) or rejected by `parse` (`error` undefined). */
+  | { status: 'corrupt'; error?: unknown }
+  | { status: 'unreadable'; error: unknown }
+
+async function loadJsonFile<T>(filePath: string, parse?: JsonFileParser<T>): Promise<LoadResult<T>> {
+  let raw: string
+  try {
+    raw = await readFile(filePath, 'utf-8')
+  } catch (err: unknown) {
+    if (isNodeError(err) && err.code === 'ENOENT') return { status: 'missing' }
+    return { status: 'unreadable', error: err }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (err: unknown) {
+    return { status: 'corrupt', error: err }
+  }
+  if (!parse) return { status: 'ok', value: parsed as T }
+  const value = parse(parsed)
+  return value === null ? { status: 'corrupt' } : { status: 'ok', value }
+}
+
+/** Copies a corrupt file to `<file>.corrupt-<time>` before it gets overwritten. */
+async function backupCorruptFile(filePath: string): Promise<void> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  await copyFile(filePath, `${filePath}.corrupt-${stamp}`, constants.COPYFILE_EXCL)
+}
+
+/**
+ * Reads the file a write is about to replace, inside that path's mutex.
+ * A file that exists but cannot be read stops the write; a corrupt file is
+ * backed up first and then treated as the default value.
+ */
+async function loadForWrite<T>(filePath: string, defaultValue: T, parse?: JsonFileParser<T>): Promise<T> {
+  const result = await loadJsonFile(filePath, parse)
+  if (result.status === 'unreadable') throw new JsonFileReadError(filePath, { cause: result.error })
+  if (result.status === 'corrupt') await backupCorruptFile(filePath)
+  return result.status === 'ok' ? result.value : structuredClone(defaultValue)
+}
+
+/**
  * Reads and parses `filePath`, returning a fresh clone of `defaultValue` if
- * the file does not exist, fails to parse, or fails validation via `parse`.
+ * the file does not exist, cannot be read, fails to parse, or fails
+ * validation via `parse`. `onError` hears about read and JSON errors.
  *
  * Cloning matters: `mutate()` callbacks are allowed to mutate the value they
  * receive in place (matching the imperative style used by callers migrated
@@ -85,16 +144,49 @@ export async function readJsonFile<T>(
   parse?: JsonFileParser<T>,
   onError?: (error: unknown) => void,
 ): Promise<T> {
-  try {
-    const raw = await readFile(filePath, 'utf-8')
-    const parsed: unknown = JSON.parse(raw)
-    if (!parse) return parsed as T
-    const value = parse(parsed)
-    return value === null ? structuredClone(defaultValue) : value
-  } catch (err: unknown) {
-    if (isNodeError(err) && err.code === 'ENOENT') return structuredClone(defaultValue)
-    onError?.(err)
-    return structuredClone(defaultValue)
+  return valueOf(await loadJsonFile(filePath, parse), defaultValue, onError)
+}
+
+function valueOf<T>(result: LoadResult<T>, defaultValue: T, onError?: (error: unknown) => void): T {
+  if (result.status === 'ok') return result.value
+  if (result.status !== 'missing' && result.error !== undefined) onError?.(result.error)
+  return structuredClone(defaultValue)
+}
+
+/**
+ * Paths whose last `read()` failed with an I/O error. A caller holding the
+ * default value from such a read must not `write()` it back over the real
+ * data, so `write()` refuses until a `read()` or `mutate()` of that path
+ * succeeds.
+ */
+class UnreadPaths {
+  private readonly paths = new Set<string>()
+
+  async read<T>(filePath: string, defaultValue: T, parse?: JsonFileParser<T>, onError?: (error: unknown) => void): Promise<T> {
+    const result = await loadJsonFile(filePath, parse)
+    if (result.status === 'unreadable') this.paths.add(filePath)
+    else this.paths.delete(filePath)
+    return valueOf(result, defaultValue, onError)
+  }
+
+  async write<T>(filePath: string, value: T, defaultValue: T, parse?: JsonFileParser<T>, mode?: number): Promise<void> {
+    if (this.paths.has(filePath)) throw new JsonFileReadError(filePath)
+    // The pre-read only finds a corrupt file to back up. A caller-supplied value
+    // is still written when this read fails: it does not come from that read.
+    try {
+      await loadForWrite(filePath, defaultValue, parse)
+    } catch (err: unknown) {
+      if (!(err instanceof JsonFileReadError)) throw err
+    }
+    await writeJsonFileAtomic(filePath, value, mode)
+  }
+
+  async mutate<T>(filePath: string, defaultValue: T, parse: JsonFileParser<T> | undefined, fn: (current: T) => T | Promise<T>, mode?: number): Promise<T> {
+    const current = await loadForWrite(filePath, defaultValue, parse)
+    const next = await fn(current)
+    await writeJsonFileAtomic(filePath, next, mode)
+    this.paths.delete(filePath)
+    return next
   }
 }
 
@@ -106,6 +198,7 @@ export async function readJsonFile<T>(
  */
 export class JsonFileStore<T> {
   private readonly mutex = new AsyncMutex()
+  private readonly unread = new UnreadPaths()
 
   constructor(
     private readonly filePath: string,
@@ -116,28 +209,32 @@ export class JsonFileStore<T> {
     private readonly mode?: number,
   ) {}
 
-  /** Reads the current value. Not serialized against writes — renames are atomic. */
+  /**
+   * Reads the current value; the default if the file is missing, unreadable or
+   * corrupt. Not serialized against writes — renames are atomic.
+   */
   async read(): Promise<T> {
-    return readJsonFile(this.filePath, this.defaultValue, this.parse, this.onError)
+    return this.unread.read(this.filePath, this.defaultValue, this.parse, this.onError)
   }
 
-  /** Overwrites the value, serialized against other writes/mutations to this path. */
+  /**
+   * Overwrites the value, serialized against other writes/mutations to this path.
+   * Throws `JsonFileReadError` while the last `read()` failed with an I/O error;
+   * a corrupt file is backed up to `<file>.corrupt-<time>` first.
+   */
   async write(value: T): Promise<void> {
-    await this.mutex.runExclusive(() => writeJsonFileAtomic(this.filePath, value, this.mode))
+    await this.mutex.runExclusive(() => this.unread.write(this.filePath, value, this.defaultValue, this.parse, this.mode))
   }
 
   /**
    * Reads the current value, applies `fn`, and writes the result back — all
    * inside the mutex, so the read reflects the latest committed state rather
-   * than a snapshot taken before waiting in the queue.
+   * than a snapshot taken before waiting in the queue. Throws `JsonFileReadError`
+   * without writing if the file exists but cannot be read; a corrupt file is
+   * backed up to `<file>.corrupt-<time>` and `fn` gets the default value.
    */
   async mutate(fn: (current: T) => T | Promise<T>): Promise<T> {
-    return this.mutex.runExclusive(async () => {
-      const current = await readJsonFile(this.filePath, this.defaultValue, this.parse, this.onError)
-      const next = await fn(current)
-      await writeJsonFileAtomic(this.filePath, next, this.mode)
-      return next
-    })
+    return this.mutex.runExclusive(() => this.unread.mutate(this.filePath, this.defaultValue, this.parse, fn, this.mode))
   }
 }
 
@@ -149,6 +246,7 @@ export class JsonFileStore<T> {
  */
 export class KeyedJsonFileStore<T> {
   private readonly locks = new KeyedMutex()
+  private readonly unread = new UnreadPaths()
 
   constructor(
     private readonly keyToPath: (key: string) => string,
@@ -159,28 +257,19 @@ export class KeyedJsonFileStore<T> {
     private readonly mode?: number,
   ) {}
 
-  /** Reads the current value for `key`. Not serialized against writes — renames are atomic. */
+  /** Reads the current value for `key`, like `JsonFileStore.read()`. */
   async read(key: string): Promise<T> {
-    return readJsonFile(this.keyToPath(key), this.defaultValue, this.parse, this.onError)
+    return this.unread.read(this.keyToPath(key), this.defaultValue, this.parse, this.onError)
   }
 
-  /** Overwrites the value for `key`, serialized against other writes/mutations to that key. */
+  /** Overwrites the value for `key`, like `JsonFileStore.write()`, serialized per key. */
   async write(key: string, value: T): Promise<void> {
-    await this.locks.runExclusive(key, () => writeJsonFileAtomic(this.keyToPath(key), value, this.mode))
+    await this.locks.runExclusive(key, () => this.unread.write(this.keyToPath(key), value, this.defaultValue, this.parse, this.mode))
   }
 
-  /**
-   * Reads the current value for `key`, applies `fn`, and writes the result
-   * back — all inside that key's mutex, so the read reflects the latest
-   * committed state rather than a snapshot taken before waiting in the queue.
-   */
+  /** Read-modify-write for `key`, like `JsonFileStore.mutate()`, serialized per key. */
   async mutate(key: string, fn: (current: T) => T | Promise<T>): Promise<T> {
     const filePath = this.keyToPath(key)
-    return this.locks.runExclusive(key, async () => {
-      const current = await readJsonFile(filePath, this.defaultValue, this.parse, this.onError)
-      const next = await fn(current)
-      await writeJsonFileAtomic(filePath, next, this.mode)
-      return next
-    })
+    return this.locks.runExclusive(key, () => this.unread.mutate(filePath, this.defaultValue, this.parse, fn, this.mode))
   }
 }
