@@ -75,7 +75,8 @@ describe('AppearanceSection', () => {
 
     it('disables the reset button while the toolbar is untouched', () => {
       renderSection()
-      expect(screen.getByRole('button', { name: 'Zurücksetzen' })).toBeDisabled()
+      // The toolbar card starts folded, so its content is hidden from the accessibility tree.
+      expect(screen.getByRole('button', { name: 'Zurücksetzen', hidden: true })).toBeDisabled()
     })
   })
 

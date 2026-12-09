@@ -1,43 +1,13 @@
 /* Account security, admin account settings, reset and confirmation pages. */
 
-.account-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 420px;
-  margin-top: 8px;
-}
-
 .account-form-actions {
   display: flex;
   gap: 8px;
 }
 
-.account-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.account-field label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.account-field input,
-.account-field select {
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
-}
-
 .account-field-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-secondary);
 }
 
@@ -46,7 +16,7 @@
   margin-left: 8px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 
@@ -75,7 +45,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
 
@@ -87,7 +57,7 @@
 }
 
 .account-passkey-meta {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-secondary);
 }
 
@@ -105,12 +75,6 @@
 .account-passkey-rename input {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
 }
 
 .login-link-button {

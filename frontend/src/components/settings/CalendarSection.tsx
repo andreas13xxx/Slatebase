@@ -84,50 +84,53 @@ export function CalendarSection() {
   const googleReady = apps?.providers.some((p) => p.provider === 'google' && p.configured) ?? false
 
   return (
-    <SettingSection title={t('calendar.sectionTitle')} description={t('calendar.sectionDesc')}>
-      <p className="settings-field-hint">{t('calendar.ownerOnly')}</p>
-      {error && <p className="settings-error" role="alert">{error}</p>}
+    <div className="appearance-section">
+      <SettingSection title={t('calendar.sectionTitle')} description={t('calendar.sectionDesc')}>
+        <p className="st-field__hint">{t('calendar.ownerOnly')}</p>
+        {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
-      {list !== null && list.length === 0 && <p className="settings-field-hint">{t('calendar.noAccountsYet')}</p>}
-      {list !== null && list.length > 0 && (
-        <ul className="settings-account-list">
-          {list.map((account) => (
-            <li key={account.id} className="settings-account-row">
-              <CalendarDays size={14} aria-hidden="true" /> <strong>{account.name}</strong>
-              {account.needsReauth && (
-                <>
-                  {' '}<span className="settings-error">{t('calendar.accountReauthHint')}</span>{' '}
-                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => void signIn(account.provider, account.id)}>{t('calendar.reauth')}</Button>
-                </>
-              )}
-              {' '}
-              <Button variant="ghost" size="sm" aria-label={t('calendar.removeAccount', { name: account.name })} onClick={() => setRemoving(account)}>
-                <Trash2 size={14} aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+        {list !== null && list.length === 0 && <p className="st-field__hint">{t('calendar.noAccountsYet')}</p>}
+        {list !== null && list.length > 0 && (
+          <ul className="st-form">
+            {list.map((account) => (
+              <li key={account.id} className="st-actions">
+                <CalendarDays size={14} aria-hidden="true" /> <strong>{account.name}</strong>
+                {account.needsReauth && (
+                  <>
+                    {' '}<span className="st-message st-message--error">{t('calendar.accountReauthHint')}</span>{' '}
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => void signIn(account.provider, account.id)}>{t('calendar.reauth')}</Button>
+                  </>
+                )}
+                {' '}
+                <Button variant="ghost" size="sm" aria-label={t('calendar.removeAccount', { name: account.name })} onClick={() => setRemoving(account)}>
+                  <Trash2 size={14} aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
 
-      <Button variant="primary" disabled={busy || !googleReady} aria-describedby={googleReady ? undefined : 'calendar-signin-hint'} onClick={() => void signIn('google')}>
-        {busy ? t('calendar.redirecting') : t('calendar.connectGoogle')}
-      </Button>
-      {apps !== null && !googleReady && <p id="calendar-signin-hint" className="settings-field-hint">{t('oauthApp.signInNeedsApp')}</p>}
+        <div className="st-actions">
+          <Button variant="primary" disabled={busy || !googleReady} aria-describedby={googleReady ? undefined : 'calendar-signin-hint'} onClick={() => void signIn('google')}>
+            {busy ? t('calendar.redirecting') : t('calendar.connectGoogle')}
+          </Button>
+          <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-calendar'))}>
+            {t('calendar.openFromSettings')}
+          </Button>
+        </div>
+        {apps !== null && !googleReady && <p id="calendar-signin-hint" className="st-field__hint">{t('oauthApp.signInNeedsApp')}</p>}
+      </SettingSection>
 
-      <div className="settings-actions">
-        <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-calendar'))}>
-          {t('calendar.openFromSettings')}
-        </Button>
-      </div>
-
-      <OAuthAppSettings
-        key={vaultId}
-        idPrefix="calendar-oauth"
-        providerLabels={{ google: t('mailOAuth.providerGoogle') }}
-        apps={apps?.providers ?? null}
-        redirectUri={apps?.redirectUri ?? null}
-        onSave={saveOAuthApp}
-      />
+      <SettingSection title={t('oauthApp.sectionTitle')}>
+        <OAuthAppSettings
+          key={vaultId}
+          idPrefix="calendar-oauth"
+          providerLabels={{ google: t('mailOAuth.providerGoogle') }}
+          apps={apps?.providers ?? null}
+          redirectUri={apps?.redirectUri ?? null}
+          onSave={saveOAuthApp}
+        />
+      </SettingSection>
 
       <ConfirmModal
         open={removing !== null}
@@ -137,6 +140,6 @@ export function CalendarSection() {
         onConfirm={() => void confirmRemove()}
         onCancel={() => setRemoving(null)}
       />
-    </SettingSection>
+    </div>
   )
 }

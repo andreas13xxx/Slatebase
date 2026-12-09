@@ -1,0 +1,19 @@
+.plugin-upload__file-input {
+  display: none;
+}
+
+.plugin-upload__spinner {
+  animation: plugin-upload-spin 0.7s linear infinite;
+}
+
+@keyframes plugin-upload-spin { to { transform: rotate(360deg); } }
+
+.plugin-upload__message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-upload__message svg {
+  flex-shrink: 0;
+}

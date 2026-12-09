@@ -43,7 +43,7 @@ export function DraftInput({ id, type, value, disabled, min, max, maxLength, onC
     <input
       id={id}
       type={type}
-      className="settings-field-input"
+      className="st-input"
       value={draft}
       disabled={disabled}
       min={min}

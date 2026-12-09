@@ -6,6 +6,7 @@
  */
 import { Loader2, AlertTriangle } from 'lucide-react'
 import { useTranslation } from '../../i18n'
+import { Button } from '../settings/ui'
 import type { BulkUpdateResult } from './types'
 
 /** Props for the UpdateBanner component. */
@@ -43,11 +44,11 @@ export function UpdateBanner({ updateCount, isUpdating, onUpdateAll, bulkResult 
     const failCount = bulkResult.failed.length
     const hasFailures = failCount > 0
     const variantClass = hasFailures
-      ? 'plugin-store-update-banner--error'
-      : 'plugin-store-update-banner--success'
+      ? 'st-message--error'
+      : 'st-message--success'
 
     return (
-      <div className={`plugin-store-update-banner ${variantClass}`} role="status">
+      <div className={`st-message plugin-store-update-banner ${variantClass}`} role="status">
         <span className="plugin-store-update-banner__summary">
           {t('pluginStore.bulkResult', {
             updated: String(successCount),
@@ -71,7 +72,7 @@ export function UpdateBanner({ updateCount, isUpdating, onUpdateAll, bulkResult 
   // State 3: Bulk update in progress
   if (isUpdating) {
     return (
-      <div className="plugin-store-update-banner" role="status" aria-live="polite">
+      <div className="st-message plugin-store-update-banner" role="status" aria-live="polite">
         <Loader2 size={16} className="spin" aria-hidden="true" />
         <span>{t('pluginStore.updatingAll')}</span>
       </div>
@@ -80,16 +81,13 @@ export function UpdateBanner({ updateCount, isUpdating, onUpdateAll, bulkResult 
 
   // State 2: Updates available
   return (
-    <div className="plugin-store-update-banner" role="status">
+    <div className="st-message plugin-store-update-banner" role="status">
       <span className="plugin-store-update-banner__count">
         {t('pluginStore.updatesAvailable', { count: String(updateCount) })}
       </span>
-      <button
-        className="plugin-store-update-banner__button"
-        onClick={onUpdateAll}
-      >
+      <Button variant="primary" size="sm" className="plugin-store-update-banner__button" onClick={onUpdateAll}>
         {t('pluginStore.updateAll')}
-      </button>
+      </Button>
     </div>
   )
 }

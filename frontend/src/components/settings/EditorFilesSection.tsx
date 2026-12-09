@@ -55,11 +55,12 @@ function AttachmentSettings({ storedPath, disabled, saving, onSave }: {
     <SettingSection
       title={t('settingsUi.misc_attachments')}
       description={t('settingsUi.misc_attachmentsDesc')}
+      collapsible
     >
       <SettingRow label={t('settingsUi.misc_location')} htmlFor="attachment-mode">
         <select
           id="attachment-mode"
-          className="settings-field-input"
+          className="st-select"
           value={mode}
           onChange={(e) => setMode(e.target.value as AttachmentMode)}
           disabled={disabled}
@@ -81,7 +82,7 @@ function AttachmentSettings({ storedPath, disabled, saving, onSave }: {
           <input
             id="attachment-name"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={disabled}
@@ -91,7 +92,7 @@ function AttachmentSettings({ storedPath, disabled, saving, onSave }: {
         </SettingRow>
       )}
 
-      <div className="settings-actions">
+      <div className="st-actions">
         <Button variant="primary" disabled={disabled || !changed} onClick={() => onSave(pendingPath)}>
           {saving ? t('settingsUi.misc_saving') : t('settingsUi.misc_save')}
         </Button>
@@ -158,9 +159,9 @@ export function EditorFilesSection() {
   const disabled = !canWrite || saving
 
   return (
-    <div className="editor-files-section">
+    <div className="appearance-section">
       {!canWrite && (
-        <p className="settings-field-hint">{t('settingsUi.misc_vaultSettingsHint')}</p>
+        <p className="st-message">{t('settingsUi.misc_vaultSettingsHint')}</p>
       )}
 
       <AttachmentSettings
@@ -171,7 +172,7 @@ export function EditorFilesSection() {
         onSave={(path) => void save({ attachmentFolderPath: path })}
       />
 
-      <SettingSection title={t('settingsUi.misc_editor')}>
+      <SettingSection title={t('settingsUi.misc_editor')} collapsible>
         <SettingRow label={t('settingsUi.misc_readableLength')} htmlFor="editor-readable" hint={t('settingsUi.misc_readableLengthHint')}>
           <input
             id="editor-readable"
@@ -202,7 +203,7 @@ export function EditorFilesSection() {
         <SettingRow label={t('settingsUi.misc_openNotesIn')} htmlFor="editor-view-mode" hint={t('settingsUi.misc_openNotesInHint')}>
           <select
             id="editor-view-mode"
-            className="settings-field-input"
+            className="st-select"
             value={defaultViewMode}
             disabled={disabled}
             onChange={(e) => void save({ defaultViewMode: e.target.value as AppConfigValues['defaultViewMode'] })}
@@ -214,7 +215,7 @@ export function EditorFilesSection() {
         <SettingRow label={t('settingsUi.misc_defaultEditMode')} htmlFor="editor-default-edit-mode" hint={t('settingsUi.misc_defaultEditModeHint')}>
           <select
             id="editor-default-edit-mode"
-            className="settings-field-input"
+            className="st-select"
             value={livePreview ? 'live-preview' : 'source'}
             disabled={disabled}
             onChange={(e) => void save({ livePreview: e.target.value === 'live-preview' })}
@@ -226,7 +227,7 @@ export function EditorFilesSection() {
         <SettingRow label={t('propertiesInDocument.label')} htmlFor="editor-properties-in-document" hint={t('propertiesInDocument.hint')}>
           <select
             id="editor-properties-in-document"
-            className="settings-field-input"
+            className="st-select"
             value={propertiesInDocument}
             disabled={disabled}
             onChange={(e) => void save({ propertiesInDocument: e.target.value as AppConfigValues['propertiesInDocument'] })}
@@ -248,7 +249,7 @@ export function EditorFilesSection() {
         <SettingRow label={t('editorSettings.spellcheckLanguage')} htmlFor="editor-spellcheck-language" hint={t('editorSettings.spellcheckLanguageHint')}>
           <select
             id="editor-spellcheck-language"
-            className="settings-field-input"
+            className="st-select"
             value={vaultSpellcheckLanguage(spellcheckLanguages) ?? ''}
             disabled={disabled}
             onChange={(e) => void save({ spellcheckLanguages: withVaultSpellcheckLanguage(spellcheckLanguages, isSpellcheckLanguage(e.target.value) ? e.target.value : null) })}
@@ -287,7 +288,7 @@ export function EditorFilesSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('settingsUi.misc_indentInput')}>
+      <SettingSection title={t('settingsUi.misc_indentInput')} collapsible defaultOpen={false}>
         <SettingRow label={t('editorSettings.smartIndentList')} htmlFor="editor-smart-indent-list" hint={t('editorSettings.smartIndentListHint')}>
           <input
             id="editor-smart-indent-list"
@@ -331,7 +332,7 @@ export function EditorFilesSection() {
             type="number"
             min={1}
             max={16}
-            className="settings-field-input"
+            className="st-input st-input--short"
             defaultValue={tabSize}
             disabled={disabled}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
@@ -380,11 +381,11 @@ export function EditorFilesSection() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('settingsUi.misc_newNotesDelete')}>
+      <SettingSection title={t('settingsUi.misc_newNotesDelete')} collapsible defaultOpen={false}>
         <SettingRow label={t('settingsUi.misc_newNoteIn')} htmlFor="files-new-location">
           <select
             id="files-new-location"
-            className="settings-field-input"
+            className="st-select"
             value={newFileLocation}
             disabled={disabled}
             onChange={(e) => void save({ newFileLocation: e.target.value as AppConfigValues['newFileLocation'] })}
@@ -400,7 +401,7 @@ export function EditorFilesSection() {
               key={newFileFolderPath}
               id="files-new-folder"
               type="text"
-              className="settings-field-input"
+              className="st-input"
               defaultValue={newFileFolderPath}
               disabled={disabled}
               autoComplete="off"

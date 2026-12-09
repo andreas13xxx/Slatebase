@@ -69,60 +69,60 @@ export function OAuthAppSettings<P extends string>({ idPrefix, providerLabels, a
   }
 
   return (
-    <div className="settings-subsection">
-      <p className="settings-field-hint">{t('oauthApp.intro')}</p>
-      <p className="settings-field-hint">{t('oauthApp.guideHint')}</p>
+    <div className="st-form">
+      <p className="st-field__hint">{t('oauthApp.intro')}</p>
+      <p className="st-field__hint">{t('oauthApp.guideHint')}</p>
 
-      {redirectUri === null && apps !== null && <p className="settings-error" role="status">{t('oauthApp.noRedirect')}</p>}
+      {redirectUri === null && apps !== null && <p className="st-message st-message--error" role="status">{t('oauthApp.noRedirect')}</p>}
       {redirectUri !== null && (
-        <div className="settings-field">
-          <label htmlFor={`${idPrefix}-redirect`} className="settings-field-label">{t('oauthApp.redirectUri')}</label>
-          <div className="settings-actions">
+        <div className="st-field">
+          <label htmlFor={`${idPrefix}-redirect`} className="st-field__label">{t('oauthApp.redirectUri')}</label>
+          <div className="st-actions">
             <input
               id={`${idPrefix}-redirect`}
               type="text"
               readOnly
-              className="settings-field-input"
+              className="st-input"
               value={redirectUri}
               onFocus={(e) => e.currentTarget.select()}
             />
             <Button size="sm" onClick={() => void copyRedirect()}>{t('oauthApp.copy')}</Button>
           </div>
-          <p className="settings-field-hint">{t('oauthApp.redirectHint')}</p>
+          <p className="st-field__hint">{t('oauthApp.redirectHint')}</p>
         </div>
       )}
 
-      {message && <p className={message.kind === 'ok' ? 'settings-success' : 'settings-error'} role={message.kind === 'ok' ? 'status' : 'alert'}>{message.text}</p>}
+      {message && <p className={message.kind === 'ok' ? 'st-message st-message--success' : 'st-message st-message--error'} role={message.kind === 'ok' ? 'status' : 'alert'}>{message.text}</p>}
 
       {(apps ?? []).map((app) => {
         const draft = drafts[app.provider]
         const label = providerLabels[app.provider]
         return (
-          <form key={app.provider} aria-label={t('oauthApp.formLabel', { provider: label })} onSubmit={(e) => void save(e, app)}>
-            <h4>{t('oauthApp.title', { provider: label })}</h4>
-            <div className="settings-field">
-              <label htmlFor={`${idPrefix}-${app.provider}-id`} className="settings-field-label">{t('oauthApp.clientId')}</label>
+          <form key={app.provider} className="st-form" aria-label={t('oauthApp.formLabel', { provider: label })} onSubmit={(e) => void save(e, app)}>
+            <p className="st-field__label">{t('oauthApp.title', { provider: label })}</p>
+            <div className="st-field">
+              <label htmlFor={`${idPrefix}-${app.provider}-id`} className="st-field__label">{t('oauthApp.clientId')}</label>
               <input
                 id={`${idPrefix}-${app.provider}-id`}
                 type="text"
                 autoComplete="off"
-                className="settings-field-input"
+                className="st-input"
                 value={draft?.clientId ?? app.clientId}
                 onChange={(e) => setDraft(app.provider, { clientId: e.target.value })}
               />
             </div>
-            <div className="settings-field">
-              <label htmlFor={`${idPrefix}-${app.provider}-secret`} className="settings-field-label">{t('oauthApp.clientSecret')}</label>
+            <div className="st-field">
+              <label htmlFor={`${idPrefix}-${app.provider}-secret`} className="st-field__label">{t('oauthApp.clientSecret')}</label>
               <PasswordInput
                 id={`${idPrefix}-${app.provider}-secret`}
                 autoComplete="off"
-                className="settings-field-input"
+                className="st-input"
                 value={draft?.clientSecret ?? ''}
                 onChange={(e) => setDraft(app.provider, { clientSecret: e.target.value })}
               />
-              <p className="settings-field-hint" role="status">{app.secretSet ? t('oauthApp.secretSet') : t('oauthApp.secretMissing')}</p>
+              <p className="st-field__hint" role="status">{app.secretSet ? t('oauthApp.secretSet') : t('oauthApp.secretMissing')}</p>
             </div>
-            <div className="settings-actions">
+            <div className="st-actions">
               <Button type="submit" variant="primary" disabled={saving !== null}>{t('oauthApp.save')}</Button>
             </div>
           </form>

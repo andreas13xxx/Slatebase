@@ -4,6 +4,7 @@ import { useAppContext, loadVaults } from '../../state'
 import { showToast } from '../ToastNotification'
 import { extractErrorMessage } from '../../utils/error'
 import type { IApiClient } from '../../api'
+import { SettingSection, Button } from './ui'
 
 /** Props for the WelcomeVaultSection component. */
 export interface WelcomeVaultSectionProps {
@@ -37,21 +38,12 @@ export function WelcomeVaultSection({ apiClient }: WelcomeVaultSectionProps) {
   }
 
   return (
-    <section className="profile-section" aria-labelledby="welcome-vault-section-heading">
-      <h3 id="welcome-vault-section-heading" className="profile-section-title">
-        {t('profile.createWelcomeVault')}
-      </h3>
-      <p className="welcome-vault-section__description">
-        {t('profile.createWelcomeVaultDescription')}
-      </p>
-      <button
-        type="button"
-        className="profile-submit"
-        onClick={handleCreateWelcomeVault}
-        disabled={loading}
-      >
-        {loading ? t('profile.creatingWelcomeVault') : t('profile.createWelcomeVault')}
-      </button>
-    </section>
+    <SettingSection title={t('profile.createWelcomeVault')} description={t('profile.createWelcomeVaultDescription')}>
+      <div className="st-actions">
+        <Button variant="primary" onClick={handleCreateWelcomeVault} disabled={loading}>
+          {loading ? t('profile.creatingWelcomeVault') : t('profile.createWelcomeVault')}
+        </Button>
+      </div>
+    </SettingSection>
   )
 }

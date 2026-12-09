@@ -22,6 +22,7 @@ import type { ISettingsRegistry, ISettingsSectionDef } from '../../state/setting
 import { SECTION_LABELS, CATEGORY_LABELS } from '../../state/settingsLabels'
 import { sectionContentMatches, findSectionHits } from '../../state/settingsSearchIndex'
 import { requestSettingsReveal } from '../../state/settingsSearchTarget'
+import { usePluginSettingsHits } from './usePluginSettingsHits'
 import './SettingsNavList.css'
 
 /** Props for the SettingsNavList component. */
@@ -124,6 +125,12 @@ export function SettingsNavList({ state, isAdmin, registry, dispatch, onNavSelec
     onNavSelect?.()
   }, [dispatch, onNavSelect])
 
+  const handlePluginHitClick = useCallback((category: SettingsCategory, pluginId: string, text: string) => {
+    dispatch({ type: 'NAVIGATE', payload: { category, section: 'plugins' } })
+    requestSettingsReveal('plugins', text, pluginId)
+    onNavSelect?.()
+  }, [dispatch, onNavSelect])
+
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
 
@@ -154,6 +161,7 @@ export function SettingsNavList({ state, isAdmin, registry, dispatch, onNavSelec
   // Build filtered sections grouped by category
   const categories = registry.getCategories(isAdmin)
   const query = state.searchQuery.trim().toLowerCase()
+  const pluginHits = usePluginSettingsHits(query)
 
   const groupedSections: Array<{ category: SettingsCategory; sections: ResolvedSection[] }> = []
 
@@ -163,7 +171,7 @@ export function SettingsNavList({ state, isAdmin, registry, dispatch, onNavSelec
 
     for (const def of sections) {
       const label = SECTION_LABELS[def.id]
-      if (query === '' || label.toLowerCase().includes(query) || sectionContentMatches(def.id, query)) {
+      if (query === '' || label.toLowerCase().includes(query) || sectionContentMatches(def.id, query) || (def.id === 'plugins' && pluginHits.length > 0)) {
         resolved.push({ def, label })
       }
     }
@@ -249,6 +257,24 @@ export function SettingsNavList({ state, isAdmin, registry, dispatch, onNavSelec
                             </button>
                           </li>
                         ))}
+                        {def.id === 'plugins' && pluginHits.flatMap((hit) => {
+                          const texts = hit.texts.length > 0 ? hit.texts : [hit.pluginName]
+                          return texts.map((text) => {
+                            const display = text === hit.pluginName ? hit.pluginName : `${hit.pluginName} › ${text}`
+                            return (
+                              <li key={`${hit.pluginId}::${text}`} role="presentation">
+                                <button
+                                  type="button"
+                                  className="settings-nav-list__hit-btn"
+                                  title={display}
+                                  onClick={() => { handlePluginHitClick(def.category, hit.pluginId, text === hit.pluginName ? '' : text) }}
+                                >
+                                  {display}
+                                </button>
+                              </li>
+                            )
+                          })
+                        })}
                       </ul>
                     )}
                   </li>

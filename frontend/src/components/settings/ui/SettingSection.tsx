@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import './SettingUI.css'
 
 export interface SettingSectionProps {
@@ -8,6 +9,10 @@ export interface SettingSectionProps {
   description?: string
   /** Visual variant — danger tints the border for destructive sections. */
   variant?: 'default' | 'danger'
+  /** Lets the user fold the card to its heading. Needs a `title`. Use it to keep long pages on one screen. */
+  collapsible?: boolean
+  /** Whether a collapsible card starts unfolded. Defaults to true. */
+  defaultOpen?: boolean
   children: ReactNode
   className?: string
 }
@@ -15,17 +20,37 @@ export interface SettingSectionProps {
 /**
  * SettingSection — the single card container used across all settings tabs.
  * Groups related controls under one bordered surface with consistent spacing.
+ * With `collapsible` the heading becomes a disclosure button that folds the body.
  */
-export function SettingSection({ title, description, variant = 'default', children, className }: SettingSectionProps) {
+export function SettingSection({ title, description, variant = 'default', collapsible = false, defaultOpen = true, children, className }: SettingSectionProps) {
+  const [open, setOpen] = useState(defaultOpen)
+  const bodyId = useId()
+  const foldable = collapsible && title !== undefined
   const classes = ['setting-section']
   if (variant === 'danger') classes.push('setting-section--danger')
+  if (foldable && !open) classes.push('setting-section--collapsed')
   if (className) classes.push(className)
 
   return (
     <section className={classes.join(' ')}>
-      {title !== undefined && <h3 className="setting-section__title">{title}</h3>}
-      {description !== undefined && <p className="setting-section__description">{description}</p>}
-      <div className="setting-section__body">{children}</div>
+      {title !== undefined && (
+        <h3 className="setting-section__title">
+          {foldable ? (
+            <button
+              type="button"
+              className="setting-section__toggle"
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={() => { setOpen((prev) => !prev) }}
+            >
+              {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+              {title}
+            </button>
+          ) : title}
+        </h3>
+      )}
+      {description !== undefined && (!foldable || open) && <p className="setting-section__description">{description}</p>}
+      <div id={bodyId} className="setting-section__body" hidden={foldable && !open}>{children}</div>
     </section>
   )
 }

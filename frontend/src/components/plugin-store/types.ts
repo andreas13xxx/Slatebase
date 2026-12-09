@@ -30,6 +30,10 @@ export interface PluginStoreDisplayEntry {
   repo: string
   /** Whether this plugin is installed in the current vault */
   isInstalled: boolean
+  /** Installed but switched off, so it can be activated from the store */
+  isInactive?: boolean
+  /** Activation is running */
+  isEnabling?: boolean
   /** Installed version if available */
   installedVersion?: string
   /** Latest available version (from update check) */

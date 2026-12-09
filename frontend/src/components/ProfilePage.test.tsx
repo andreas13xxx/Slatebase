@@ -8,6 +8,22 @@ import { initialAuthState } from '../state/authState'
 import type { IApiClient } from '../api'
 import type { PublicUserInfo } from '../state/authState'
 
+const PASSWORD_TITLE = 'Passwort \u00e4ndern'
+const DELETE_TITLE = 'Konto l\u00f6schen'
+
+/** Unfolds a collapsed card by its title (profile cards start folded). */
+async function unfold(user: ReturnType<typeof userEvent.setup>, title: string): Promise<void> {
+  const toggle = screen.getAllByRole('button', { name: title }).find((b) => b.getAttribute('aria-expanded') === 'false')
+  if (toggle) await user.click(toggle)
+}
+
+/** The submit button of a card, not the fold toggle that shares its title. */
+function submitButton(name: string): HTMLElement {
+  const found = screen.getAllByRole('button', { name }).find((b) => !b.hasAttribute('aria-expanded'))
+  if (!found) throw new Error(`No button "${name}"`)
+  return found
+}
+
 const mockProfile: PublicUserInfo = {
   userId: 'user-1',
   username: 'testuser',
@@ -133,6 +149,7 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, 'Avatar')
       const displayNameInput = screen.getByLabelText('Anzeigename')
       await user.clear(displayNameInput)
       await user.click(screen.getByRole('button', { name: 'Profil speichern' }))
@@ -152,6 +169,7 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, 'Avatar')
       const emailInput = screen.getByLabelText('E-Mail')
       await user.clear(emailInput)
       await user.type(emailInput, 'invalid-email')
@@ -172,6 +190,7 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, 'Avatar')
       const avatarInput = screen.getByLabelText('Avatar-URL')
       await user.clear(avatarInput)
       await user.type(avatarInput, 'ftp://example.com/avatar.png')
@@ -192,6 +211,7 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, 'Avatar')
       await user.clear(screen.getByLabelText('E-Mail'))
       await user.clear(screen.getByLabelText('Avatar-URL'))
       await user.click(screen.getByRole('button', { name: 'Profil speichern' }))
@@ -254,8 +274,9 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, PASSWORD_TITLE)
       await user.type(screen.getByLabelText('Neues Passwort'), 'newpass123')
-      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }))
+      await user.click(submitButton('Passwort ändern'))
 
       expect(screen.getByText('Aktuelles Passwort darf nicht leer sein.')).toBeInTheDocument()
       expect(apiClient.changePassword).not.toHaveBeenCalled()
@@ -272,9 +293,10 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, PASSWORD_TITLE)
       await user.type(screen.getByLabelText('Aktuelles Passwort'), 'oldpass123')
       await user.type(screen.getByLabelText('Neues Passwort'), 'short')
-      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }))
+      await user.click(submitButton('Passwort ändern'))
 
       expect(screen.getByText('Neues Passwort muss mindestens 8 Zeichen lang sein.')).toBeInTheDocument()
       expect(apiClient.changePassword).not.toHaveBeenCalled()
@@ -291,9 +313,10 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, PASSWORD_TITLE)
       await user.type(screen.getByLabelText('Aktuelles Passwort'), 'oldpass123')
       await user.type(screen.getByLabelText('Neues Passwort'), 'newpass123')
-      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }))
+      await user.click(submitButton('Passwort ändern'))
 
       await waitFor(() => {
         expect(screen.getByText('Passwort erfolgreich geändert.')).toBeInTheDocument()
@@ -316,9 +339,10 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, PASSWORD_TITLE)
       await user.type(screen.getByLabelText('Aktuelles Passwort'), 'wrongpass')
       await user.type(screen.getByLabelText('Neues Passwort'), 'newpass123')
-      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }))
+      await user.click(submitButton('Passwort ändern'))
 
       await waitFor(() => {
         expect(screen.getByText('Falsches Passwort')).toBeInTheDocument()
@@ -338,7 +362,8 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
-      await user.click(screen.getByRole('button', { name: 'Konto löschen' }))
+      await unfold(user, DELETE_TITLE)
+      await user.click(submitButton('Konto löschen'))
 
       expect(screen.getByText('Passwort zur Bestätigung darf nicht leer sein.')).toBeInTheDocument()
       expect(apiClient.deleteSelf).not.toHaveBeenCalled()
@@ -355,8 +380,9 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, DELETE_TITLE)
       await user.type(screen.getByLabelText('Passwort zur Bestätigung'), 'mypassword')
-      await user.click(screen.getByRole('button', { name: 'Konto löschen' }))
+      await user.click(submitButton('Konto löschen'))
 
       // First click shows confirmation
       expect(screen.getByText('Wirklich löschen — Klicken zur Bestätigung')).toBeInTheDocument()
@@ -386,9 +412,10 @@ describe('ProfilePage', () => {
       })
 
       const user = userEvent.setup()
+      await unfold(user, DELETE_TITLE)
       await user.type(screen.getByLabelText('Passwort zur Bestätigung'), 'mypassword')
       // First click for confirmation
-      await user.click(screen.getByRole('button', { name: 'Konto löschen' }))
+      await user.click(submitButton('Konto löschen'))
       // Second click to actually delete
       await user.click(screen.getByRole('button', { name: 'Konto endgültig löschen' }))
 

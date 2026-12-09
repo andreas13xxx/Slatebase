@@ -9,7 +9,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 0;
-  border-bottom: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .keychain-section__item:last-child {
@@ -20,14 +20,15 @@
   flex: 0 1 220px;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-monospace);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
 }
 
 .keychain-section__value {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .keychain-section__edit {
@@ -42,6 +43,13 @@
   flex: 1 1 200px;
 }
 
+/* The wrapper must track the input's max-width, or the show/hide toggle detaches from it. */
+.keychain-section .password-input:has(.st-input) {
+  max-width: 320px;
+}
+
 .keychain-section__empty {
-  color: var(--text-muted);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
 }

@@ -1,21 +1,23 @@
 import './PluginManagementPage.css'
-import { useState, useEffect, useCallback, useRef, useContext } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, useEffect, useCallback, useRef, useContext, type KeyboardEvent, type ReactNode } from 'react'
 import type { IApiClient, PluginInstallResult, PluginManifest, PluginRegistryData } from '../api'
 import { PluginUpload } from './PluginUpload'
 import { CompatibilityAnalyzer } from '../plugins/compat/compatibility-analyzer'
 import type { ApiCallClassification } from '../plugins/compat/compatibility-analyzer'
 import { PluginContext } from '../plugins/compat/plugin-context'
 import {
-  Plug, Settings, AlertTriangle, RefreshCw, ChevronDown, ChevronRight,
-  CheckCircle2, AlertCircle, HelpCircle, XCircle, X, Save, Trash2, Loader2,
+  Plug, Settings, AlertTriangle, RefreshCw, ChevronDown, ChevronRight, ChevronLeft,
+  CheckCircle2, AlertCircle, HelpCircle, XCircle, Save, Trash2, Loader2,
 } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { extractErrorMessage } from '../utils/error'
 import { useTranslation, translateNow } from '../i18n'
 import { PluginStoreBrowser } from './plugin-store'
 import { mountSettingTab, waitForElement } from '../plugins/compat/setting-tab-mount'
 import { useVaultPluginChanges } from '../hooks/useVaultPluginChanges'
+import { subscribeSettingsReveal, takePluginRevealRequest } from '../state/settingsSearchTarget'
+import { revealSettingText } from './settings/revealSettingText'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -237,6 +239,49 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadPlugins()
   }, [loadPlugins])
+
+  // A settings-search hit inside a plugin's own settings: open that plugin's dialog, then scroll to the text.
+  // The request may have been issued before this page mounted (the section loads lazily), hence the initial take.
+  const openSettingsRef = useRef(openSettings)
+  useEffect(() => {
+    openSettingsRef.current = openSettings
+  })
+  useEffect(() => {
+    let stopReveal: (() => void) | null = null
+    let disposed = false
+    const handle = (): void => {
+      const request = takePluginRevealRequest()
+      if (request === null) return
+      const name = pluginContextRef.current?.plugins.find((p) => p.pluginId === request.pluginId)?.manifest.name ?? request.pluginId
+      void (async () => {
+        await openSettingsRef.current(request.pluginId, name)
+        if (disposed || request.text === '') return
+        const host = await waitForElement(() => settingsContainerRef.current)
+        if (disposed || host === null) return
+        stopReveal?.()
+        stopReveal = revealSettingText(host, request.text)
+      })()
+    }
+    handle()
+    const unsubscribe = subscribeSettingsReveal(handle)
+    return () => {
+      disposed = true
+      unsubscribe()
+      stopReveal?.()
+    }
+  }, [])
+
+  // Leaving the section or closing the window while a plugin's settings are open must still call hide() on its tab.
+  const openSettingsPluginRef = useRef<string | null>(null)
+  useEffect(() => {
+    openSettingsPluginRef.current = settingsModal?.pluginId ?? null
+  }, [settingsModal])
+  useEffect(() => () => {
+    const id = openSettingsPluginRef.current
+    if (id === null) return
+    const tab = pluginContextRef.current?.settingTabRegistry.get(id)
+    if (tab) { try { tab.hide() } catch { /* ignore */ } }
+  }, [])
 
   // Check for available updates on mount (for badge on "Verfügbare Plugins" tab)
   useEffect(() => {
@@ -654,427 +699,403 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     onActivate: activateInstalled,
   }
 
+  // Store cards offer "Aktivieren" for installed plugins that are switched off; it is the installed list's own toggle.
+  const inactivePluginIds = new Set(plugins.filter((p) => p.status === 'inactive').map((p) => p.pluginId))
+  const storeProps = {
+    inactivePluginIds,
+    onEnablePlugin: handleToggle,
+  }
+
   const importTab = activeTab === 'import'
     ? <PluginUploadSection apiClient={apiClient} vaultId={vaultId} onPluginInstalled={() => void loadPlugins()} {...activationProps} />
     : null
 
-  // Tab bar component (reused across states)
+  const tabDefs: Array<{ id: PluginTab; label: string; badge: number }> = [
+    { id: 'installed', label: t('pluginStore.tabInstalled'), badge: 0 },
+    { id: 'available', label: t('pluginStore.tabAvailable'), badge: updateCount },
+    { id: 'import', label: t('pluginStore.tabImport'), badge: 0 },
+  ]
+
+  // WAI-ARIA tabs: arrow keys / Home / End move between the tabs (the active tab lives in this component's state).
+  function handleTabKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
+    const index = tabDefs.findIndex((tab) => tab.id === activeTab)
+    let next = -1
+    if (e.key === 'ArrowRight') next = (index + 1) % tabDefs.length
+    else if (e.key === 'ArrowLeft') next = (index - 1 + tabDefs.length) % tabDefs.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = tabDefs.length - 1
+    const target = tabDefs[next]
+    if (!target) return
+    e.preventDefault()
+    setActiveTab(target.id)
+    e.currentTarget.querySelector<HTMLElement>(`[data-tab-id="${target.id}"]`)?.focus()
+  }
+
+  // Styled like SettingTabs (same classes), but the active tab stays in this component: the loading, error and empty
+  // states below branch on it.
   const tabBar = (
-    <div className="plugin-management-tabs">
-      <button
-        className={`plugin-management-tab ${activeTab === 'installed' ? 'plugin-management-tab--active' : ''}`}
-        onClick={() => setActiveTab('installed')}
-      >
-        {t('pluginStore.tabInstalled')}
-      </button>
-      <button
-        className={`plugin-management-tab ${activeTab === 'available' ? 'plugin-management-tab--active' : ''}`}
-        onClick={() => setActiveTab('available')}
-      >
-        {t('pluginStore.tabAvailable')}{updateCount > 0 && <span className="plugin-management-tab__badge">{updateCount}</span>}
-      </button>
-      <button
-        className={`plugin-management-tab ${activeTab === 'import' ? 'plugin-management-tab--active' : ''}`}
-        onClick={() => setActiveTab('import')}
-      >
-        {t('pluginStore.tabImport')}
-      </button>
+    <div className="setting-tabs__list" role="tablist" aria-label={t('commonUi.c_pm_plugins')} onKeyDown={handleTabKeyDown}>
+      {tabDefs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          id={`plugin-management-tab-${tab.id}`}
+          data-tab-id={tab.id}
+          aria-selected={activeTab === tab.id}
+          aria-controls="plugin-management-panel"
+          tabIndex={activeTab === tab.id ? 0 : -1}
+          className="setting-tabs__tab"
+          onClick={() => setActiveTab(tab.id)}
+        >
+          {tab.label}
+          {tab.badge > 0 && <span className="plugin-management-tab__badge">{tab.badge}</span>}
+        </button>
+      ))}
     </div>
   )
 
-  // Loading state
-  if (loading) {
+  // A plugin's settings replace the list inside the settings window instead of opening a second window.
+  if (settingsModal) {
+    const hasNativeTab = pluginContext?.settingTabRegistry.has(settingsModal.pluginId) === true
+    const closeSettings = (): void => {
+      const tab = pluginContext?.settingTabRegistry.get(settingsModal.pluginId)
+      if (tab) { try { tab.hide() } catch { /* ignore */ } }
+      setSettingsModal(null)
+    }
     return (
-      <div className="plugin-management-page">
-        <div className="plugin-management-header">
-          <h1 className="plugin-management-title">
-            <Plug size={20} />
+      <div className="appearance-section plugin-management-page plugin-settings-inline">
+        <div className="plugin-settings-inline-header">
+          <Button variant="secondary" size="sm" onClick={closeSettings}>
+            <ChevronLeft size={14} aria-hidden="true" />
             {t('commonUi.c_pm_plugins')}
-          </h1>
+          </Button>
+          <h2 className="plugin-settings-modal-title">
+            <Settings size={16} aria-hidden="true" />
+            Einstellungen: {settingsModal.pluginName}
+          </h2>
         </div>
-        {tabBar}
-        {activeTab === 'installed' ? (
-          <div className="plugin-management-loading" role="status" aria-live="polite">
-            <span className="plugin-management-spinner" aria-hidden="true" />
-            <span>{t('commonUi.c_pm_pluginsLoading')}</span>
-          </div>
-        ) : (
-          importTab ?? <PluginStoreBrowser vaultId={vaultId} apiClient={apiClient} onPluginInstalled={() => void loadPlugins()} {...activationProps} />
-        )}
-      </div>
-    )
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="plugin-management-page">
-        <div className="plugin-management-header">
-          <h1 className="plugin-management-title">
-            <Plug size={20} />
-            {t('commonUi.c_pm_plugins')}
-          </h1>
-        </div>
-        {tabBar}
-        {activeTab === 'installed' ? (
-          <div className="plugin-management-error" role="alert">
-            <AlertTriangle size={16} />
-            <span>{error}</span>
-            <button
-              className="plugin-management-btn plugin-management-btn--small"
-              onClick={() => void loadPlugins()}
-            >
-              <RefreshCw size={12} />
-              {t('commonUi.c_pm_retry')}
-            </button>
-          </div>
-        ) : (
-          importTab ?? <PluginStoreBrowser vaultId={vaultId} apiClient={apiClient} onPluginInstalled={() => void loadPlugins()} {...activationProps} />
-        )}
-      </div>
-    )
-  }
-
-  // Empty state
-  if (plugins.length === 0) {
-    return (
-      <div className="plugin-management-page">
-        <div className="plugin-management-header">
-          <h1 className="plugin-management-title">
-            <Plug size={20} />
-            {t('commonUi.c_pm_plugins')}
-          </h1>
-        </div>
-        {tabBar}
-        {activeTab === 'installed' ? (
-          <>
-            <div className="plugin-management-empty">
-              <Plug size={32} className="plugin-management-empty-icon" />
-              <p className="plugin-management-empty-title">{t('commonUi.c_pm_noPlugins')}</p>
-              <p className="plugin-management-empty-text">
-                {t('commonUi.c_pm_noPluginsHint')}
-              </p>
+        <div className="plugin-settings-inline-body">
+          {settingsLoading ? (
+            <div className="plugin-settings-loading" role="status" aria-live="polite">
+              <span className="plugin-management-spinner" aria-hidden="true" />
+              <span>{t('commonUi.c_pm_settingsLoading')}</span>
             </div>
-          </>
-        ) : (
-          importTab ?? <PluginStoreBrowser vaultId={vaultId} apiClient={apiClient} onPluginInstalled={() => void loadPlugins()} {...activationProps} />
-        )}
-      </div>
-    )
-  }
-
-  // Plugin list
-  return (
-    <div className="plugin-management-page">
-      <div className="plugin-management-header">
-        <h1 className="plugin-management-title">
-          <Plug size={20} />
-          {t('commonUi.c_pm_plugins')}
-        </h1>
-        <span className="plugin-management-count">{plugins.length} installiert</span>
-      </div>
-
-      {tabBar}
-
-      {activeTab === 'installed' ? (
-        <>
-          <p className="plugin-management-keychain-hint">
-            {t('commonUi.c_pm_keychainHint')}
-          </p>
-          <div className="plugin-management-update-actions">
-            <button
-              className="plugin-management-check-updates-button"
-              onClick={() => void handleCheckUpdates()}
-              disabled={checkingUpdates}
-            >
-              {checkingUpdates && <Loader2 size={14} className="plugin-spinning" />}
-              {t('pluginStore.checkUpdates')}
-            </button>
-            {updateInfo.size > 0 && !checkingUpdates && (
-              <>
-                <span className="plugin-management-update-summary">
-                  {updateCount} {t('pluginStore.updatesAvailable').replace('{count}', '')}
-                </span>
-                <button
-                  className="plugin-management-update-all-button"
-                  onClick={() => void handleUpdateAllInstalled()}
-                  disabled={isUpdatingAll}
-                >
-                  {isUpdatingAll && <Loader2 size={14} className="plugin-spinning" />}
-                  {t('pluginStore.updateAll')}
-                </button>
-              </>
-            )}
-            {updateInfo.size === 0 && !checkingUpdates && hasCheckedUpdates && updateCount === 0 && plugins.length > 0 && (
-              <span className="plugin-management-all-up-to-date">
-                <CheckCircle2 size={13} />
-                {t('pluginStore.allUpToDate')}
-              </span>
-            )}
-          </div>
-
-      <div className="plugin-management-list">
-        {plugins.map((plugin) => (
-          <div
-            key={plugin.pluginId}
-            className={`plugin-card plugin-card--${plugin.status}`}
-          >
-            {/* Plugin header row */}
-            <div className="plugin-card-header">
-              <div className="plugin-card-info">
-                <div className="plugin-card-name-row">
-                  <span className="plugin-card-name">{plugin.name}</span>
-                  <span className="plugin-card-version">v{plugin.version}</span>
-                  {updateInfo.has(plugin.pluginId) && (
-                    <span className="plugin-management-update-hint">
-                      {plugin.version} → {updateInfo.get(plugin.pluginId)!.latestVersion}
-                    </span>
-                  )}
-                  <span className={`plugin-card-status plugin-card-status--${plugin.status}`}>
-                    {getStatusLabel(plugin.status)}
-                  </span>
-                </div>
-                <div className="plugin-card-meta">
-                  <span className="plugin-card-author">{plugin.author}</span>
-                  <span className="plugin-card-compat">
-                    {getCompatibilityIcon(plugin.compatibilityLevel)}
-                    {getCompatibilityLabel(plugin.compatibilityLevel)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="plugin-card-actions">
-                {updateInfo.has(plugin.pluginId) && (
-                  <button
-                    className="plugin-card-btn plugin-card-btn--update"
-                    onClick={() => void handleUpdatePlugin(plugin.pluginId)}
-                    disabled={updatingPlugins.has(plugin.pluginId)}
-                    title={t('pluginStore.update')}
-                    aria-label={`${plugin.name} aktualisieren`}
-                  >
-                    {updatingPlugins.has(plugin.pluginId) ? <Loader2 size={14} className="plugin-spinning" /> : <RefreshCw size={14} />}
-                    {t('pluginStore.update')}
-                  </button>
-                )}
-                {/* The registry is read at render as well: a tab registered after the analysis (activation, reload)
-                    shows its button on the next render without re-running the load. */}
-                {(plugin.hasSettings || pluginContext?.settingTabRegistry.has(plugin.pluginId) === true) && plugin.status === 'active' && (
-                  <button
-                    className="plugin-card-btn plugin-card-btn--settings"
-                    title={t('commonUi.c_pm_settings')}
-                    aria-label={t('commonUi.c_pm_settingsFor', { name: plugin.name })}
-                    onClick={() => void openSettings(plugin.pluginId, plugin.name)}
-                  >
-                    <Settings size={14} />
-                  </button>
-                )}
-                <button
-                  className="plugin-card-btn plugin-card-btn--delete"
-                  title={t('commonUi.c_pm_uninstall')}
-                  aria-label={`${plugin.name} deinstallieren`}
-                  onClick={() => setDeleteConfirm({ pluginId: plugin.pluginId, pluginName: plugin.name })}
-                  disabled={deletingPlugins.has(plugin.pluginId)}
-                >
-                  <Trash2 size={14} />
-                </button>
-                <label className="plugin-card-toggle" aria-label={`${plugin.name} ${plugin.status === 'active' ? 'deaktivieren' : 'aktivieren'}`}>
-                  <input
-                    type="checkbox"
-                    checked={plugin.status === 'active'}
-                    disabled={togglingPlugins.has(plugin.pluginId)}
-                    onChange={() => void handleToggle(plugin.pluginId)}
-                  />
-                  <span className="plugin-card-toggle-slider" />
+          ) : hasNativeTab ? (
+            /* Native plugin settings tab UI: drawn by the plugin itself */
+            <div ref={settingsContainerRef} className="plugin-settings-native" data-plugin-id={settingsModal.pluginId} />
+          ) : (
+            /* Fallback: JSON editor */
+            <SettingSection>
+              <div className="st-field">
+                <label className="st-field__label" htmlFor="plugin-settings-editor">
+                  Plugin-Daten (JSON):
                 </label>
+                <textarea
+                  id="plugin-settings-editor"
+                  className="st-textarea st-textarea--mono"
+                  value={settingsJson}
+                  onChange={(e) => setSettingsJson(e.target.value)}
+                  spellCheck={false}
+                  rows={16}
+                />
               </div>
+            </SettingSection>
+          )}
+          {settingsError && (
+            <div className="st-message st-message--error plugin-settings-error" role="alert">
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>{settingsError}</span>
             </div>
-
-            {/* Description */}
-            {plugin.description && (
-              <p className="plugin-card-description">
-                {plugin.description.length > 200
-                  ? `${plugin.description.slice(0, 200)}…`
-                  : plugin.description
-                }
-              </p>
-            )}
-
-            {/* Error display */}
-            {plugin.status === 'error' && plugin.error && (
-              <div className="plugin-card-error">
-                <AlertTriangle size={13} />
-                <span className="plugin-card-error-message">{plugin.error}</span>
-                <button
-                  className="plugin-card-btn plugin-card-btn--reload"
-                  onClick={() => void handleReload(plugin.pluginId)}
-                  disabled={reloadingPlugins.has(plugin.pluginId)}
-                  title={t('commonUi.c_pm_reload')}
-                >
-                  <RefreshCw size={12} className={reloadingPlugins.has(plugin.pluginId) ? 'plugin-spinning' : ''} />
-                  {t('commonUi.c_pm_reload')}
-                </button>
-              </div>
-            )}
-
-            {/* Eval usage warning indicator */}
-            {plugin.hasEvalUsage && plugin.status !== 'error' && (
-              <div className="plugin-card-eval-warning">
-                <AlertTriangle size={13} />
-                <span>{t('pluginStore.evalWarningTitle')}: {t('pluginStore.evalWarningMessage')}</span>
-              </div>
-            )}
-
-            {/* Expandable compatibility details */}
-            <button
-              className="plugin-card-expand-btn"
-              onClick={() => setExpandedPlugin(expandedPlugin === plugin.pluginId ? null : plugin.pluginId)}
-              aria-expanded={expandedPlugin === plugin.pluginId}
+          )}
+        </div>
+        {!hasNativeTab && (
+          <div className="st-actions plugin-settings-inline-footer">
+            <Button variant="secondary" onClick={closeSettings}>
+              {t('commonUi.c_pm_cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void saveSettings()}
+              disabled={settingsSaving || settingsLoading}
             >
-              {expandedPlugin === plugin.pluginId
-                ? <ChevronDown size={12} />
-                : <ChevronRight size={12} />
-              }
-              {t('commonUi.c_pm_compatDetails')}
-            </button>
-
-            {expandedPlugin === plugin.pluginId && (
-              <div className="plugin-card-details">
-                <div className="plugin-card-detail-row">
-                  <span className="plugin-card-detail-label">{t('commonUi.c_pm_compat')}</span>
-                  <span className="plugin-card-detail-value">
-                    {getCompatibilityIcon(plugin.compatibilityLevel)}
-                    {getCompatibilityLabel(plugin.compatibilityLevel)}
-                  </span>
-                </div>
-
-                {/* Compatibility reasons */}
-                {plugin.compatibilityReasons.length > 0 && (
-                  <div className="plugin-card-detail-reasons">
-                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_reason')}</span>
-                    <ul className="plugin-card-reasons-list">
-                      {plugin.compatibilityReasons.map((reason, idx) => (
-                        <li key={idx} className="plugin-card-reasons-item">{reason}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Detected API calls */}
-                {plugin.compatibilityApiCalls.length > 0 && (
-                  <div className="plugin-card-detail-apicalls">
-                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_apiCalls')}</span>
-                    <div className="plugin-card-apicalls-grid">
-                      {plugin.compatibilityApiCalls.map((call) => (
-                        <div key={call.method} className={`plugin-card-apicall plugin-card-apicall--${call.classification}`}>
-                          <code className="plugin-card-apicall-method">{call.method}</code>
-                          <span className={`plugin-card-apicall-badge plugin-card-apicall-badge--${call.classification}`}>
-                            {call.classification === 'supported' && 'unterstützt'}
-                            {call.classification === 'partial' && 'teilweise'}
-                            {call.classification === 'unsupported' && 'nicht unterstützt'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="plugin-card-detail-row">
-                  <span className="plugin-card-detail-label">{t('commonUi.c_pm_pluginId')}</span>
-                  <span className="plugin-card-detail-value plugin-card-detail-value--mono">{plugin.pluginId}</span>
-                </div>
-                <div className="plugin-card-detail-row">
-                  <span className="plugin-card-detail-label">{t('commonUi.c_pm_version')}</span>
-                  <span className="plugin-card-detail-value">{plugin.version}</span>
-                </div>
-                {plugin.author && (
-                  <div className="plugin-card-detail-row">
-                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_author')}</span>
-                    <span className="plugin-card-detail-value">{plugin.author}</span>
-                  </div>
-                )}
-              </div>
-            )}
+              <Save size={13} aria-hidden="true" />
+              {settingsSaving ? t('commonUi.c_pm_saving') : t('commonUi.c_pm_save')}
+            </Button>
           </div>
-        ))}
+        )}
+      </div>
+    )
+  }
+
+  const storeBrowser = (
+    <PluginStoreBrowser vaultId={vaultId} apiClient={apiClient} onPluginInstalled={() => void loadPlugins()} {...activationProps} {...storeProps} />
+  )
+
+  let panel: ReactNode
+  if (activeTab !== 'installed') {
+    panel = importTab ?? storeBrowser
+  } else if (loading) {
+    panel = (
+      <SettingSection>
+        <div className="plugin-management-loading" role="status" aria-live="polite">
+          <span className="plugin-management-spinner" aria-hidden="true" />
+          <span>{t('commonUi.c_pm_pluginsLoading')}</span>
+        </div>
+      </SettingSection>
+    )
+  } else if (error) {
+    panel = (
+      <div className="st-message st-message--error plugin-management-error" role="alert">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{error}</span>
+        <Button size="sm" onClick={() => void loadPlugins()}>
+          <RefreshCw size={12} aria-hidden="true" />
+          {t('commonUi.c_pm_retry')}
+        </Button>
+      </div>
+    )
+  } else if (plugins.length === 0) {
+    panel = (
+      <SettingSection>
+        <div className="plugin-management-empty">
+          <Plug size={32} className="plugin-management-empty-icon" aria-hidden="true" />
+          <p className="plugin-management-empty-title">{t('commonUi.c_pm_noPlugins')}</p>
+          <p className="plugin-management-empty-text">
+            {t('commonUi.c_pm_noPluginsHint')}
+          </p>
+        </div>
+      </SettingSection>
+    )
+  } else {
+    panel = (
+      <SettingSection>
+        <p className="setting-row__hint plugin-management-count">{plugins.length} installiert</p>
+        <p className="setting-row__hint">
+          {t('commonUi.c_pm_keychainHint')}
+        </p>
+        <div className="st-actions plugin-management-update-actions">
+          <Button size="sm" onClick={() => void handleCheckUpdates()} disabled={checkingUpdates}>
+            {checkingUpdates && <Loader2 size={14} className="plugin-spinning" aria-hidden="true" />}
+            {t('pluginStore.checkUpdates')}
+          </Button>
+          {updateInfo.size > 0 && !checkingUpdates && (
+            <>
+              <span className="plugin-management-update-summary">
+                {updateCount} {t('pluginStore.updatesAvailable').replace('{count}', '')}
+              </span>
+              <Button variant="primary" size="sm" onClick={() => void handleUpdateAllInstalled()} disabled={isUpdatingAll}>
+                {isUpdatingAll && <Loader2 size={14} className="plugin-spinning" aria-hidden="true" />}
+                {t('pluginStore.updateAll')}
+              </Button>
+            </>
+          )}
+          {updateInfo.size === 0 && !checkingUpdates && hasCheckedUpdates && updateCount === 0 && plugins.length > 0 && (
+            <span className="plugin-management-all-up-to-date">
+              <CheckCircle2 size={13} aria-hidden="true" />
+              {t('pluginStore.allUpToDate')}
+            </span>
+          )}
+        </div>
+
+        <ul className="plugin-management-list">
+          {plugins.map((plugin) => (
+            <li key={plugin.pluginId} className={`plugin-card plugin-card--${plugin.status}`}>
+              <div className="plugin-card-header">
+                <div className="plugin-card-info">
+                  <div className="plugin-card-name-row">
+                    <span className="plugin-card-name">{plugin.name}</span>
+                    <span className="plugin-card-version">v{plugin.version}</span>
+                    {updateInfo.has(plugin.pluginId) && (
+                      <span className="plugin-management-update-hint">
+                        {plugin.version} → {updateInfo.get(plugin.pluginId)!.latestVersion}
+                      </span>
+                    )}
+                    <span className={`plugin-card-status plugin-card-status--${plugin.status}`}>
+                      {getStatusLabel(plugin.status)}
+                    </span>
+                  </div>
+                  {plugin.description && (
+                    <p className="plugin-card-description">
+                      {plugin.description.length > 200
+                        ? `${plugin.description.slice(0, 200)}…`
+                        : plugin.description
+                      }
+                    </p>
+                  )}
+                </div>
+
+                <div className="plugin-card-actions">
+                  {updateInfo.has(plugin.pluginId) && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="plugin-card-btn--update"
+                      onClick={() => void handleUpdatePlugin(plugin.pluginId)}
+                      disabled={updatingPlugins.has(plugin.pluginId)}
+                      title={t('pluginStore.update')}
+                      aria-label={`${plugin.name} aktualisieren`}
+                    >
+                      {updatingPlugins.has(plugin.pluginId) ? <Loader2 size={14} className="plugin-spinning" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+                      {t('pluginStore.update')}
+                    </Button>
+                  )}
+                  {/* The registry is read at render as well: a tab registered after the analysis (activation, reload)
+                      shows its button on the next render without re-running the load. */}
+                  {(plugin.hasSettings || pluginContext?.settingTabRegistry.has(plugin.pluginId) === true) && plugin.status === 'active' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="plugin-card-btn--settings"
+                      title={t('commonUi.c_pm_settings')}
+                      aria-label={t('commonUi.c_pm_settingsFor', { name: plugin.name })}
+                      onClick={() => void openSettings(plugin.pluginId, plugin.name)}
+                    >
+                      <Settings size={14} aria-hidden="true" />
+                    </Button>
+                  )}
+                  {plugin.status !== 'inactive' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="plugin-card-btn--reload"
+                      title={t('commonUi.c_pm_reload')}
+                      aria-label={`${plugin.name}: ${t('commonUi.c_pm_reload')}`}
+                      onClick={() => void handleReload(plugin.pluginId)}
+                      disabled={reloadingPlugins.has(plugin.pluginId)}
+                    >
+                      <RefreshCw size={14} className={reloadingPlugins.has(plugin.pluginId) ? 'plugin-spinning' : ''} aria-hidden="true" />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="plugin-card-btn--delete"
+                    title={t('commonUi.c_pm_uninstall')}
+                    aria-label={`${plugin.name} deinstallieren`}
+                    onClick={() => setDeleteConfirm({ pluginId: plugin.pluginId, pluginName: plugin.name })}
+                    disabled={deletingPlugins.has(plugin.pluginId)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </Button>
+                  <label className="plugin-card-toggle" aria-label={`${plugin.name} ${plugin.status === 'active' ? 'deaktivieren' : 'aktivieren'}`}>
+                    <input
+                      type="checkbox"
+                      checked={plugin.status === 'active'}
+                      disabled={togglingPlugins.has(plugin.pluginId)}
+                      onChange={() => void handleToggle(plugin.pluginId)}
+                    />
+                    <span className="plugin-card-toggle-slider" />
+                  </label>
+                </div>
+              </div>
+
+              {plugin.status === 'error' && plugin.error && (
+                <div className="st-message st-message--error plugin-card-error" role="alert">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span className="plugin-card-error-message">{plugin.error}</span>
+                </div>
+              )}
+
+              {/* Eval usage warning indicator */}
+              {plugin.hasEvalUsage && plugin.status !== 'error' && (
+                <div className="st-message plugin-card-eval-warning">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span>{t('pluginStore.evalWarningTitle')}: {t('pluginStore.evalWarningMessage')}</span>
+                </div>
+              )}
+
+              {/* Details stay folded: compatibility, detected API calls, ids */}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="plugin-card-expand-btn"
+                onClick={() => setExpandedPlugin(expandedPlugin === plugin.pluginId ? null : plugin.pluginId)}
+                aria-expanded={expandedPlugin === plugin.pluginId}
+              >
+                {expandedPlugin === plugin.pluginId
+                  ? <ChevronDown size={12} aria-hidden="true" />
+                  : <ChevronRight size={12} aria-hidden="true" />
+                }
+                {t('commonUi.c_pm_compatDetails')}
+              </Button>
+
+              {expandedPlugin === plugin.pluginId && (
+                <div className="plugin-card-details">
+                  <div className="plugin-card-detail-row">
+                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_compat')}</span>
+                    <span className="plugin-card-detail-value">
+                      {getCompatibilityIcon(plugin.compatibilityLevel)}
+                      {getCompatibilityLabel(plugin.compatibilityLevel)}
+                    </span>
+                  </div>
+
+                  {plugin.compatibilityReasons.length > 0 && (
+                    <div className="plugin-card-detail-reasons">
+                      <span className="plugin-card-detail-label">{t('commonUi.c_pm_reason')}</span>
+                      <ul className="plugin-card-reasons-list">
+                        {plugin.compatibilityReasons.map((reason, idx) => (
+                          <li key={idx} className="plugin-card-reasons-item">{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {plugin.compatibilityApiCalls.length > 0 && (
+                    <div className="plugin-card-detail-apicalls">
+                      <span className="plugin-card-detail-label">{t('commonUi.c_pm_apiCalls')}</span>
+                      <div className="plugin-card-apicalls-grid">
+                        {plugin.compatibilityApiCalls.map((call) => (
+                          <div key={call.method} className={`plugin-card-apicall plugin-card-apicall--${call.classification}`}>
+                            <code className="plugin-card-apicall-method">{call.method}</code>
+                            <span className={`plugin-card-apicall-badge plugin-card-apicall-badge--${call.classification}`}>
+                              {call.classification === 'supported' && 'unterstützt'}
+                              {call.classification === 'partial' && 'teilweise'}
+                              {call.classification === 'unsupported' && 'nicht unterstützt'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="plugin-card-detail-row">
+                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_pluginId')}</span>
+                    <span className="plugin-card-detail-value plugin-card-detail-value--mono">{plugin.pluginId}</span>
+                  </div>
+                  <div className="plugin-card-detail-row">
+                    <span className="plugin-card-detail-label">{t('commonUi.c_pm_version')}</span>
+                    <span className="plugin-card-detail-value">{plugin.version}</span>
+                  </div>
+                  {plugin.author && (
+                    <div className="plugin-card-detail-row">
+                      <span className="plugin-card-detail-label">{t('commonUi.c_pm_author')}</span>
+                      <span className="plugin-card-detail-value">{plugin.author}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </SettingSection>
+    )
+  }
+
+  return (
+    <div className="appearance-section plugin-management-page">
+      <SettingsPageHeading>{t('commonUi.c_pm_plugins')}</SettingsPageHeading>
+      {tabBar}
+      <div
+        id="plugin-management-panel"
+        role="tabpanel"
+        aria-labelledby={`plugin-management-tab-${activeTab}`}
+        className="plugin-management-panel"
+      >
+        {panel}
       </div>
 
-      {/* Settings modal */}
-      {settingsModal && createPortal(
-        <div className="plugin-settings-overlay" onClick={() => setSettingsModal(null)}>
-          <div className="plugin-settings-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="plugin-settings-modal-header">
-              <h2 className="plugin-settings-modal-title">
-                <Settings size={16} />
-                Einstellungen: {settingsModal.pluginName}
-              </h2>
-              <button
-                className="plugin-settings-modal-close"
-                onClick={() => setSettingsModal(null)}
-                aria-label={t('commonUi.c_pm_close')}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="plugin-settings-modal-body">
-              {settingsLoading ? (
-                <div className="plugin-settings-loading">
-                  <span className="plugin-management-spinner" aria-hidden="true" />
-                  <span>{t('commonUi.c_pm_settingsLoading')}</span>
-                </div>
-              ) : pluginContext?.settingTabRegistry.has(settingsModal.pluginId) ? (
-                /* Native plugin settings tab UI */
-                <div ref={settingsContainerRef} className="plugin-settings-native" data-plugin-id={settingsModal.pluginId} />
-              ) : (
-                /* Fallback: JSON editor */
-                <>
-                  <label className="plugin-settings-label" htmlFor="plugin-settings-editor">
-                    Plugin-Daten (JSON):
-                  </label>
-                  <textarea
-                    id="plugin-settings-editor"
-                    className="plugin-settings-textarea"
-                    value={settingsJson}
-                    onChange={(e) => setSettingsJson(e.target.value)}
-                    spellCheck={false}
-                    rows={16}
-                  />
-                </>
-              )}
-              {settingsError && (
-                <div className="plugin-settings-error" role="alert">
-                  <AlertTriangle size={13} />
-                  <span>{settingsError}</span>
-                </div>
-              )}
-            </div>
-            <div className="plugin-settings-modal-footer">
-              <button
-                className="plugin-management-btn plugin-management-btn--secondary"
-                onClick={() => {
-                  // Call hide() on the setting tab if it exists
-                  const tab = pluginContext?.settingTabRegistry.get(settingsModal.pluginId)
-                  if (tab) { try { tab.hide() } catch { /* ignore */ } }
-                  setSettingsModal(null)
-                }}
-              >
-                {pluginContext?.settingTabRegistry.has(settingsModal.pluginId) ? t('commonUi.c_pm_close') : t('commonUi.c_pm_cancel')}
-              </button>
-              {!pluginContext?.settingTabRegistry.has(settingsModal.pluginId) && (
-                <button
-                  className="plugin-management-btn plugin-management-btn--primary"
-                  onClick={() => void saveSettings()}
-                  disabled={settingsSaving || settingsLoading}
-                >
-                  <Save size={13} />
-                  {settingsSaving ? t('commonUi.c_pm_saving') : t('commonUi.c_pm_save')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-      {/* Delete confirmation modal */}
+      {/* Both dialogs live outside the tab panel: the eval warning can also come from the store's "Aktivieren" button. */}
       <ConfirmModal
         open={deleteConfirm !== null}
         title={t('commonUi.c_pm_uninstallTitle')}
@@ -1084,7 +1105,6 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
         onConfirm={() => { if (deleteConfirm) void handleDelete(deleteConfirm.pluginId) }}
         onCancel={() => setDeleteConfirm(null)}
       />
-      {/* Eval usage warning modal */}
       <ConfirmModal
         open={evalWarningConfirm !== null}
         title={t('pluginStore.evalWarningTitle')}
@@ -1095,10 +1115,6 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
         onConfirm={handleEvalWarningConfirm}
         onCancel={() => setEvalWarningConfirm(null)}
       />
-        </>
-      ) : (
-        importTab ?? <PluginStoreBrowser vaultId={vaultId} apiClient={apiClient} onPluginInstalled={() => void loadPlugins()} {...activationProps} />
-      )}
     </div>
   )
 }

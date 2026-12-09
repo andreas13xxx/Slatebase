@@ -7,7 +7,7 @@ import { useTranslation } from '../i18n'
 import { extractErrorMessage } from '../utils/error'
 import { usePaginatedResource } from '../hooks/usePaginatedResource'
 import { ConfirmModal } from './ConfirmModal'
-import { SettingSection, Button } from './settings/ui'
+import { SettingSection, Button, SettingsPageHeading } from './settings/ui'
 import { PasswordInput } from './PasswordInput'
 import { createAccountApi } from '../account/accountApi'
 import '../account/account.css'
@@ -281,33 +281,34 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
   // ─── Render ──────────────────────────────────────────────────────────────
 
   return (
-    <div className="admin-users-page">
-      <h1 className="admin-users-title">{t('admin.users.title')}</h1>
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('admin.users.title')}</SettingsPageHeading>
 
       {/* Action feedback */}
       {actionError && (
-        <div className="admin-users-message admin-users-message--error" role="alert">
+        <div className="st-message st-message--error" role="alert">
           {actionError}
         </div>
       )}
       {actionSuccess && (
-        <div className="admin-users-message admin-users-message--success" role="status">
+        <div className="st-message st-message--success" role="status">
           {actionSuccess}
         </div>
       )}
       {tempPassword && (
-        <div className="admin-users-message admin-users-message--info" role="status">
+        <div className="st-message admin-users-message--info" role="status">
           {t('admin.users.tempPassword')} <code>{tempPassword}</code>
         </div>
       )}
 
       {/* Create user form */}
       <SettingSection title={t('admin.users.createTitle')}>
-        <form className="admin-users-create-form" onSubmit={handleCreateUser} noValidate>
-          <div className="admin-users-form-field">
-            <label htmlFor="admin-create-username">{t('admin.users.usernameLabel')}</label>
+        <form className="st-form" onSubmit={handleCreateUser} noValidate>
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="admin-create-username">{t('admin.users.usernameLabel')}</label>
             <input
               id="admin-create-username"
+              className="st-input"
               type="text"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
@@ -316,10 +317,11 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
               required
             />
           </div>
-          <div className="admin-users-form-field">
-            <label htmlFor="admin-create-password">{t('admin.users.passwordLabel')}</label>
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="admin-create-password">{t('admin.users.passwordLabel')}</label>
             <PasswordInput
               id="admin-create-password"
+              className="st-input"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder={t('admin.users.passwordPlaceholder')}
@@ -327,10 +329,11 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
               required
             />
           </div>
-          <div className="admin-users-form-field">
-            <label htmlFor="admin-create-role">{t('admin.users.roleLabel')}</label>
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="admin-create-role">{t('admin.users.roleLabel')}</label>
             <select
               id="admin-create-role"
+              className="st-select"
               value={newRole}
               onChange={(e) => setNewRole(e.target.value as UserRole)}
             >
@@ -338,10 +341,11 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
               <option value="admin">{t('admin.users.roleAdmin')}</option>
             </select>
           </div>
-          <div className="admin-users-form-field">
-            <label htmlFor="admin-create-language">{t('profile.preferredLanguage')}</label>
+          <div className="st-field">
+            <label className="st-field__label" htmlFor="admin-create-language">{t('profile.preferredLanguage')}</label>
             <select
               id="admin-create-language"
+              className="st-select"
               value={newLanguage}
               onChange={(e) => setNewLanguage(e.target.value as 'de' | 'en')}
             >
@@ -349,17 +353,19 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
               <option value="en">{t('profile.languageEn')}</option>
             </select>
           </div>
-          <Button type="submit" variant="primary" disabled={createLoading}>
-            {createLoading ? t('admin.users.creating') : t('admin.users.create')}
-          </Button>
+          <div className="st-actions">
+            <Button type="submit" variant="primary" disabled={createLoading}>
+              {createLoading ? t('admin.users.creating') : t('admin.users.create')}
+            </Button>
+          </div>
         </form>
         {createError && (
-          <p className="admin-users-message admin-users-message--error" role="alert">
+          <p className="st-message st-message--error" role="alert">
             {createError}
           </p>
         )}
         {createSuccess && (
-          <p className="admin-users-message admin-users-message--success" role="status">
+          <p className="st-message st-message--success" role="status">
             {createSuccess}
           </p>
         )}
@@ -369,7 +375,7 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
       <SettingSection title={`${t('admin.users.listTitle')} (${total})`}>
         {listLoading && <p className="admin-users-loading">{t('admin.users.loading')}</p>}
         {listError && (
-          <p className="admin-users-message admin-users-message--error" role="alert">
+          <p className="st-message st-message--error" role="alert">
             {listError}
           </p>
         )}
@@ -380,7 +386,7 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
 
         {users.length > 0 && (
           <div className="admin-users-table-wrapper">
-            <table className="admin-users-table data-table data-table--cards" role="table">
+            <table className="st-table admin-users-table data-table data-table--cards" role="table">
               <thead>
                 <tr role="row">
                   <th role="columnheader">{t('admin.users.tableUsername')}</th>
@@ -467,7 +473,7 @@ export function AdminUsersPage({ apiClient }: AdminUsersPageProps) {
 
         {/* Pagination controls */}
         {totalPages > 1 && (
-          <div className="admin-users-pagination">
+          <div className="st-actions">
             <Button
               variant="secondary"
               size="sm"

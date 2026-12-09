@@ -40,7 +40,7 @@ export function CompanionExtras() {
 
   return (
     <>
-      <SettingSection title={t('companion.settings.focusTitle')} description={t('companion.settings.focusIntro')}>
+      <SettingSection title={t('companion.settings.focusTitle')} collapsible defaultOpen={false} description={t('companion.settings.focusIntro')}>
         <SettingRow label={t('companion.settings.focusWork')} htmlFor="companion-focus-work">
           <DraftInput
             id="companion-focus-work"
@@ -65,7 +65,7 @@ export function CompanionExtras() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.moreRemindersTitle')}>
+      <SettingSection title={t('companion.settings.moreRemindersTitle')} collapsible defaultOpen={false}>
         <SettingRow label={t('companion.settings.taskEnabled')} htmlFor="companion-task" hint={t('companion.settings.taskHint')}>
           <input
             id="companion-task"
@@ -104,7 +104,7 @@ export function CompanionExtras() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.soundTitle')}>
+      <SettingSection title={t('companion.settings.soundTitle')} collapsible defaultOpen={false}>
         <SettingRow label={t('companion.settings.soundEnabled')} htmlFor="companion-sound">
           <input
             id="companion-sound"
@@ -127,7 +127,7 @@ export function CompanionExtras() {
         </SettingRow>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.careTitle')} description={t('companion.settings.careIntro')}>
+      <SettingSection title={t('companion.settings.careTitle')} collapsible defaultOpen={false} description={t('companion.settings.careIntro')}>
         <SettingRow label={t('companion.settings.careEnabled')} htmlFor="companion-care">
           <input
             id="companion-care"
@@ -137,7 +137,7 @@ export function CompanionExtras() {
             onChange={(e) => { update({ care: { enabled: e.target.checked } }) }}
           />
         </SettingRow>
-        <p className="settings-hint">
+        <p className="setting-row__hint">
           {t('companion.settings.streak', { days: String(progress.streak), best: String(progress.bestStreak) })}
         </p>
         <ul className="companion-badges" aria-label={t('companion.settings.badgesTitle')}>
@@ -155,7 +155,7 @@ export function CompanionExtras() {
         </ul>
       </SettingSection>
 
-      <SettingSection title={t('companion.settings.extraTitle')} description={t('companion.settings.extraIntro', { max: String(MAX_EXTRA_CREATURES) })}>
+      <SettingSection title={t('companion.settings.extraTitle')} collapsible defaultOpen={false} description={t('companion.settings.extraIntro', { max: String(MAX_EXTRA_CREATURES) })}>
         {COMPANION_CREATURES.map((id) => {
           const on = settings.extraCreatures.includes(id)
           const full = !on && settings.extraCreatures.length >= MAX_EXTRA_CREATURES

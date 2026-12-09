@@ -230,16 +230,13 @@
   max-width: 100%;
 }
 
-.settings-panel-content .admin-users-table,
-.settings-panel-content .mcp-tokens-table {
+.settings-panel-content .admin-users-table {
   font-size: 0.75rem;
   min-width: auto;
 }
 
 .settings-panel-content .admin-users-table th,
-.settings-panel-content .admin-users-table td,
-.settings-panel-content .mcp-tokens-table th,
-.settings-panel-content .mcp-tokens-table td {
+.settings-panel-content .admin-users-table td {
   padding: 6px 6px;
 }
 
@@ -377,12 +374,6 @@
 
 /* ===== Keybindings Section ===== */
 
-.keybindings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
 .keybindings-table {
   width: 100%;
   border-collapse: collapse;
@@ -452,54 +443,6 @@
   gap: 4px;
 }
 
-.keybindings-input {
-  padding: 4px 8px;
-  border: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--bg-base);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  width: 120px;
-  text-align: center;
-}
-
-.keybindings-input:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent-light);
-}
-
-.keybindings-btn {
-  padding: 3px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--transition-base), color var(--transition-base);
-}
-
-.keybindings-btn:hover {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
-.keybindings-btn--save {
-  color: var(--success);
-  font-weight: 600;
-}
-
-.keybindings-btn--cancel {
-  color: var(--danger-text);
-}
-
-.keybindings-btn--save:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .keybindings-cell-actions {
   display: flex;
   gap: 4px;
@@ -550,7 +493,7 @@
 
 /* Text field with a dropdown triangle inside: the select is transparent and only its list shows. */
 .font-combo { position: relative; display: inline-flex; align-items: center; flex: 1; min-width: 0; }
-.font-combo .settings-field-input { width: 100%; padding-right: 32px; }
+.font-combo .st-input { width: 100%; max-width: none; padding-right: 32px; }
 .font-combo__icon { position: absolute; right: 10px; pointer-events: none; color: var(--text-subtle); }
 .font-combo__select { position: absolute; right: 0; top: 0; bottom: 0; width: 32px; opacity: 0; cursor: pointer; }
 .font-combo__select:disabled { cursor: not-allowed; }

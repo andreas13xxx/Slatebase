@@ -3,8 +3,8 @@ import { useTranslation, type TranslationKey } from '../../i18n'
 import type { IApiClient } from '../../api'
 import { useFeatureContext } from '../../state/featureContext'
 import { loadFeatures, toggleFeature } from '../../state/featureActions'
-import { AlertTriangle, Loader, AlertCircle } from 'lucide-react'
-import { SettingSection } from './ui'
+import { AlertTriangle, AlertCircle } from 'lucide-react'
+import { SettingSection, SettingRow, Button } from './ui'
 
 /** Props for the FeatureTogglesSection component. */
 export interface FeatureTogglesSectionProps {
@@ -47,77 +47,69 @@ export function FeatureTogglesSection({ apiClient }: FeatureTogglesSectionProps)
 
   if (state.isLoading) {
     return (
-      <div className="feature-toggle-loading">
-        <Loader size={16} className="feature-toggle-spinner" />
-        <span>{t('settingsUi.loading')}</span>
-      </div>
+      <SettingSection>
+        <p className="st-message" role="status">{t('settingsUi.loading')}</p>
+      </SettingSection>
     )
   }
 
   if (loadFailed) {
     return (
-      <div className="feature-toggle-error">
-        <AlertCircle size={14} />
-        <span>{state.error}</span>
-        <button
-          type="button"
-          className="feature-toggle-retry-btn"
-          onClick={() => void loadFeatures(featureDispatch, apiClient)}
-        >
-          {t('settingsUi.retry')}
-        </button>
-      </div>
+      <SettingSection>
+        <p className="st-message st-message--error" role="alert">
+          <AlertCircle size={14} aria-hidden="true" /> {state.error}
+        </p>
+        <div className="st-actions">
+          <Button onClick={() => void loadFeatures(featureDispatch, apiClient)}>
+            {t('settingsUi.retry')}
+          </Button>
+        </div>
+      </SettingSection>
     )
   }
 
   return (
-    <SettingSection className="feature-toggles-section-card">
+    <SettingSection>
       {toggleFailed && (
-        <div className="feature-toggle-toast">
-          <AlertCircle size={14} />
+        <div className="st-message st-message--error st-actions">
+          <AlertCircle size={14} aria-hidden="true" />
           <span>{state.error}</span>
-          <button
-            type="button"
-            className="feature-toggle-toast-close"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => featureDispatch({ type: 'FEATURE_ERROR_CLEARED' })}
             aria-label={t('settingsUi.close')}
           >
             ×
-          </button>
+          </Button>
         </div>
       )}
-      {state.features.map(feature => (
-        <div
-          key={feature.name}
-          className={`feature-toggle-item${!feature.enabled ? ' feature-toggle-item--disabled' : ''}`}
-        >
-          <div className="feature-toggle-info">
-            <div className="feature-toggle-name">{feature.name}</div>
-            <div className="feature-toggle-description">{feature.description}</div>
+      {state.features.map(feature => {
+        const inputId = `feature-toggle-${feature.name}`
+        return (
+          <div key={feature.name}>
+            <SettingRow label={feature.name} htmlFor={inputId} hint={feature.description}>
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={feature.enabled}
+                onChange={() => void toggleFeature(featureDispatch, apiClient, feature.name, !feature.enabled, feature.enabled)}
+                aria-label={`${feature.name} ${feature.enabled ? 'deaktivieren' : 'aktivieren'}`}
+              />
+            </SettingRow>
             {feature.type === 'cold' && (
-              <div className="feature-toggle-cold-hint">
-                <AlertTriangle size={12} />
-                {t('settingsUi.restartRequired')}
-              </div>
+              <p className="setting-row__hint">
+                <AlertTriangle size={12} aria-hidden="true" /> {t('settingsUi.restartRequired')}
+              </p>
             )}
             {FEATURE_WARNINGS[feature.name] && (
-              <div className="feature-toggle-warning" role="note">
-                <AlertTriangle size={12} />
-                <span>{t(FEATURE_WARNINGS[feature.name]!)}</span>
-              </div>
+              <p className="setting-row__hint" role="note">
+                <AlertTriangle size={12} aria-hidden="true" /> {t(FEATURE_WARNINGS[feature.name]!)}
+              </p>
             )}
           </div>
-          <label className="feature-toggle-switch">
-            <input
-              type="checkbox"
-              checked={feature.enabled}
-              onChange={() => void toggleFeature(featureDispatch, apiClient, feature.name, !feature.enabled, feature.enabled)}
-              aria-label={`${feature.name} ${feature.enabled ? 'deaktivieren' : 'aktivieren'}`}
-            />
-            <span className="feature-toggle-switch__slider" />
-          </label>
-        </div>
-      ))}
+        )
+      })}
     </SettingSection>
   )
 }

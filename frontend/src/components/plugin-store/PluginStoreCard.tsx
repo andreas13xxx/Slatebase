@@ -7,6 +7,7 @@
  */
 import { ExternalLink, Loader2, Check, Download, Clock } from 'lucide-react'
 import { useTranslation, type TranslateFn } from '../../i18n'
+import { Button } from '../settings/ui'
 import type { PluginStoreDisplayEntry } from './types'
 
 /** Props for the PluginStoreCard component. */
@@ -19,6 +20,8 @@ export interface PluginStoreCardProps {
   onUpdate: (pluginId: string) => void
   /** Called when the user clicks the card itself (opens detail). */
   onClick?: (plugin: PluginStoreDisplayEntry) => void
+  /** Called when the user clicks "Aktivieren" on an installed but inactive plugin. */
+  onEnable?: (pluginId: string) => void
 }
 
 /**
@@ -31,7 +34,7 @@ export interface PluginStoreCardProps {
  * - Desktop-only: Grayed out with disabled button
  * - Installing/Updating: Spinner with disabled button
  */
-export function PluginStoreCard({ plugin, onInstall, onUpdate, onClick }: PluginStoreCardProps) {
+export function PluginStoreCard({ plugin, onInstall, onUpdate, onClick, onEnable }: PluginStoreCardProps) {
   const { t } = useTranslation()
 
   const isDesktopOnly = plugin.status === 'desktop-only'
@@ -96,6 +99,17 @@ export function PluginStoreCard({ plugin, onInstall, onUpdate, onClick }: Plugin
 
         <div className="plugin-store-card__actions">
           {renderActionButton(plugin, isBusy, isDesktopOnly, t, onInstall, onUpdate)}
+          {plugin.isInstalled && plugin.isInactive === true && onEnable && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={plugin.isEnabling === true}
+              onClick={(e) => { e.stopPropagation(); onEnable(plugin.id) }}
+            >
+              {plugin.isEnabling === true && <Loader2 size={14} className="spin" aria-hidden="true" />}
+              {t('pluginStore.activate')}
+            </Button>
+          )}
           {plugin.hasUpdate && plugin.releaseUrl && (
             <a
               className="plugin-store-card__release-link"
@@ -151,14 +165,15 @@ function renderActionButton(
   // Update available — show "Aktualisieren" button
   if (plugin.hasUpdate) {
     return (
-      <button
-        className="plugin-store-card__button plugin-store-card__button--update"
+      <Button
+        variant="primary"
+        size="sm"
         disabled={isBusy}
         onClick={(e) => { e.stopPropagation(); onUpdate(plugin.id) }}
       >
         {isBusy && <Loader2 size={14} className="spin" aria-hidden="true" />}
         {t('pluginStore.update')}
-      </button>
+      </Button>
     )
   }
 
@@ -169,14 +184,15 @@ function renderActionButton(
 
   // Not installed — show "Installieren" button
   return (
-    <button
-      className="plugin-store-card__button plugin-store-card__button--install"
+    <Button
+      variant="primary"
+      size="sm"
       disabled={isBusy || isDesktopOnly}
       onClick={(e) => { e.stopPropagation(); onInstall(plugin.id, plugin.repo) }}
     >
       {isBusy && <Loader2 size={14} className="spin" aria-hidden="true" />}
       {t('pluginStore.install')}
-    </button>
+    </Button>
   )
 }
 

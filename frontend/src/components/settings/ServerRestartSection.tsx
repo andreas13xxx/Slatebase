@@ -6,10 +6,11 @@
  */
 
 import { useState } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { ConfirmModal } from '../ConfirmModal'
 import type { IApiClient } from '../../api'
+import { SettingSection, Button } from './ui'
 
 /** Props for the ServerRestartSection component. */
 export interface ServerRestartSectionProps {
@@ -65,25 +66,22 @@ export function ServerRestartSection({ apiClient }: ServerRestartSectionProps) {
   }
 
   return (
-    <div className="server-restart-section">
-      <div className="admin-config-card admin-config-card--danger">
-        <p className="admin-config-card-desc">
-          <AlertTriangle size={15} /> {t('admin.config.dangerDesc')}
-        </p>
+    <>
+      <SettingSection variant="danger" title={t('admin.config.restart')} description={t('admin.config.dangerDesc')}>
+        {message && <p className="st-message st-message--success" role="status">{message}</p>}
+        {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
-        {message && <div className="admin-config-message admin-config-message--success">{message}</div>}
-        {error && <div className="admin-config-message admin-config-message--error">{error}</div>}
-
-        <button
-          type="button"
-          className="admin-config-btn admin-config-btn--danger"
-          onClick={() => setConfirmOpen(true)}
-          disabled={isRestarting}
-        >
-          <RefreshCw size={14} />
-          {isRestarting ? t('admin.config.restarting') : t('admin.config.restart')}
-        </button>
-      </div>
+        <div className="st-actions">
+          <Button
+            variant="danger"
+            onClick={() => setConfirmOpen(true)}
+            disabled={isRestarting}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {isRestarting ? t('admin.config.restarting') : t('admin.config.restart')}
+          </Button>
+        </div>
+      </SettingSection>
 
       <ConfirmModal
         open={confirmOpen}
@@ -94,6 +92,6 @@ export function ServerRestartSection({ apiClient }: ServerRestartSectionProps) {
         onConfirm={handleRestartConfirmed}
         onCancel={() => setConfirmOpen(false)}
       />
-    </div>
+    </>
   )
 }

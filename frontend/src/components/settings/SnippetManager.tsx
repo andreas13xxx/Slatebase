@@ -11,6 +11,7 @@ import { snippetInjector } from '../../plugins/appearance/snippet-injector'
 import { extractErrorMessage } from '../../utils/error'
 import { ConfirmModal } from '../ConfirmModal'
 import { InlineInput } from '../InlineInput'
+import { Button } from './ui'
 import { SnippetEditorModal } from './SnippetEditorModal'
 import './SnippetManager.css'
 
@@ -167,9 +168,9 @@ export function SnippetManager() {
 
   return (
     <div className="snippet-manager">
-      <p className="appearance-section__description">{t('settingsUi.snippetsForVault')}</p>
+      <p className="st-field__hint">{t('settingsUi.snippetsForVault')}</p>
 
-      {error && <p className="snippet-manager__error" role="alert">{error}</p>}
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       {loading && <p className="snippet-manager__loading">{t('settingsUi.loadingShort')}</p>}
 
@@ -192,34 +193,34 @@ export function SnippetManager() {
               <FileCode size={14} className="snippet-manager__icon" aria-hidden="true" />
               <span className="snippet-manager__filename">{snippet.filename}</span>
               <span className="snippet-manager__size">{formatSize(snippet.size)}</span>
-              <button
-                type="button"
-                className="snippet-manager__action-btn"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setEditing(snippet)}
                 aria-label={t('settingsUi.editNamed', { name: snippet.filename })}
               >
-                <Pencil size={14} />
-              </button>
-              <button
-                type="button"
-                className="snippet-manager__action-btn"
+                <Pencil size={14} aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setDeleting(snippet)}
                 aria-label={t('settingsUi.deleteNamed', { name: snippet.filename })}
               >
-                <Trash2 size={14} />
-              </button>
+                <Trash2 size={14} aria-hidden="true" />
+              </Button>
             </li>
           ))}
         </ul>
       )}
 
       <div className="snippet-manager__toolbar">
-        <button type="button" onClick={handleUploadClick}>
+        <Button onClick={handleUploadClick}>
           <Upload size={14} aria-hidden="true" /> Hochladen
-        </button>
-        <button type="button" onClick={() => setCreatingName(true)}>
+        </Button>
+        <Button onClick={() => setCreatingName(true)}>
           <Plus size={14} aria-hidden="true" /> Neu erstellen
-        </button>
+        </Button>
         <input
           ref={fileInputRef}
           type="file"

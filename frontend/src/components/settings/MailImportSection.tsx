@@ -14,7 +14,7 @@ import { extractErrorMessage } from '../../utils/error'
 import { isHttpUrl } from '../../oauth/safeRedirect'
 import { ConfirmModal } from '../ConfirmModal'
 import { PasswordInput } from '../PasswordInput'
-import { SettingSection, Button } from './ui'
+import { SettingSection, SettingRow, Button } from './ui'
 import { OAuthAppSettings } from './OAuthAppSettings'
 import { formatLastRun, resultLabel, resultBadgeClass } from './syncStatusFormat'
 import './SyncSection.css'
@@ -23,7 +23,7 @@ import './SyncSection.css'
 function MailboxTreeList({ nodes, onSelect, depth = 0 }: { nodes: MailboxTreeNode[]; onSelect: (path: string) => void; depth?: number }) {
   if (nodes.length === 0) return null
   return (
-    <ul className="mailbox-tree__list" role="list" style={{ paddingLeft: depth === 0 ? 0 : 16 }}>
+    <ul className={depth === 0 ? 'mailbox-tree__list' : 'mailbox-tree__list mailbox-tree__list--nested'} role="list">
       {nodes.map((node) => (
         <li key={node.path} className="mailbox-tree__item">
           {node.selectable ? (
@@ -344,101 +344,25 @@ export function MailImportSection() {
   if (!vaultId) return null
 
   return (
-    <div className="mail-import-section">
-      {error && <p className="settings-error" role="alert">{error}</p>}
-
-      <div className="settings-actions">
-        <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-mail'))}>
-          {t('mailView.openFromSettings')}
-        </Button>
-      </div>
+    <div className="appearance-section">
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       <SettingSection title={t('settingsUi.mailboxes')} description={t('settingsUi.mailboxesDesc')}>
-        {loading && <p className="settings-loading">{t('settingsUi.loadingShort')}</p>}
+        <div className="st-actions">
+          <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('slatebase:open-mail'))}>
+            {t('mailView.openFromSettings')}
+          </Button>
+        </div>
+
+        {loading && <p className="st-field__hint">{t('settingsUi.loadingShort')}</p>}
 
         {!loading && configs.length === 0 && (
-          <p className="sync-section__empty">{t('settingsUi.noMailboxes')}</p>
-        )}
-
-        {!loading && configs.length > 0 && (
-          <ul className="sync-section__list" role="list">
-            {configs.map((config) => {
-              const status = statuses[config.id]
-              return (
-                <li key={config.id} className="sync-section__item">
-                  <div className="sync-section__item-header">
-                    <label className="sync-section__toggle">
-                      <input
-                        type="checkbox"
-                        checked={config.enabled}
-                        onChange={() => void handleToggleEnabled(config)}
-                        aria-label={t('settingsUi.enableNamed', { name: config.name })}
-                      />
-                    </label>
-                    <span className="sync-section__item-name">{config.name}</span>
-                  </div>
-
-                  <span className="sync-section__item-detail">
-                    {config.authKind === 'oauth'
-                      ? `${config.username} (${config.mailbox})`
-                      : `${config.username}@${config.host}:${config.port} (${config.mailbox})`}
-                  </span>
-                  {config.authKind === 'oauth' && config.provider && (
-                    <span className="sync-section__item-detail">
-                      {t('mailOAuth.oauthAccount', { provider: t(config.provider === 'google' ? 'mailOAuth.providerGoogle' : 'mailOAuth.providerMicrosoft') })}
-                    </span>
-                  )}
-                  {config.needsReauth && config.provider && (
-                    <p className="sync-section__item-error" role="alert">
-                      {t('mailOAuth.reauthHint')}{' '}
-                      <Button size="sm" onClick={() => void handleOAuthSignIn(config.provider!, config.id)} disabled={signingIn}>
-                        {t('mailOAuth.reauth')}
-                      </Button>
-                    </p>
-                  )}
-
-                  <div className="sync-section__item-meta">
-                    <span>{config.secure ? t('settingsUi.tls') : t('settingsUi.noTls')}</span>
-                    <span>{t('settingsUi.target', { folder: config.targetFolder || t('settingsUi.vaultRoot') })}</span>
-                    <span>{t('settingsUi.everyMin', { n: config.intervalMinutes })}</span>
-                  </div>
-
-                  <div className="sync-section__item-status">
-                    <span className={`sync-status-badge ${resultBadgeClass(status?.lastResult ?? null)}`}>
-                      {resultLabel(status?.lastResult ?? null)}
-                    </span>
-                    <span>{formatLastRun(status?.lastRunAt ?? null)}</span>
-                    {status && status.lastRunAt && (
-                      status.lastFoundCount === 0
-                        ? <span>{t('settingsUi.noNewMails')}</span>
-                        : <span>{t('settingsUi.mailsImported', { imported: status.lastImportedCount, found: status.lastFoundCount })}</span>
-                    )}
-                  </div>
-
-                  {status?.lastResult === 'error' && status.lastError && (
-                    <p className="sync-section__item-error">{status.lastError}</p>
-                  )}
-
-                  <div className="sync-section__item-actions">
-                    <Button size="sm" onClick={() => void handleImportNow(config)} disabled={importingId === config.id}>
-                      <RefreshCw size={14} aria-hidden="true" /> {importingId === config.id ? t('settingsUi.importing') : t('settingsUi.importNow')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEditForm(config)}>
-                      <Pencil size={14} aria-hidden="true" /> {t('settingsUi.edit')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setDeleting(config)}>
-                      <Trash2 size={14} aria-hidden="true" /> {t('settingsUi.remove')}
-                    </Button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <p className="st-field__hint">{t('settingsUi.noMailboxes')}</p>
         )}
 
         {!formOpen && apps !== null && (
-          <div className="settings-actions" role="group" aria-label={t('mailOAuth.signInHint')}>
-            <span className="settings-field-hint">{t('mailOAuth.signInHint')}</span>
+          <div className="st-actions" role="group" aria-label={t('mailOAuth.signInHint')}>
+            <span className="st-field__hint">{t('mailOAuth.signInHint')}</span>
             {apps.providers.map((app) => (
               <Button
                 key={app.provider}
@@ -450,119 +374,196 @@ export function MailImportSection() {
                 {signingIn ? t('mailOAuth.redirecting') : t(app.provider === 'google' ? 'mailOAuth.signInGoogle' : 'mailOAuth.signInMicrosoft')}
               </Button>
             ))}
-            {apps.providers.some((app) => !app.configured) && <span id="mail-oauth-signin-hint" className="settings-field-hint">{t('oauthApp.signInNeedsApp')}</span>}
+            {apps.providers.some((app) => !app.configured) && <span id="mail-oauth-signin-hint" className="st-field__hint">{t('oauthApp.signInNeedsApp')}</span>}
           </div>
         )}
 
         {!formOpen && (
-          <div className="settings-actions">
-            {apps !== null && <span className="settings-field-hint">{t('mailOAuth.orPassword')}</span>}
+          <div className="st-actions">
+            {apps !== null && <span className="st-field__hint">{t('mailOAuth.orPassword')}</span>}
             <Button variant="secondary" onClick={openCreateForm}>
               <Plus size={14} aria-hidden="true" /> {t('settingsUi.addMailbox')}
             </Button>
           </div>
         )}
+      </SettingSection>
 
-        {formOpen && (
-          <form className="sync-section__form" onSubmit={(e) => void handleFormSubmit(e)}>
-            {formError && <p className="settings-error" role="alert">{formError}</p>}
-
-            <div className="settings-field">
-              <label htmlFor="mail-import-form-name" className="settings-field-label">{t('settingsUi.name')}</label>
+      {!loading && configs.map((config) => {
+        const status = statuses[config.id]
+        return (
+          <SettingSection key={config.id} title={config.name}>
+            <SettingRow label={t('settingsUi.enableNamed', { name: config.name })} htmlFor={`mail-import-enabled-${config.id}`}>
               <input
-                id="mail-import-form-name"
-                type="text"
-                className="settings-field-input"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder={t('settingsUi.namePhMail')}
-                disabled={formSaving}
-              />
-            </div>
-
-            {editingOAuth ? (
-              <p className="settings-field-hint">{t('mailOAuth.serverFixed')}</p>
-            ) : (
-              <>
-            <div className="sync-section__form-row">
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-host" className="settings-field-label">{t('settingsUi.host')}</label>
-                <input
-                  id="mail-import-form-host"
-                  type="text"
-                  className="settings-field-input"
-                  value={form.host}
-                  onChange={(e) => setForm((f) => ({ ...f, host: e.target.value }))}
-                  placeholder="imap.example.com"
-                  disabled={formSaving}
-                />
-              </div>
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-port" className="settings-field-label">{t('settingsUi.port')}</label>
-                <input
-                  id="mail-import-form-port"
-                  type="number"
-                  min={1}
-                  max={65535}
-                  className="settings-field-input"
-                  value={form.port}
-                  onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))}
-                  disabled={formSaving}
-                />
-              </div>
-            </div>
-
-            <label className="settings-field-checkbox-label">
-              <input
+                id={`mail-import-enabled-${config.id}`}
                 type="checkbox"
-                checked={form.secure}
-                onChange={(e) => setForm((f) => ({ ...f, secure: e.target.checked }))}
-                disabled={formSaving}
+                checked={config.enabled}
+                onChange={() => void handleToggleEnabled(config)}
               />
-              {t('settingsUi.useTls')}
-            </label>
+            </SettingRow>
 
-            <div className="sync-section__form-row">
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-username" className="settings-field-label">{t('settingsUi.username')}</label>
-                <input
-                  id="mail-import-form-username"
-                  type="text"
-                  className="settings-field-input"
-                  value={form.username}
-                  onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-                  autoComplete="off"
-                  disabled={formSaving}
-                />
-              </div>
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-password" className="settings-field-label">{t('settingsUi.password')}</label>
-                <PasswordInput
-                  id="mail-import-form-password"
-                  className="settings-field-input"
-                  value={form.password}
-                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  autoComplete="off"
-                  disabled={formSaving}
-                />
-              </div>
-            </div>
-            <p className="settings-field-hint">
-              {editingId !== null
-                ? t('settingsUi.passwordKeep')
-                : t('settingsUi.credEncrypted')}
-            </p>
-              </>
+            <span className="sync-section__detail">
+              {config.authKind === 'oauth'
+                ? `${config.username} (${config.mailbox})`
+                : `${config.username}@${config.host}:${config.port} (${config.mailbox})`}
+            </span>
+            {config.authKind === 'oauth' && config.provider && (
+              <span className="sync-section__detail">
+                {t('mailOAuth.oauthAccount', { provider: t(config.provider === 'google' ? 'mailOAuth.providerGoogle' : 'mailOAuth.providerMicrosoft') })}
+              </span>
+            )}
+            {config.needsReauth && config.provider && (
+              <p className="st-message st-message--error" role="alert">
+                {t('mailOAuth.reauthHint')}{' '}
+                <Button size="sm" onClick={() => void handleOAuthSignIn(config.provider!, config.id)} disabled={signingIn}>
+                  {t('mailOAuth.reauth')}
+                </Button>
+              </p>
             )}
 
-            <div className="sync-section__form-row">
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-mailbox" className="settings-field-label">{t('settingsUi.imapFolder')}</label>
-                <div className="mailbox-field-row">
+            <div className="sync-section__meta">
+              <span>{config.secure ? t('settingsUi.tls') : t('settingsUi.noTls')}</span>
+              <span>{t('settingsUi.target', { folder: config.targetFolder || t('settingsUi.vaultRoot') })}</span>
+              <span>{t('settingsUi.everyMin', { n: config.intervalMinutes })}</span>
+            </div>
+
+            <div className="sync-section__status">
+              <span className={`sync-status-badge ${resultBadgeClass(status?.lastResult ?? null)}`}>
+                {resultLabel(status?.lastResult ?? null)}
+              </span>
+              <span>{formatLastRun(status?.lastRunAt ?? null)}</span>
+              {status && status.lastRunAt && (
+                status.lastFoundCount === 0
+                  ? <span>{t('settingsUi.noNewMails')}</span>
+                  : <span>{t('settingsUi.mailsImported', { imported: status.lastImportedCount, found: status.lastFoundCount })}</span>
+              )}
+            </div>
+
+            {status?.lastResult === 'error' && status.lastError && (
+              <p className="st-message st-message--error">{status.lastError}</p>
+            )}
+
+            <div className="st-actions">
+              <Button size="sm" onClick={() => void handleImportNow(config)} disabled={importingId === config.id}>
+                <RefreshCw size={14} aria-hidden="true" /> {importingId === config.id ? t('settingsUi.importing') : t('settingsUi.importNow')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => openEditForm(config)}>
+                <Pencil size={14} aria-hidden="true" /> {t('settingsUi.edit')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDeleting(config)}>
+                <Trash2 size={14} aria-hidden="true" /> {t('settingsUi.remove')}
+              </Button>
+            </div>
+          </SettingSection>
+        )
+      })}
+
+      {formOpen && (
+        <form className="appearance-section" onSubmit={(e) => void handleFormSubmit(e)}>
+          {formError && <p className="st-message st-message--error" role="alert">{formError}</p>}
+
+          <SettingSection title={editingId === null ? t('settingsUi.addMailbox') : t('settingsUi.edit')}>
+            <div className="st-form">
+              <div className="st-field">
+                <label htmlFor="mail-import-form-name" className="st-field__label">{t('settingsUi.name')}</label>
+                <input
+                  id="mail-import-form-name"
+                  type="text"
+                  className="st-input"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder={t('settingsUi.namePhMail')}
+                  disabled={formSaving}
+                />
+              </div>
+
+              {editingOAuth ? (
+                <p className="st-field__hint">{t('mailOAuth.serverFixed')}</p>
+              ) : (
+                <>
+                  <div className="st-field">
+                    <label htmlFor="mail-import-form-host" className="st-field__label">{t('settingsUi.host')}</label>
+                    <input
+                      id="mail-import-form-host"
+                      type="text"
+                      className="st-input"
+                      value={form.host}
+                      onChange={(e) => setForm((f) => ({ ...f, host: e.target.value }))}
+                      placeholder="imap.example.com"
+                      disabled={formSaving}
+                    />
+                  </div>
+
+                  <div className="st-field">
+                    <label htmlFor="mail-import-form-username" className="st-field__label">{t('settingsUi.username')}</label>
+                    <input
+                      id="mail-import-form-username"
+                      type="text"
+                      className="st-input"
+                      value={form.username}
+                      onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+                      autoComplete="off"
+                      disabled={formSaving}
+                    />
+                  </div>
+
+                  <div className="st-field">
+                    <label htmlFor="mail-import-form-password" className="st-field__label">{t('settingsUi.password')}</label>
+                    <PasswordInput
+                      id="mail-import-form-password"
+                      className="st-input"
+                      value={form.password}
+                      onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                      autoComplete="off"
+                      disabled={formSaving}
+                    />
+                    <p className="st-field__hint">
+                      {editingId !== null
+                        ? t('settingsUi.passwordKeep')
+                        : t('settingsUi.credEncrypted')}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          </SettingSection>
+
+          <SettingSection title={t('settingsUi.advancedOptions')} collapsible defaultOpen={false}>
+            <div className="st-form">
+              {!editingOAuth && (
+                <>
+                  <div className="st-field">
+                    <label htmlFor="mail-import-form-port" className="st-field__label">{t('settingsUi.port')}</label>
+                    <input
+                      id="mail-import-form-port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      className="st-input st-input--short"
+                      value={form.port}
+                      onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))}
+                      disabled={formSaving}
+                    />
+                  </div>
+
+                  <SettingRow label={t('settingsUi.useTls')} htmlFor="mail-import-form-secure">
+                    <input
+                      id="mail-import-form-secure"
+                      type="checkbox"
+                      checked={form.secure}
+                      onChange={(e) => setForm((f) => ({ ...f, secure: e.target.checked }))}
+                      disabled={formSaving}
+                    />
+                  </SettingRow>
+                </>
+              )}
+
+              <div className="st-field">
+                <label htmlFor="mail-import-form-mailbox" className="st-field__label">{t('settingsUi.imapFolder')}</label>
+                <div className="st-actions">
                   <input
                     id="mail-import-form-mailbox"
                     type="text"
-                    className="settings-field-input"
+                    className="st-input"
                     value={form.mailbox}
                     onChange={(e) => setForm((f) => ({ ...f, mailbox: e.target.value }))}
                     placeholder="INBOX"
@@ -575,71 +576,73 @@ export function MailImportSection() {
                   )}
                 </div>
                 {editingId === null && (
-                  <p className="settings-field-hint">{t('settingsUi.browseAfterSave')}</p>
+                  <p className="st-field__hint">{t('settingsUi.browseAfterSave')}</p>
                 )}
               </div>
-              <div className="settings-field">
-                <label htmlFor="mail-import-form-interval" className="settings-field-label">{t('settingsUi.intervalMinutes')}</label>
+
+              {mailboxTreeOpen && (
+                <div className="mailbox-tree">
+                  {mailboxTreeLoading && <p className="st-field__hint">{t('settingsUi.foldersLoading')}</p>}
+                  {mailboxTreeError && <p className="st-message st-message--error" role="alert">{mailboxTreeError}</p>}
+                  {!mailboxTreeLoading && !mailboxTreeError && mailboxTree && (
+                    mailboxTree.length === 0
+                      ? <p className="st-field__hint">{t('settingsUi.noFolders')}</p>
+                      : <MailboxTreeList nodes={mailboxTree} onSelect={handleSelectMailbox} />
+                  )}
+                </div>
+              )}
+
+              <div className="st-field">
+                <label htmlFor="mail-import-form-target" className="st-field__label">{t('settingsUi.targetFolder')}</label>
+                <p className="st-field__hint">{t('settingsUi.targetHint1')} <code>attachments</code>{' '}{t('settingsUi.targetHint2')}</p>
+                <input
+                  id="mail-import-form-target"
+                  type="text"
+                  className="st-input"
+                  value={form.targetFolder}
+                  onChange={(e) => setForm((f) => ({ ...f, targetFolder: e.target.value }))}
+                  placeholder="Mail"
+                  disabled={formSaving}
+                />
+              </div>
+
+              <div className="st-field">
+                <label htmlFor="mail-import-form-interval" className="st-field__label">{t('settingsUi.intervalMinutes')}</label>
                 <input
                   id="mail-import-form-interval"
                   type="number"
                   min={1}
                   max={1440}
-                  className="settings-field-input"
+                  className="st-input st-input--short"
                   value={form.intervalMinutes}
                   onChange={(e) => setForm((f) => ({ ...f, intervalMinutes: e.target.value }))}
                   disabled={formSaving}
                 />
               </div>
+
+              <SettingRow label={t('settingsUi.enabled')} htmlFor="mail-import-form-enabled">
+                <input
+                  id="mail-import-form-enabled"
+                  type="checkbox"
+                  checked={form.enabled}
+                  onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
+                  disabled={formSaving}
+                />
+              </SettingRow>
             </div>
+          </SettingSection>
 
-            {mailboxTreeOpen && (
-              <div className="mailbox-tree">
-                {mailboxTreeLoading && <p className="settings-loading">{t('settingsUi.foldersLoading')}</p>}
-                {mailboxTreeError && <p className="settings-error" role="alert">{mailboxTreeError}</p>}
-                {!mailboxTreeLoading && !mailboxTreeError && mailboxTree && (
-                  mailboxTree.length === 0
-                    ? <p className="sync-section__empty">{t('settingsUi.noFolders')}</p>
-                    : <MailboxTreeList nodes={mailboxTree} onSelect={handleSelectMailbox} />
-                )}
-              </div>
-            )}
+          <div className="st-actions">
+            <Button type="submit" variant="primary" disabled={formSaving}>
+              {formSaving ? t('settingsUi.saving') : t('settingsUi.save')}
+            </Button>
+            <Button type="button" variant="ghost" onClick={closeForm} disabled={formSaving}>
+              {t('settingsUi.cancel')}
+            </Button>
+          </div>
+        </form>
+      )}
 
-            <div className="settings-field">
-              <label htmlFor="mail-import-form-target" className="settings-field-label">{t('settingsUi.targetFolder')}</label>
-              <p className="settings-field-hint">{t('settingsUi.targetHint1')} <code>attachments</code>{' '}{t('settingsUi.targetHint2')}</p>
-              <input
-                id="mail-import-form-target"
-                type="text"
-                className="settings-field-input"
-                value={form.targetFolder}
-                onChange={(e) => setForm((f) => ({ ...f, targetFolder: e.target.value }))}
-                placeholder="Mail"
-                disabled={formSaving}
-              />
-            </div>
-
-            <label className="settings-field-checkbox-label">
-              <input
-                type="checkbox"
-                checked={form.enabled}
-                onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
-                disabled={formSaving}
-              />
-              {t('settingsUi.enabled')}
-            </label>
-
-            <div className="settings-actions">
-              <Button type="submit" variant="primary" disabled={formSaving}>
-                {formSaving ? t('settingsUi.saving') : t('settingsUi.save')}
-              </Button>
-              <Button type="button" variant="ghost" onClick={closeForm} disabled={formSaving}>
-                {t('settingsUi.cancel')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </SettingSection>
 
       {apps !== null && (
         <SettingSection title={t('oauthApp.sectionTitle')}>

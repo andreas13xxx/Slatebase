@@ -3,9 +3,9 @@ import { useAppContext, loadVaults, deleteVault, exportVault } from '../state'
 import { useTranslation } from '../i18n'
 import type { IApiClient, UserSearchResult } from '../api'
 import type { VaultInfo } from '../types'
-import { Database, Eye, Pencil, Crown, Trash2, Users, RefreshCw, X, ArrowRightLeft, Download } from 'lucide-react'
+import { Database, Eye, Pencil, Trash2, Users, RefreshCw, X, ArrowRightLeft, Download } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
-import { Button } from './settings/ui'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { PageLoadingFallback } from './PageLoadingFallback'
 
 // Only rendered inside a modal overlay when a vault delete hits active shares
@@ -174,20 +174,17 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
   }
 
   return (
-    <div className="my-vaults-page">
-      <div className="my-vaults-header">
-        <Database size={22} color="var(--accent-text)" />
-        <h1 className="my-vaults-title">{t('myVaultsPage.title')}</h1>
-        <Button variant="secondary" size="sm" onClick={handleRefresh} style={{ marginLeft: 'auto' }}>
-          <RefreshCw size={13} /> {t('myVaultsPage.refresh')}
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('myVaultsPage.title')}</SettingsPageHeading>
+
+      <div className="st-actions">
+        <Button variant="secondary" size="sm" onClick={handleRefresh}>
+          <RefreshCw size={13} aria-hidden="true" /> {t('myVaultsPage.refresh')}
         </Button>
       </div>
 
       {/* Owned vaults section */}
-      <section className="my-vaults-section">
-        <h2 className="my-vaults-section-title">
-          <Crown size={14} /> {t('myVaultsPage.owned', { count: ownedVaults.length })}
-        </h2>
+      <SettingSection title={t('myVaultsPage.owned', { count: ownedVaults.length })}>
         {ownedVaults.length === 0 ? (
           <p className="my-vaults-empty">{t('myVaultsPage.noOwned')}</p>
         ) : (
@@ -199,46 +196,48 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
               return (
                 <li key={vault.id} className="my-vaults-item my-vaults-item--detailed">
                   <div className="my-vaults-item-main">
-                    <Database size={14} className="my-vaults-item-icon" />
+                    <Database size={14} className="my-vaults-item-icon" aria-hidden="true" />
                     <span className="my-vaults-item-name">{vault.name}</span>
                     {stats && (
                       <span className="my-vaults-item-stats">
                         {t('myVaultsPage.files', { count: stats.fileCount })} · {formatBytes(stats.sizeBytes)}
                       </span>
                     )}
-                    <button
-                      className="my-vaults-share-btn"
+                    <Button
+                      size="sm"
                       onClick={() => setExpandedVault(isExpanded ? null : vault.id)}
                       title={t('myVaultsPage.manageShares')}
                       aria-label={t('myVaultsPage.manageSharesFor', { name: vault.name })}
                     >
-                      <Users size={12} />
+                      <Users size={12} aria-hidden="true" />
                       {shares.length > 0 && <span className="my-vaults-share-count">{shares.length}</span>}
-                    </button>
-                    <button
-                      className="my-vaults-action-btn"
+                    </Button>
+                    <Button
+                      size="sm"
                       onClick={() => void exportVault(dispatch, apiClient, vault.id, vault.name)}
                       title={t('myVaultsPage.export')}
                       aria-label={t('myVaultsPage.exportFor', { name: vault.name })}
                     >
-                      <Download size={12} />
-                    </button>
-                    <button
-                      className={`my-vaults-action-btn${transferVault === vault.id ? ' my-vaults-action-btn--active' : ''}`}
+                      <Download size={12} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={transferVault === vault.id ? 'primary' : 'secondary'}
                       onClick={() => setTransferVault(transferVault === vault.id ? null : vault.id)}
                       title={t('myVaultsPage.transferOwnership')}
                       aria-label={t('myVaultsPage.transferFor', { name: vault.name })}
                     >
-                      <ArrowRightLeft size={12} />
-                    </button>
-                    <button
-                      className="my-vaults-delete-btn"
+                      <ArrowRightLeft size={12} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
                       onClick={() => void handleDelete(vault)}
                       title={t('myVaultsPage.deleteNamed', { name: vault.name })}
                       aria-label={t('myVaultsPage.deleteFor', { name: vault.name })}
                     >
-                      <Trash2 size={12} />
-                    </button>
+                      <Trash2 size={12} aria-hidden="true" />
+                    </Button>
                   </div>
 
                   {/* Inline share management */}
@@ -250,7 +249,7 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
                             <div key={s.userId} className="my-vaults-sharing-entry">
                               <span className="my-vaults-sharing-user">{s.username ?? s.userId}</span>
                               <select
-                                className="my-vaults-sharing-perm-select"
+                                className="st-select my-vaults-perm-select"
                                 value={s.permission}
                                 onChange={(e) => void handleChangePermission(vault.id, s.userId, e.target.value as 'read' | 'write')}
                                 aria-label={t('myVaultsPage.permissionFor', { user: s.username ?? s.userId })}
@@ -258,14 +257,15 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
                                 <option value="read">{t('myVaultsPage.read')}</option>
                                 <option value="write">{t('myVaultsPage.write')}</option>
                               </select>
-                              <button
-                                className="my-vaults-sharing-revoke"
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => void handleRevokeShare(vault.id, s.userId)}
                                 title={t('myVaultsPage.revokeShare')}
                                 aria-label={t('myVaultsPage.revokeShareFor', { user: s.username ?? s.userId })}
                               >
-                                <X size={12} />
-                              </button>
+                                <X size={12} aria-hidden="true" />
+                              </Button>
                             </div>
                           ))}
                         </div>
@@ -297,13 +297,10 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
             })}
           </ul>
         )}
-      </section>
+      </SettingSection>
 
       {/* Shared vaults section */}
-      <section className="my-vaults-section">
-        <h2 className="my-vaults-section-title">
-          {t('myVaultsPage.sharedWithMe', { count: sharedVaults.length })}
-        </h2>
+      <SettingSection title={t('myVaultsPage.sharedWithMe', { count: sharedVaults.length })}>
         {sharedVaults.length === 0 ? (
           <p className="my-vaults-empty">{t('myVaultsPage.noShared')}</p>
         ) : (
@@ -313,7 +310,7 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
               return (
                 <li key={vault.id} className="my-vaults-item my-vaults-item--detailed">
                   <div className="my-vaults-item-main">
-                    <Database size={14} className="my-vaults-item-icon" />
+                    <Database size={14} className="my-vaults-item-icon" aria-hidden="true" />
                     <span className="my-vaults-item-name">{vault.name}</span>
                     {stats && (
                       <span className="my-vaults-item-stats">
@@ -322,11 +319,11 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
                     )}
                     {vault.permission === 'read' ? (
                       <span className="my-vaults-badge my-vaults-badge--read">
-                        <Eye size={11} /> {t('myVaultsPage.readOnly')}
+                        <Eye size={11} aria-hidden="true" /> {t('myVaultsPage.readOnly')}
                       </span>
                     ) : (
                       <span className="my-vaults-badge my-vaults-badge--write">
-                        <Pencil size={11} /> {t('myVaultsPage.editable')}
+                        <Pencil size={11} aria-hidden="true" /> {t('myVaultsPage.editable')}
                       </span>
                     )}
                   </div>
@@ -338,7 +335,7 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
             })}
           </ul>
         )}
-      </section>
+      </SettingSection>
 
       {/* Delete Confirmation Modal (only for vaults without shares) */}
       <ConfirmModal
@@ -456,7 +453,7 @@ function AddShareForm({ apiClient, vaultId, onShareAdded }: AddShareFormProps) {
         <div className="my-vaults-add-share-input-wrap">
           <input
             type="text"
-            className="my-vaults-add-share-input"
+            className="st-input"
             value={username}
             onChange={(e) => handleUsernameChange(e.target.value)}
             onFocus={() => { if (suggestions.length > 0 && !selectedUserId) setShowSuggestions(true) }}
@@ -483,7 +480,7 @@ function AddShareForm({ apiClient, vaultId, onShareAdded }: AddShareFormProps) {
           )}
         </div>
         <select
-          className="my-vaults-add-share-perm"
+          className="st-select my-vaults-perm-select"
           value={permission}
           onChange={(e) => setPermission(e.target.value as 'read' | 'write')}
           aria-label={t('myVaultsPage.permission')}
@@ -491,11 +488,11 @@ function AddShareForm({ apiClient, vaultId, onShareAdded }: AddShareFormProps) {
           <option value="read">{t('myVaultsPage.read')}</option>
           <option value="write">{t('myVaultsPage.write')}</option>
         </select>
-        <button type="submit" className="my-vaults-add-share-btn" disabled={loading}>
+        <Button type="submit" variant="primary" disabled={loading}>
           {loading ? '…' : '+'}
-        </button>
+        </Button>
       </div>
-      {error && <p className="my-vaults-add-share-error">{error}</p>}
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
     </form>
   )
 }
@@ -593,7 +590,7 @@ function TransferForm({ apiClient, vaultId, vaultName, onTransferred, onCancel, 
             <div className="my-vaults-add-share-input-wrap">
               <input
                 type="text"
-                className="my-vaults-add-share-input"
+                className="st-input"
                 value={username}
                 onChange={(e) => handleUsernameChange(e.target.value)}
                 onFocus={() => { if (suggestions.length > 0 && !selectedUserId) setShowSuggestions(true) }}
@@ -619,39 +616,36 @@ function TransferForm({ apiClient, vaultId, vaultName, onTransferred, onCancel, 
                 </ul>
               )}
             </div>
-            <button type="submit" className="my-vaults-add-share-btn" disabled={loading || username.trim() === ''}>
+            <Button type="submit" variant="primary" disabled={loading || username.trim() === ''}>
               Weiter
-            </button>
-            <button type="button" className="my-vaults-transfer-cancel" onClick={onCancel}>
-              <X size={12} />
-            </button>
+            </Button>
+            <Button onClick={onCancel} aria-label={t('common.cancel')}>
+              <X size={12} aria-hidden="true" />
+            </Button>
           </div>
-          {error && <p className="my-vaults-add-share-error">{error}</p>}
+          {error && <p className="st-message st-message--error" role="alert">{error}</p>}
         </form>
       ) : (
         <div className="my-vaults-transfer-confirm">
           <p className="my-vaults-transfer-warning">
             {t('myVaultsPage.warnBefore')} <strong>„{vaultName}"</strong> {t('myVaultsPage.warnMiddle')} <strong>{username}</strong>{t('myVaultsPage.warnAfter')}
           </p>
-          <div className="my-vaults-transfer-confirm-actions">
-            <button
-              type="button"
-              className="my-vaults-transfer-confirm-btn"
+          <div className="st-actions">
+            <Button
+              variant="danger"
               onClick={() => void handleConfirm()}
               disabled={loading}
             >
               {loading ? t('myVaultsPage.transferring') : t('myVaultsPage.transfer')}
-            </button>
-            <button
-              type="button"
-              className="my-vaults-transfer-cancel"
+            </Button>
+            <Button
               onClick={() => setConfirmStep(false)}
               disabled={loading}
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-          {error && <p className="my-vaults-add-share-error">{error}</p>}
+          {error && <p className="st-message st-message--error" role="alert">{error}</p>}
         </div>
       )}
     </div>

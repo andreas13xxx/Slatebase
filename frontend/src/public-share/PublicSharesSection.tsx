@@ -57,42 +57,42 @@ export function PublicSharesSection({ apiClient }: { apiClient: IApiClient }) {
       title={t('publicShare.section.title')}
       description={t('publicShare.section.description')}
     >
-      {error !== null && <p role="alert">{error}</p>}
-      {shares === null && error === null && <p role="status">{t('publicShare.loading')}</p>}
-      {shares !== null && shares.length === 0 && <p>{t('publicShare.section.empty')}</p>}
+      {error !== null && <p className="st-message st-message--error" role="alert">{error}</p>}
+      {shares === null && error === null && <p className="st-field__hint" role="status">{t('publicShare.loading')}</p>}
+      {shares !== null && shares.length === 0 && <p className="st-field__hint">{t('publicShare.section.empty')}</p>}
       {shares !== null && shares.length > 0 && (
         <div className="table-scroll">
-        <table className="public-shares-table data-table">
-          <caption className="sr-only">{t('publicShare.section.caption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('publicShare.section.note')}</th>
-              <th scope="col">{t('publicShare.section.vault')}</th>
-              <th scope="col">{t('publicShare.created')}</th>
-              <th scope="col">{t('publicShare.validUntil')}</th>
-              <th scope="col">{t('publicShare.password')}</th>
-              <th scope="col">{t('publicShare.lastAccess')}</th>
-              <th scope="col"><span className="sr-only">{t('publicShare.section.actions')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {shares.map((share) => (
-              <tr key={share.id}>
-                <th scope="row">{share.filePath}</th>
-                <td>{vaultName(share.vaultId)}</td>
-                <td>{formatShareDate(share.createdAt)}</td>
-                <td>{share.expiresAt !== undefined ? formatShareDate(share.expiresAt) : t('publicShare.unlimited')}</td>
-                <td>{share.passwordProtected ? t('publicShare.yes') : t('publicShare.no')}</td>
-                <td>{share.lastAccessAt !== undefined ? formatShareDate(share.lastAccessAt) : t('publicShare.never')}</td>
-                <td>
-                  <Button variant="danger" onClick={() => setPendingRevoke(share)} aria-label={t('publicShare.section.revokeFor', { path: share.filePath })}>
-                    {t('publicShare.revoke')}
-                  </Button>
-                </td>
+          <table className="public-shares-table st-table data-table">
+            <caption className="sr-only">{t('publicShare.section.caption')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('publicShare.section.note')}</th>
+                <th scope="col">{t('publicShare.section.vault')}</th>
+                <th scope="col">{t('publicShare.created')}</th>
+                <th scope="col">{t('publicShare.validUntil')}</th>
+                <th scope="col">{t('publicShare.password')}</th>
+                <th scope="col">{t('publicShare.lastAccess')}</th>
+                <th scope="col"><span className="sr-only">{t('publicShare.section.actions')}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {shares.map((share) => (
+                <tr key={share.id}>
+                  <th scope="row">{share.filePath}</th>
+                  <td>{vaultName(share.vaultId)}</td>
+                  <td>{formatShareDate(share.createdAt)}</td>
+                  <td>{share.expiresAt !== undefined ? formatShareDate(share.expiresAt) : t('publicShare.unlimited')}</td>
+                  <td>{share.passwordProtected ? t('publicShare.yes') : t('publicShare.no')}</td>
+                  <td>{share.lastAccessAt !== undefined ? formatShareDate(share.lastAccessAt) : t('publicShare.never')}</td>
+                  <td>
+                    <Button variant="danger" size="sm" onClick={() => setPendingRevoke(share)} aria-label={t('publicShare.section.revokeFor', { path: share.filePath })}>
+                      {t('publicShare.revoke')}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
       <ConfirmModal

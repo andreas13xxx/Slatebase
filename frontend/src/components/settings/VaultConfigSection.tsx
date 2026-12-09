@@ -125,24 +125,24 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
   }
 
   return (
-    <div className="vault-config-section">
-      {error && <p className="settings-error">{error}</p>}
+    <div className="appearance-section">
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       <SettingSection
         title={t('settingsUi.misc_directories')}
         description={t('settingsUi.misc_directoriesDesc')}
       >
-        <div className="settings-field">
-          <label htmlFor="vault-templates-dir" className="settings-field-label">
+        <div className="st-field">
+          <label htmlFor="vault-templates-dir" className="st-field__label">
             {t('settingsUi.misc_templatesDir')}
           </label>
-          <p className="settings-field-hint">
+          <p className="st-field__hint">
             {t('settingsUi.misc_vcTplHint')} <code>Templates</code>
           </p>
           <input
             id="vault-templates-dir"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={templatesDir}
             onChange={(e) => setTemplatesDir(e.target.value)}
             placeholder="Templates"
@@ -150,17 +150,17 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
           />
         </div>
 
-        <div className="settings-field">
-          <label htmlFor="vault-daily-notes-dir" className="settings-field-label">
+        <div className="st-field">
+          <label htmlFor="vault-daily-notes-dir" className="st-field__label">
             {t('settingsUi.misc_dailyDir')}
           </label>
-          <p className="settings-field-hint">
+          <p className="st-field__hint">
             {t('settingsUi.misc_dailyDirHint')}
           </p>
           <input
             id="vault-daily-notes-dir"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={dailyNotesDir}
             onChange={(e) => setDailyNotesDir(e.target.value)}
             placeholder="(Vault-Wurzel)"
@@ -168,17 +168,17 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
           />
         </div>
 
-        <div className="settings-field">
-          <label htmlFor="vault-daily-note-template" className="settings-field-label">
+        <div className="st-field">
+          <label htmlFor="vault-daily-note-template" className="st-field__label">
             {t('settingsUi.misc_dailyTemplate')}
           </label>
-          <p className="settings-field-hint">
+          <p className="st-field__hint">
             {t('settingsUi.misc_vcDailyTplHint1')} <code>Templates/daily.md</code>{t('settingsUi.misc_vcDailyTplHint2')}
           </p>
           <input
             id="vault-daily-note-template"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={dailyNoteTemplate}
             onChange={(e) => setDailyNoteTemplate(e.target.value)}
             placeholder="Templates/daily.md"
@@ -186,17 +186,17 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
           />
         </div>
 
-        <div className="settings-field">
-          <label htmlFor="vault-daily-note-format" className="settings-field-label">
+        <div className="st-field">
+          <label htmlFor="vault-daily-note-format" className="st-field__label">
             {t('settingsUi.misc_dailyFormat')}
           </label>
-          <p className="settings-field-hint">
+          <p className="st-field__hint">
             {t('settingsUi.misc_vcFmtHint1')} <code>YYYY-MM-DD</code> {t('settingsUi.misc_vcFmtHint2')} <code>YYYY/MM/YYYY-MM-DD</code> {t('settingsUi.misc_vcFmtHint3')} <code>/</code> {t('settingsUi.misc_vcFmtHint4')}
           </p>
           <input
             id="vault-daily-note-format"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={dailyNoteFormat}
             onChange={(e) => setDailyNoteFormat(e.target.value)}
             placeholder={DEFAULT_DAILY_NOTE_FORMAT}
@@ -204,22 +204,22 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
             aria-describedby="vault-daily-note-format-preview"
             disabled={saving}
           />
-          <p id="vault-daily-note-format-preview" className={formatProblem === null ? 'settings-field-hint' : 'settings-error'} role="status">
+          <p id="vault-daily-note-format-preview" className={formatProblem === null ? 'st-field__hint' : 'st-message st-message--error'} role="status">
             {formatProblem ?? <>{t('settingsUi.misc_vcToday')} <code>{formatPreview}.md</code></>}
           </p>
         </div>
 
-        <div className="settings-field">
-          <label htmlFor="vault-unique-note-dir" className="settings-field-label">
+        <div className="st-field">
+          <label htmlFor="vault-unique-note-dir" className="st-field__label">
             {t('settingsUi.misc_uniqueDir')}
           </label>
-          <p className="settings-field-hint">
+          <p className="st-field__hint">
             {t('settingsUi.misc_vcUniqueHint1')}<code>JJJJMMTThhmmss</code>{t('settingsUi.misc_vcUniqueHint2')}
           </p>
           <input
             id="vault-unique-note-dir"
             type="text"
-            className="settings-field-input"
+            className="st-input"
             value={uniqueNoteDir}
             onChange={(e) => setUniqueNoteDir(e.target.value)}
             placeholder="(Vault-Wurzel)"
@@ -227,14 +227,14 @@ export function VaultConfigSection({ apiClient, vaultId }: VaultConfigSectionPro
           />
         </div>
 
-        <div className="settings-actions">
+        <div className="st-actions">
           <Button variant="primary" onClick={handleSave} disabled={saving || !hasChanges || (formatChanged && formatProblem !== null)}>
             {saving ? t('settingsUi.misc_saving') : t('settingsUi.misc_save')}
           </Button>
         </div>
       </SettingSection>
 
-      <SettingSection title={t('settingsUi.misc_webEmbeds')}>
+      <SettingSection title={t('settingsUi.misc_webEmbeds')} collapsible defaultOpen={false}>
         <SettingRow
           label={t('settingsUi.misc_webEmbedLabel')}
           htmlFor="vault-web-embed-toggle"

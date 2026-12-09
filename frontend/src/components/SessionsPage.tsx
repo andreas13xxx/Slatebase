@@ -3,6 +3,8 @@ import type { IApiClient, SessionInfo } from '../api'
 import { useTranslation } from '../i18n'
 import { Monitor, LogOut, RefreshCw } from 'lucide-react'
 import { extractErrorMessage } from '../utils/error'
+import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
+import './SessionsPage.css'
 
 export interface SessionsPageProps {
   apiClient: IApiClient
@@ -74,71 +76,77 @@ export function SessionsPage({ apiClient }: SessionsPageProps) {
   const hasOtherSessions = sessions.filter((s) => s.sessionId !== currentSessionId).length > 0
 
   return (
-    <div className="sessions-page">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-        <h1 className="sessions-title" style={{ margin: 0 }}>{t('sessions.title')}</h1>
-        <button
-          className="sessions-revoke-btn"
-          style={{ marginLeft: 'auto', borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
-          onClick={() => void loadSessions()}
-          disabled={isLoading}
-          title={t('sessions.refresh')}
-        >
-          <RefreshCw size={13} />
-        </button>
-      </div>
+    <div className="appearance-section">
+      <SettingsPageHeading>{t('sessions.title')}</SettingsPageHeading>
 
-      {error && <p className="sessions-error" role="alert">{error}</p>}
+      <SettingSection>
+        <div className="st-actions">
+          <Button
+            size="sm"
+            onClick={() => void loadSessions()}
+            disabled={isLoading}
+            title={t('sessions.refresh')}
+            aria-label={t('sessions.refresh')}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+          </Button>
+        </div>
 
-      {isLoading ? (
-        <p className="sessions-loading">{t('sessions.loading')}</p>
-      ) : sessions.length === 0 ? (
-        <p className="sessions-empty">{t('sessions.empty')}</p>
-      ) : (
-        <>
-          <ul className="sessions-list" aria-label={t('sessions.ariaLabel')}>
-            {sessions.map((session) => {
-              const isCurrent = session.sessionId === currentSessionId
-              return (
-                <li key={session.sessionId} className={`sessions-item${isCurrent ? ' sessions-item--current' : ''}`}>
-                  <Monitor size={18} style={{ color: 'var(--text-subtle)', flexShrink: 0 }} />
-                  <div className="sessions-item-info">
-                    <div className="sessions-item-agent" title={session.userAgent}>
-                      {session.userAgent.length > 60 ? session.userAgent.slice(0, 60) + '…' : session.userAgent}
+        {error && <p className="st-message st-message--error" role="alert">{error}</p>}
+
+        {isLoading ? (
+          <p className="st-field__hint">{t('sessions.loading')}</p>
+        ) : sessions.length === 0 ? (
+          <p className="st-field__hint">{t('sessions.empty')}</p>
+        ) : (
+          <>
+            <ul className="sessions-list" aria-label={t('sessions.ariaLabel')}>
+              {sessions.map((session) => {
+                const isCurrent = session.sessionId === currentSessionId
+                return (
+                  <li key={session.sessionId} className={`sessions-item${isCurrent ? ' sessions-item--current' : ''}`}>
+                    <Monitor size={18} className="sessions-item-icon" aria-hidden="true" />
+                    <div className="sessions-item-info">
+                      <div className="sessions-item-agent" title={session.userAgent}>
+                        {session.userAgent.length > 60 ? session.userAgent.slice(0, 60) + '…' : session.userAgent}
+                      </div>
+                      <div className="sessions-item-meta">
+                        IP: {session.ipAddress} · {t('sessions.created')}: {formatDateTime(session.createdAt)} · {t('sessions.active')}: {formatDateTime(session.lastActivity)}
+                      </div>
                     </div>
-                    <div className="sessions-item-meta">
-                      IP: {session.ipAddress} · {t('sessions.created')}: {formatDateTime(session.createdAt)} · {t('sessions.active')}: {formatDateTime(session.lastActivity)}
-                    </div>
-                  </div>
-                  {isCurrent ? (
-                    <span className="sessions-current-badge">{t('sessions.currentSession')}</span>
-                  ) : (
-                    <button
-                      className="sessions-revoke-btn"
-                      onClick={() => void handleInvalidate(session.sessionId)}
-                      disabled={pendingAction !== null}
-                      aria-label={t('sessions.endSessionAriaLabel')}
-                    >
-                      {pendingAction === session.sessionId ? t('sessions.endingSession') : t('sessions.endSession')}
-                    </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                    {isCurrent ? (
+                      <span className="sessions-current-badge">{t('sessions.currentSession')}</span>
+                    ) : (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => void handleInvalidate(session.sessionId)}
+                        disabled={pendingAction !== null}
+                        aria-label={t('sessions.endSessionAriaLabel')}
+                      >
+                        {pendingAction === session.sessionId ? t('sessions.endingSession') : t('sessions.endSession')}
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
 
-          {hasOtherSessions && (
-            <button
-              className="sessions-revoke-all-btn"
-              onClick={() => void handleInvalidateAll()}
-              disabled={pendingAction !== null}
-            >
-              <LogOut size={14} />
-              {pendingAction === 'all-other' ? t('sessions.endingAllOther') : t('sessions.endAllOther')}
-            </button>
-          )}
-        </>
-      )}
+            {hasOtherSessions && (
+              <div className="st-actions">
+                <Button
+                  variant="danger"
+                  onClick={() => void handleInvalidateAll()}
+                  disabled={pendingAction !== null}
+                >
+                  <LogOut size={14} aria-hidden="true" />
+                  {pendingAction === 'all-other' ? t('sessions.endingAllOther') : t('sessions.endAllOther')}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </SettingSection>
     </div>
   )
 }

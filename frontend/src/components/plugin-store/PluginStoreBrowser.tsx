@@ -5,8 +5,9 @@
  * coordinates install/update actions, and integrates PluginStoreSearch,
  * PluginStoreCard, and UpdateBanner sub-components.
  */
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useId } from 'react'
 import { Loader2 } from 'lucide-react'
+import { Button, SettingSection } from '../settings/ui'
 import type { IApiClient, CommunityPluginEntry, UpdateCheckResult, BulkUpdateResult, PluginManifest, PluginReleaseStats, PluginInstallResult } from '../../api'
 import { useTranslation } from '../../i18n'
 import { extractErrorMessage } from '../../utils/error'
@@ -31,6 +32,10 @@ export interface PluginStoreBrowserProps {
   onActivateAfterInstallChange?: (value: boolean) => void
   /** Activates a freshly installed plugin; awaited before `onPluginInstalled`. Only called when `activateAfterInstall` is on. */
   onActivate?: (result: PluginInstallResult) => Promise<void>
+  /** Ids of installed plugins that are currently switched off. Together with `onEnablePlugin` this shows an "Aktivieren" button. */
+  inactivePluginIds?: ReadonlySet<string>
+  /** Activates an installed plugin (the installed list's own toggle, incl. its eval warning). */
+  onEnablePlugin?: (pluginId: string) => Promise<void>
 }
 
 /**
@@ -44,8 +49,24 @@ export interface PluginStoreBrowserProps {
  * 5. Check for updates via apiClient.checkPluginUpdates(vaultId)
  * 6. Integrate PluginStoreSearch, PluginStoreCard, and UpdateBanner
  */
-export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, activateAfterInstall = false, onActivateAfterInstallChange, onActivate }: PluginStoreBrowserProps) {
+export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, activateAfterInstall = false, onActivateAfterInstallChange, onActivate, inactivePluginIds, onEnablePlugin }: PluginStoreBrowserProps) {
   const { t } = useTranslation()
+  const activateId = useId()
+  const [enablingPlugins, setEnablingPlugins] = useState<ReadonlySet<string>>(new Set())
+
+  const handleEnable = useCallback(async (pluginId: string) => {
+    if (!onEnablePlugin) return
+    setEnablingPlugins((prev) => new Set(prev).add(pluginId))
+    try {
+      await onEnablePlugin(pluginId)
+    } finally {
+      setEnablingPlugins((prev) => {
+        const next = new Set(prev)
+        next.delete(pluginId)
+        return next
+      })
+    }
+  }, [onEnablePlugin])
 
   // ─── State ──────────────────────────────────────────────────────────────────
 
@@ -195,6 +216,8 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
         description: p.description,
         repo: p.repo,
         isInstalled,
+        isInactive: isInstalled && inactivePluginIds?.has(p.id) === true,
+        isEnabling: enablingPlugins.has(p.id),
         installedVersion,
         latestVersion: updateInfo?.latestVersion,
         hasUpdate,
@@ -230,7 +253,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
     })
 
     return entries
-  }, [filteredPlugins, installedPluginIds, installedVersionMap, updateInfoMap, installingPlugins, updatingPlugins, pluginErrors, pluginStats, sortField, sortDirection])
+  }, [filteredPlugins, installedPluginIds, installedVersionMap, updateInfoMap, installingPlugins, updatingPlugins, pluginErrors, pluginStats, sortField, sortDirection, inactivePluginIds, enablingPlugins])
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
@@ -391,11 +414,11 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
   if (error !== null) {
     return (
       <div className="plugin-store-browser">
-        <div className="plugin-store-browser__error">
+        <div className="st-message st-message--error plugin-store-browser__error" role="alert">
           <span className="plugin-store-browser__error-message">{error}</span>
-          <button className="plugin-store-browser__retry-button" onClick={() => void loadPlugins()}>
+          <Button size="sm" onClick={() => void loadPlugins()}>
             {t('pluginStore.retry')}
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -403,6 +426,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
 
   return (
     <div className="plugin-store-browser">
+      <SettingSection>
       <PluginStoreSearch
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -422,8 +446,9 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
       />
 
       {onActivateAfterInstallChange && (
-        <label className="plugin-store-browser__activate">
+        <label className="st-check" htmlFor={activateId}>
           <input
+            id={activateId}
             type="checkbox"
             checked={activateAfterInstall}
             onChange={(e) => onActivateAfterInstallChange(e.target.checked)}
@@ -431,6 +456,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
           {t('pluginStore.activateAfterInstall')}
         </label>
       )}
+      </SettingSection>
 
       <UpdateBanner
         updateCount={updateCount}
@@ -440,12 +466,14 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
       />
 
       {displayEntries.length === 0 ? (
-        <div className="plugin-store-browser__empty">
-          <span>{t('pluginStore.noResults')}</span>
-          <button className="plugin-store-browser__reset-button" onClick={handleResetFilters}>
-            {t('pluginStore.resetFilters')}
-          </button>
-        </div>
+        <SettingSection>
+          <div className="plugin-store-browser__empty">
+            <span>{t('pluginStore.noResults')}</span>
+            <Button size="sm" onClick={handleResetFilters}>
+              {t('pluginStore.resetFilters')}
+            </Button>
+          </div>
+        </SettingSection>
       ) : (
         <div className="plugin-store-browser__list">
           {displayEntries.map(plugin => (
@@ -455,6 +483,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
               onInstall={handleInstall}
               onUpdate={handleUpdate}
               onClick={setSelectedPlugin}
+              onEnable={onEnablePlugin ? (id) => { void handleEnable(id) } : undefined}
             />
           ))}
         </div>
@@ -462,10 +491,11 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
 
       {selectedPlugin !== null && (
         <PluginDetailPanel
-          plugin={selectedPlugin}
+          plugin={displayEntries.find((e) => e.id === selectedPlugin.id) ?? selectedPlugin}
           apiClient={apiClient}
           onInstall={handleInstall}
           onUpdate={handleUpdate}
+          onEnable={onEnablePlugin ? (id) => { void handleEnable(id) } : undefined}
           onClose={() => setSelectedPlugin(null)}
         />
       )}

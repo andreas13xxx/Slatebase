@@ -47,12 +47,12 @@ export function CompanionOwnCreature() {
   }
 
   return (
-    <SettingSection title={t('companion.settings.ownTitle')} description={t('companion.settings.ownIntro', { path: customCreaturePath('<id>') })}>
+    <SettingSection title={t('companion.settings.ownTitle')} collapsible defaultOpen={false} description={t('companion.settings.ownIntro', { path: customCreaturePath('<id>') })}>
       <SettingRow label={t('companion.settings.ownId')} htmlFor="companion-own-id" hint={t('companion.settings.ownIdHint')}>
         <input
           id="companion-own-id"
           type="text"
-          className="settings-field-input"
+          className="st-input"
           value={id}
           maxLength={32}
           disabled={off || vaultId === null}
@@ -63,7 +63,7 @@ export function CompanionOwnCreature() {
           {t('companion.settings.ownUse')}
         </Button>
       </SettingRow>
-      {status === 'rejected' && <p role="alert" className="settings-error">{t('companion.settings.ownRejected')}</p>}
+      {status === 'rejected' && <p role="alert" className="st-message st-message--error">{t('companion.settings.ownRejected')}</p>}
     </SettingSection>
   )
 }

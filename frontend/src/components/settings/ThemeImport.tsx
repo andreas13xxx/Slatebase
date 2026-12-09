@@ -134,7 +134,7 @@ export function ThemeImport() {
         {t('settingsUi.importIntro3')} <code>.obsidian/themes/</code> {t('settingsUi.importIntro4')}
       </p>
 
-      {error && <p className="theme-manager__error" role="alert">{error}</p>}
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       <div
         className={`theme-manager__dropzone${dragging ? ' theme-manager__dropzone--active' : ''}`}
@@ -163,7 +163,7 @@ export function ThemeImport() {
         data-testid="theme-file-input"
       />
 
-      <p className="theme-manager__notice" role="status">{notice}</p>
+      <p className={notice === '' ? 'theme-manager__notice' : 'st-message st-message--success'} role="status">{notice}</p>
 
       <ConfirmModal
         open={overwrite !== null}

@@ -155,15 +155,15 @@ export function KeychainSection() {
   const newIdInvalid = newIdTrimmed !== '' && (!SECRET_ID_PATTERN.test(newIdTrimmed) || newIdTrimmed.length > SECRET_ID_MAX_LENGTH)
 
   return (
-    <div className="keychain-section">
-      {error && <p className="settings-error" role="alert">{error}</p>}
+    <div className="keychain-section appearance-section">
+      {error && <p className="st-message st-message--error" role="alert">{error}</p>}
 
       <SettingSection
         title={t('settingsUi.misc_keychain')}
         description={t('settingsUi.misc_keychainDesc')}
       >
         {!canWrite && (
-          <p className="settings-field-hint">{t('settingsUi.misc_keychainReadOnly')}</p>
+          <p className="st-message">{t('settingsUi.misc_keychainReadOnly')}</p>
         )}
 
         {ids.length === 0 ? (
@@ -177,7 +177,7 @@ export function KeychainSection() {
                     <label htmlFor={`keychain-edit-${id}`} className="keychain-section__id">{id}</label>
                     <PasswordInput
                       id={`keychain-edit-${id}`}
-                      className="settings-field-input"
+                      className="st-input"
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
                       placeholder={t('settingsUi.misc_newValue')}
@@ -235,16 +235,16 @@ export function KeychainSection() {
 
       {canWrite && (
         <SettingSection title={t('settingsUi.misc_addEntry')}>
-          <form onSubmit={handleAdd}>
-            <div className="settings-field">
-              <label htmlFor="keychain-new-id" className="settings-field-label">{t('settingsUi.misc_name')}</label>
-              <p className="settings-field-hint" id="keychain-new-id-hint">
+          <form className="st-form" onSubmit={handleAdd}>
+            <div className="st-field">
+              <label htmlFor="keychain-new-id" className="st-field__label">{t('settingsUi.misc_name')}</label>
+              <p className="st-field__hint" id="keychain-new-id-hint">
                 {t('settingsUi.misc_kcNameHint1')} <code>mein-api-schluessel</code>.
               </p>
               <input
                 id="keychain-new-id"
                 type="text"
-                className="settings-field-input"
+                className="st-input"
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
                 aria-describedby="keychain-new-id-hint"
@@ -253,21 +253,21 @@ export function KeychainSection() {
                 spellCheck={false}
                 disabled={busy}
               />
-              {newIdInvalid && <p className="settings-error" role="alert">{t('settingsUi.misc_invalidName')}</p>}
-              {newIdTaken && <p className="settings-error" role="alert">{t('settingsUi.misc_nameTaken')}</p>}
+              {newIdInvalid && <p className="st-message st-message--error" role="alert">{t('settingsUi.misc_invalidName')}</p>}
+              {newIdTaken && <p className="st-message st-message--error" role="alert">{t('settingsUi.misc_nameTaken')}</p>}
             </div>
-            <div className="settings-field">
-              <label htmlFor="keychain-new-value" className="settings-field-label">{t('settingsUi.misc_value')}</label>
+            <div className="st-field">
+              <label htmlFor="keychain-new-value" className="st-field__label">{t('settingsUi.misc_value')}</label>
               <PasswordInput
                 id="keychain-new-value"
-                className="settings-field-input"
+                className="st-input"
                 value={newValue}
                 onChange={(e) => setNewValue(e.target.value)}
                 autoComplete="off"
                 disabled={busy}
               />
             </div>
-            <div className="settings-actions">
+            <div className="st-actions">
               <Button type="submit" variant="primary" disabled={busy || newIdTrimmed === '' || newIdInvalid || newIdTaken || newValue === ''}>
                 {t('settingsUi.misc_add')}
               </Button>
