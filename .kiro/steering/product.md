@@ -89,10 +89,9 @@ Obsidian-compatible vaults — no database, no sync service, no desktop app requ
 
 ## Planned
 
-See `.kiro/specs/implementation-plan.md` for the prioritized roadmap. Still open: Server-Side Plugins,
+See `.kiro/specs/implementation-plan.md` for the roadmap. Still open: Server-Side Plugins,
 foreign-format importer, semantic search, collaborative editing, real E2E test suite. Responsive/Mobile is
-built but not yet checked on real devices. Shipped since the plan was written: Obsidian Themes, Public Sharing,
-Workspaces & Split-Panes, Bases. Known Bases limits/gaps (candidate cap, function subset, `summaries`, ...)
+built but not yet checked on real devices. Known Bases limits/gaps (candidate cap, function subset, `summaries`, ...)
 are listed in the Bases line above and in the Bases section of `implementation-plan.md`.
 
 ## Language Convention

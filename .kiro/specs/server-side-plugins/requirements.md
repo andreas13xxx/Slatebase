@@ -88,7 +88,7 @@ Diese Plugins haben typischerweise eine klare Trennung: Datenlogik (serverseitig
 
 ### R9: Security-Hardening-Nachsorge (übernommen aus dem früheren, entfernten Spec `security-hardening`; Stand in `docs/SECURITY-AUDIT.md`)
 
-`implementation-plan.md` (Prio 11) und `docs/SECURITY-AUDIT.md` (Fix-Backlog) weisen drei offene, als "Low"-Severity eingestufte Rate-Limiting-Lücken explizit dieser Spec zu, statt einen eigenen Security-Nachfolge-Pass zu eröffnen. Alle drei nutzen die bestehende `SlidingWindowRateLimiter`-Infrastruktur (`backend/src/shared/sliding-window-rate-limiter.ts`, bereits für Login/Passwort-Änderung/MCP-Tokens im Einsatz).
+`implementation-plan.md` (Roadmap) und `docs/SECURITY-AUDIT.md` (Fix-Backlog) weisen drei offene, als "Low"-Severity eingestufte Rate-Limiting-Lücken explizit dieser Spec zu, statt einen eigenen Security-Nachfolge-Pass zu eröffnen. Alle drei nutzen die bestehende `SlidingWindowRateLimiter`-Infrastruktur (`backend/src/shared/sliding-window-rate-limiter.ts`, bereits für Login/Passwort-Änderung/MCP-Tokens im Einsatz).
 
 - R9.1: `POST /proxy` erhält einen Per-User-Rate-Limiter (60 Requests/Minute pro `userId`) — mitigiert SSRF-Amplification über eine kompromittierte Session (URL-Allowlist, 30s-Timeout und 50-MB-Response-Cap bestehen bereits, siehe `docs/SECURITY-AUDIT.md`).
 - R9.2: `POST /vaults/:vaultId/shares` erhält einen Per-User-Rate-Limiter (20/Stunde pro `userId`).

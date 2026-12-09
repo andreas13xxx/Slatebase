@@ -6,7 +6,7 @@ Bases sind Obsidians Datenbank-/Tabellenansicht über die Properties-/Metadaten-
 
 Die Obsidian-API-Typen für Bases sind in `frontend/src/plugins/compat/` bereits als bewusste No-Ops registriert (`BasesView`, `QueryController`, die `Value`-Typhierarchie, `Plugin.registerBasesView()`) und vom `CompatibilityAnalyzer` als `partial` markiert. Dieses Feature löst diese No-Ops durch echte Implementierungen ab; der Kompat-Pfad für fremde Plugins ist ausdrücklich **nicht** Teil der ersten Version (siehe Out of Scope).
 
-Dies ist Prio 6 / Track H der Roadmap (`.kiro/specs/implementation-plan.md`), Scope ~55–75h. Das Scope-Risiko liegt bei den Formeln; die erste Version beschränkt sich bewusst auf einfache Ausdrücke.
+Diese Spec war ein Roadmap-Punkt (`.kiro/specs/implementation-plan.md`, inzwischen ausgeliefert), Scope ~55–75h. Das Scope-Risiko liegt bei den Formeln; die erste Version beschränkt sich bewusst auf einfache Ausdrücke.
 
 ## Glossary
 

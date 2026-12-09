@@ -324,6 +324,8 @@ All routes under `/api/v1`. Authentication required (session cookie or Bearer to
 | GET/PATCH | `/vaults/:vaultId/graph-config` | The vault's `.obsidian/graph.json`: forces of the graph view and the tag switch |
 | GET/PATCH | `/vaults/:vaultId/bookmarks-config` | The vault's `.obsidian/bookmarks.json` (the bookmark list; groups and unknown entries are kept) |
 | GET/PATCH | `/vaults/:vaultId/hotkeys-config` | The vault's `.obsidian/hotkeys.json`: key bindings in Obsidian's format, for Slatebase's commands, Obsidian's core commands and plugins' ([docs/hotkeys.md](docs/hotkeys.md)) |
+| GET/PATCH | `/vaults/:vaultId/page-preview-config` | The vault's `.obsidian/page-preview.json`: settings of the core "Page preview" plugin |
+| GET/PATCH | `/vaults/:vaultId/explorer-sort-config` | The sort order of the file explorer (`sortOrder` of the explorer leaf in `.obsidian/workspace.json`; the rest of that file is left alone) |
 | GET/PATCH | `/vaults/:vaultId/workspaces-config` | The vault's `.obsidian/workspaces.json`: saved layouts, the same for everyone who opens the vault |
 | GET/PUT/DELETE | `/vaults/:vaultId/keychain[/:secretId]` | Vault keychain (named secrets shared by the vault's plugins); listing names needs read access, values and changes need write access |
 
@@ -377,6 +379,7 @@ Behind the `public-shares` feature toggle (on by default). The first group needs
 | GET | `/auth/session` | Current session's user plus a fresh CSRF token |
 | GET | `/auth/sessions` | List own sessions |
 | DELETE | `/auth/sessions/:sessionId` | Invalidate session |
+| DELETE | `/auth/sessions` | Invalidate all other sessions (the current one stays) |
 | GET | `/users/search?q=` | Search users |
 | GET | `/users/me` | Get profile |
 | PUT | `/users/me` | Update profile |
@@ -443,6 +446,7 @@ Behind the `public-shares` feature toggle (on by default). The first group needs
 | GET | `/vaults/:vaultId/backlinks?path=` | Backlinks for a file |
 | GET | `/vaults/:vaultId/graph/meta` | Graph metadata (counts, tags, property keys) |
 | GET | `/vaults/:vaultId/tags` | All tags in vault |
+| GET | `/vaults/:vaultId/aliases` | Alias → file path list (one entry per alias) |
 
 ### Properties
 
@@ -463,13 +467,12 @@ Behind the `public-shares` feature toggle (on by default). The first group needs
 |--------|------|-------------|
 | GET | `/vaults/:vaultId/plugins` | List the plugins in the vault's `.obsidian/plugins/` |
 | POST | `/vaults/:vaultId/plugins` | Install plugin (ZIP) |
+| GET | `/vaults/:vaultId/plugins/:pluginId` | Details of one plugin |
 | DELETE | `/vaults/:vaultId/plugins/:pluginId` | Uninstall |
 | GET | `/vaults/:vaultId/plugins/:pluginId/bundle` | JS bundle |
 | GET | `/vaults/:vaultId/plugins/:pluginId/styles` | CSS styles |
 | GET/PUT | `/vaults/:vaultId/plugins/:pluginId/settings` | Settings |
 | GET/PUT | `/vaults/:vaultId/plugins/registry` | Registry (permissions, compatibility, approval; enabled state is mirrored to `.obsidian/community-plugins.json`) |
-| GET | `/vaults/:vaultId/plugins/:pluginId/secrets` | Plugin SecretStorage — IDs only, never values |
-| GET/PUT/DELETE | `/vaults/:vaultId/plugins/:pluginId/secrets/:secretId` | Read / set / delete one secret |
 | GET | `/plugin-store/plugins` | Community plugin list (store); also `/plugin-store/plugins/stats` and `/plugin-store/plugins/:pluginId/manifest` |
 | POST | `/vaults/:vaultId/plugins/store-install` | Install from a GitHub release |
 | POST | `/vaults/:vaultId/plugins/check-updates` | Check all installed plugins for updates |
@@ -577,6 +580,7 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | POST | `/mcp/tokens` | Session+CSRF | Create token |
 | DELETE | `/mcp/tokens/:tokenId` | Session+CSRF | Revoke token |
 | DELETE | `/mcp/tokens/:tokenId/record` | Session+CSRF | Remove a revoked or expired token from the list |
+| DELETE | `/mcp/tokens/invalid` | Session+CSRF | Remove all revoked and expired tokens of the user |
 | POST | `/oauth/register` | Public | OAuth dynamic client registration (`mcp-oauth` toggle) |
 | GET | `/oauth/authorize/request` | Session | Details of a pending authorization request (consent page) |
 | POST | `/oauth/authorize/decision` | Session+CSRF | Approve or deny an authorization request |
@@ -593,6 +597,7 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | POST | `/auth/sse-ticket` | One-time ticket for the SSE stream (30s TTL) |
 | GET | `/events` | SSE stream (chat, presence, vault changes, toasts) |
 | GET | `/version` | Installed version (public, no auth) |
+| GET | `/features` | Feature toggle states (session) |
 | GET | `/.well-known/mcp.json` | MCP discovery (public) |
 | POST | `/welcome-vault` | Create tutorial vault on-demand |
 

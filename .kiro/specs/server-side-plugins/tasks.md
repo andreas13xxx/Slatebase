@@ -2,7 +2,7 @@
 
 ## Phase 0: Security-Hardening-Nachsorge (unabhängig, kann vorab laufen)
 
-Aus `docs/SECURITY-AUDIT.md` (Fix-Backlog) und `implementation-plan.md` (Prio 11) explizit dieser Spec zugewiesen — siehe Design-Abschnitt "Security-Hardening-Nachsorge (R9)". Hängt nicht von Phase 1–7 ab, kann jederzeit separat umgesetzt werden.
+Aus `docs/SECURITY-AUDIT.md` (Fix-Backlog) und `implementation-plan.md` (Roadmap) explizit dieser Spec zugewiesen — siehe Design-Abschnitt "Security-Hardening-Nachsorge (R9)". Hängt nicht von Phase 1–7 ab, kann jederzeit separat umgesetzt werden.
 
 - [x] Task 0a: Per-User-Rate-Limiter (`SlidingWindowRateLimiter`, 60/min) auf `POST /proxy` (`backend/src/api/proxyRoutes.ts`) — umgesetzt in `index.ts`, Limit tatsächlich 600/min je Nutzer (Stand 2026-12-09 gegen Code geprüft)
 - [ ] Task 0b: Per-User-Rate-Limiter (`SlidingWindowRateLimiter`, 20/Stunde) auf `POST /vaults/:vaultId/shares`
