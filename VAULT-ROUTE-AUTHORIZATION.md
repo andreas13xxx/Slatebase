@@ -454,7 +454,10 @@ access to one vault never reaches another vault's links.
 The anonymous reader routes `GET /api/v1/public/s/:token`, `POST …/unlock`, `GET …/asset` are **not** vault-scoped and
 bypass session auth and CSRF in `auth/middleware.ts` (`isPublicSharePath`: strict token pattern, only those three
 method/path combinations). The link token is the credential; the routes have their own rate limits and answer 404 for
-unknown, expired and revoked links alike (and for everything while the feature is off).
+unknown, expired and revoked links alike (and for everything while the feature is off). Since #516 they also answer 404
+(`/unlock` included) when the link's creator no longer exists or no longer has **write** access to the vault — the
+level is checked on every request, not only when the link is created. Threat model and cleanup: `SECURITY-AUDIT.md`,
+A01, public share links.
 
 ## Addendum — `backend/src/api/keychainRoutes.ts` (Vault keychain, 2026-10-29)
 

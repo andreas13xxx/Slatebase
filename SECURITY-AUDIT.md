@@ -19,6 +19,8 @@ rate limiter formerly listed here is implemented (`proxyRoutes.ts`, 60 req/min p
 The manual browser CSP regression pass formerly listed here happened — against production,
 via real plugin usage rather than a staged pre-deploy check — and found three gaps, since
 fixed; see the A05 correction below.
+The public share follow-ups from the #516 review (links of deleted users, NFC/NFD paths, failed
+cleanup writes, untested deletion wiring) are closed; see the A01 addendum on public share links.
 
 ## Accepted Risks
 
@@ -28,6 +30,8 @@ fixed; see the A05 correction below.
 | Plugin sandbox is proxy-based soft isolation, not a security boundary | Plugins are trust-on-install, exactly as in Obsidian — see A08. |
 | `PUT /admin/users/:userId/password` has no dedicated limiter | Admin-role-gated, and single-user deployments are the norm. Revisit if admin accounts become high-value targets. |
 | Dev-dependency advisories (`brace-expansion`, `esbuild`, `@babel/core`) | Dev-only, never shipped — Docker images install with `--omit=dev`. Tracked by Dependabot; see A06. |
+| Public share link removals that could not be written are held in memory only | If every write to `public-shares.json` keeps failing until a restart, a link of a deleted/moved note comes back. Needs a persistently unwritable data dir (logged as `Public share cleanup failed`); links of deleted vaults/users stay dead anyway via the creator check. See A01, public share links. |
+| Public share links do not see changes made on the file system past Slatebase | A note deleted or replaced directly on disk (shell, external sync) fires no hook, so the link keeps pointing at the path. Same trust level as server admin access. |
 
 ---
 
@@ -139,6 +143,32 @@ Verschieben/Umbenennen, Löschen, Versionen, Vorlagen, Plugins, Themes, Snippets
 `assertRealPathInsideVault()` (Symlink-Ziel in `.git`). Zusätzlich: `renameContent` prüft
 den neuen Namen, `TrashService.restore` prüft `originalPath` (steht in der im Vault
 schreibbaren `_index.json`).
+
+### Öffentliche Freigabe-Links (`public-share/`) — Status: **Implemented**
+
+Ein Freigabe-Link macht eine Notiz samt eingebetteter Bilder/Notizen für Leute ohne Konto
+lesbar. Feature `public-shares`, Standard **aus**. Routen und Rechtestufen:
+`VAULT-ROUTE-AUTHORIZATION.md` (Nachträge `publicShareRoutes.ts`).
+
+**Bedrohungsmodell.** (1) Ein Fremder rät oder sammelt Tokens. (2) Ein Link zeigt mehr als die
+eine Notiz (Pfad-Tricks, Embeds, Symlinks). (3) Ein Link lebt länger als die Berechtigung
+dahinter: Notiz gelöscht oder verschoben (und eine neue Notiz entsteht am alten Pfad), Recht
+entzogen, Vault oder Nutzer gelöscht. (4) Lese-Routen ohne Login als DoS- oder Ratehebel.
+
+| Schutz | Umsetzung |
+|---|---|
+| Token | 24 Byte Zufall (base64url); gespeichert nur SHA-256 (`public-shares.json`, Modus `0600`), Klartext nur einmal bei Anlage. Unbekannt, abgelaufen, widerrufen, Ersteller ohne Recht → immer 404. |
+| Nur eine Notiz | `normalizeNotePath`: nur sichtbare `.md`, kein `..`, kein `.`-Segment, kein `\0`. Embeds nur transitiv aus der Notiz (Limits in `DEFAULT_EMBED_LIMITS`); Assets über `assertRealPathInsideVault` und ein offenes Datei-Handle (kein Symlink-Tausch nach der Prüfung). |
+| Ersteller muss noch dürfen | Bei jedem Abruf (Seite, Asset, `/unlock`, `unlockVersion`): Nutzer existiert **und** hat Schreibrecht auf den Vault (`createCreatorAuthorizer`). Fehler → kein Zugriff (fail closed). Deckt Rechteentzug, gelöschten Vault und gelöschten Nutzer auch dann, wenn das Aufräumen fehlschlug. |
+| Passwort / `/unlock` | scrypt-Hash; 5 Versuche / 15 min je IP+Link; Unlock-Cookie HMAC-signiert, `HttpOnly`, `SameSite=Strict`, auf den Link-Pfad begrenzt, 30 min; neues Passwort macht alte Cookies ungültig. |
+| Range / Größe | Assets bis 50 MB (`MAX_PUBLIC_ASSET_BYTES`), größer → 404. Gestreamt, nur der angefragte Bereich; ungültiger Bereich → 416 (Handle wird geschlossen). |
+| Lese-Routen | 300 Anfragen/min je IP, `Cache-Control: no-store`, `X-Robots-Tag: noindex`. Ohne Session und CSRF nur genau diese drei Routen (`isPublicSharePath`). |
+| Aufräumen | Löschen und Verschieben (REST, MCP, Git-Sync, Papierkorb) laufen über `linkIndexHook` → `onFileDeleted`/`onFileRenamed`, abgewartet vor der Antwort. Vault-Löschung → `onVaultDeleted` (`createVaultDeletionHook`, `deletion-hooks.ts`). Admin- und Selbstlöschung eines Nutzers → `onUserDeleted` (`createUserDeletionHook`, nach dem Löschen des Datensatzes). |
+| Pfad-Schreibweisen | Hook-Pfade werden normalisiert (`./`, `//`, `\`, `/` am Ende). Vergleich ohne Groß/Klein **und** ohne Unicode-Form (NFC/NFD): Löschen trifft im Zweifel einen Link zu viel; Verschieben zieht nur bei exakt gleicher Schreibweise mit, sonst endet der Link. Gespeichert wird der Pfad unverändert, denn der Linux-Server liest byte-genau. Ein Link pro Notiz gilt über beide Formen. |
+| Schreibfehler beim Aufräumen | Schlägt das Schreiben von `public-shares.json` fehl, werden die betroffenen Links im Speicher gesperrt (nie mehr ausgeliefert, nicht gelistet) und beim nächsten erfolgreichen Schreiben entfernt. Der Fehler wird geloggt. |
+
+Restrisiken: siehe "Accepted Risks" (Sperre nur im Speicher, Änderungen am Dateisystem vorbei
+an Slatebase).
 
 ---
 

@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
+import type { ILogger } from './logger/index.js'
+
+function setup() {
+  const calls: string[] = []
+  const record = (name: string) => vi.fn(async (...args: unknown[]) => { calls.push(`${name}:${args.join(',')}`) })
+  const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as ILogger & { error: ReturnType<typeof vi.fn> }
+  const deps = {
+    pluginStore: { deleteAllForVault: record('plugins') },
+    moduleSecretStore: { deleteAll: record('secrets') },
+    keychainService: { deleteAllForVault: record('keychain') },
+    calendarAccountStore: { deleteAllForVault: record('calendar') },
+    calendarOAuthProviders: { deleteAllForVault: record('calendarOAuth') },
+    mailOAuthProviders: { deleteAllForVault: record('mailOAuth') },
+    publicShareService: { onVaultDeleted: record('publicShares') },
+    linkIndexCache: { delete: vi.fn((vaultId: string) => { calls.push(`linkIndex:${vaultId}`) }) },
+    timelineSecretModuleId: 'timeline',
+    calendarSecretModuleId: 'calendar',
+    logger,
+  }
+  return { deps, calls, logger }
+}
+
+/** Lets the fire-and-forget chains settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('createVaultDeletionHook', () => {
+  it('removes the public links of the deleted vault, next to every other cleanup', async () => {
+    const { deps, calls } = setup()
+    createVaultDeletionHook(deps).onVaultDeleted('v1')
+    await settle()
+    expect(deps.publicShareService.onVaultDeleted).toHaveBeenCalledWith('v1')
+    expect([...calls].sort()).toEqual([
+      'calendar:v1',
+      'calendarOAuth:v1',
+      'keychain:v1',
+      'linkIndex:v1',
+      'mailOAuth:v1',
+      'plugins:v1',
+      'publicShares:v1',
+      'secrets:v1,calendar',
+      'secrets:v1,timeline',
+    ])
+  })
+
+  it('logs a failed public link cleanup and still runs the others', async () => {
+    const { deps, calls, logger } = setup()
+    deps.publicShareService.onVaultDeleted = vi.fn(async () => { throw new Error('disk full') })
+    createVaultDeletionHook(deps).onVaultDeleted('v1')
+    await settle()
+    expect(logger.error).toHaveBeenCalledWith('Public share cleanup failed after vault deletion', { vaultId: 'v1', error: 'disk full' })
+    expect(calls).toContain('plugins:v1')
+    expect(calls).toContain('linkIndex:v1')
+  })
+})
+
+describe('createUserDeletionHook', () => {
+  it('removes the public links the deleted user created', async () => {
+    const onUserDeleted = vi.fn(async () => {})
+    await createUserDeletionHook({ getPublicShareService: () => ({ onUserDeleted }) })('u1')
+    expect(onUserDeleted).toHaveBeenCalledWith('u1')
+  })
+
+  it('resolves the service only when called (it is built after the user service)', async () => {
+    const getPublicShareService = vi.fn(() => ({ onUserDeleted: async () => {} }))
+    const hook = createUserDeletionHook({ getPublicShareService })
+    expect(getPublicShareService).not.toHaveBeenCalled()
+    await hook('u1')
+    expect(getPublicShareService).toHaveBeenCalledOnce()
+  })
+})

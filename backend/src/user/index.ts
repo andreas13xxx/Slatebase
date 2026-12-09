@@ -779,6 +779,12 @@ export type CheckVaultOwnershipFn = (userId: string) => Promise<boolean>
  */
 export type OnUserInvalidatedFn = (userId: string) => Promise<void>
 
+/**
+ * Callback invoked after a user record was deleted, to remove data that only made sense while
+ * the account existed (e.g., public share links it created).
+ */
+export type OnUserDeletedFn = (userId: string) => Promise<void>
+
 // ─── UserService Implementation ──────────────────────────────────────────────
 
 /**
@@ -795,7 +801,8 @@ export class UserService implements IUserService {
     private readonly checkVaultOwnership?: CheckVaultOwnershipFn,
     private readonly auditService?: IAuditService,
     private readonly onUserInvalidated?: OnUserInvalidatedFn,
-    private readonly onUserCreated?: OnUserCreatedFn
+    private readonly onUserCreated?: OnUserCreatedFn,
+    private readonly onUserDeleted?: OnUserDeletedFn
   ) {}
 
   /**
@@ -905,6 +912,8 @@ export class UserService implements IUserService {
     // Delete the user record
     await this.userRepository.delete(userId)
     this.logger.info('User deleted', { userId, username: user.username })
+
+    await this.runOnUserDeleted(userId)
 
     await this.auditService?.log({
       userId,
@@ -1237,9 +1246,27 @@ export class UserService implements IUserService {
     // Delete the user record
     await this.userRepository.delete(userId)
     this.logger.info('User self-deleted', { userId })
+    await this.runOnUserDeleted(userId)
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
+
+  /**
+   * Runs the `onUserDeleted` cleanup (e.g. public share links). Called by every deletion path
+   * (admin delete and self-delete) only after the record is gone, so a failed delete never loses
+   * the user's data. A failure is logged, not thrown: the account is already deleted.
+   */
+  private async runOnUserDeleted(userId: string): Promise<void> {
+    if (!this.onUserDeleted) return
+    try {
+      await this.onUserDeleted(userId)
+    } catch (error) {
+      this.logger.error('onUserDeleted callback failed', {
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
 
   /**
    * Validate username format: 3–64 chars, alphanumeric + hyphen + underscore.
