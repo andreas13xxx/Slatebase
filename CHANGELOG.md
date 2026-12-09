@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.104.0](https://github.com/andreas13xxx/Slatebase/compare/v0.103.0...v0.104.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **diagrams:** Mermaid is replaced by Pele. HTML labels, click callbacks, Mermaid themes, ZenUML and Mermaid CSS classes are gone; plugins get a reduced Mermaid-like wrapper (no run/init/contentLoaded/detectType/registerExternalDiagrams).
+
+### Features
+
+* **diagrams:** draw mermaid blocks with Pele instead of Mermaid ([#528](https://github.com/andreas13xxx/Slatebase/issues/528)) ([abc8c3e](https://github.com/andreas13xxx/Slatebase/commit/abc8c3e94d72f8aa246cd100d056e588d1b5a0f9))
+* **oauth:** per-vault Google OAuth apps for calendar and mail ([#524](https://github.com/andreas13xxx/Slatebase/issues/524)) ([c958579](https://github.com/andreas13xxx/Slatebase/commit/c958579abdd189a07cffd21fa6793ee67b21b29e))
+* **panes:** stacked tabs like Obsidian ([#530](https://github.com/andreas13xxx/Slatebase/issues/530)) ([be3222d](https://github.com/andreas13xxx/Slatebase/commit/be3222d4ff534eda4d4f23d2c4ecd1bb7b1d719c))
+
+
+### Bugfixes
+
+* **bases:** evaluate .base regex literals with RE2 on the server (M4 ReDoS) ([#526](https://github.com/andreas13xxx/Slatebase/issues/526)) ([a742104](https://github.com/andreas13xxx/Slatebase/commit/a742104c9436167c7b0209027de8be7b4421482f))
+* **public-share:** Folgepunkte – Links gelöschter Nutzer, NFC/NFD, robuste Schreibfehler, Audit-Doku ([#527](https://github.com/andreas13xxx/Slatebase/issues/527)) ([3ab0f74](https://github.com/andreas13xxx/Slatebase/commit/3ab0f7424f92045c3d737f31aa44dabf77639189))
+* **store:** never overwrite a JSON file the store could not read ([#529](https://github.com/andreas13xxx/Slatebase/issues/529)) ([edcff8f](https://github.com/andreas13xxx/Slatebase/commit/edcff8f05f662f8713a7e17a5f90ef4668e6e72f))
+
 ## [0.103.0](https://github.com/andreas13xxx/Slatebase/compare/v0.102.0...v0.103.0) (2026-12-08)
 
 
