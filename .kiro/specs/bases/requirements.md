@@ -99,5 +99,5 @@ Diese Spec war ein Roadmap-Punkt (`.kiro/specs/implementation-plan.md`, inzwisch
 - Karten-/Board-/Kanban-ähnliche Base-Views — nur Tabelle zuerst (Roadmap-Ausbaustufe).
 - Vollständige Obsidian-Formelsprache (alle eingebauten Funktionen, Lambda-/Map-Operationen).
 - Freigabe der Bases-Query-Engine an fremde Obsidian-Plugins über `registerBasesView()` — die Compat-No-Ops bleiben zunächst bestehen; ihre Ablösung ist als eigene Spec geplant: `.kiro/specs/bases-plugin-api/`.
-- Bases in eigenen Split-Panes (hängt an Prio 5 „Workspaces & Split-Panes"; bis dahin öffnen Bases als normale Tabs).
+- Bases in eigenen Split-Panes (Workspaces & Split-Panes sind inzwischen ausgeliefert).
 - Serverseitige Bases-Auswertung über die MCP-Schnittstelle.
