@@ -320,6 +320,47 @@ describe('createCsrfMiddleware', () => {
     })
     expect(res.status).toBe(200)
   })
+
+  it('should return 403 when CSRF token header is missing on PATCH', async () => {
+    const app = new Hono()
+    app.use('*', createAuthMiddleware(createMockAuthService({ validateSession: async () => validSession })))
+    app.use('*', createCsrfMiddleware(createMockAuthService()))
+    app.patch('/api/v1/vaults/abc', (c) => c.json({ ok: true }))
+
+    const res = await app.request('/api/v1/vaults/abc', {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer valid-token' },
+    })
+    expect(res.status).toBe(403)
+    const body = await res.json() as { code: string }
+    expect(body.code).toBe('CSRF_INVALID')
+  })
+
+  it('should return 403 when CSRF token is invalid on PATCH', async () => {
+    const app = new Hono()
+    app.use('*', createAuthMiddleware(createMockAuthService({ validateSession: async () => validSession })))
+    app.use('*', createCsrfMiddleware(createMockAuthService({ validateCsrfToken: () => false })))
+    app.patch('/api/v1/users/me/ui-settings', (c) => c.json({ ok: true }))
+
+    const res = await app.request('/api/v1/users/me/ui-settings', {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer valid-token', 'X-CSRF-Token': 'wrong-token' },
+    })
+    expect(res.status).toBe(403)
+  })
+
+  it('should pass PATCH through when CSRF token is valid', async () => {
+    const app = new Hono()
+    app.use('*', createAuthMiddleware(createMockAuthService({ validateSession: async () => validSession })))
+    app.use('*', createCsrfMiddleware(createMockAuthService({ validateCsrfToken: () => true })))
+    app.patch('/api/v1/vaults/abc', (c) => c.json({ ok: true }))
+
+    const res = await app.request('/api/v1/vaults/abc', {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer valid-token', 'X-CSRF-Token': 'valid-csrf-token' },
+    })
+    expect(res.status).toBe(200)
+  })
 })
 
 // ─── Rate-Limit Middleware Tests ─────────────────────────────────────────────

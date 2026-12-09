@@ -71,7 +71,7 @@ export function isPublicAuthPath(method: string, path: string): boolean {
 }
 
 /** HTTP methods that require CSRF validation. */
-const CSRF_METHODS = new Set(['POST', 'PUT', 'DELETE'])
+const CSRF_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -175,7 +175,7 @@ export function createAuthMiddleware(
 /**
  * Hono middleware that validates the CSRF token for state-changing requests.
  * Checks the `X-CSRF-Token` header against the session's CSRF token.
- * Only applies to POST, PUT, DELETE methods.
+ * Only applies to POST, PUT, PATCH, DELETE methods.
  * Skips for GET, HEAD, OPTIONS methods.
  * Returns 403 on missing/invalid CSRF token.
  *
