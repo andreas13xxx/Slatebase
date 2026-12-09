@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { HideableRange } from './inline-decorations'
 import { hasCodeBlockProcessor, getCodeBlockHandler, createCodeBlockContainer, MarkdownRenderChild } from '../../plugins/compat/code-block-processor-registry'
 import type { MarkdownPostProcessorContext } from '../../plugins/compat/code-block-processor-registry'
+import { renderCellMarkdown } from './cell-markdown'
 import { createWikilinkRegex, resolveWikilinkMatchTarget } from './link-decorations'
 import { DEFAULT_KEYBINDINGS, matchesShortcut } from '../../state/keybindingsStore'
 import { resolveWikilinkTarget } from '../../plugins/link-resolver'
@@ -586,7 +587,7 @@ class TableWidget extends WidgetType {
 
     const buildCell = (tag: 'th' | 'td', cell: TableCellSpan, align: 'left' | 'center' | 'right' | null) => {
       const el = document.createElement(tag)
-      renderCellInline(el, cell.text)
+      renderCellContent(el, cell.text)
       if (align) el.style.textAlign = align
       el.tabIndex = 0
       wireCellEditing(el, cell, view)
@@ -667,7 +668,7 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
 
   const renderStatic = (text: string) => {
     el.innerHTML = ''
-    renderCellInline(el, text)
+    renderCellContent(el, text)
     originalHTML = el.innerHTML
   }
 
@@ -855,7 +856,17 @@ export function parseTableRowWithPositions(line: string, lineFrom: number): Tabl
 }
 
 /**
- * Renders cell text into a container element, turning `[[wikilink]]` /
+ * Renders one table cell's Markdown into `container`: through the Reading-view
+ * pipeline (`renderCellMarkdown`) when the text is inline content, else through
+ * the regex fallback `renderCellInline`.
+ */
+export function renderCellContent(container: HTMLElement, text: string): void {
+  if (!renderCellMarkdown(container, text)) renderCellInline(container, text)
+}
+
+/**
+ * Fallback for text the Markdown pipeline cannot treat as one inline paragraph
+ * (see `renderCellMarkdown`). Renders cell text into a container element, turning `[[wikilink]]` /
  * `[[target|alias]]` spans (including the `\|` escaped-pipe alias
  * convention, see `resolveWikilinkMatchTarget`) into clickable wikilink
  * spans. Inline code spans (`` `text` ``) are rendered literally as
