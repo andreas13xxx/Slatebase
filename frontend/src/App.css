@@ -1713,107 +1713,6 @@
   line-height: 1.6;
 }
 
-/* ===== Shared Form Components ===== */
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-bottom: 16px;
-}
-
-.form-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.form-input,
-.form-select {
-  padding: 8px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  font-size: 14px;
-  color: var(--text-primary);
-  background: var(--bg-surface);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.form-input:focus,
-.form-select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
-}
-
-.form-error {
-  font-size: 12px;
-  color: var(--danger-text);
-}
-
-/* ===== Shared Button Styles ===== */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  cursor: pointer;
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
-  white-space: nowrap;
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--bg-surface);
-  border-color: var(--border-strong);
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn--primary {
-  background: var(--accent);
-  color: white;
-  border-color: var(--accent);
-}
-
-.btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-.btn--danger {
-  color: var(--danger-text);
-  border-color: var(--danger-border);
-}
-
-.btn--danger:hover:not(:disabled) {
-  background: var(--danger-bg);
-  border-color: var(--danger);
-}
-
-.btn--sm {
-  padding: 4px 10px;
-  font-size: 12px;
-}
-
-.btn--ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-}
-
-.btn--ghost:hover:not(:disabled) {
-  background: var(--bg-surface);
-  border-color: var(--border-subtle);
-  color: var(--text-primary);
-}
 
 /* ===== Page Layout ===== */
 .page {
@@ -2959,7 +2858,7 @@
 :root[data-theme="dark"] .file-icon--default { color: #b0bec5; }
 
 /* ===== Context Menu ===== */
-.context-menu {
+.sb-context-menu {
   z-index: 1000;
   min-width: 180px;
   background: var(--bg-elevated);
@@ -2970,17 +2869,17 @@
   user-select: none;
 }
 
-.context-menu-list {
+.sb-context-menu-list {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
-.context-menu-item {
+.sb-context-menu-item {
   list-style: none;
 }
 
-.context-menu-btn {
+.sb-context-menu-btn {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2996,34 +2895,34 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-.context-menu-btn:hover {
+.sb-context-menu-btn:hover {
   background: var(--bg-surface);
 }
 
-.context-menu-btn:focus-visible {
+.sb-context-menu-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.context-menu-btn--danger:hover {
+.sb-context-menu-btn--danger:hover {
   background: var(--danger-bg);
   color: var(--danger-text);
 }
 
-.context-menu-icon {
+.sb-context-menu-icon {
   flex-shrink: 0;
   color: var(--text-subtle);
 }
 
-.context-menu-btn:hover .context-menu-icon {
+.sb-context-menu-btn:hover .sb-context-menu-icon {
   color: var(--text-primary);
 }
 
-.context-menu-btn--danger:hover .context-menu-icon {
+.sb-context-menu-btn--danger:hover .sb-context-menu-icon {
   color: var(--danger-text);
 }
 
-.context-menu-empty {
+.sb-context-menu-empty {
   padding: 10px 14px;
   font-size: 12px;
   color: var(--text-subtle);
@@ -5525,6 +5424,8 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 4px;
+  /* Own stacking layer: see .tab-content--plugin-view in TabContent.css. */
+  isolation: isolate;
 }
 
 /* Calendar plugin specific adjustments */
@@ -6035,7 +5936,7 @@
     padding: 10px 6px;
   }
 
-  .context-menu-btn {
+  .sb-context-menu-btn {
     min-height: 44px;
   }
 }

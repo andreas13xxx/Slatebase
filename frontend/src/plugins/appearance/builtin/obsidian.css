@@ -1377,7 +1377,7 @@
 :root[data-obsidian-theme="builtin:obsidian"] .right-panel-toggle { bottom: 44px; }
 
 /* Menus: context menu and user menu */
-:root[data-obsidian-theme="builtin:obsidian"] .context-menu,
+:root[data-obsidian-theme="builtin:obsidian"] .sb-context-menu,
 :root[data-obsidian-theme="builtin:obsidian"] .user-menu-dropdown {
   padding: var(--menu-padding);
   background: var(--menu-background);
@@ -1387,8 +1387,8 @@
   font-size: var(--font-ui-small);
 }
 
-:root[data-obsidian-theme="builtin:obsidian"] .context-menu-btn { padding: 6px 8px; border-radius: var(--radius-s); }
-:root[data-obsidian-theme="builtin:obsidian"] .context-menu-btn:hover:not(.context-menu-btn--disabled) { background: var(--background-modifier-hover); }
+:root[data-obsidian-theme="builtin:obsidian"] .sb-context-menu-btn { padding: 6px 8px; border-radius: var(--radius-s); }
+:root[data-obsidian-theme="builtin:obsidian"] .sb-context-menu-btn:hover:not(.sb-context-menu-btn--disabled) { background: var(--background-modifier-hover); }
 
 :root[data-obsidian-theme="builtin:obsidian"] .global-tooltip {
   padding: var(--tooltip-padding);
@@ -1536,7 +1536,7 @@
 @supports (corner-shape: superellipse(1.33)) {
   :root[data-obsidian-theme="builtin:obsidian"] :is(.st-btn, .modal-button-container button, .settings-save-btn) { corner-shape: var(--button-corner-shape); }
   :root[data-obsidian-theme="builtin:obsidian"] :is(.settings-field-input, .keybindings-input) { corner-shape: var(--input-corner-shape); }
-  :root[data-obsidian-theme="builtin:obsidian"] :is(.context-menu, .user-menu-dropdown) { corner-shape: var(--menu-corner-shape); }
+  :root[data-obsidian-theme="builtin:obsidian"] :is(.sb-context-menu, .user-menu-dropdown) { corner-shape: var(--menu-corner-shape); }
   :root[data-obsidian-theme="builtin:obsidian"] :is(.tab-bar-tab) { corner-shape: var(--tab-corner-shape); }
   :root[data-obsidian-theme="builtin:obsidian"] :is(.global-tooltip) { corner-shape: var(--tooltip-corner-shape); }
   :root[data-obsidian-theme="builtin:obsidian"] :is(.confirm-modal, .dialog, .new-conversation-modal, .version-browser-modal, .vault-deletion-workflow-modal, .settings-panel, .command-palette, .setting-section) { corner-shape: var(--corner-shape); }

@@ -76,6 +76,15 @@
   min-height: 0;
 }
 
+/* A plugin view is its own stacking layer, like a leaf in Obsidian: the
+   z-index values inside it (Excalidraw's canvas, toolbars, islands) compare
+   only with each other, never with the app chrome or with the plugin's own
+   portals under <body> (its context menu was painted beneath its canvas). */
+.tab-content--plugin-view,
+.tab-content--plugin-file-view {
+  isolation: isolate;
+}
+
 .tab-content--canvas {
   flex: 1;
   overflow: hidden;
