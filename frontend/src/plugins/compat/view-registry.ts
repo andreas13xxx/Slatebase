@@ -19,7 +19,7 @@ import { openNativeView } from './native-views'
 import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom'
 import type { EventRef } from './types'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from './api-gap-registry'
-import { debugOnce } from './log'
+import { debugOnce, warnOnce } from './log'
 import { getSidedockController, type SidedockSide } from './sidedock-bridge'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -470,9 +470,42 @@ export class WorkspaceItem {
   }
 }
 
+/** Tells the console that a plugin edits the mirrored layout tree. */
+function warnLayoutMutation(): void {
+  warnOnce('workspace-parent::mutate', '[WorkspaceParent] A plugin changes the layout tree (insertChild/removeChild/replaceChild). Slatebase keeps its own pane tree, so the change is not shown and may be overwritten.')
+}
+
 /** A layout node with children (split or tab group). */
 export class WorkspaceParent extends WorkspaceItem {
   children: WorkspaceItem[] = []
+
+  /**
+   * Inserts `child` at `index` and sets its parent. Only this shim's mirror changes:
+   * Slatebase's pane tree owns the real layout and rebuilds the mirror from it.
+   */
+  insertChild(index: number, child: WorkspaceItem): void {
+    warnLayoutMutation()
+    child.parent = this
+    this.children.splice(index, 0, child)
+  }
+
+  /** Removes `child` (see `insertChild` for the limits). */
+  removeChild(child: WorkspaceItem): void {
+    warnLayoutMutation()
+    const i = this.children.indexOf(child)
+    if (i < 0) return
+    this.children.splice(i, 1)
+    if (child.parent === this) child.parent = null
+  }
+
+  /** Replaces the child at `index` (see `insertChild` for the limits). */
+  replaceChild(index: number, child: WorkspaceItem): void {
+    warnLayoutMutation()
+    const old = this.children[index]
+    if (old && old.parent === this) old.parent = null
+    child.parent = this
+    this.children.splice(index, 1, child)
+  }
 }
 
 /**
