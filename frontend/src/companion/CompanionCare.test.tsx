@@ -126,13 +126,10 @@ describe('CompanionSprite profile views', () => {
 
 describe('CompanionOverlay care menu', () => {
   beforeEach(async () => {
-    // No animation frames: on a slow runner the creature must not start to wander (and stop being strokable) mid-test.
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
     localStorage.clear()
     await act(async () => { await setActiveVault('vault-1') })
   })
   afterEach(() => {
-    vi.useRealTimers()
     _reset()
   })
 
@@ -204,6 +201,8 @@ describe('CompanionOverlay care menu', () => {
 
   it('purrs when the pointer strokes the resting creature', () => {
     document.elementFromPoint = () => null
+    // The same moves reach the window: a creature that follows the pointer may start to play (randomly) and stop being strokable.
+    updateVaultSettings({ companion: { ...DEFAULT_COMPANION_SETTINGS, followPointer: false } })
     const { container } = mount()
     const creature = creatureOf(container)
     const move = (x: number) => {
