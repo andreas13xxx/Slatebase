@@ -87,3 +87,4 @@ Messages are delivered instantly via Server-Sent Events (SSE). You don't need to
 
 - [[Features/Vault Management]] — Sharing vaults with other users
 - [[Features/Settings]] — Admin can enable/disable chat via feature toggle
+- [[Features/Chat Video Calls]] — One-to-one video calls from the chat
