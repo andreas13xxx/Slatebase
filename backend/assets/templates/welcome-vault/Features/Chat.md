@@ -147,5 +147,6 @@ Wenn du allein auf der Instanz bist, kannst du trotzdem eine Konversation erstel
 ## Verwandte Features
 
 - [[Features/Einstellungen]] — Feature-Toggle `chat` (Admin)
+- [[Features/Chat-Videoanrufe]] — Eins-zu-eins-Videoanrufe aus dem Chat
 - [[Features/Vault-Verwaltung]] — Vaults teilen für Team-Arbeit
 - [[Features/Git-Sync]] — Vault-Daten mit einem externen Remote synchronisieren (unabhängig vom Chat)

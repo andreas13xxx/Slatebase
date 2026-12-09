@@ -62,6 +62,14 @@ Neben den hier aufgelisteten Kern-Features findest du in den folgenden Guides we
 - [[Features/Themes]] — Obsidian-Themes für Farben, Schriften und Überschriften
 - [[Features/CSS-Snippets]] — Eigenes CSS pro Vault
 - [[Features/Chat]] — Nachrichten mit anderen Nutzern
+- [[Features/Chat-Videoanrufe]] — Eins-zu-eins-Videoanrufe im Chat (standardmäßig aus, nur im gleichen Netzwerk)
+- [[Features/Companion]] — Animiertes Wesen mit Pausen- und Daily-Erinnerungen
+- [[Features/Web-Viewer]] — Webseiten in einem Tab öffnen
+- [[Features/Deep-Links]] — Adresse, die direkt eine Notiz öffnet
+- [[Features/Schlüsselbund]] — Verschlüsselte Geheimnisse für Plugins
+- [[Features/Eindeutige Notiz]] — Notizen mit Zeitstempel-Namen (Zettelkasten)
+- [[Features/Arbeitsbereiche]] — Layouts speichern und wechseln
+- [[Features/Slash-Befehle]] — `/`-Menü im Editor
 - [[Features/Live Preview Editor]] — Source-Modus und inline-gerenderte Live-Vorschau
 - [[Features/Geteilte Ansichten]] — Mehrere Notizen nebeneinander in geteilten Panes
 - [[Features/Git-Sync]] — Vault serverseitig mit einem oder mehreren Git-Remotes synchronisieren

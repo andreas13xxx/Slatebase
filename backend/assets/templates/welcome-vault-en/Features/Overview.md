@@ -63,6 +63,14 @@ Beyond the core features listed above, you'll find these additional capabilities
 - [[Features/Themes]] — Obsidian themes for colors, fonts and headings
 - [[Features/CSS Snippets]] — Custom CSS per vault
 - [[Features/Chat]] — Messages with other users
+- [[Features/Chat Video Calls]] — One-to-one video calls in chat (off by default, same network only)
+- [[Features/Companion]] — Animated creature with break and daily-note reminders
+- [[Features/Web Viewer]] — Open web pages in a tab
+- [[Features/Deep Links]] — An address that opens a note directly
+- [[Features/Keychain]] — Encrypted secrets for plugins
+- [[Features/Unique Notes]] — Timestamp-named notes (Zettelkasten)
+- [[Features/Workspaces]] — Save and switch layouts
+- [[Features/Slash Commands]] — `/` menu in the editor
 - [[Features/Live Preview Editor]] — Source mode and inline-rendered Live Preview
 - [[Features/Split Panes]] — Several notes side by side in split panes
 - [[Features/Git Sync]] — Synchronize a vault server-side with one or more Git remotes
