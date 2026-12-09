@@ -117,7 +117,7 @@ Mobile/Responsive (Prio 5 empfiehlt Responsive als Vorarbeit) ist nicht Vorausse
 
 - **Benannte, gespeicherte Workspace-Layouts + Workspace-Switcher** — eigene Ausbaustufe, setzt den Pane-Baum dieser Spec voraus.
 - **Pop-out-Fenster / native OS-Fensterverwaltung** — durch die Browser-App-Architektur ausgeschlossen (siehe `implementation-plan.md`); Splits decken den Multi-View-Bedarf innerhalb eines Browser-Fensters ab.
-- **Linked Panes / „Stacked Tabs"** (verlinkter Scroll/Modus zwischen zwei Panes) — nachgelagerte Ausbaustufe.
+- **Linked Panes** (verlinkter Scroll/Modus zwischen zwei Panes) — nachgelagerte Ausbaustufe. „Stacked Tabs" ist umgesetzt (jeder Tab eine offene Spalte, wie in Obsidian).
 - **Responsives Zusammenfalten auf schmalen Viewports** — die Datenstruktur und das CSS müssen es ermöglichen, aber das aktive Mobile-Verhalten gehört zu Prio 5 „Responsive/Mobile".
 - **Sidebar-Panels in den Editor-Pane-Baum einhängen** — die beiden Side-Panels bleiben ihre eigene, getrennte Layout-Schicht.
 

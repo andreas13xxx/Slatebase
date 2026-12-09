@@ -129,6 +129,8 @@ export interface CoreAppCommandHandlers {
    * Panes keyboard navigation). A no-op when there is no pane that way.
    */
   onFocusPaneDirection: (direction: 'left' | 'right' | 'up' | 'down') => void
+  /** Toggles stacked tabs for the active pane. */
+  onToggleStackedTabs: () => void
   /** Current vault-search panel query/flags, for `bookmarks:bookmark-current-search`. */
   searchQuery: string
   searchCaseSensitive: boolean
@@ -791,7 +793,7 @@ function buildSpecs(): CoreAppCommandSpec[] {
     { id: 'workspace:new-window', name: 'New window', run: openNewWindow },
     { id: 'workspace:close-window', name: 'Close window', unsupported: 'native-windows' },
     { id: 'workspace:open-in-new-window', name: 'Open current tab in new window', run: openActiveTabInNewWindow },
-    { id: 'workspace:toggle-stacked-tabs', name: 'Toggle stacked tabs', unsupported: 'stacked-tabs' },
+    { id: 'workspace:toggle-stacked-tabs', name: 'Toggle stacked tabs', run: (h) => h.onToggleStackedTabs() },
     { id: 'workspace:copy-url', name: 'Copy Obsidian URL for current file', run: copyActiveLink },
     { id: 'workspace:export-pdf', name: 'Export to PDF...', run: exportActiveFileToPdf },
 

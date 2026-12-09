@@ -60,7 +60,6 @@ explains why it does nothing:
 | Command | Why |
 |---|---|
 | `workspace:close-window`, `workspace:move-to-new-window`, `window:toggle-always-on-top` | runs in a browser tab, no windows of its own |
-| `workspace:toggle-stacked-tabs` | tabs are side by side, not stacked |
 | `workspace:copy-url` | no `obsidian://` URL scheme |
 | `app:toggle-default-new-pane-mode` | no new-tab defaults |
 | `download-attachments` | remote attachments are not downloaded into the vault |

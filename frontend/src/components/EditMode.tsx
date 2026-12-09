@@ -7,6 +7,7 @@ import { isSpellcheckLanguage } from '../editor/spellcheck'
 import { DropZone } from './DropZone'
 import { showToast } from './ToastNotification'
 import { CodeMirrorEditor } from '../editor/CodeMirrorEditor'
+import { getActiveEditorView } from '../editor/plugin-extensions'
 import type { IEditorHandle, EditorFormattingAction } from '../editor/types'
 import type { LivePreviewOptions } from '../editor/live-preview'
 import type { InlineTitleOptions } from '../editor/inline-title'
@@ -196,6 +197,22 @@ export function EditMode({ content, onChange, onSave, onCancel: _onCancel, savin
 
       const action = detail.action
 
+      // With split panes or stacked tabs several editors are mounted, and every
+      // one hears this window event. Only one may act: the pane named by the
+      // event (pane menu), otherwise the editor the user last focused. Without
+      // this, formatting lands in every note and a global toggle such as line
+      // numbers flips once per editor (twice = no change).
+      const paneId = typeof detail.paneId === 'string' ? detail.paneId : null
+      if (paneId !== null) {
+        if (containerRef.current?.closest('[data-pane-id]')?.getAttribute('data-pane-id') !== paneId) return
+        // A stacked pane holds one editor per column; the pane's active tab acts.
+        const column = containerRef.current?.closest('.stacked-tabs__column')
+        if (column && !column.classList.contains('stacked-tabs__column--active')) return
+      } else {
+        const activeDom = getActiveEditorView()?.dom
+        if (activeDom && !containerRef.current?.contains(activeDom)) return
+      }
+
       switch (action) {
         case 'undo':
           editorRef.current?.undo()
@@ -218,8 +235,6 @@ export function EditMode({ content, onChange, onSave, onCancel: _onCancel, savin
           if (isSpellcheckLanguage(detail.language)) setSpellcheckLanguage(detail.language)
           break
         case 'showContextMenu':
-          // The header button names its pane; every other mounted editor stays closed.
-          if (typeof detail.paneId === 'string' && containerRef.current?.closest('[data-pane-id]')?.getAttribute('data-pane-id') !== detail.paneId) break
           editorRef.current?.showContextMenu()
           break
         case 'attachFile':

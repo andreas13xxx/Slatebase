@@ -157,3 +157,104 @@
     inset: -20px 0;
   }
 }
+
+/* Stacked tabs (Obsidian style): every tab is an open column — a vertical
+   title strip, then the tab's content. The row scrolls sideways; strips stick
+   to the left edge (in tab order) and the right edge (reverse order), so a
+   scrolled-away tab stays one click away. Colours come from tokens only. */
+.stacked-tabs {
+  --stacked-tab-spine: 32px;
+  --stacked-tab-width: 700px;
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+
+.stacked-tabs__column {
+  /* The whole column sticks, not only its strip (a sticky child cannot leave
+     its parent): scrolled to the left, columns pile up under each other with
+     only their strips showing; to the right they do the same in reverse. */
+  --stacked-column-width: min(var(--stacked-tab-width), 100%);
+  position: sticky;
+  left: calc(var(--stacked-left) * var(--stacked-tab-spine));
+  right: calc(var(--stacked-right) * var(--stacked-tab-spine) + var(--stacked-tab-spine) - var(--stacked-column-width));
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  min-height: 0;
+  width: var(--stacked-column-width);
+  background: var(--bg-base);
+  box-shadow: -2px 0 6px -2px var(--bg-overlay);
+}
+
+.stacked-tabs__spine {
+  display: flex;
+  flex: 0 0 var(--stacked-tab-spine);
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.stacked-tabs__column--active .stacked-tabs__spine {
+  background: var(--bg-elevated);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.stacked-tabs__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stacked-tabs__title {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  writing-mode: vertical-rl;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stacked-tabs__column--active .stacked-tabs__title {
+  color: var(--text-primary);
+}
+
+.stacked-tabs__title:hover,
+.stacked-tabs__title:focus-visible {
+  color: var(--text-primary);
+}
+
+.stacked-tabs__close {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.stacked-tabs__close:hover,
+.stacked-tabs__close:focus-visible {
+  color: var(--text-primary);
+}

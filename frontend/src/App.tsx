@@ -124,6 +124,7 @@ import { EditorHeaderRow } from './components/EditorHeaderRow'
 import { Breadcrumb } from './components/Breadcrumb'
 import { BASE_BREADCRUMB_MODES } from './components/breadcrumbModes'
 import { PaneHeader } from './components/panes/PaneHeader'
+import { StackedTabs } from './components/panes/StackedTabs'
 import { isBreadcrumbPath, isVirtualTabPath } from './components/panes/breadcrumbPath'
 import { useResize } from './hooks/useResize'
 import { useBreakpoint } from './hooks/useMediaQuery'
@@ -1007,6 +1008,7 @@ function AppContent() {
   // Unsplit layout: the single pane's file tabs sit in the top row (as before
   // Split Panes); pane-local tab bars appear only once the editor is split.
   const singlePaneId = paneTree.root.kind === 'pane' ? paneTree.root.id : null
+  const singleStacked = paneTree.root.kind === 'pane' && paneTree.root.stacked === true
   const user = authState.user
   const selectedVault = state.vaults.find((v) => v.id === state.selectedVaultId) ?? null
   const activeTab = tabState.tabs.find((tab) => tab.id === tabState.activeTabId) ?? null
@@ -1507,7 +1509,7 @@ function AppContent() {
                 settingsTabs={settingsTabs}
                 isShowingSettings={isShowingSettings}
                 onActivateFileTab={() => setActiveSettingsPage(null)}
-                showFileTabs={isShowingSettings || singlePaneId !== null}
+                showFileTabs={isShowingSettings || (singlePaneId !== null && !singleStacked)}
                 // Pane-aware drag keeps "drop a tab on a pane edge to split"
                 // working from the top row in the unsplit layout.
                 {...(singlePaneId !== null && { paneId: singlePaneId, onMoveTabToPane: handleMoveTabToPane })}
@@ -1557,7 +1559,7 @@ function AppContent() {
                         {/* Once split, each pane shows its OWN file-tab bar; a tab
                             dragged onto another pane's bar (or a pane edge) moves
                             there. Unsplit, the top row carries the tabs. */}
-                        {singlePaneId === null && (
+                        {singlePaneId === null && !pane.stacked && (
                           <TabBar
                             settingsTabs={[]}
                             isShowingSettings={false}
@@ -1575,9 +1577,20 @@ function AppContent() {
                             onModeChange={(tabId, mode) => paneTreeDispatch({ type: 'PANE_TAB_ACTION', payload: { paneId: pane.id, action: { type: 'SET_MODE', payload: { tabId, mode } } } })}
                           />
                         )}
-                        <ErrorBoundary>
-                          <TabContent />
-                        </ErrorBoundary>
+                        {pane.stacked ? (
+                          <StackedTabs
+                            onActivate={() => setActiveSettingsPage(null)}
+                            renderContent={() => (
+                              <ErrorBoundary>
+                                <TabContent />
+                              </ErrorBoundary>
+                            )}
+                          />
+                        ) : (
+                          <ErrorBoundary>
+                            <TabContent />
+                          </ErrorBoundary>
+                        )}
                       </PaneTabProvider>
                     )}
                   />

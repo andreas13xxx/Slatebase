@@ -31,6 +31,8 @@ describe('EditorHeaderRow', () => {
     expect(items.length).toBe(8)
     const close = items.find((i) => /schließen|close pane/i.test(i.textContent ?? '') && !/andere|other/i.test(i.textContent ?? ''))
     expect(close?.getAttribute('aria-disabled') ?? close?.hasAttribute('disabled')).toBeTruthy()
+    // Stacked tabs is a toggle: it shows whether it is on.
+    expect(screen.getByRole('menuitemcheckbox', { name: /gestapelt|stacked/i }).getAttribute('aria-checked')).toBe('false')
   })
 
   it('hides the pane menu when showPaneMenu is false', () => {

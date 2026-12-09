@@ -248,16 +248,11 @@ const NAMES: Record<string, { de: string; en: string }> = {
  * file lives on the server, not on this machine" explains itself.
  */
 export type UnsupportedReason =
-  | 'stacked-tabs'
   | 'native-windows'
   | 'attachments'
   | 'new-tab-defaults'
 
 const UNSUPPORTED_REASONS: Record<UnsupportedReason, { de: string; en: string }> = {
-  'stacked-tabs': {
-    de: 'Slatebase zeigt Tabs nebeneinander in einer Leiste, nicht gestapelt',
-    en: 'Slatebase shows tabs side by side in one bar, not stacked',
-  },
   'native-windows': {
     de: 'Slatebase läuft in einem Browser-Tab und verwaltet keine eigenen Fenster',
     en: 'Slatebase runs in a browser tab and manages no windows of its own',

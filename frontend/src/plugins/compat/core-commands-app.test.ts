@@ -1406,11 +1406,19 @@ describe('registerCoreAppCommands — footnotes and commands without an equivale
     registerCoreAppCommands(registry, () => makeMinimalHandlers({ activeTab: makeTab() }))
 
     registry.executeCommand('workspace:close-window')
-    registry.executeCommand('workspace:toggle-stacked-tabs')
 
     expect(toastSpy).toHaveBeenNthCalledWith(1, 'info', expect.stringContaining('windows'))
-    expect(toastSpy).toHaveBeenNthCalledWith(2, 'info', expect.stringContaining('stacked'))
     toastSpy.mockRestore()
+  })
+
+  it('toggles stacked tabs through the app handler', () => {
+    const onToggleStackedTabs = vi.fn()
+    const registry = new CommandRegistry()
+    registerCoreAppCommands(registry, () => makeMinimalHandlers({ activeTab: makeTab(), onToggleStackedTabs }))
+
+    registry.executeCommand('workspace:toggle-stacked-tabs')
+
+    expect(onToggleStackedTabs).toHaveBeenCalledTimes(1)
   })
 
   it('opens the active file in a new browser tab for open-in-new-window and open-with-default-app', () => {
@@ -1492,7 +1500,7 @@ describe('registerCoreAppCommands — footnotes and commands without an equivale
   })
 })
 
-function makeMinimalHandlers(overrides: { apiClient?: IApiClient; tabDispatch?: ReturnType<typeof vi.fn>; activeTab: TabEntry; basesEnabled?: boolean }): CoreAppCommandHandlers {
+function makeMinimalHandlers(overrides: { apiClient?: IApiClient; tabDispatch?: ReturnType<typeof vi.fn>; activeTab: TabEntry; basesEnabled?: boolean; onToggleStackedTabs?: () => void }): CoreAppCommandHandlers {
   const apiClient = overrides.apiClient ?? createMockApiClient()
   return {
     basesEnabled: overrides.basesEnabled ?? false,
@@ -1532,6 +1540,7 @@ function makeMinimalHandlers(overrides: { apiClient?: IApiClient; tabDispatch?: 
     onOpenQuickSwitcher: vi.fn(),
     onSplitPane: vi.fn(),
     onFocusPaneDirection: vi.fn(),
+    onToggleStackedTabs: overrides.onToggleStackedTabs ?? vi.fn(),
     searchQuery: '',
     searchCaseSensitive: false,
     searchRegex: false,

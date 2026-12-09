@@ -356,6 +356,8 @@ export const en: TranslationShape = {
     focusDown: 'Focus pane below',
     closePane: 'Close pane',
     closeOtherPanes: 'Close other panes',
+    stackedTabs: 'Stacked tabs',
+    stackedTabsLabel: 'Stacked tabs',
   },
 
   moveDialog: {

@@ -14,7 +14,7 @@ import { openPublicShareDialog } from '../public-share/publicShareEvents'
 import { useTabContext } from '../state/tabContext'
 import { usePaneTree } from '../state/paneTreeContext'
 import { generatePaneId, serializePaneTree, rehydratePaneTree } from '../state/paneTreeState'
-import { splitActivePane, focusPaneInDirection } from './panes/pane-commands'
+import { splitActivePane, focusPaneInDirection, toggleStackedTabs } from './panes/pane-commands'
 import type { FocusDirection } from './panes/pane-focus-direction'
 import { useAppContext, loadVaults, selectVault } from '../state/index'
 import { findHelpVault, helpVaultLanguage, HELP_START_NOTES } from '../state/helpVault'
@@ -530,6 +530,7 @@ export function CommandPaletteContainer({
       if (!splitActivePane(paneTree, paneTreeDispatch, direction)) showToast('info', t('splitPanes.noActiveTab'))
     },
     onFocusPaneDirection: (direction: FocusDirection) => focusPaneInDirection(paneTree, paneTreeDispatch, direction),
+    onToggleStackedTabs: () => toggleStackedTabs(paneTree, paneTreeDispatch),
     searchQuery: searchState.query,
     searchCaseSensitive: searchState.caseSensitive,
     searchRegex: searchState.regex,
