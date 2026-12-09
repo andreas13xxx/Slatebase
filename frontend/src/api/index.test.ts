@@ -68,6 +68,20 @@ describe('ApiClient', () => {
       }))
     })
 
+    it('includes X-CSRF-Token on PATCH requests', async () => {
+      client.setCsrfToken('csrf-value')
+      fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'vault-1', name: 'neu' }), { status: 200 }))
+
+      await client.renameVault('vault-1', 'neu')
+
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/vaults/vault-1', expect.objectContaining({
+        method: 'PATCH',
+        headers: expect.objectContaining({
+          'X-CSRF-Token': 'csrf-value',
+        }),
+      }))
+    })
+
     it('includes X-CSRF-Token on DELETE requests', async () => {
       client.setCsrfToken('csrf-value')
       fetchMock.mockResolvedValue(new Response(null, { status: 204 }))

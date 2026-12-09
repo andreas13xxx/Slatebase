@@ -724,7 +724,7 @@ app.use(
       // allowlist uses.
       return isAllowedOrigin(origin, config.getServerConfig().allowedOrigins) ? origin : null
     },
-    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],
   }),
 )

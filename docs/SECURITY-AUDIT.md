@@ -12,8 +12,6 @@ still open. It is not a change log — resolved findings are removed once they a
 | 2 | Dedicated limit for `POST /vaults/:vaultId/shares` beyond the central rules | A01 Access Control | Low | When share notifications are added (no share notification is sent today; the SSE type `notification:toast` is defined, but the backend never publishes it). Until then the route is bounded by the `vault-destructive` rule (10 / 15 min per user, only effective in `enforce` mode) and `MAX_SHARES_PER_VAULT = 20` |
 | 3 | Search ReDoS and cost: `GET /search` and `GET /vaults/:vaultId/search` use the JavaScript regex engine, not RE2 | A05 Misconfiguration | Low | If DoS via complex regex queries becomes a concern. Present: `search` rule (240 / min per user, also for `HEAD`; `enforce` mode only), `validateRegexPattern` (length 1000, nested-quantifier heuristic), `SearchService` timeouts (30 s global, 5 s per file). The timeouts are checked between files, so they cannot interrupt a single `exec()`; the heuristic does not detect alternation overlap such as `(a\|a)+` |
 | 4 | Real plugin sandbox isolation (Worker / VM / iframe) | A08 Data Integrity | Low | Scoped in the `server-side-plugins` spec — do not attempt without it |
-| 5 | CSP drift on `object-src`: `frontend/security-headers.conf` (nginx, sets the CSP of the SPA document) has `object-src 'none'`; `backend/src/index.ts` (API responses only) has `'self' blob:`. The PDF viewer (`PdfViewer` in `BinaryViewer.tsx`) embeds a Blob URL in `<object type="application/pdf">`, which `'none'` forbids | A05 Misconfiguration | Low | **Dev:** the Vite dev server sends no CSP (no match in `vite.config.ts` or `index.html`), so the viewer works there — that says nothing about production. **Production:** not checked in a browser; as long as nginx sends `object-src 'none'` the viewer is expected to be blocked. Fix option: `object-src 'self' blob:` in `security-headers.conf` (what the backend already has; widens the document policy to same-origin and `blob:` objects). Verify against a production build (nginx + the `/api` proxy) before and after; the CSP configuration itself is unchanged by this audit |
-| 6 | `PATCH` requests are not CSRF-validated: `createCsrfMiddleware` checks only `POST`, `PUT` and `DELETE` (`CSRF_METHODS` in `auth/middleware.ts`), although several routes use `PATCH` (vault rename, git-sync branch/remote, mail-import config, `.obsidian` config routes, UI/vault preferences, timeline entries) and the frontend sends the CSRF header on `PATCH` | A01 Access Control | Low | Add `PATCH` to `CSRF_METHODS`. Mitigated today by the `SameSite=Lax` session cookie (not sent on cross-site `PATCH`) and by the CORS `allowMethods` list, which has no `PATCH` (a cross-origin `PATCH` fails its preflight); neither covers a same-site attacker (e.g. a sibling subdomain). Side effect to check at the same time: the missing `PATCH` in CORS also breaks `PATCH` calls from a frontend on another origin (not tested) |
 
 Item 1 is a one-line default change plus a look at the logs; the dedicated share limiter in item 2
 would be ~1h with the existing `SlidingWindowRateLimiter`. The ReDoS through `.base`
@@ -203,7 +201,7 @@ an Slatebase).
   file (`<img src>`) and SSE requests used is gone — those now authenticate via the
   cookie automatically, closing the token-in-URL leak via access logs, `Referer`, and
   browser history that the old fallback's own docstring already called out.
-- **CSRF tokens** (enforced for `POST`, `PUT` and `DELETE`; `PATCH` is not checked, open item 6): HMAC-SHA256 over session ID + server secret, compared with
+- **CSRF tokens** (enforced for `POST`, `PUT`, `PATCH` and `DELETE`; `PATCH` was added to `CSRF_METHODS` after the route audit found it unchecked: `SameSite=Lax` limits cross-site requests but does not replace the token check): HMAC-SHA256 over session ID + server secret, compared with
   `timingSafeEqual`. Kept in memory only on the frontend (never persisted) — the
   double-submit property depends on it being readable by same-origin JS but not carried
   automatically like a cookie would be.
@@ -298,7 +296,7 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
 
 ## A05 Security Misconfiguration
 
-`hono/secure-headers` is active globally (`backend/src/index.ts`, API responses) with the CSP below. `frontend/security-headers.conf` sends the same policy on the SPA document through nginx (checked directive by directive: identical except `object-src`). The Vite dev server sends no CSP at all (no match in `vite.config.ts` or `index.html`), so the policy is only in effect behind nginx or on backend responses.
+`hono/secure-headers` is active globally (`backend/src/index.ts`, API responses) with the CSP below. `frontend/security-headers.conf` sends the same policy on the SPA document through nginx (checked directive by directive: identical). The Vite dev server sends no CSP at all (no match in `vite.config.ts` or `index.html`), so the policy is only in effect behind nginx or on backend responses.
 
 | Directive | Value | Rationale |
 |-----------|-------|-----------|
@@ -309,7 +307,7 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
 | `font-src` | `'self' data: https:` | Plugins load webfonts from their own CDN of choice (e.g. Excalidraw pulls from unpkg.com) or embed one inline as a base64 `data:` URI (e.g. Excalidraw's bundled "Excalifont") |
 | `connect-src` | `'self'` | API and SSE are same-origin in production. The built-in update checker (`useVersionInfo.ts`, `useReleaseNotes.ts`) does not call GitHub from the browser: `releaseApi.ts` fetches the same-origin `/api/v1/releases`, and GitHub is reached only server-side in `release-info-service.ts` / `plugin-store/github-client.ts`. An earlier `https://api.github.com` entry was redundant and has been removed |
 | `frame-src` | `'self' https:` | Canvas link-node iframes load external URLs |
-| `object-src` | `'self' blob:` (backend); `'none'` (nginx) | The PDF viewer (`BinaryViewer.tsx`) embeds a PDF it fetched itself as a Blob URL in an `<object>`, which needs `blob:`. The backend policy (API responses) has `'self' blob:`; `frontend/security-headers.conf`, which nginx sets on the SPA document, still has `'none'` — the two policies are no longer identical (open item 5) |
+| `object-src` | `'self' blob:` | The PDF viewer (`BinaryViewer.tsx`) embeds a PDF it fetched itself as a Blob URL in an `<object>`, which needs `blob:`. Both policies (backend API responses and `frontend/security-headers.conf` on the SPA document via nginx) carry `'self' blob:`; nginx had `'none'` until this was aligned. Not re-checked in a browser against a production build |
 | `frame-ancestors` | `'none'` | Clickjacking protection |
 
 Plus, from the backend: `Strict-Transport-Security: max-age=63072000; includeSubDomains`,
@@ -319,7 +317,7 @@ Plus, from the backend: `Strict-Transport-Security: max-age=63072000; includeSub
 and `X-Frame-Options: SAMEORIGIN`; HSTS is not set by nginx. The policies have no `base-uri`
 and no `form-action` directive, so neither is restricted.
 
-**CORS** (`index.ts`): the allowed origin is read per request from `allowedOrigins` (default `http://localhost:5173`), methods `GET, POST, PUT, DELETE, OPTIONS` (no `PATCH`, open item 6), headers `Content-Type, Authorization, X-CSRF-Token, X-Request-Id`. `/.well-known/mcp.json` and `/.well-known/oauth-*` answer any origin.
+**CORS** (`index.ts`): the allowed origin is read per request from `allowedOrigins` (default `http://localhost:5173`), methods `GET, POST, PUT, PATCH, DELETE, OPTIONS` (`PATCH` added: several routes use it and the frontend may run on another allowed origin), headers `Content-Type, Authorization, X-CSRF-Token, X-Request-Id`. `/.well-known/mcp.json` and `/.well-known/oauth-*` answer any origin.
 
 **`unsafe-eval`/`wasm-unsafe-eval` (2026-09):** previously believed unnecessary — "plugin
 bundles run via Blob URL + dynamic `import()`, not `eval()`/`new Function()`... don't add it
@@ -351,7 +349,7 @@ replaces rather than merges with what `server{}` sets, which had silently been d
 `nosniff`/`X-Frame-Options`/`Referrer-Policy` for static assets too). `/api/` and
 `/.well-known/` are proxied, not served by nginx, and keep only the backend's own headers —
 adding the document policy there as well would duplicate it on every proxied response.
-The two policies are identical except `object-src` (see the table).
+The two policies are identical.
 No extra `worker-src` was needed for the spellcheck module worker: it loads as a
 same-origin module chunk, and CSP's fetch-directive fallback chain
 (`worker-src → child-src → script-src`) means `script-src 'self' blob:` already covers it.
