@@ -122,13 +122,13 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
 
   // Close on click outside. A submenu renders through its own portal (a
   // sibling of this menu's DOM node, not a descendant), so "outside" is
-  // determined by the shared `.context-menu` class across every open level
+  // determined by the shared `.sb-context-menu` class across every open level
   // rather than `menuRef.current.contains(...)` — otherwise interacting with
   // an open submenu would look like an outside click and close everything.
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       const target = e.target as Element | null
-      if (!target?.closest('.context-menu')) {
+      if (!target?.closest('.sb-context-menu')) {
         onClose()
       }
     }
@@ -258,7 +258,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
   const menu = (
     <div
       ref={menuRef}
-      className="context-menu"
+      className="sb-context-menu"
       style={{
         left: position.x,
         top: position.y,
@@ -268,11 +268,11 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
       onContextMenu={handleContextMenu}
       tabIndex={-1}
     >
-      <ul className="context-menu-list">
+      <ul className="sb-context-menu-list">
         {items.map((item, index) => {
           if (item.separator) {
             return (
-              <li key={item.id} className="context-menu-separator" role="separator" />
+              <li key={item.id} className="sb-context-menu-separator" role="separator" />
             )
           }
 
@@ -281,7 +281,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
           return (
             <li
               key={item.id}
-              className="context-menu-item"
+              className="sb-context-menu-item"
               role={item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
               aria-disabled={item.disabled ? 'true' : undefined}
               aria-checked={item.checked}
@@ -294,20 +294,20 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
             >
               <button
                 type="button"
-                className={`context-menu-btn${item.disabled ? ' context-menu-btn--disabled' : ''}`}
+                className={`sb-context-menu-btn${item.disabled ? ' sb-context-menu-btn--disabled' : ''}`}
                 data-focused={isFocused ? 'true' : undefined}
                 onClick={() => handleItemClick(item, index)}
                 onMouseEnter={() => handleItemMouseEnter(index)}
                 tabIndex={-1}
               >
                 {(item.checked || item.icon) && (
-                  <span className="context-menu-icon">
+                  <span className="sb-context-menu-icon">
                     {item.checked ? <Check size={14} /> : item.icon}
                   </span>
                 )}
-                <span className="context-menu-label">{item.label}</span>
+                <span className="sb-context-menu-label">{item.label}</span>
                 {item.submenu && (
-                  <ChevronRight size={14} className="context-menu-submenu-arrow" />
+                  <ChevronRight size={14} className="sb-context-menu-submenu-arrow" />
                 )}
               </button>
             </li>
@@ -334,7 +334,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
  * `Menu` shim's own submenu behavior in menu.ts, which is hover-only too) —
  * the outermost `ContextMenu` above owns all outside-click/Escape/window-blur
  * handling, so a submenu doesn't register its own copies of those; selecting
- * an item (at any depth) or clicking truly outside the whole `.context-menu`
+ * an item (at any depth) or clicking truly outside the whole `.sb-context-menu`
  * chain closes everything via `onCloseAll` (the root's `onClose`).
  */
 function ContextSubmenu({
@@ -385,22 +385,22 @@ function ContextSubmenu({
   const menu = (
     <div
       ref={menuRef}
-      className="context-menu"
+      className="sb-context-menu"
       style={{ left: position.x, top: position.y }}
       role="menu"
       aria-label={t('commonUi.c_submenu')}
       onContextMenu={(e) => e.preventDefault()}
       tabIndex={-1}
     >
-      <ul className="context-menu-list">
+      <ul className="sb-context-menu-list">
         {items.map((item, index) => {
           if (item.separator) {
-            return <li key={item.id} className="context-menu-separator" role="separator" />
+            return <li key={item.id} className="sb-context-menu-separator" role="separator" />
           }
           return (
             <li
               key={item.id}
-              className="context-menu-item"
+              className="sb-context-menu-item"
               role={item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
               aria-disabled={item.disabled ? 'true' : undefined}
               aria-checked={item.checked}
@@ -413,18 +413,18 @@ function ContextSubmenu({
             >
               <button
                 type="button"
-                className={`context-menu-btn${item.disabled ? ' context-menu-btn--disabled' : ''}`}
+                className={`sb-context-menu-btn${item.disabled ? ' sb-context-menu-btn--disabled' : ''}`}
                 onClick={() => handleItemClick(item, index)}
                 onMouseEnter={() => openSubmenuFor(index)}
                 tabIndex={-1}
               >
                 {(item.checked || item.icon) && (
-                  <span className="context-menu-icon">
+                  <span className="sb-context-menu-icon">
                     {item.checked ? <Check size={14} /> : item.icon}
                   </span>
                 )}
-                <span className="context-menu-label">{item.label}</span>
-                {item.submenu && <ChevronRight size={14} className="context-menu-submenu-arrow" />}
+                <span className="sb-context-menu-label">{item.label}</span>
+                {item.submenu && <ChevronRight size={14} className="sb-context-menu-submenu-arrow" />}
               </button>
             </li>
           )

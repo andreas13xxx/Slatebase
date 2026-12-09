@@ -14,6 +14,7 @@
 
 import { stripLocalFileUrls } from '../appearance/strip-local-urls';
 import { OBSIDIAN_HOST_BODY_CLASSES } from './body-classes';
+import { registerPluginPortalClasses, unregisterPluginPortalClasses } from './body-portal-tagger';
 
 /** Maximum allowed CSS size in bytes (6 MB — large plugins such as TaskNotes ship ~650 KB, codex-echoink ~2.1 MB). */
 const MAX_CSS_SIZE_BYTES = 6 * 1024 * 1024;
@@ -506,6 +507,9 @@ export class CssInjector implements ICssInjector {
     style.setAttribute('data-plugin-id', pluginId);
     style.textContent = stripLocalFileUrls(scopedCss);
     document.head.appendChild(style);
+
+    // Portals the plugin mounts straight under <body> need the same tag (see body-portal-tagger.ts).
+    registerPluginPortalClasses(pluginId, css);
   }
 
   /**
@@ -518,5 +522,6 @@ export class CssInjector implements ICssInjector {
     if (existing) {
       existing.remove();
     }
+    unregisterPluginPortalClasses(pluginId);
   }
 }
