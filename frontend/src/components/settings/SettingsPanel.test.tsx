@@ -168,7 +168,7 @@ describe('SettingsPanel', () => {
       { wrapper: createAuthWrapper() },
     )
     const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveAttribute('aria-modal', 'false')
     expect(dialog).toHaveAttribute('aria-label', 'Einstellungen')
   })
 
@@ -198,14 +198,14 @@ describe('SettingsPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('closes when overlay background is clicked', () => {
+  it('stays open when the area outside the panel is clicked (non-modal)', () => {
     render(
       React.createElement(SettingsPanel, { open: true, onClose }),
       { wrapper: createAuthWrapper() },
     )
     const overlay = screen.getByRole('dialog')
     fireEvent.click(overlay)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('does not close when panel content is clicked', () => {

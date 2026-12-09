@@ -12,7 +12,6 @@ import React from 'react'
 import { useAuthContext } from '../../state/authContext'
 import { matchesShortcut } from '../../state/keybindingsStore'
 import { useAppContext } from '../../state'
-import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { SettingsProvider } from '../../state/settingsContext'
 import { SettingsSidebar } from './SettingsSidebar'
 import { SettingsContent } from './SettingsContent'
@@ -49,27 +48,72 @@ export function SettingsPanel({ open, onClose, initialNav }: SettingsPanelProps)
   const { authState } = useAuthContext()
   const { state: appState } = useAppContext()
 
-  const containerRef = useFocusTrap<HTMLDivElement>({
-    isActive: open,
-    onEscape: onClose,
-    returnFocusOnDeactivate: true,
-  })
+  // Non-modal: no backdrop, no focus trap, clicks reach the document underneath, so the user keeps
+  // working while settings are open. The window is movable (header) and resizable (corner grip).
+  const containerRef = React.useRef<HTMLDivElement | null>(null)
+
+  // Move focus into the window when it opens and hand it back to the previous element on close.
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = document.activeElement
+    containerRef.current?.focus()
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus()
+    }
+  }, [open])
+
+  // Escape closes the window while focus is inside it.
+  const handlePanelKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    },
+    [onClose],
+  )
+  // Drag the window by its header. Position is written straight to the element
+  // (no React state: it changes on every pointer move and nothing else needs it).
+  const handleHeaderPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      const el = containerRef.current
+      if (!el || e.button !== 0) return
+      if ((e.target as HTMLElement).closest('button')) return
+      const rect = el.getBoundingClientRect()
+      el.style.position = 'fixed'
+      el.style.margin = '0'
+      el.style.width = `${rect.width}px`
+      el.style.height = `${rect.height}px`
+      el.style.left = `${rect.left}px`
+      el.style.top = `${rect.top}px`
+      const offsetX = e.clientX - rect.left
+      const offsetY = e.clientY - rect.top
+      const header = e.currentTarget
+      header.setPointerCapture(e.pointerId)
+
+      const onMove = (ev: PointerEvent) => {
+        const maxLeft = Math.max(0, window.innerWidth - 80)
+        const maxTop = Math.max(0, window.innerHeight - 40)
+        el.style.left = `${Math.min(Math.max(ev.clientX - offsetX, 80 - rect.width), maxLeft)}px`
+        el.style.top = `${Math.min(Math.max(ev.clientY - offsetY, 0), maxTop)}px`
+      }
+      const onUp = () => {
+        header.removeEventListener('pointermove', onMove)
+        header.removeEventListener('pointerup', onUp)
+        header.removeEventListener('pointercancel', onUp)
+      }
+      header.addEventListener('pointermove', onMove)
+      header.addEventListener('pointerup', onUp)
+      header.addEventListener('pointercancel', onUp)
+    },
+    [containerRef],
+  )
 
   const isAdmin = authState.user?.role === 'admin'
 
   const vaults = appState.vaults
     .filter(v => v.permission === 'owner')
     .map(v => ({ id: v.id, name: v.name }))
-
-  // Handle overlay click to close
-  const handleOverlayClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.target === e.currentTarget) {
-        onClose()
-      }
-    },
-    [onClose],
-  )
 
   // Global Ctrl+, shortcut registration
   useEffect(() => {
@@ -99,17 +143,20 @@ export function SettingsPanel({ open, onClose, initialNav }: SettingsPanelProps)
   return (
     <div
       className="settings-panel-overlay"
-      onClick={handleOverlayClick}
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-label={t('settingsUi.settings')}
     >
       <div
         className="settings-panel"
         ref={containerRef}
         tabIndex={-1}
+        onKeyDown={handlePanelKeyDown}
       >
-        <header className="settings-panel-header">
+        <header
+          className="settings-panel-header"
+          onPointerDown={handleHeaderPointerDown}
+        >
           <h1 className="settings-panel-title">{t('settingsUi.settings')}</h1>
           <button
             className="settings-panel-close-btn"
