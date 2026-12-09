@@ -2390,6 +2390,7 @@ export const en: TranslationShape = {
     c_diagramZoomIn: 'Zoom in',
     c_diagramZoomOut: 'Zoom out',
     c_diagramZoomReset: 'Reset zoom',
+    c_diagramTooLarge: 'Diagram is too large to draw (at most {chars} characters and {edges} edges).',
     c_close: 'Close',
     c_fileChangedBy: '{user} changed {file}',
     c_serverShutdown: 'Server is shutting down. Connection will be closed.',

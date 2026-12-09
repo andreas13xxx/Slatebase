@@ -28,7 +28,7 @@
  */
 
 import DOMPurify from 'dompurify';
-import { DIAGRAM_LINK_SCHEMES } from '../../components/diagram-renderer';
+import { DIAGRAM_LIMITS, DIAGRAM_LINK_SCHEMES } from '../../components/diagram-renderer';
 import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml';
 import { errorOnce } from './log';
 import { foldForSearch, foldQuery, mapFoldedMatches } from '../../utils/searchFold';
@@ -848,7 +848,11 @@ export interface MermaidCompat {
  * Wraps Pele in the small Mermaid-like API Obsidian 1.15 hands to plugins: `initialize`, `render`,
  * `parse` and `mermaidAPI.getConfig/setConfig/render`. The config is kept for `getConfig` only;
  * Mermaid options (theme, securityLevel, …) have no effect on Pele. Links are limited to the same
- * schemes as Slatebase's own diagrams; `bindFunctions` is a no-op (Pele has no click callbacks).
+ * schemes as Slatebase's own diagrams and sizes to the same {@link DIAGRAM_LIMITS}; `bindFunctions`
+ * is a no-op (Pele has no click callbacks). `render` returns Pele's SVG text WITHOUT DOMPurify:
+ * Pele escapes all label text and filters links, the same contract as Mermaid's `strict` mode.
+ * Not offered (as in this wrapper's scope): `run`, `init`, `contentLoaded`, `detectType`,
+ * `registerExternalDiagrams`; `render` ignores `container`.
  */
 export function createMermaidCompat(pele: Pele): MermaidCompat {
   let config: Record<string, unknown> = { startOnLoad: false };
@@ -857,12 +861,16 @@ export function createMermaidCompat(pele: Pele): MermaidCompat {
       config = { ...config, ...cfg };
     },
     async render(id, text) {
-      const result = pele.render(text, { linkSchemes: [...DIAGRAM_LINK_SCHEMES], idPrefix: `${id}-` });
+      const result = pele.render(text, {
+        ...DIAGRAM_LIMITS,
+        linkSchemes: [...DIAGRAM_LINK_SCHEMES],
+        idPrefix: `${id}-`,
+      });
       return { svg: result.svg, diagramType: result.mermaidType, bindFunctions: () => {} };
     },
     async parse(text, options = {}) {
       try {
-        return { diagramType: pele.parse(text).mermaidType, config: {} };
+        return { diagramType: pele.parse(text, DIAGRAM_LIMITS).mermaidType, config: {} };
       } catch (err) {
         if (options.suppressErrors) return false;
         throw err;

@@ -1,5 +1,13 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { renderDiagram, handleDiagramLinkClick, sanitizeDiagramSvg, DIAGRAM_LINK_SCHEMES } from './diagram-renderer'
+import DOMPurify from 'dompurify'
+import {
+  renderDiagram,
+  handleDiagramLinkClick,
+  sanitizeDiagramSvg,
+  diagramErrorMessage,
+  DIAGRAM_LIMITS,
+  DIAGRAM_LINK_SCHEMES,
+} from './diagram-renderer'
 
 function host(): HTMLElement {
   const el = document.createElement('div')
@@ -55,6 +63,47 @@ describe('renderDiagram (Pele)', () => {
     expect(el.querySelector('img')).toBeNull()
     expect(el.querySelector('[onerror]')).toBeNull()
   }, 60000)
+
+  it('passes the SVG through DOMPurify before it reaches the page', async () => {
+    const sanitize = vi.spyOn(DOMPurify, 'sanitize')
+    const el = host()
+    const result = await renderDiagram(el, 'flowchart LR\n  A --> B')
+    expect(result.status).toBe('rendered')
+    expect(sanitize).toHaveBeenCalled()
+    expect(String(sanitize.mock.calls[0][0])).toContain('<svg')
+  }, 60000)
+
+  it('refuses more edges than the limit with a translated message', async () => {
+    const lines = Array.from({ length: DIAGRAM_LIMITS.maxEdges + 1 }, (_, i) => `  A${i} --> B${i}`)
+    const result = await renderDiagram(host(), 'flowchart TD\n' + lines.join('\n'))
+    expect(result).toEqual({ status: 'error', message: diagramErrorMessage({ code: 'limit' }) })
+    expect(diagramErrorMessage({ code: 'limit' })).toContain(DIAGRAM_LIMITS.maxEdges.toLocaleString())
+  }, 60000)
+
+  it('refuses a source longer than the limit', async () => {
+    const code = 'flowchart TD\n  A --> B\n%% ' + 'x'.repeat(DIAGRAM_LIMITS.limit)
+    const result = await renderDiagram(host(), code)
+    expect(result).toEqual({ status: 'error', message: diagramErrorMessage({ code: 'limit' }) })
+  }, 60000)
+
+  it('destroy() removes the link listeners', async () => {
+    const el = host()
+    const result = await renderDiagram(el, 'flowchart LR\n  A --> B\n  click A "https://example.com/"')
+    if (result.status !== 'rendered') throw new Error(result.status)
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const link = el.querySelector('a')
+    link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(open).toHaveBeenCalledOnce()
+    result.destroy()
+    link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(open).toHaveBeenCalledOnce()
+  }, 60000)
+})
+
+describe('diagramErrorMessage', () => {
+  it('keeps Pele messages for other errors', () => {
+    expect(diagramErrorMessage(new Error('Syntax error'))).toBe('Syntax error')
+  })
 })
 
 describe('sanitizeDiagramSvg', () => {
@@ -80,13 +129,13 @@ describe('sanitizeDiagramSvg', () => {
 })
 
 describe('handleDiagramLinkClick', () => {
-  function clickOn(href: string): MouseEvent {
+  function clickOn(href: string, type = 'click', button = 0): MouseEvent {
     const a = document.createElementNS('http://www.w3.org/2000/svg', 'a')
     a.setAttribute('href', href)
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
     a.appendChild(text)
     document.body.appendChild(a)
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
     Object.defineProperty(event, 'target', { value: text })
     handleDiagramLinkClick(event)
     return event
@@ -113,4 +162,27 @@ describe('handleDiagramLinkClick', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(open).toHaveBeenCalledWith('https://example.com/', '_blank', 'noopener,noreferrer')
   })
+
+  it('blocks a middle click on a relative link', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const event = clickOn('/api/admin/delete', 'auxclick', 1)
+    expect(event.defaultPrevented).toBe(true)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('leaves a right click to the context menu', () => {
+    const event = clickOn('/api/admin/delete', 'auxclick', 2)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('renderDiagram catches middle clicks on its diagram', async () => {
+    const el = host()
+    const result = await renderDiagram(el, 'flowchart LR\n  A --> B\n  click A "/api/admin/delete"')
+    expect(result.status).toBe('rendered')
+    const link = el.querySelector('a')
+    expect(link).not.toBeNull()
+    const event = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })
+    link?.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  }, 60000)
 })

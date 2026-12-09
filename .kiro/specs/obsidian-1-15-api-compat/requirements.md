@@ -16,8 +16,6 @@ Ziel ist, dass Plugins, die gegen 1.15 entwickelt wurden, in Slatebase nicht bre
 
 ## Non-Goals
 
-- Pele selbst einbinden. Slatebase behält das echte `mermaid`-Paket; Pele-Namen werden nur als Alias angeboten.
-- `--mermaid-*`-CSS-Variablen und `.pele-*`-Klassen: Die exakten Namen sind im Changelog nicht aufgelistet und dürfen nicht geraten werden.
 - `setTimeout`/`setInterval` in versteckten Fenstern (Electron-Verhalten, im Browser nicht steuerbar), CLI-`eval`, `activeWindow`-Timer, Popout-Fenster, `slidingSidebar`/Mobile-Klassen, Electron-Version, neue `--tooltip-*`/`--notice-*`/`--hotkey*`/`--tab-*`-Variablen (Namen unbekannt).
 - Entfernen der `Array#contains`/`String#contains`-Polyfills (deprecated, aber Plugins nutzen sie weiter).
 

@@ -8,8 +8,9 @@
  * - Zoom/pan is on, with translated button labels.
  * - The SVG goes through DOMPurify before it reaches the DOM (Pele's `sanitize` hook), and only
  *   `http`, `https`, `mailto` and `obsidian` links survive.
- * - Pele renders synchronously and has no time limit; its size limits (source length, SVG size,
- *   edge count) stay at their defaults.
+ * - Pele renders synchronously on the main thread and has no time limit, so Slatebase lowers its
+ *   size limits ({@link DIAGRAM_LIMITS}); a diagram over them shows a translated "too large" error.
+ * - External images (`A@{ img: "https://…" }`) load like Markdown images (CSP `img-src https:`).
  */
 
 import DOMPurify from 'dompurify'
@@ -19,6 +20,23 @@ import { obsidianUriToAppPath } from '../deep-link/obsidianUri'
 
 /** Link schemes a diagram may use (`javascript:`, `data:` and `vbscript:` are always blocked by Pele). */
 export const DIAGRAM_LINK_SCHEMES: readonly string[] = ['http', 'https', 'mailto', 'obsidian']
+
+/**
+ * Size limits passed to Pele. Its defaults (50 000 characters, 5 000 edges) let a shared note
+ * block the page for many seconds; 1 000 edges draw in about a second on a loaded host.
+ */
+export const DIAGRAM_LIMITS = { limit: 20_000, maxEdges: 1_000 } as const
+
+/** Error message for a diagram Pele refused: a translated text for size limits, else Pele's own. */
+export function diagramErrorMessage(err: unknown): string {
+  if ((err as { code?: unknown } | null)?.code === 'limit') {
+    return translateNow('commonUi.c_diagramTooLarge', {
+      chars: DIAGRAM_LIMITS.limit.toLocaleString(),
+      edges: DIAGRAM_LIMITS.maxEdges.toLocaleString(),
+    })
+  }
+  return err instanceof Error ? err.message : String(err)
+}
 
 /** DOMPurify's default URI pattern with `obsidian:` added. */
 const DIAGRAM_URI_RE = /^(?:(?:https?|mailto|obsidian):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
@@ -48,8 +66,13 @@ export function sanitizeDiagramSvg(svg: string): Node {
 /**
  * Handles a click on a link inside a diagram: `obsidian://` goes to the Slatebase route for it
  * (deep link or confirmed protocol action), web and mail links open in a new tab so the app stays.
+ * Any other link (relative, `/api/…`, a bare note name) does nothing. Bound to `click` and to
+ * `auxclick`, so a middle click cannot open such a link in a new tab behind the handler's back.
+ * shortcut: bare note names are not routed to the note as Obsidian does; add it when users ask.
  */
 export function handleDiagramLinkClick(event: MouseEvent): void {
+  // auxclick also fires for the right button; leave that to the context menu.
+  if (event.type === 'auxclick' && event.button !== 1) return
   const target = event.target as Element | null
   const anchor = target?.closest?.('a')
   if (!anchor) return
@@ -68,6 +91,7 @@ export function handleDiagramLinkClick(event: MouseEvent): void {
 /** Mount options shared by every diagram Slatebase draws. */
 export function diagramMountOptions(): MountOptions {
   return {
+    ...DIAGRAM_LIMITS,
     linkSchemes: [...DIAGRAM_LINK_SCHEMES],
     sanitize: sanitizeDiagramSvg,
     zoom: {
@@ -81,9 +105,9 @@ export function diagramMountOptions(): MountOptions {
   }
 }
 
-/** Result of {@link renderDiagram}. */
+/** Result of {@link renderDiagram}. `destroy` releases the mount and the link listeners. */
 export type DiagramRender =
-  | { status: 'rendered'; mounted: Mounted }
+  | { status: 'rendered'; mounted: Mounted; destroy: () => void }
   | { status: 'error'; message: string }
   | { status: 'load-failed' }
 
@@ -98,14 +122,20 @@ export async function renderDiagram(element: HTMLElement, code: string): Promise
   try {
     mounted = await pele.mountAsync(element, code, diagramMountOptions())
   } catch (err) {
-    return { status: 'error', message: err instanceof Error ? err.message : String(err) }
+    return { status: 'error', message: diagramErrorMessage(err) }
   }
   if (mounted.error !== undefined) {
     const err = mounted.error
     mounted.destroy()
     element.replaceChildren()
-    return { status: 'error', message: err instanceof Error ? err.message : String(err) }
+    return { status: 'error', message: diagramErrorMessage(err) }
   }
   element.addEventListener('click', handleDiagramLinkClick)
-  return { status: 'rendered', mounted }
+  element.addEventListener('auxclick', handleDiagramLinkClick)
+  const destroy = () => {
+    element.removeEventListener('click', handleDiagramLinkClick)
+    element.removeEventListener('auxclick', handleDiagramLinkClick)
+    mounted.destroy()
+  }
+  return { status: 'rendered', mounted, destroy }
 }

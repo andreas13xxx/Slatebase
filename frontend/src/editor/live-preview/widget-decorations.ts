@@ -1166,10 +1166,10 @@ class MermaidWidget extends WidgetType {
       if (result.status === 'rendered') {
         // CodeMirror already dropped the widget while Pele was loading: release the mount at once.
         if (destroyedDiagrams.has(container)) {
-          result.mounted.destroy()
+          result.destroy()
           return
         }
-        mountedDiagrams.set(container, result.mounted)
+        mountedDiagrams.set(container, result)
         container.className = 'cm-lp-mermaid cm-lp-mermaid-rendered'
         return
       }

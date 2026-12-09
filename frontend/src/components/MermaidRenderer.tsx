@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from '../i18n'
-import { renderDiagram, handleDiagramLinkClick } from './diagram-renderer'
+import { renderDiagram } from './diagram-renderer'
 
 /**
  * Props for the MermaidRenderer component.
@@ -48,10 +48,10 @@ export function MermaidRenderer({ code, diagramKey }: MermaidRendererProps) {
     renderDiagram(element, code).then((result) => {
       if (result.status === 'rendered') {
         if (cancelled) {
-          result.mounted.destroy()
+          result.destroy()
           return
         }
-        destroy = () => result.mounted.destroy()
+        destroy = result.destroy
         setState({ status: 'rendered' })
       } else if (!cancelled) {
         setState(result)
@@ -61,7 +61,6 @@ export function MermaidRenderer({ code, diagramKey }: MermaidRendererProps) {
     return () => {
       cancelled = true
       destroy?.()
-      element.removeEventListener('click', handleDiagramLinkClick)
       element.remove()
     }
   }, [code, diagramKey])

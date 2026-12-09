@@ -22,11 +22,13 @@ export function obsidianUriToAppPath(href: string): string | null {
   }
   if (url.protocol !== 'obsidian:' || (url.pathname !== '' && url.pathname !== '/')) return null
   const action = url.hostname
-  if (action === 'open') {
+  // `obsidian:` is not a special scheme, so the host keeps its case: `obsidian://Open` is still a deep link.
+  if (action.toLowerCase() === 'open') {
     return parseDeepLink(url.search) ? `${DEEP_LINK_PATH}${url.search}` : null
   }
   const query = new URLSearchParams(url.search)
   query.delete('action')
-  const search = `action=${encodeURIComponent(action)}${query.size > 0 ? `&${query.toString()}` : ''}`
+  const rest = query.toString() // not `query.size`: that needs Safari 17 / Chrome 113
+  const search = `action=${encodeURIComponent(action)}${rest ? `&${rest}` : ''}`
   return parseProtocolAction(search) ? `${PROTOCOL_ACTION_PATH}?${search}` : null
 }

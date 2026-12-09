@@ -6,6 +6,10 @@ describe('obsidianUriToAppPath', () => {
     expect(obsidianUriToAppPath('obsidian://open?vault=V&file=a.md')).toBe('/open?vault=V&file=a.md')
   })
 
+  it('treats the open action case-insensitively', () => {
+    expect(obsidianUriToAppPath('obsidian://Open?vault=V&file=a.md')).toBe('/open?vault=V&file=a.md')
+  })
+
   it('maps other actions to the protocol-action route', () => {
     expect(obsidianUriToAppPath('obsidian://my-plugin?x=1')).toBe('/obsidian?action=my-plugin&x=1')
     expect(obsidianUriToAppPath('obsidian://search')).toBe('/obsidian?action=search')

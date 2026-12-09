@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { loadMermaid, registerObsidianApiExtensions } from './obsidian-api-extensions';
+import { DIAGRAM_LIMITS } from '../../components/diagram-renderer';
 
 type W = { mermaid?: unknown; pele?: unknown };
 
@@ -88,6 +89,14 @@ describe('Mermaid-like wrapper over Pele', () => {
     await expect(mermaid.parse('sequenceDiagram\n  A->>B: x')).resolves.toMatchObject({ diagramType: 'sequence' });
     await expect(mermaid.parse('kaputt', { suppressErrors: true })).resolves.toBe(false);
     await expect(mermaid.parse('kaputt')).rejects.toThrow();
+  }, 60000);
+
+  it('render and parse refuse diagrams over the Slatebase size limits', async () => {
+    const mermaid = await loadMermaid();
+    const lines = Array.from({ length: DIAGRAM_LIMITS.maxEdges + 1 }, (_, i) => `  A${i} --> B${i}`);
+    const big = 'flowchart TD\n' + lines.join('\n');
+    await expect(mermaid.render('d6', big)).rejects.toMatchObject({ code: 'limit' });
+    await expect(mermaid.parse(big)).rejects.toMatchObject({ code: 'limit' });
   }, 60000);
 
   it('initialize and setConfig are visible through getConfig', async () => {

@@ -2384,6 +2384,7 @@ export const de = {
     c_diagramZoomIn: 'Vergrößern',
     c_diagramZoomOut: 'Verkleinern',
     c_diagramZoomReset: 'Zoom zurücksetzen',
+    c_diagramTooLarge: 'Diagramm ist zu groß zum Zeichnen (höchstens {chars} Zeichen und {edges} Kanten).',
     c_close: 'Schließen',
     c_fileChangedBy: '{user} hat {file} geändert',
     c_serverShutdown: 'Server wird heruntergefahren. Verbindung wird getrennt.',

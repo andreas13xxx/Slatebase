@@ -16,7 +16,8 @@ Jede Phase ist einzeln grün (lint, build, betroffene Tests) und wird separat co
 - [x] 2. Mermaid-Alias und `loadPixi`
   - [x] 2.1 `loadMermaid` setzt `window.mermaid` und `window.pele`; Fehlerfall ohne Setzen
   - [x] 2.2 `loadPixi` als Stub mit `warnNoOp`, in `registerUnsupportedLoaders` registrieren
-  - [x] 2.3 Tests: Methoden vorhanden (`initialize`, `render`, `parse`, `mermaidAPI.getConfig/setConfig`), Alias identisch, `loadPixi` → null
+  - [x] 2.3 Tests: Methoden vorhanden (`initialize`, `render`, `parse`, `mermaidAPI.getConfig/setConfig`), `loadPixi` → null
+  - [x] 2.4 Wechsel auf Pele: `window.mermaid` = Hülle, `window.pele` = echtes Pele (nicht mehr identisch); Tests `obsidian-api-extensions.mermaid-pixi.test.ts`, Ladefehler `…mermaid-loadfail.test.ts`, Darstellung `diagram-renderer.test.ts`, Live Preview `widget-decorations.mermaid.test.ts`
   - _Requirements: 2.1–2.4, 3.1–3.2_
 
 - [x] 3. Settings-`id`, Math-Klasse, CSS-Variable
