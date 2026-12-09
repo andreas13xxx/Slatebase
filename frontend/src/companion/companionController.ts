@@ -47,13 +47,16 @@ import type {
   BubbleAction,
   CompanionBubble,
   CompanionSnapshot,
+  CompanionThought,
   HideSpot,
   MachineEvent,
   Point,
   Rect,
   ReminderKind,
+  ThoughtKind,
   ToyState,
 } from './types'
+import { THOUGHT_VARIANTS } from './thoughts'
 import type { SoundCue } from './sounds'
 import type { OpenTasks } from './tasks'
 import { DailyWordCounter, type WordCounterState } from './wordCounter'
@@ -67,7 +70,17 @@ export const REMINDER_PATIENCE_MS = 10 * 60_000
 /** Info bubbles (goal, words) disappear by themselves after this long. */
 export const INFO_BUBBLE_MS = 20_000
 /** Feeding counts at most this often. */
-const FEED_COOLDOWN_MS = 10 * 60_000
+export const FEED_COOLDOWN_MS = 10 * 60_000
+/** A thought bubble disappears by itself after this long. */
+export const THOUGHT_MS = 6000
+/** First hunger or dream thought of a session comes no earlier than this. */
+const AMBIENT_FIRST_MS = 2 * 60_000
+/** Between two hunger or dream thoughts: this long plus up to as much again. */
+const AMBIENT_GAP_MS = 10 * 60_000
+/** Without a meal for this long the creature gets hungry (also when its mood is low). */
+const HUNGER_AFTER_MS = 2 * 60 * 60_000
+/** Pointer travel over the creature that counts as one stroke. */
+export const STROKE_DISTANCE_PX = 90
 /** Mood gain of a meal, of a stroke and of a day with writing. */
 const FEED_MOOD_GAIN = 20
 const PET_MOOD_GAIN = 3
@@ -153,6 +166,12 @@ export class CompanionController {
   private lastPointerPlayAt = 0
   private bubble: CompanionBubble | null = null
   private bubbleSince = 0
+  private thought: CompanionThought | null = null
+  private thoughtSince = 0
+  private nextThoughtId = 1
+  private nextAmbientAt: number
+  private readonly startedAt: number
+  private strokeDistance = 0
   private pending: CompanionBubble | null = null
   private nextBubbleId = 1
   private dragging = false
@@ -186,6 +205,8 @@ export class CompanionController {
     this.stateSince = now
     this.lastInputAt = now
     this.nextWanderAt = now + WANDER_AFTER_MS
+    this.startedAt = now
+    this.nextAmbientAt = now + AMBIENT_FIRST_MS
     this.scheduler = new ReminderScheduler(settings.reminders, now, env.loadRuntime())
     this.scheduler.setCustom(settings.customReminders)
     this.scheduler.setRemoteDone(settings.doneToday, now)
@@ -220,9 +241,9 @@ export class CompanionController {
     return peekClip(this.hideSpot, SIZE_PX[this.settings.size], cover)
   }
 
-  /** The basket, or null when this creature has none. */
+  /** The basket, or null when this creature has none (the ghost hovers, it does not lie in a basket). */
   getBasket(): BasketRect | null {
-    if (this.env.props !== true || !this.settings.enabled) return null
+    if (this.env.props !== true || !this.settings.enabled || this.settings.creature === 'ghost') return null
     return basketRect(this.env.viewport(), SIZE_PX[this.settings.size], this.env.floorY())
   }
 
@@ -246,6 +267,7 @@ export class CompanionController {
     }
     if (!settings.enabled) {
       this.bubble = null
+      this.thought = null
       this.pending = null
       this.focus = null
     }
@@ -290,26 +312,71 @@ export class CompanionController {
   }
 
   /** The rest of the app reports an event (see `companionBridge.ts`). */
-  notify(event: 'noteSaved' | 'noteCreated' | 'toggleFocus' | 'feed'): void {
+  notify(event: 'noteSaved' | 'noteCreated' | 'toggleFocus' | 'feed' | 'pet'): void {
     if (!this.settings.enabled) return
     if (event === 'toggleFocus') this.toggleFocus()
     else if (event === 'feed') this.feed()
+    else if (event === 'pet') this.pet()
     else this.dispatch({ type: event })
   }
 
   /** Feeds the creature: a bigger mood boost, at most once every ten minutes. */
   feed(): void {
-    if (!this.settings.care.enabled) return
+    if (!this.settings.enabled || !this.settings.care.enabled) return
     const now = this.env.now()
     this.noteInput(now)
     if (now - this.lastFeedAt < FEED_COOLDOWN_MS) {
       this.dispatch({ type: 'poke' })
+      this.showThought('full')
       return
     }
     this.lastFeedAt = now
     this.changeMood(FEED_MOOD_GAIN)
     this.dispatch({ type: 'noteSaved' })
+    this.showThought('fed')
     if (this.settings.sound.enabled) this.env.playSound?.('happy', this.settings.sound.volume)
+  }
+
+  /** Milliseconds until the creature can be fed again; 0 when it can be fed now. */
+  getFeedCooldownMs(): number {
+    return Math.max(0, FEED_COOLDOWN_MS - (this.env.now() - this.lastFeedAt))
+  }
+
+  /** Strokes the creature on purpose (menu, command): always answers, the mood gain follows the cooldown. */
+  pet(): void {
+    if (!this.settings.enabled || !this.settings.care.enabled) return
+    const now = this.env.now()
+    this.noteInput(now)
+    this.dispatch({ type: 'poke' })
+    this.stroke(now, true)
+  }
+
+  /** The pointer moved by `distance` px over the resting creature; enough travel counts as a stroke. */
+  strokeMove(distance: number): void {
+    if (!this.settings.enabled || !this.settings.care.enabled || this.dragging) return
+    this.strokeDistance += distance
+    if (this.strokeDistance < STROKE_DISTANCE_PX) return
+    this.strokeDistance = 0
+    const now = this.env.now()
+    if (now - this.lastPetAt < PET_COOLDOWN_MS) return
+    this.noteInput(now)
+    this.dispatch({ type: 'poke' })
+    this.stroke(now, false)
+  }
+
+  /** The pointer left the creature: the next stroke starts from zero. */
+  endStroke(): void {
+    this.strokeDistance = 0
+  }
+
+  /** A stroke: a little mood (at most every ten seconds) and a purr. */
+  private stroke(now: number, explicit: boolean): void {
+    const ready = now - this.lastPetAt >= PET_COOLDOWN_MS
+    if (ready) {
+      this.lastPetAt = now
+      this.changeMood(PET_MOOD_GAIN)
+    }
+    if (ready || explicit) this.showThought('purr')
   }
 
   /** Raises or lowers the mood and saves it. */
@@ -362,6 +429,9 @@ export class CompanionController {
     if (!this.settings.enabled) return
     if (this.focus !== null) {
       this.focus = null
+      // The session's own break/work bubble is obsolete once it is over.
+      if (this.bubble?.kind === 'focusBreak' || this.bubble?.kind === 'focusWork') this.bubble = null
+      this.showThought('focusEnd')
       this.refresh()
       return
     }
@@ -369,6 +439,7 @@ export class CompanionController {
     this.focus = { phase: 'work', endsAt: now + this.settings.focus.workMinutes * 60_000 }
     this.bubble = null
     this.dispatch({ type: 'sleepy' })
+    this.showThought('focusStart')
     this.refresh()
   }
 
@@ -377,15 +448,18 @@ export class CompanionController {
     return this.focus?.phase ?? null
   }
 
+  /** Phase and remaining time of the running focus session, or null. */
+  getFocusInfo(): { phase: 'work' | 'break'; remainingMs: number } | null {
+    if (this.focus === null) return null
+    return { phase: this.focus.phase, remainingMs: Math.max(0, this.focus.endsAt - this.env.now()) }
+  }
+
   /** The user clicked the creature. */
   click(): void {
     const now = this.env.now()
     this.noteInput(now)
     this.dispatch({ type: 'poke' })
-    if (this.settings.care.enabled && now - this.lastPetAt >= PET_COOLDOWN_MS) {
-      this.lastPetAt = now
-      this.changeMood(PET_MOOD_GAIN)
-    }
+    if (this.settings.care.enabled) this.stroke(now, false)
     const goal = this.settings.wordGoal
     if (goal.enabled && goal.show !== 'never' && this.bubble === null) {
       this.showBubble({ kind: 'words', words: this.counter.total(now), goal: goal.perDay, actions: ['done'] })
@@ -446,9 +520,11 @@ export class CompanionController {
     if (this.pollAccumulator >= 1000) {
       this.pollAccumulator = 0
       this.pollReminders(now, typing)
+      this.pollThoughts(now, typing)
     }
 
     this.expireBubble(now)
+    this.expireThought(now)
     this.advanceFocus(now)
 
     this.advanceToy(dtMs, now)
@@ -846,6 +922,36 @@ export class CompanionController {
     this.saveRuntime()
   }
 
+  /** Hunger while awake, dreams while asleep: rare, and never while the user types or works in focus. */
+  private pollThoughts(now: number, typing: boolean): void {
+    if (now < this.nextAmbientAt || typing || this.dragging) return
+    if (this.bubble !== null || this.pending !== null || this.thought !== null || this.focus?.phase === 'work') return
+    const state = this.machine.state
+    let kind: ThoughtKind | null = null
+    if (state === 'sleep') kind = 'dream'
+    else if (state === 'idle' && this.settings.care.enabled && this.isHungry(now)) kind = 'hungry'
+    if (kind === null) return
+    this.nextAmbientAt = now + AMBIENT_GAP_MS * (1 + this.env.rng())
+    this.showThought(kind)
+  }
+
+  private isHungry(now: number): boolean {
+    return moodLevel(this.progress.mood) === 'low' || now - Math.max(this.lastFeedAt, this.startedAt) >= HUNGER_AFTER_MS
+  }
+
+  /** Shows a thought bubble unless a speech bubble (a reminder, a goal, ...) is open or waiting. */
+  private showThought(kind: ThoughtKind): void {
+    if (!this.settings.enabled || this.bubble !== null || this.pending !== null) return
+    const variant = Math.min(THOUGHT_VARIANTS - 1, Math.floor(this.env.rng() * THOUGHT_VARIANTS))
+    this.thought = { id: this.nextThoughtId++, kind, variant }
+    this.thoughtSince = this.env.now()
+    this.refresh()
+  }
+
+  private expireThought(now: number): void {
+    if (this.thought !== null && now - this.thoughtSince >= THOUGHT_MS) this.thought = null
+  }
+
   private queueReminder(bubble: Omit<CompanionBubble, 'id'>): boolean {
     if (this.bubble !== null || this.pending !== null) return false
     this.pending = { ...bubble, id: this.nextBubbleId++ }
@@ -855,6 +961,7 @@ export class CompanionController {
 
   private showBubble(bubble: Omit<CompanionBubble, 'id'> | CompanionBubble): void {
     this.bubble = 'id' in bubble ? bubble : { ...bubble, id: this.nextBubbleId++ }
+    this.thought = null
     if (this.settings.sound.enabled && bubble.kind !== 'words') {
       const happy = bubble.kind === 'goal' || bubble.kind === 'badge'
       this.env.playSound?.(happy ? 'happy' : 'remind', this.settings.sound.volume)
@@ -909,6 +1016,7 @@ export class CompanionController {
       prev.hidden === next.hidden &&
       prev.interactive === next.interactive &&
       prev.bubble === next.bubble &&
+      prev.thought === next.thought &&
       prev.focus === next.focus &&
       prev.mood === next.mood &&
       prev.inBasket === next.inBasket &&
@@ -931,6 +1039,7 @@ export class CompanionController {
       hidden: !this.settings.enabled || !this.pageVisible || (typing && mode === 'hide'),
       interactive: RESTING_STATES.includes(this.machine.state) && !(typing && mode !== 'none'),
       bubble: this.bubble,
+      thought: this.thought,
       focus: this.focus?.phase ?? null,
       mood: moodLevel(this.progress.mood),
       inBasket: this.isInBasket(),

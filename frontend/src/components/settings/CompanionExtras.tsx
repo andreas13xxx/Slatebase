@@ -128,7 +128,7 @@ export function CompanionExtras() {
       </SettingSection>
 
       <SettingSection title={t('companion.settings.careTitle')} collapsible defaultOpen={false} description={t('companion.settings.careIntro')}>
-        <SettingRow label={t('companion.settings.careEnabled')} htmlFor="companion-care">
+        <SettingRow label={t('companion.settings.careEnabled')} htmlFor="companion-care" hint={t('companion.settings.careHint')}>
           <input
             id="companion-care"
             type="checkbox"

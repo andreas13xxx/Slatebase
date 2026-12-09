@@ -65,6 +65,18 @@ export interface CompanionBubble {
   actions: BubbleAction[]
 }
 
+/** What a thought bubble (a quiet, button-less reaction) is about. */
+export type ThoughtKind = 'hungry' | 'purr' | 'dream' | 'fed' | 'full' | 'focusStart' | 'focusEnd'
+
+/** A thought bubble: shown for a few seconds, takes no input and no focus. Text comes from i18n. */
+export interface CompanionThought {
+  /** Increases with every new thought; lets the view tell two thoughts apart. */
+  id: number
+  kind: ThoughtKind
+  /** Which of the text variants of this kind to show (see `thoughts.ts`). */
+  variant: number
+}
+
 /** Everything the view needs to draw one frame. */
 export interface CompanionSnapshot {
   state: CompanionState
@@ -78,6 +90,8 @@ export interface CompanionSnapshot {
   /** Whether the creature takes mouse input (resting states only). */
   interactive: boolean
   bubble: CompanionBubble | null
+  /** The thought bubble, or null; never shown together with a speech bubble. */
+  thought: CompanionThought | null
   /** Phase of a running focus session, or null. */
   focus: 'work' | 'break' | null
   /** How content the creature is; the drawing reacts (tail speed). */
