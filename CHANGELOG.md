@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.105.0](https://github.com/andreas13xxx/Slatebase/compare/v0.104.0...v0.105.0) (2026-12-09)
+
+
+### Features
+
+* **companion:** care menu, thought bubbles, profile views ([#531](https://github.com/andreas13xxx/Slatebase/issues/531)) ([dd6e0d2](https://github.com/andreas13xxx/Slatebase/commit/dd6e0d2d66178c356df0d1b07ce3f7f794ae0a44))
+* **settings:** non-modal movable settings window, stacked tabs like Obsidian ([#533](https://github.com/andreas13xxx/Slatebase/issues/533)) ([d48b68b](https://github.com/andreas13xxx/Slatebase/commit/d48b68bd20f5b697c6d8d594c7eeeb90272c9aec))
+* **settings:** unified settings pages, plugin settings search, activate from store ([#534](https://github.com/andreas13xxx/Slatebase/issues/534)) ([78039b7](https://github.com/andreas13xxx/Slatebase/commit/78039b70aab11980353516e8cd7977b6c07a0bb0))
+
+
+### Bugfixes
+
+* **security:** CSRF-validate PATCH, allow PATCH in CORS, align object-src ([#538](https://github.com/andreas13xxx/Slatebase/issues/538)) ([7f3af64](https://github.com/andreas13xxx/Slatebase/commit/7f3af645dbe8951c017f1d7385f63639f0f732f0))
+* **settings:** move leftover German texts to i18n, drop dead classes, unfold avatar card on error ([#536](https://github.com/andreas13xxx/Slatebase/issues/536)) ([4c7b69f](https://github.com/andreas13xxx/Slatebase/commit/4c7b69f7ae6ceb5c359bdee58b5e890f896d4b67))
+
+
+### Sonstige Änderungen
+
+* update audits, move references to docs/, prune specs ([#532](https://github.com/andreas13xxx/Slatebase/issues/532)) ([0e562b7](https://github.com/andreas13xxx/Slatebase/commit/0e562b7287a154bb233fd20410c859ec6293fa93))
+* verify all routes, update audit and implementation plan ([#537](https://github.com/andreas13xxx/Slatebase/issues/537)) ([489c0c6](https://github.com/andreas13xxx/Slatebase/commit/489c0c64e2e26b68b0e8d73c95dd6c74510308ea))
+
 ## [0.104.0](https://github.com/andreas13xxx/Slatebase/compare/v0.103.0...v0.104.0) (2026-12-09)
 
 
