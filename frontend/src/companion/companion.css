@@ -459,7 +459,7 @@
 .companion-focus-badge {
   position: absolute;
   top: -6px;
-  right: -6px;
+  left: -6px;
   padding: 0 0.4rem;
   border: 1px solid var(--border-default);
   border-radius: 999px;

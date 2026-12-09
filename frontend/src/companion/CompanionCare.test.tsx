@@ -102,13 +102,12 @@ describe('CompanionSprite profile views', () => {
     expect(container.querySelector('svg')?.getAttribute('data-view')).toBe('front')
   })
 
-  it('keeps the curled sleep for the cat only', () => {
-    const cat = render(<CompanionSprite creature="cat" state="sleep" facing="left" />)
-    expect(cat.container.querySelector('svg')?.getAttribute('data-view')).toBe('curled')
-    const dog = render(<CompanionSprite creature="dog" state="sleep" facing="left" />)
-    expect(dog.container.querySelector('svg')?.getAttribute('data-view')).toBe('front')
+  it.each(['cat', 'dog', 'owl', 'axolotl', 'ghost'])('draws %s curled up when asleep, with closed eyes', (creature) => {
+    const { container } = render(<CompanionSprite creature={creature} state="sleep" facing="left" />)
+    expect(container.querySelector('svg')?.getAttribute('data-view')).toBe('curled')
+    expect(container.querySelector('.companion-eyes--closed')).not.toBeNull()
+    expect(container.querySelector('.companion-eye')).toBeNull()
   })
-
   it('swings the legs of the dog, owl and axolotl in profile', () => {
     for (const creature of ['dog', 'owl', 'axolotl']) {
       const { container, unmount } = render(<CompanionSprite creature={creature} state="walk" facing="left" />)

@@ -9,7 +9,7 @@
 import { useId, type CSSProperties } from 'react'
 import type { CompanionSettings } from '../api'
 import type { CompanionState } from './types'
-import { AxolotlSide, DogSide, GhostSide, OwlSide } from './CompanionSideSprites'
+import { AxolotlCurled, AxolotlSide, DogCurled, DogSide, GhostSide, GhostSunk, OwlCurled, OwlSide } from './CompanionSideSprites'
 
 /** Props of {@link CompanionSprite}. */
 export interface CompanionSpriteProps {
@@ -251,7 +251,7 @@ export function CompanionSprite({ creature, state, facing, customSrc = null }: C
   }
   const isCat = creature !== 'ghost' && creature !== 'dog' && creature !== 'owl' && creature !== 'axolotl'
   const sideView = state === 'walk' || state === 'play' || state === 'toy'
-  const curled = isCat && state === 'sleep'
+  const curled = state === 'sleep'
   // Gradients give the shapes volume; every shape gets its own highlight (bounding-box units).
   const shading = { '--fur': `url(#${id}-fur)`, '--belly': `url(#${id}-belly)`, '--ghost': `url(#${id}-ghost)` } as CSSProperties
   return (
@@ -282,11 +282,11 @@ export function CompanionSprite({ creature, state, facing, customSrc = null }: C
       </defs>
       {isCat && !sideView && !curled && <Cat closedEyes={closedEyes} />}
       {isCat && sideView && <CatSide />}
-      {curled && <CatCurled />}
-      {creature === 'ghost' && (sideView ? <GhostSide /> : <Ghost closedEyes={closedEyes} />)}
-      {creature === 'dog' && (sideView ? <DogSide /> : <Dog closedEyes={closedEyes} />)}
-      {creature === 'owl' && (sideView ? <OwlSide /> : <Owl closedEyes={closedEyes} />)}
-      {creature === 'axolotl' && (sideView ? <AxolotlSide /> : <Axolotl closedEyes={closedEyes} />)}
+      {isCat && curled && <CatCurled />}
+      {creature === 'ghost' && (sideView ? <GhostSide /> : curled ? <GhostSunk /> : <Ghost closedEyes={closedEyes} />)}
+      {creature === 'dog' && (sideView ? <DogSide /> : curled ? <DogCurled /> : <Dog closedEyes={closedEyes} />)}
+      {creature === 'owl' && (sideView ? <OwlSide /> : curled ? <OwlCurled /> : <Owl closedEyes={closedEyes} />)}
+      {creature === 'axolotl' && (sideView ? <AxolotlSide /> : curled ? <AxolotlCurled /> : <Axolotl closedEyes={closedEyes} />)}
       {state === 'sleep' && (
         <g className="companion-zzz">
           <text x="44" y="14" fontSize="10">z</text>

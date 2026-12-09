@@ -150,4 +150,10 @@ describe('basket', () => {
     expect(c.getSnapshot().state).toBe('sleep')
     expect(c.getSnapshot().inBasket).toBe(false)
   })
+
+  it('gives the hovering ghost no basket', () => {
+    const env = makeEnv({ props: true })
+    const c = new CompanionController(env, { ...settings(), creature: 'ghost' })
+    expect(c.getBasket()).toBeNull()
+  })
 })

@@ -113,3 +113,104 @@ export function GhostSide() {
     </g>
   )
 }
+
+/*
+ * Curled-up sleeping poses (the cat's is in `CompanionSprite.tsx`). All face left, fit the
+ * cat's footprint (about x 8-58, y 27-61) so they lie in the basket the same way, and use the
+ * `companion-head--curled` class so the sleep rule does not tip the head.
+ */
+
+/** The dog asleep in a ring: round body, head on the front paws, floppy ear, tail laid around. */
+export function DogCurled() {
+  return (
+    <>
+      <ellipse className="companion-shadow" cx="32" cy="59" rx="27" ry="4" />
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="33" cy="45" rx="25" ry="14" />
+        <ellipse className="companion-gloss" cx="40" cy="36" rx="10" ry="3.6" />
+        <path className="companion-tail companion-tail--curled" d="M54 52 C50 61 26 62 13 55" fill="none" strokeWidth="6" strokeLinecap="round" />
+        <ellipse className="companion-fill companion-paw" cx="15" cy="56" rx="6.5" ry="3.6" />
+      </g>
+      <g className="companion-head companion-head--curled">
+        <circle className="companion-fill" cx="19" cy="45" r="11" />
+        <ellipse className="companion-belly" cx="12" cy="49" rx="6.5" ry="4.6" />
+        <ellipse className="companion-gloss" cx="17" cy="38" rx="5" ry="2.6" />
+        <ellipse className="companion-ear" cx="26" cy="46" rx="4.5" ry="8.5" transform="rotate(-12 26 46)" />
+        <g className="companion-eyes companion-eyes--closed">
+          <path className="companion-line" d="M11.5 43 Q14.5 46 18 43" fill="none" />
+        </g>
+        <ellipse className="companion-nose" cx="7.2" cy="48.6" rx="2.6" ry="2.1" />
+      </g>
+    </>
+  )
+}
+
+/** The owl asleep: a round ball of feathers, head tucked against the wing, eyes shut. */
+export function OwlCurled() {
+  return (
+    <>
+      <ellipse className="companion-shadow" cx="32" cy="59" rx="24" ry="3.6" />
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="33" cy="45" rx="23" ry="15" />
+        <ellipse className="companion-gloss" cx="38" cy="35" rx="9" ry="3.4" />
+        <ellipse className="companion-fill companion-fill--dark" cx="40" cy="47" rx="14" ry="9" />
+        <path className="companion-line" d="M32 46 Q38 50 44 46 M34 52 Q40 56 46 52" fill="none" />
+        <rect className="companion-beak" x="20" y="56" width="6" height="4" rx="2" />
+        <rect className="companion-beak" x="29" y="57" width="6" height="4" rx="2" />
+      </g>
+      <g className="companion-head companion-head--curled">
+        <path className="companion-fill" d="M10 38 L12 27 L20 33 Z" />
+        <path className="companion-fill" d="M30 34 L28 27 L22 32 Z" />
+        <circle className="companion-fill" cx="20" cy="43" r="11" />
+        <circle className="companion-eye-ring" cx="16" cy="42" r="6" />
+        <g className="companion-eyes companion-eyes--closed">
+          <path className="companion-line" d="M12.5 42 Q16 45 19.5 42" fill="none" />
+        </g>
+        <path className="companion-beak" d="M10.5 45 L5.5 47.5 L11 49.5 Z" />
+      </g>
+    </>
+  )
+}
+
+/** The axolotl asleep: a low, flat body bent into a C, head resting on the tail, gills laid back. */
+export function AxolotlCurled() {
+  return (
+    <>
+      <ellipse className="companion-shadow" cx="33" cy="59.5" rx="26" ry="3.6" />
+      <g className="companion-body">
+        <ellipse className="companion-fill" cx="35" cy="45" rx="22" ry="13" />
+        <ellipse className="companion-belly" cx="36" cy="52" rx="14" ry="5" />
+        <ellipse className="companion-gloss" cx="41" cy="37" rx="9" ry="3" />
+        <path className="companion-tail companion-tail--curled" d="M52 52 C48 61 28 62 17 58" fill="none" strokeWidth="6" strokeLinecap="round" />
+      </g>
+      <g className="companion-head companion-head--curled">
+        <path className="companion-gill" d="M22 33 L30 24 M25 37 L34 29 M26 41 L35 35" />
+        <ellipse className="companion-fill" cx="17" cy="44" rx="12.5" ry="11.5" />
+        <ellipse className="companion-gloss" cx="15" cy="37" rx="5" ry="2.4" />
+        <circle className="companion-cheek" cx="21" cy="48" r="2.2" />
+        <g className="companion-eyes companion-eyes--closed">
+          <path className="companion-line" d="M8.5 42 Q11.5 45 14.5 42" fill="none" />
+        </g>
+        <path className="companion-line" d="M5.5 48 Q9.5 50.5 13 48" fill="none" />
+      </g>
+    </>
+  )
+}
+/** The ghost asleep: sunk together into a low, soft mound that still hovers a little, eyes shut. */
+export function GhostSunk() {
+  return (
+    <g className="companion-body companion-ghost companion-ghost--sunk">
+      <ellipse className="companion-shadow companion-shadow--ghost" cx="32" cy="62" rx="20" ry="2.6" />
+      <path
+        className="companion-ghost-fill"
+        d="M7 56 L7 46 C7 34 17 27 30 27 C44 27 57 34 57 46 L57 56 L49 51 L41 57 L32 51 L23 57 L15 51 Z"
+      />
+      <ellipse className="companion-gloss" cx="22" cy="35" rx="7" ry="3.2" />
+      <g className="companion-eyes companion-eyes--closed">
+        <path className="companion-line" d="M17 44 Q20.5 47.5 24 44" fill="none" />
+        <path className="companion-line" d="M33 44 Q36.5 47.5 40 44" fill="none" />
+      </g>
+      <ellipse className="companion-mouth" cx="28.5" cy="50" rx="2.2" ry="1.8" />
+    </g>
+  )
+}

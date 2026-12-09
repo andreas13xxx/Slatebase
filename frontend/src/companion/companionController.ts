@@ -241,9 +241,9 @@ export class CompanionController {
     return peekClip(this.hideSpot, SIZE_PX[this.settings.size], cover)
   }
 
-  /** The basket, or null when this creature has none. */
+  /** The basket, or null when this creature has none (the ghost hovers, it does not lie in a basket). */
   getBasket(): BasketRect | null {
-    if (this.env.props !== true || !this.settings.enabled) return null
+    if (this.env.props !== true || !this.settings.enabled || this.settings.creature === 'ghost') return null
     return basketRect(this.env.viewport(), SIZE_PX[this.settings.size], this.env.floorY())
   }
 
