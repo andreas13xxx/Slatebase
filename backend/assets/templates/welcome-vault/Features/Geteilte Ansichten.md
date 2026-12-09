@@ -47,6 +47,21 @@ Ein Pane kann eine Mindestgröße nicht unterschreiten, damit kein Pane auf null
 
 ---
 
+## Gestapelte Tabs
+
+Statt der Tab-Leiste kann ein Pane seine Tabs **gestapelt** zeigen, wie in Obsidian. Jeder Tab ist dann eine offene Spalte: links eine schmale senkrechte Leiste mit dem Notiznamen, daneben die Notiz selbst. Du kannst in jeder Spalte lesen und schreiben.
+
+- **Umschalten:** im Ansichtsmenü (**…** oben rechts) auf **„Gestapelte Tabs"** klicken, oder in der Command Palette **„Gestapelte Tabs umschalten"** ausführen. Das gilt für den aktiven Pane. Noch einmal ausführen, und die Tab-Leiste ist zurück.
+- **Blättern:** Passen nicht alle Spalten in den Pane, scrollt die Reihe seitlich. Weggescrollte Spalten stapeln sich am Rand; ihre Leiste bleibt sichtbar.
+- **Tab wechseln:** auf eine Leiste klicken oder einfach in eine Spalte klicken. Die Spalte wird dann zum aktiven Tab.
+- **Tab schließen:** auf das **×** oben in der Leiste klicken. Angeheftete Tabs haben kein ×.
+- **Ungespeichert:** ein **●** vor dem Namen zeigt ungespeicherte Änderungen.
+
+> [!note] Kleiner Unterschied zu Obsidian
+> Die Leisten lassen sich nicht per Drag & Drop verschieben. Dafür schaltest du kurz zurück zur Tab-Leiste.
+
+---
+
 ## Layout bleibt erhalten
 
 Dein Split-Layout wird pro Vault gespeichert: Struktur, Größen, offene Tabs und der aktive Pane. Nach einem **Neuladen** der Seite ist dein Layout wieder da (der Inhalt der Tabs wird frisch geladen). Wechselst du den Vault und zurück, findest du das jeweils eigene Layout vor.

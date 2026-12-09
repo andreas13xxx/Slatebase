@@ -1,5 +1,5 @@
 import { useContext, useRef, useState, type ReactNode } from 'react'
-import { TextCursor, MoreHorizontal, Columns2, Rows2, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, X, PanelTopClose } from 'lucide-react'
+import { TextCursor, MoreHorizontal, Columns2, Rows2, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, X, PanelTopClose, Layers } from 'lucide-react'
 import { useTranslation } from '../i18n'
 import { usePaneTree } from '../state/paneTreeContext'
 import { AppContext } from '../state'
@@ -73,6 +73,7 @@ export function EditorHeaderRow({ children, showPaneMenu = true, paneId }: Edito
     return [
       { id: 'split-right', label: t('splitPanes.splitRight'), icon: icon(Columns2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'horizontal') },
       { id: 'split-down', label: t('splitPanes.splitDown'), icon: icon(Rows2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'vertical') },
+      { id: 'stacked-tabs', label: t('splitPanes.stackedTabs'), icon: icon(Layers), checked: findPane(paneTree, editorPaneId)?.stacked === true, disabled: !activeTabId, run: () => paneTreeDispatch({ type: 'TOGGLE_PANE_STACKED', payload: { paneId: editorPaneId } }) },
       { id: 'sep-focus', label: '', separator: true },
       { id: 'focus-left', label: t('splitPanes.focusLeft'), icon: icon(ArrowLeft), disabled: !multi, run: () => focusPaneInDirection(paneTree, paneTreeDispatch, 'left') },
       { id: 'focus-right', label: t('splitPanes.focusRight'), icon: icon(ArrowRight), disabled: !multi, run: () => focusPaneInDirection(paneTree, paneTreeDispatch, 'right') },

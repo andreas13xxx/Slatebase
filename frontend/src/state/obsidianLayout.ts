@@ -93,6 +93,7 @@ function nodeToObsidian(node: PersistedPaneTreeNode, vaultId: string, activePane
       if (typeof file['file'] === 'string') out.files.push(file['file'])
     }
     const tabs: Json = { id: nodeId(), type: 'tabs', children: leaves, currentTab }
+    if (node.stacked === true) tabs['stacked'] = true
     if (node.id === activePaneId && leaves.length > 0) out.active = (leaves[currentTab] as Json)['id'] as string
     return tabs
   }
@@ -164,6 +165,7 @@ function nodeFromObsidian(node: unknown, vaultId: string, state: ReadState): Per
       tabs,
       activeTabId: currentTab ? `${currentTab.vaultId}::${currentTab.filePath}` : null,
     }
+    if (node['stacked'] === true) pane.stacked = true
     return pane
   }
   if (node['type'] === 'split') {

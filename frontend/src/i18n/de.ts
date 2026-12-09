@@ -350,6 +350,8 @@ export const de = {
     focusDown: 'Fokus nach unten',
     closePane: 'Bereich schließen',
     closeOtherPanes: 'Andere Bereiche schließen',
+    stackedTabs: 'Gestapelte Tabs',
+    stackedTabsLabel: 'Gestapelte Tabs',
   },
 
   moveDialog: {

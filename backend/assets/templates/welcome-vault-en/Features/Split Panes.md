@@ -47,6 +47,21 @@ A pane can't shrink below a minimum size, so no pane collapses to zero.
 
 ---
 
+## Stacked tabs
+
+Instead of the tab bar, a pane can show its tabs **stacked**, as in Obsidian. Every tab is then an open column: a narrow vertical strip with the note's name on the left, the note itself next to it. You can read and write in every column.
+
+- **Switch on or off:** open the view menu (**…** at the top right) and click **"Stacked tabs"**, or run **"Toggle stacked tabs"** from the Command Palette. It applies to the active pane. Run it again and the tab bar is back.
+- **Scroll:** if the columns don't fit, the row scrolls sideways. Columns scrolled away pile up at the edge; their strip stays visible.
+- **Change tab:** click a strip, or just click into a column. That column becomes the active tab.
+- **Close a tab:** click the **×** at the top of its strip. Pinned tabs have no ×.
+- **Unsaved:** a **●** before the name marks unsaved changes.
+
+> [!note] Small difference from Obsidian
+> The strips can't be dragged to reorder. Switch back to the tab bar for that.
+
+---
+
 ## Your layout is remembered
 
 Your split layout is saved per vault: structure, sizes, open tabs, and the active pane. After a page **reload** your layout is back (tab content is re-fetched fresh). Switch vaults and back, and each vault keeps its own layout.

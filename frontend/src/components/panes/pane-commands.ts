@@ -33,6 +33,11 @@ export function splitActivePane(
   return true
 }
 
+/** Switches the active pane between the tab bar and stacked tabs. */
+export function toggleStackedTabs(paneTree: PaneTree, dispatch: Dispatch<PaneTreeAction>): void {
+  dispatch({ type: 'TOGGLE_PANE_STACKED', payload: { paneId: paneTree.activePaneId } })
+}
+
 /**
  * Moves focus to the pane visually next to the active one. The tree shape can't
  * say which pane is "to the left" once splits nest, so this reads live pane

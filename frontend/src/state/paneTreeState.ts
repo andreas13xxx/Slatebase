@@ -37,6 +37,11 @@ export interface PaneNode {
   id: string
   /** The pane's own tab state (reuses the existing tab reducer). */
   tabState: TabState
+  /**
+   * Stacked tabs (Obsidian "Toggle stacked tabs"): instead of a tab bar, every
+   * tab is an open column with a vertical title strip. Absent = false.
+   */
+  stacked?: boolean
 }
 
 /** An inner node: a split with a direction and ratio-weighted children. */
@@ -71,6 +76,8 @@ export type PaneTreeAction =
   | { type: 'SPLIT_PANE'; payload: { paneId: string; direction: SplitDirection; newPaneId: string } }
   /** Close a pane (and collapse its split); the last remaining pane stays, empty. */
   | { type: 'CLOSE_PANE'; payload: { paneId: string } }
+  /** Switch a pane between the tab bar and stacked tabs. */
+  | { type: 'TOGGLE_PANE_STACKED'; payload: { paneId: string } }
   /** Make a pane the active pane. */
   | { type: 'FOCUS_PANE'; payload: { paneId: string } }
   /** Resize two adjacent children of a split by setting the first child's ratio. */
@@ -269,6 +276,18 @@ export function paneTreeReducer(state: PaneTree, action: PaneTreeAction): PaneTr
       return { ...state, activePaneId: action.payload.paneId }
     }
 
+    case 'TOGGLE_PANE_STACKED': {
+      const { paneId } = action.payload
+      const target = findPane(state, paneId)
+      if (!target) return state
+      const root = mapTree(state.root, (pane) => {
+        if (pane.id !== paneId) return pane
+        const { stacked, ...rest } = pane
+        return stacked === true ? rest : { ...rest, stacked: true }
+      })
+      return { ...state, root }
+    }
+
     case 'SPLIT_PANE': {
       const { paneId, direction, newPaneId } = action.payload
       const target = findPane(state, paneId)
@@ -449,6 +468,8 @@ export interface PersistedPaneNode {
   id: string
   tabs: PersistedPaneTab[]
   activeTabId: string | null
+  /** Stacked tabs; written only when true. */
+  stacked?: boolean
 }
 
 /** Persisted split node. */
@@ -485,12 +506,14 @@ function serializeTab(tab: TabEntry): PersistedPaneTab {
 /** Serialize a live pane-tree node to its persisted shape. */
 function serializeNode(node: PaneTreeNode): PersistedPaneTreeNode {
   if (node.kind === 'pane') {
-    return {
+    const persisted: PersistedPaneNode = {
       kind: 'pane',
       id: node.id,
       tabs: node.tabState.tabs.map(serializeTab),
       activeTabId: node.tabState.activeTabId,
     }
+    if (node.stacked === true) persisted.stacked = true
+    return persisted
   }
   return {
     kind: 'split',
@@ -538,7 +561,9 @@ function rehydrateNode(node: PersistedPaneTreeNode): PaneTreeNode {
       node.activeTabId !== null && tabs.some((t) => t.id === node.activeTabId)
         ? node.activeTabId
         : (tabs[0]?.id ?? null)
-    return { kind: 'pane', id: node.id, tabState: { tabs, activeTabId, closedTabsHistory: [] } }
+    const pane: PaneNode = { kind: 'pane', id: node.id, tabState: { tabs, activeTabId, closedTabsHistory: [] } }
+    if (node.stacked === true) pane.stacked = true
+    return pane
   }
   return {
     kind: 'split',
@@ -616,7 +641,9 @@ function parsePersistedNode(data: unknown): PersistedPaneTreeNode | null {
       typeof data.activeTabId === 'string' && tabs.some((t) => generateTabId(t.vaultId, t.filePath) === data.activeTabId)
         ? data.activeTabId
         : null
-    return { kind: 'pane', id: data.id, tabs, activeTabId }
+    const pane: PersistedPaneNode = { kind: 'pane', id: data.id, tabs, activeTabId }
+    if (data.stacked === true) pane.stacked = true
+    return pane
   }
 
   if (data.kind === 'split') {
