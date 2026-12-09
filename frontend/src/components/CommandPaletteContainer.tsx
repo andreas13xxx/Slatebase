@@ -915,6 +915,20 @@ export function CommandPaletteContainer({
       })
 
       commands.push({
+        id: 'slatebase:companion-pet',
+        name: t('companion.command.pet'),
+        callback: () => { notifyCompanion('pet') },
+        pluginId: 'slatebase',
+      })
+
+      commands.push({
+        id: 'slatebase:companion-menu',
+        name: t('companion.command.menu'),
+        callback: () => { notifyCompanion('menu') },
+        pluginId: 'slatebase',
+      })
+
+      commands.push({
         id: 'slatebase:open-random-note',
         name: t('commonUi.c_cmd_17'),
         callback: openRandomNote,

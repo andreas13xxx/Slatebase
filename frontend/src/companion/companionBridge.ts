@@ -13,7 +13,7 @@
  */
 
 /** Things the rest of the app can tell the companion about. */
-export type CompanionNotification = 'noteSaved' | 'noteCreated' | 'toggleFocus' | 'feed'
+export type CompanionNotification = 'noteSaved' | 'noteCreated' | 'toggleFocus' | 'feed' | 'pet' | 'menu'
 
 type Listener = (notification: CompanionNotification) => void
 

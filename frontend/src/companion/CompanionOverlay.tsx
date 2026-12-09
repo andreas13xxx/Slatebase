@@ -10,9 +10,11 @@
  * @module companion/CompanionOverlay
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { IApiClient } from '../api'
 import { useCompanionSettings } from '../hooks/useCompanionSettings'
+import { useTranslation } from '../i18n'
+import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu'
 import { countWords } from '../hooks/useWordStats'
 import { getActiveEditorView } from '../editor/plugin-extensions'
 import { onRealtimeVaultChange } from '../state/realtimeVaultBridge'
@@ -20,6 +22,8 @@ import { useAppContext } from '../state'
 import { useTabContext } from '../state/tabContext'
 import type { DirectoryTree } from '../types'
 import { CompanionBubble } from './CompanionBubble'
+import { CompanionThought } from './CompanionThought'
+import { buildCompanionMenu } from './companionMenu'
 import { useBubbleText } from './useBubbleText'
 import { CompanionSprite } from './CompanionSprite'
 import { BasketBack, BasketFront, YarnBall } from './CompanionProps'
@@ -67,7 +71,8 @@ function LiveAnnouncement({ bubble, name }: { bubble: BubbleData; name: string }
 
 /** The creature layer. Renders nothing when the companion is off for this vault. */
 export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNote }: CompanionOverlayProps) {
-  const { settings } = useCompanionSettings()
+  const { settings, update } = useCompanionSettings()
+  const { t } = useTranslation()
   const { state } = useAppContext()
   const { tabState } = useTabContext()
   const activeTabId = tabState.activeTabId
@@ -81,12 +86,34 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   const basketFrontRef = useRef<HTMLDivElement>(null)
   const toyRef = useRef<HTMLDivElement>(null)
   const dragOffset = useRef<{ moved: boolean } | null>(null)
+  const lastStrokePoint = useRef<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   const openDailyRef = useRef(onOpenDailyNote)
   const openNoteRef = useRef(onOpenNote)
   const activeTabRef = useRef(activeTabId)
 
   useEffect(() => { openDailyRef.current = onOpenDailyNote }, [onOpenDailyNote])
   useEffect(() => { openNoteRef.current = onOpenNote }, [onOpenNote])
+
+  /** Opens the context menu at a screen position, built from the controller's current state. */
+  const openMenu = useCallback((x: number, y: number) => {
+    setMenu({
+      x,
+      y,
+      items: buildCompanionMenu(
+        { careEnabled: settings.care.enabled, feedCooldownMs: controller.getFeedCooldownMs(), focus: controller.getFocusInfo() },
+        t,
+      ),
+    })
+  }, [controller, settings.care.enabled, t])
+  const openMenuRef = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    // The palette command opens the menu at the creature, so the keyboard reaches it too.
+    openMenuRef.current = () => {
+      const rect = creatureRef.current?.getBoundingClientRect()
+      if (rect !== undefined && !controller.getSnapshot().hidden) openMenu(rect.left, rect.top)
+    }
+  }, [controller, openMenu])
 
   // What the controller may look at: the vault's files and the open note (read on demand).
   const tree = state.vaultTrees[vaultId]
@@ -182,7 +209,10 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
 
   // Events from the rest of the app: own saves via the bridge, other people's via SSE.
   useEffect(() => {
-    const offBridge = onCompanionNotification((n) => { controller.notify(n) })
+    const offBridge = onCompanionNotification((n) => {
+      if (n === 'menu') openMenuRef.current()
+      else controller.notify(n)
+    })
     const offSay = onCompanionSay((text) => { controller.say(text) })
     // Small plugin API: `window.slatebaseCompanion.say('…')`.
     const api = Object.freeze({ say: companionSay })
@@ -241,9 +271,33 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragOffset.current
-    if (drag === null) return
+    if (drag === null) {
+      // Moving over the resting creature without a drag strokes it (not over the speech bubble).
+      const last = lastStrokePoint.current
+      lastStrokePoint.current = { x: e.clientX, y: e.clientY }
+      if (snapshot.interactive && last !== null && !(e.target instanceof Element && e.target.closest('.companion-bubble'))) {
+        controller.strokeMove(Math.hypot(e.clientX - last.x, e.clientY - last.y))
+      }
+      return
+    }
     drag.moved = true
     controller.dragTo({ x: e.clientX, y: e.clientY })
+  }
+  const onPointerLeave = () => {
+    lastStrokePoint.current = null
+    controller.endStroke()
+  }
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!snapshot.interactive) return
+    // Claims the event so the app-wide fallback does not swallow it, and the native menu stays away.
+    e.preventDefault()
+    openMenu(e.clientX, e.clientY)
+  }
+  const onMenuSelect = (id: string) => {
+    if (id === 'feed') controller.feed()
+    else if (id === 'pet') controller.pet()
+    else if (id === 'focus') controller.toggleFocus()
+    else if (id === 'off') update({ enabled: false })
   }
   const onPointerUp = () => {
     const drag = dragOffset.current
@@ -276,15 +330,26 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
         data-hidden={snapshot.hidden}
         data-interactive={snapshot.interactive}
         data-mood={settings.care.enabled ? snapshot.mood : 'ok'}
+        data-thought={snapshot.thought?.kind}
         title={snapshot.interactive ? settings.name : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onContextMenu={onContextMenu}
       >
         <div className="companion-inner" style={{ transform: `scale(${snapshot.scale})` }} aria-hidden="true">
           <CompanionSprite creature={settings.creature} state={snapshot.state} facing={snapshot.facing} customSrc={customSrc} />
         </div>
+        {snapshot.focus !== null && !snapshot.hidden && (
+          <span className="companion-focus-badge" data-phase={snapshot.focus}>
+            {t(snapshot.focus === 'work' ? 'companion.focusBadge.work' : 'companion.focusBadge.break')}
+          </span>
+        )}
+        {snapshot.thought !== null && snapshot.bubble === null && !snapshot.hidden && (
+          <CompanionThought thought={snapshot.thought} name={settings.name} vertical={vertical} horizontal={horizontal} />
+        )}
         {snapshot.bubble !== null && !snapshot.hidden && (
           <CompanionBubble
             bubble={snapshot.bubble}
@@ -308,6 +373,9 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
         <CompanionExtraCreature key={id} creatureId={id} settings={settings} apiClient={apiClient} vaultId={vaultId} />
       ))}
       {snapshot.bubble !== null && <LiveAnnouncement bubble={snapshot.bubble} name={settings.name} />}
+      {menu !== null && (
+        <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => { setMenu(null) }} onSelect={onMenuSelect} />
+      )}
     </div>
   )
 }
