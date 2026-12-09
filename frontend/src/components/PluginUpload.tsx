@@ -64,7 +64,7 @@ export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAf
 
     // Validate extension
     if (!file.name.toLowerCase().endsWith('.zip')) {
-      setUploadError('Nur ZIP-Dateien werden akzeptiert.')
+      setUploadError(t('commonUi.c_pu_onlyZip'))
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
@@ -77,14 +77,14 @@ export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAf
         try {
           await onActivate(result)
         } catch (err: unknown) {
-          setUploadError(`Das Plugin wurde installiert, konnte aber nicht aktiviert werden: ${err instanceof Error ? err.message : 'Aktivierung fehlgeschlagen'}`)
+          setUploadError(t('commonUi.c_pu_activateFailed', { detail: err instanceof Error ? err.message : t('commonUi.c_pu_activateFailedShort') }))
         }
       }
       onPluginInstalled?.(result)
     } catch (err: unknown) {
       const message = err && typeof err === 'object' && 'message' in err
         ? (err as { message: string }).message
-        : 'Plugin-Upload fehlgeschlagen.'
+        : t('commonUi.c_pu_uploadFailed')
       setUploadError(mapUploadError(message))
     } finally {
       setUploading(false)
@@ -110,14 +110,13 @@ export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAf
             ) : (
               <>
                 <Upload size={16} aria-hidden="true" />
-                <span>ZIP-Datei hochladen</span>
+                <span>{t('commonUi.c_pu_uploadButton')}</span>
               </>
             )}
           </Button>
         </div>
         <p className="st-field__hint">
-          Obsidian-Plugin als ZIP-Datei hochladen (max. 5 MB). Die ZIP muss eine manifest.json und main.js enthalten.
-          Das Plugin wird im Ordner .obsidian/plugins/ des Vaults abgelegt.
+          {t('commonUi.c_pu_hint')}
         </p>
       </div>
 
@@ -148,7 +147,7 @@ export function PluginUpload({ apiClient, vaultId, onPluginInstalled, activateAf
         <div className="st-message st-message--success plugin-upload__message" role="status">
           <CheckCircle size={14} aria-hidden="true" />
           <span>
-            {uploadSuccess.isUpgrade ? 'Plugin aktualisiert' : 'Plugin installiert'}:{' '}
+            {uploadSuccess.isUpgrade ? t('commonUi.c_pu_upgraded') : t('commonUi.c_pu_installed')}:{' '}
             <strong>{uploadSuccess.manifest.name}</strong> v{uploadSuccess.manifest.version}
           </span>
         </div>

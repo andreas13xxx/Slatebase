@@ -207,11 +207,11 @@ export function AdminConfigPage({ apiClient, hideFeatureToggles, tab }: AdminCon
       [t('commonUi.c_ac_importFiles'), parseInt(importMaxFiles, 10), Number.MAX_SAFE_INTEGER],
       [t('commonUi.c_ac_importDepthShort'), parseInt(importMaxDepth, 10), 100],
       [t('commonUi.c_ac_mcpSizeShort'), parseInt(mcpMaxFileSize, 10), Number.MAX_SAFE_INTEGER],
-      ['MCP-Rate-Limit', parseInt(mcpRateLimit, 10), Number.MAX_SAFE_INTEGER],
+      [t('commonUi.c_ac_mcpRateShort'), parseInt(mcpRateLimit, 10), Number.MAX_SAFE_INTEGER],
       [t('commonUi.c_ac_sessionDurationShort'), parseInt(sessionDurationHours, 10), 8760],
       [t('commonUi.c_ac_sessionLifetimeShort'), parseInt(sessionMaxLifetimeDays, 10), 365],
-      ['SSE-Verbindungen', parseInt(sseMaxConnections, 10), 100000],
-      ['SSE pro Nutzer', parseInt(sseMaxPerUser, 10), 1000],
+      [t('commonUi.c_ac_sseConnShort'), parseInt(sseMaxConnections, 10), 100000],
+      [t('commonUi.c_ac_ssePerUserShort'), parseInt(sseMaxPerUser, 10), 1000],
     ]
     const invalid = positiveFields.filter(([, value, max]) => isNaN(value) || value < 1 || value > max)
     if (invalid.length > 0) {

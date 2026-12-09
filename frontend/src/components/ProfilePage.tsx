@@ -409,7 +409,7 @@ export function ProfilePage({ apiClient, mode = 'full' }: ProfilePageProps) {
           </div>
         </SettingSection>
 
-        <SettingSection title={t('profile.avatar.heading')} collapsible defaultOpen={false}>
+        <SettingSection title={t('profile.avatar.heading')} collapsible defaultOpen={false} forceOpen={profileErrors.avatarUrl !== null}>
           <AvatarEditor
             username={username}
             displayName={displayName}

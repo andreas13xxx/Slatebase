@@ -13,6 +13,8 @@ export interface SettingSectionProps {
   collapsible?: boolean
   /** Whether a collapsible card starts unfolded. Defaults to true. */
   defaultOpen?: boolean
+  /** Unfolds a collapsible card (and keeps it unfolded) while true, e.g. when it holds a field with an error. */
+  forceOpen?: boolean
   children: ReactNode
   className?: string
 }
@@ -22,8 +24,12 @@ export interface SettingSectionProps {
  * Groups related controls under one bordered surface with consistent spacing.
  * With `collapsible` the heading becomes a disclosure button that folds the body.
  */
-export function SettingSection({ title, description, variant = 'default', collapsible = false, defaultOpen = true, children, className }: SettingSectionProps) {
-  const [open, setOpen] = useState(defaultOpen)
+export function SettingSection({ title, description, variant = 'default', collapsible = false, defaultOpen = true, forceOpen = false, children, className }: SettingSectionProps) {
+  const [folded, setFolded] = useState(!defaultOpen)
+  const open = forceOpen || !folded
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)): void => {
+    setFolded((prevFolded) => !(typeof next === 'function' ? next(!prevFolded) : next))
+  }
   const bodyId = useId()
   const foldable = collapsible && title !== undefined
   const classes = ['setting-section']
