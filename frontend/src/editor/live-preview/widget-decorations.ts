@@ -22,6 +22,7 @@ import { parseFrontmatter } from '../../components/context-panel/utils/parseFron
 import { commitFrontmatterData } from '../frontmatter-commit'
 import { editorInfoField } from '../editor-state-fields'
 import { translateNow } from '../../i18n'
+import { renderDiagram } from '../../components/diagram-renderer'
 import { isPropertiesCollapsed, setPropertiesCollapsed } from '../../utils/propertiesCollapse'
 import type { PropertyType, PropertyTypeEntry } from '../../state/propertyTypes'
 
@@ -1134,9 +1135,12 @@ class QueryBlockWidget extends WidgetType {
   }
 }
 
+/** Pele mounts of live Live Preview diagrams, released in `MermaidWidget.destroy`. */
+const mountedDiagrams = new WeakMap<HTMLElement, { destroy(): void }>()
+const destroyedDiagrams = new WeakSet<HTMLElement>()
+
 /**
- * Widget for rendering Mermaid diagrams as inline SVGs.
- * Lazy-loads the mermaid library, renders with a timeout, and caches the SVG.
+ * Widget for ```mermaid blocks: drawn by Pele through the same `renderDiagram()` as Reading view.
  */
 class MermaidWidget extends WidgetType {
   private readonly code: string
@@ -1150,72 +1154,41 @@ class MermaidWidget extends WidgetType {
     const container = document.createElement('div')
     container.className = 'cm-lp-mermaid'
 
-    // Show loading state
     const loading = document.createElement('span')
     loading.className = 'cm-lp-mermaid-loading'
-    loading.textContent = 'Diagramm wird geladen…'
-    container.appendChild(loading)
+    loading.textContent = translateNow('commonUi.c_diagramLoading')
+    const host = document.createElement('div')
+    host.className = 'pele-host'
+    container.append(loading, host)
 
-    // Async render
-    this.renderDiagram(container)
+    void renderDiagram(host, this.code).then((result) => {
+      loading.remove()
+      if (result.status === 'rendered') {
+        // CodeMirror already dropped the widget while Pele was loading: release the mount at once.
+        if (destroyedDiagrams.has(container)) {
+          result.destroy()
+          return
+        }
+        mountedDiagrams.set(container, result)
+        container.className = 'cm-lp-mermaid cm-lp-mermaid-rendered'
+        return
+      }
+      container.className = 'cm-lp-mermaid cm-lp-mermaid-error'
+      host.remove()
+      if (result.status === 'error') {
+        const errSpan = document.createElement('span')
+        errSpan.textContent = result.message
+        container.appendChild(errSpan)
+      }
+      const pre = document.createElement('pre')
+      pre.className = 'cm-lp-mermaid-source'
+      const code = document.createElement('code')
+      code.textContent = this.code
+      pre.appendChild(code)
+      container.appendChild(pre)
+    })
 
     return container
-  }
-
-  private async renderDiagram(container: HTMLElement): Promise<void> {
-    try {
-      const mermaidModule = await import('mermaid')
-      const mermaid = mermaidModule.default
-
-      // Detect theme
-      const dataTheme = document.documentElement.getAttribute('data-theme')
-      let theme: 'default' | 'dark' = 'default'
-      if (dataTheme === 'dark' || (!dataTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-        theme = 'dark'
-      }
-
-      mermaid.initialize({
-        securityLevel: 'strict',
-        theme,
-        startOnLoad: false,
-        suppressErrorRendering: true,
-      })
-
-      // Generate unique ID
-      const id = `cm-mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-
-      // Render with timeout
-      const renderPromise = mermaid.render(id, this.code)
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('TIMEOUT')), 5000)
-      )
-
-      const { svg } = await Promise.race([renderPromise, timeoutPromise])
-
-      // Replace loading with SVG
-      container.innerHTML = ''
-      container.className = 'cm-lp-mermaid cm-lp-mermaid-rendered'
-      container.innerHTML = svg
-    } catch (err: unknown) {
-      container.innerHTML = ''
-      container.className = 'cm-lp-mermaid cm-lp-mermaid-error'
-
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      if (message === 'TIMEOUT') {
-        container.textContent = 'Diagramm-Rendering abgebrochen (Timeout)'
-      } else {
-        const errSpan = document.createElement('span')
-        errSpan.textContent = message
-        container.appendChild(errSpan)
-
-        const pre = document.createElement('pre')
-        pre.className = 'cm-lp-mermaid-source'
-        const code = document.createElement('code')
-        code.textContent = this.code
-        pre.appendChild(code)
-        container.appendChild(pre)
-      }
-    }
   }
 
   eq(other: MermaidWidget): boolean {
@@ -1224,6 +1197,12 @@ class MermaidWidget extends WidgetType {
 
   get estimatedHeight(): number {
     return 200
+  }
+
+  destroy(dom: HTMLElement): void {
+    destroyedDiagrams.add(dom)
+    mountedDiagrams.get(dom)?.destroy()
+    mountedDiagrams.delete(dom)
   }
 }
 

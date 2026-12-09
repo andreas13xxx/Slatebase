@@ -121,8 +121,8 @@ Threshold rules live in `quality.md`.
 | jszip | ZIP export (Firefox fallback) |
 | html-to-image | Renders the live canvas DOM to a PNG blob (`canvas:export-as-image`) |
 | d3-force | Knowledge graph layout |
-| mermaid | Diagram rendering (lazy-loaded) |
-| katex | LaTeX math rendering (lazy-loaded, same pattern as mermaid) |
+| pele | Diagram rendering for ```mermaid blocks (Obsidian's renderer since 1.15, MIT, no dependencies; pinned exactly; lazy-loaded per diagram type via `pele/lazy`; full module only when a plugin calls `loadMermaid()`) |
+| katex | LaTeX math rendering (lazy-loaded) |
 | @codemirror/view | CodeMirror 6 editor view layer |
 | @codemirror/state | CodeMirror 6 editor state |
 | @codemirror/commands | CodeMirror 6 standard commands |

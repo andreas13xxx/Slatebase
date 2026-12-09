@@ -422,18 +422,12 @@
   border-radius: var(--radius-md);
   text-align: center;
   max-width: 100%;
-  overflow-x: auto;
 }
 
 .cm-lp-mermaid-loading {
   color: var(--text-subtle);
   font-style: italic;
   font-size: 0.9em;
-}
-
-.cm-lp-mermaid-rendered svg {
-  max-width: 100%;
-  height: auto;
 }
 
 .cm-lp-mermaid-error {

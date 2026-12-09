@@ -137,7 +137,7 @@ CI fährt `test:coverage` (nicht `test`) — ein Unterschreiten der Schwellen br
 - Symlinks nicht folgen
 
 ### Untrusted Content Rendering (XSS)
-- `dangerouslySetInnerHTML` nur mit einer der beiden Garantien: (a) Bibliothek mit eingebautem Escaping (`highlight.js`-Output, Mermaid mit `securityLevel: 'strict'`), oder (b) explizites Sanitizing durch uns.
+- `dangerouslySetInnerHTML` nur mit einer der beiden Garantien: (a) Bibliothek mit eingebautem Escaping (`highlight.js`-Output), oder (b) explizites Sanitizing durch uns. Diagramme (Pele) haben beides: Pele erzeugt kein HTML/Skript und filtert Link-Schemata (`linkSchemes` nur http/https/mailto/obsidian), und `diagram-renderer.ts` setzt das SVG über Peles `sanitize`-Haken mit DOMPurify statt per `innerHTML`. Keine eigenen Pele-`icons`/`math`-Resolver ohne Escaping — deren Ausgabe geht ungefiltert ins SVG.
 - Content aus externen/Dritt-Quellen (Plugin-READMEs von GitHub, Community-Plugin-Metadaten, o.ä.) gilt als nicht vertrauenswürdig — auch wenn kein direkter User-Input.
 - Eigenes Sanitizing MUSS: Text-Escaping (`&`/`<`/`>`) UND Attribut-Quote-Escaping (`"`/`'`) UND URL-Schema-Allowlist (http/https/mailto, alles andere → `#`) — reines Text-Escaping lässt `javascript:`-URIs und Attribut-Breakout durch. Whitespace/Steuerzeichen vor der Schema-Prüfung entfernen (`java<TAB>script:`-Bypass).
 - Roh-HTML aus Markdown (` ```html ` o.ä.) grundsätzlich als Text rendern, nicht als HTML.

@@ -16,8 +16,6 @@ Ziel ist, dass Plugins, die gegen 1.15 entwickelt wurden, in Slatebase nicht bre
 
 ## Non-Goals
 
-- Pele selbst einbinden. Slatebase behält das echte `mermaid`-Paket; Pele-Namen werden nur als Alias angeboten.
-- `--mermaid-*`-CSS-Variablen und `.pele-*`-Klassen: Die exakten Namen sind im Changelog nicht aufgelistet und dürfen nicht geraten werden.
 - `setTimeout`/`setInterval` in versteckten Fenstern (Electron-Verhalten, im Browser nicht steuerbar), CLI-`eval`, `activeWindow`-Timer, Popout-Fenster, `slidingSidebar`/Mobile-Klassen, Electron-Version, neue `--tooltip-*`/`--notice-*`/`--hotkey*`/`--tab-*`-Variablen (Namen unbekannt).
 - Entfernen der `Array#contains`/`String#contains`-Polyfills (deprecated, aber Plugins nutzen sie weiter).
 
@@ -41,9 +39,9 @@ Ziel ist, dass Plugins, die gegen 1.15 entwickelt wurden, in Slatebase nicht bre
 #### Acceptance Criteria
 
 1. WHEN `loadMermaid()` auflöst, THE Ergebnis SHALL `initialize()`, `render()`, `parse()`, `mermaidAPI.getConfig()` und `mermaidAPI.setConfig()` bereitstellen.
-2. WHEN `loadMermaid()` aufgelöst wurde, THE Compat_Layer SHALL `window.mermaid` und `window.pele` auf dasselbe Objekt setzen.
-3. IF `mermaid` nicht geladen werden kann, THEN SHALL `loadMermaid()` mit einem Fehler ablehnen, ohne `window.mermaid`/`window.pele` zu setzen.
-4. THE Slatebase-eigene Diagramm-Darstellung (`MermaidRenderer.tsx`, Live Preview) SHALL unverändert bleiben.
+2. WHEN `loadMermaid()` aufgelöst wurde, THE Compat_Layer SHALL `window.mermaid` auf diese Hülle und `window.pele` auf das echte Pele-Modul setzen. (Geändert mit dem Wechsel auf Pele; vorher zeigten beide auf Mermaid.)
+3. IF Pele nicht geladen werden kann, THEN SHALL `loadMermaid()` mit einem Fehler ablehnen, ohne `window.mermaid`/`window.pele` zu setzen.
+4. Die Slatebase-eigene Diagramm-Darstellung (`MermaidRenderer.tsx`, Live Preview) nutzt seit dem Wechsel ebenfalls Pele (`components/diagram-renderer.ts`).
 
 ### Requirement 3: `loadPixi()`
 

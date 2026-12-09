@@ -28,6 +28,7 @@
  */
 
 import DOMPurify from 'dompurify';
+import { DIAGRAM_LIMITS, DIAGRAM_LINK_SCHEMES } from '../../components/diagram-renderer';
 import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml';
 import { errorOnce } from './log';
 import { foldForSearch, foldQuery, mapFoldedMatches } from '../../utils/searchFold';
@@ -829,24 +830,79 @@ export function getBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   return blob.arrayBuffer();
 }
 
+type Pele = typeof import('pele');
+
+/** The Mermaid-like object `loadMermaid()` returns (Obsidian 1.15). */
+export interface MermaidCompat {
+  initialize(config?: Record<string, unknown>): void;
+  render(id: string, text: string, container?: Element): Promise<{ svg: string; diagramType: string; bindFunctions: (element: Element) => void }>;
+  parse(text: string, options?: { suppressErrors?: boolean }): Promise<{ diagramType: string; config: Record<string, unknown> } | false>;
+  mermaidAPI: {
+    getConfig(): Record<string, unknown>;
+    setConfig(config: Record<string, unknown>): Record<string, unknown>;
+    render(id: string, text: string, container?: Element): ReturnType<MermaidCompat['render']>;
+  };
+}
+
 /**
- * Resolve the Mermaid instance, loading it on first use.
- *
- * Obsidian bundles Mermaid and hands plugins the module object; Slatebase has
- * the same dependency for its own diagram rendering, so this is the real library
- * rather than a stub.
+ * Wraps Pele in the small Mermaid-like API Obsidian 1.15 hands to plugins: `initialize`, `render`,
+ * `parse` and `mermaidAPI.getConfig/setConfig/render`. The config is kept for `getConfig` only;
+ * Mermaid options (theme, securityLevel, …) have no effect on Pele. Links are limited to the same
+ * schemes as Slatebase's own diagrams and sizes to the same {@link DIAGRAM_LIMITS}; `bindFunctions`
+ * is a no-op (Pele has no click callbacks). `render` returns Pele's SVG text WITHOUT DOMPurify:
+ * Pele escapes all label text and filters links, the same contract as Mermaid's `strict` mode.
+ * Not offered (as in this wrapper's scope): `run`, `init`, `contentLoaded`, `detectType`,
+ * `registerExternalDiagrams`; `render` ignores `container`.
  */
-export async function loadMermaid(): Promise<unknown> {
-  const mod = await import('mermaid');
-  const mermaid = mod.default ?? mod;
-  // Obsidian 1.15 exposes the renderer as `window.mermaid` and, once loaded, as
-  // `window.pele`. Both point at the same object here (Slatebase keeps real Mermaid).
+export function createMermaidCompat(pele: Pele): MermaidCompat {
+  let config: Record<string, unknown> = { startOnLoad: false };
+  const api: MermaidCompat = {
+    initialize(cfg = {}) {
+      config = { ...config, ...cfg };
+    },
+    async render(id, text) {
+      const result = pele.render(text, {
+        ...DIAGRAM_LIMITS,
+        linkSchemes: [...DIAGRAM_LINK_SCHEMES],
+        idPrefix: `${id}-`,
+      });
+      return { svg: result.svg, diagramType: result.mermaidType, bindFunctions: () => {} };
+    },
+    async parse(text, options = {}) {
+      try {
+        return { diagramType: pele.parse(text, DIAGRAM_LIMITS).mermaidType, config: {} };
+      } catch (err) {
+        if (options.suppressErrors) return false;
+        throw err;
+      }
+    },
+    mermaidAPI: {
+      getConfig: () => ({ ...config }),
+      setConfig: (cfg) => {
+        config = { ...config, ...cfg };
+        return { ...config };
+      },
+      render: (id, text, container) => api.render(id, text, container),
+    },
+  };
+  return api;
+}
+
+let mermaidCompat: MermaidCompat | null = null;
+
+/**
+ * Load the diagram engine (Pele) on first use, as Obsidian 1.15 does: resolves to the Mermaid-like
+ * wrapper (also `window.mermaid`) and puts the real Pele module on `window.pele`.
+ */
+export async function loadMermaid(): Promise<MermaidCompat> {
+  const pele = await import('pele');
+  mermaidCompat ??= createMermaidCompat(pele);
   if (typeof window !== 'undefined') {
     const w = window as unknown as { mermaid?: unknown; pele?: unknown };
-    w.mermaid = mermaid;
-    w.pele = mermaid;
+    w.mermaid = mermaidCompat;
+    w.pele = pele;
   }
-  return mermaid;
+  return mermaidCompat;
 }
 
 /**

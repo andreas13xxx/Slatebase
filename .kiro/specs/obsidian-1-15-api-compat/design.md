@@ -6,7 +6,7 @@ Kleine, voneinander unabhängige Änderungen im Compat-Layer. Reihenfolge nach R
 
 ## Design-Entscheidungen
 
-1. **Mermaid bleibt echt.** `loadMermaid()` (`plugins/compat/obsidian-api-extensions.ts:834`) lädt bereits das echte `mermaid`-Paket, das `initialize`, `render`, `parse` und `mermaidAPI` mitbringt. Neu: nach dem Laden `window.mermaid = window.pele = mod`. Kein Pele-Paket, keine `.pele-*`-Klassen.
+1. **Pele statt Mermaid** (überarbeitet; ursprünglich blieb Mermaid echt und `window.pele` war ein Alias darauf). Slatebase zeichnet Diagramme mit dem `pele`-Paket (`components/diagram-renderer.ts`, Leseansicht und Live Preview). `loadMermaid()` lädt Pele, setzt `window.mermaid` auf eine kleine Mermaid-ähnliche Hülle (`initialize`, `render`, `parse`, `mermaidAPI`) und `window.pele` auf das echte Pele-Modul; beide Objekte sind verschieden. Das SVG trägt `.pele-*`-Klassen. Größen-Grenzen: 20 000 Zeichen, 1 000 Kanten (`DIAGRAM_LIMITS`).
 2. **`loadPixi()` als ehrlicher Stub** nach dem Muster von `registerUnsupportedLoaders` (`loadPrism`, `loadPdfJs`); `window.PIXI` bleibt undefiniert.
 3. **FileManager:** `trashFile` (`shims/file-manager-shim.ts:307`) fängt Fehler von `vault.trash` und liefert `boolean`. `promptForDeletion` ist neu; es nutzt dieselbe `window.confirm`-Logik wie `promptForFolderDeletion`. Der Interface-Typ in Zeile 45 wird auf `Promise<boolean>` geändert; Aufrufer in `src/` die `void` erwarten, werden per grep geprüft (`trashFile`).
 4. **Token-Klassen:** `tokenClassNodeProp` ist eine Eigenschaft pro Lezer-`NodeType`. `EmphasisMark`/`CodeMark` sind für öffnende und schließende Marker derselbe Typ → die Unterscheidung ist über die Prop allein nicht möglich. Mögliche Wege: (a) zusätzlicher Parser-Wrapper, der schließende Marker in einen eigenen NodeType umbenennt; (b) Lücke dokumentieren. Task 4.1 entscheidet nach Verifikation des echten Obsidian-Verhaltens.
@@ -17,7 +17,8 @@ Kleine, voneinander unabhängige Änderungen im Compat-Layer. Reihenfolge nach R
 | Datei | Änderung |
 |---|---|
 | `shims/file-manager-shim.ts` | `trashFile` → boolean, `promptForDeletion`, Proxy-Whitelist |
-| `obsidian-api-extensions.ts` | `loadMermaid` setzt `window.mermaid`/`window.pele`; `loadPixi`; Version |
+| `obsidian-api-extensions.ts` | `loadMermaid` setzt `window.mermaid` (Hülle über Pele) und `window.pele` (Pele-Modul); `loadPixi`; Version |
+| `components/diagram-renderer.ts` | gemeinsame Pele-Darstellung für Leseansicht und Live Preview |
 | `editor/token-class-node-prop.ts` | ggf. `-end`-Klassen |
 | `declarative-settings-renderer.ts` | `id` → `data-setting-id` |
 | Live-Preview-Math (`editor/live-preview/…`) | Zeilenklasse `HyperMD-math` |
