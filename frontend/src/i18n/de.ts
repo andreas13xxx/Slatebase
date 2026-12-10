@@ -1417,6 +1417,18 @@ export const de = {
     copied: 'Kopiert',
   },
 
+  copyMarkdown: {
+    copied: 'Notiz als Markdown kopiert',
+    failed: 'Kopieren als Markdown fehlgeschlagen: {reason}',
+    noNote: 'Es ist keine Notiz geöffnet',
+    notMarkdown: 'Der aktive Tab ist keine Markdown-Notiz',
+    loadFailed: 'Die Notiz konnte nicht geladen werden ({error})',
+    stillLoading: 'Die Notiz wird noch geladen',
+    noClipboard: 'Der Browser stellt keine Zwischenablage bereit (nur über HTTPS oder localhost verfügbar)',
+    refused: 'Der Browser hat den Zugriff auf die Zwischenablage verweigert',
+    menuLabel: 'Als Markdown kopieren',
+  },
+
   deepLink: {
     copied: 'Link kopiert',
     noVault: 'Kein Vault geöffnet',

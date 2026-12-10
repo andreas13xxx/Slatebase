@@ -28,7 +28,7 @@ describe('EditorHeaderRow', () => {
     renderRow()
     fireEvent.click(screen.getByRole('button', { name: /menü|menu/i }))
     const items = screen.getAllByRole('menuitem')
-    expect(items.length).toBe(8)
+    expect(items.length).toBe(9)
     const close = items.find((i) => /schließen|close pane/i.test(i.textContent ?? '') && !/andere|other/i.test(i.textContent ?? ''))
     expect(close?.getAttribute('aria-disabled') ?? close?.hasAttribute('disabled')).toBeTruthy()
     // Stacked tabs is a toggle: it shows whether it is on.
@@ -49,7 +49,7 @@ describe('EditorHeaderRow', () => {
     renderRow()
     const btn = screen.getByRole('button', { name: /menü|menu/i })
     fireEvent.click(btn)
-    expect(screen.queryAllByRole('menuitem').length).toBe(8)
+    expect(screen.queryAllByRole('menuitem').length).toBe(9)
     fireEvent.mouseDown(btn)
     fireEvent.click(btn)
     expect(screen.queryAllByRole('menuitem').length).toBe(0)

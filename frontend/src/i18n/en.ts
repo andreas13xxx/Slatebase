@@ -1423,6 +1423,18 @@ export const en: TranslationShape = {
     copied: 'Copied',
   },
 
+  copyMarkdown: {
+    copied: 'Note copied as Markdown',
+    failed: 'Copy as Markdown failed: {reason}',
+    noNote: 'No note is open',
+    notMarkdown: 'The active tab is not a Markdown note',
+    loadFailed: 'The note could not be loaded ({error})',
+    stillLoading: 'The note is still loading',
+    noClipboard: 'The browser provides no clipboard (only available over HTTPS or localhost)',
+    refused: 'The browser denied access to the clipboard',
+    menuLabel: 'Copy as Markdown',
+  },
+
   deepLink: {
     copied: 'Link copied',
     noVault: 'No vault open',
