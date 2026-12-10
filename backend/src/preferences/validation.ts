@@ -176,5 +176,6 @@ export const saveVaultSettingsSchema = z.object({
   contextPanel: opaqueBlobSchema.optional(),
   activityRange: z.string().max(16).nullable().optional(),
   webEmbedEnabled: z.boolean().optional(),
+  explorerSearchFilter: z.boolean().optional(),
   companion: companionSettingsSchema.optional(),
 })

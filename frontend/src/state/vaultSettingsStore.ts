@@ -49,6 +49,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   contextPanel: null,
   activityRange: null,
   webEmbedEnabled: false,
+  explorerSearchFilter: false,
   companion: DEFAULT_COMPANION_SETTINGS,
 }
 
@@ -83,6 +84,7 @@ function normalize(raw: unknown): UserVaultSettings {
     contextPanel: parsed.contextPanel ?? null,
     activityRange: typeof parsed.activityRange === 'string' ? parsed.activityRange : null,
     webEmbedEnabled: parsed.webEmbedEnabled ?? DEFAULT_VAULT_SETTINGS.webEmbedEnabled,
+    explorerSearchFilter: parsed.explorerSearchFilter ?? DEFAULT_VAULT_SETTINGS.explorerSearchFilter,
     companion: normalizeCompanionSettings(parsed.companion),
   }
 }

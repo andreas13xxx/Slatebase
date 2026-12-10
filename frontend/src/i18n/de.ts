@@ -2880,6 +2880,12 @@ export const de = {
     c_es_byCreatedTime: 'Erstellt (neu zu alt)',
     c_es_byCreatedTimeReverse: 'Erstellt (alt zu neu)',
     c_es_failed: 'Die Sortierung konnte nicht gespeichert werden.',
+    c_es_filterShow: 'Suchfilter anzeigen',
+    c_es_filterHide: 'Suchfilter ausblenden',
+    c_es_filterLabel: 'Dateien nach Namen filtern',
+    c_es_filterPlaceholder: 'Nach Namen filtern …',
+    c_es_filterClear: 'Filter löschen',
+    c_es_filterNoMatches: 'Keine Treffer',
   },
   mailView: {
     tab: 'Mail',

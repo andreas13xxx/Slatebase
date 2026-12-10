@@ -2886,6 +2886,12 @@ export const en: TranslationShape = {
     c_es_byCreatedTime: 'Created time (new to old)',
     c_es_byCreatedTimeReverse: 'Created time (old to new)',
     c_es_failed: 'The sort order could not be saved.',
+    c_es_filterShow: 'Show search filter',
+    c_es_filterHide: 'Hide search filter',
+    c_es_filterLabel: 'Filter files by name',
+    c_es_filterPlaceholder: 'Filter by name …',
+    c_es_filterClear: 'Clear filter',
+    c_es_filterNoMatches: 'No matches',
   },
   mailView: {
     tab: 'Mail',
