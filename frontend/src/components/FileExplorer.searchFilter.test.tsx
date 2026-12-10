@@ -93,6 +93,16 @@ describe('FileExplorer search filter', () => {
     expect(screen.getByText('readme')).toBeInTheDocument()
   })
 
+  it('can also be switched on from a folder context menu', async () => {
+    renderExplorer()
+    const user = userEvent.setup()
+    await user.click(screen.getByText('Test Vault'))
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByText('Projekte') })
+    await user.click(screen.getByText('Suchfilter anzeigen'))
+    expect(screen.getByRole('textbox', { name: 'Dateien nach Namen filtern' })).toBeInTheDocument()
+    expect(getVaultSettings().explorerSearchFilter).toBe(true)
+  })
+
   it('says so when nothing matches', async () => {
     renderExplorer()
     const user = userEvent.setup()
