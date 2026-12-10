@@ -33,6 +33,7 @@ import { createLinkCompletions, createEditorLinkSource } from './suggest/link-co
 import { highlightColorCompletions } from './live-preview/highlight-color-complete'
 import type { IEditorHandle, EditorFormattingAction } from './types'
 import { createSlatebaseTheme, createSlatebaseHighlightStyle } from './theme'
+import { cmSearchPhrases } from './search-phrases'
 import { getEditorState, saveEditorState, editorHistoryExtension } from './state-store'
 import { registerSyncView, unregisterSyncView, broadcastChanges, remoteSync } from './doc-sync-registry'
 import { applyFormatting as applyFormattingAction } from './formatting'
@@ -370,6 +371,7 @@ export function CodeMirrorEditor({
       })),
       createSlatebaseTheme(),
       createSlatebaseHighlightStyle(),
+      cmSearchPhrases(),
       // Obsidian's marker class on the editor root (`.cm-editor.cm-s-obsidian`); themes key rules on it.
       // No Slatebase CSS targets it — see OBSIDIAN_EDITOR_AREA_CLASSES below for the container classes.
       EditorView.editorAttributes.of({ class: 'cm-s-obsidian' }),
