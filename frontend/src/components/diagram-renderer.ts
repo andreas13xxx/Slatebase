@@ -60,7 +60,8 @@ export function sanitizeDiagramSvg(svg: string): Node {
     ADD_ATTR: ['role'],
     ALLOWED_URI_REGEXP: DIAGRAM_URI_RE,
     RETURN_DOM_FRAGMENT: true,
-  })
+    // DOMPurify >=3.5.1 returns null when it cannot parse the input: render nothing then.
+  }) ?? document.createDocumentFragment()
 }
 
 /**
