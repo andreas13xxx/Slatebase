@@ -330,8 +330,8 @@ describe('manifest-parser', () => {
   });
 
   describe('EMULATED_OBSIDIAN_VERSION', () => {
-    it('should be 1.15.1', () => {
-      expect(EMULATED_OBSIDIAN_VERSION).toBe('1.15.1');
+    it('should be 1.16.0', () => {
+      expect(EMULATED_OBSIDIAN_VERSION).toBe('1.16.0');
     });
   });
 });

@@ -102,6 +102,8 @@ export type SettingDefinition = SettingDefinitionControl | SettingDefinitionRend
 /** A group of settings. */
 export interface SettingDefinitionGroup {
   type: 'group' | 'list'
+  /** Optional ID among sibling groups (Obsidian 1.16). Rendered as `data-setting-id`. */
+  id?: string
   heading?: string
   cls?: string
   items?: SettingGroupItem[]
@@ -118,6 +120,8 @@ export interface SettingDefinitionGroup {
 /** A navigable sub-page. */
 export interface SettingDefinitionPage {
   type: 'page'
+  /** Optional ID among sibling pages (Obsidian 1.16). Rendered as `data-setting-id`. */
+  id?: string
   name: string
   desc?: string | DocumentFragment
   items?: SettingDefinitionItem[]
@@ -188,6 +192,7 @@ function renderGroup(
   const groupEl = document.createElement('div')
   groupEl.className = 'setting-group'
   if (group.cls) groupEl.classList.add(group.cls)
+  if (typeof group.id === 'string' && group.id) groupEl.dataset.settingId = group.id
 
   // Heading
   if (group.heading) {
@@ -327,6 +332,7 @@ function renderPageLink(
 ): void {
   const setting = new Setting(containerEl)
   setting.setName(page.name)
+  if (typeof page.id === 'string' && page.id) setting.settingEl.dataset.settingId = page.id
   if (page.desc) {
     if (typeof page.desc === 'string') {
       setting.setDesc(page.desc)

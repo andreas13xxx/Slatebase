@@ -12,6 +12,7 @@ import { getMetadataTypeManager, fromWidgetType, toWidgetType, type MetadataType
 import { registerRenderedProperty } from '../../plugins/compat/metadata-editor-bridge'
 import { renderComponentIcon } from '../../plugins/compat/obsidian-api-extensions'
 import { warnOnce } from '../../plugins/compat/log'
+import { buildPluginMenuItems } from '../../plugins/compat/plugin-menu-bridge'
 import type { PropertyWidget } from '../../plugins/compat/property-widgets'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { PluginPropertyWidget } from './PluginPropertyWidget'
@@ -381,6 +382,19 @@ function PropertyRow({
     setTypeMenu({ x: rect.left, y: rect.bottom + 2 })
   }, [])
 
+  // Obsidian 1.16 `property-menu`: plugins add items to a right-click menu on the property's key cell.
+  // Without plugin items the browser's own menu stays, so the row behaves as before.
+  const [propertyMenu, setPropertyMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
+  const openPropertyMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    if (isEditingKey) return
+    const pluginItems = buildPluginMenuItems('property-menu', [[propertyKey], 'property-editor'], 'property-menu')
+      .filter((item, index) => !(index === 0 && item.separator === true))
+    if (pluginItems.length === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    setPropertyMenu({ x: e.clientX, y: e.clientY, items: pluginItems })
+  }, [propertyKey, isEditingKey])
+
   const startEditingKey = useCallback(() => {
     keyEditSettledRef.current = false
     setDraftKey(propertyKey)
@@ -428,7 +442,7 @@ function PropertyRow({
       data-plugin-id={kind.kind === 'widget' ? kind.pluginId ?? undefined : undefined}
       tabIndex={kind.kind === 'widget' ? -1 : undefined}
     >
-      <div className="properties-editor__key-cell metadata-property-key">
+      <div className="properties-editor__key-cell metadata-property-key" onContextMenu={openPropertyMenu}>
         {readOnly ? (
           <span ref={iconRef} className="metadata-property-icon" aria-hidden="true" />
         ) : (
@@ -500,6 +514,9 @@ function PropertyRow({
         >
           <Trash2 size={12} />
         </button>
+      )}
+      {propertyMenu && (
+        <ContextMenu x={propertyMenu.x} y={propertyMenu.y} items={propertyMenu.items} onClose={() => setPropertyMenu(null)} onSelect={() => {}} />
       )}
       {typeMenu && (
         <ContextMenu x={typeMenu.x} y={typeMenu.y} items={typeMenuItems} onClose={() => setTypeMenu(null)} onSelect={() => {}} />

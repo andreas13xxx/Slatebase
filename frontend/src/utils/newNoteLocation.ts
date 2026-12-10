@@ -24,12 +24,15 @@ function normalizeFolder(path: string): string | null {
   return segments.join('/')
 }
 
-/** The folder a new note is created in, relative to the vault root. */
-export function resolveNewNoteFolder(
+/**
+ * The folder a new note is created in, relative to the vault root, for callers that check folders
+ * with their own lookup (the plugin compat layer has no `DirectoryTree`).
+ */
+export function resolveNewNoteFolderBy(
   location: 'root' | 'current' | 'folder',
   folderPath: string,
   activeFilePath: string | null,
-  tree: DirectoryTree | null | undefined,
+  exists: (path: string) => boolean,
 ): string {
   let candidate: string | null = ''
   if (location === 'folder') {
@@ -38,5 +41,15 @@ export function resolveNewNoteFolder(
     const slash = activeFilePath.lastIndexOf('/')
     candidate = slash === -1 ? '' : activeFilePath.slice(0, slash)
   }
-  return candidate !== null && folderExists(tree, candidate) ? candidate : ''
+  return candidate !== null && (candidate === '' || exists(candidate)) ? candidate : ''
+}
+
+/** The folder a new note is created in, relative to the vault root. */
+export function resolveNewNoteFolder(
+  location: 'root' | 'current' | 'folder',
+  folderPath: string,
+  activeFilePath: string | null,
+  tree: DirectoryTree | null | undefined,
+): string {
+  return resolveNewNoteFolderBy(location, folderPath, activeFilePath, (path) => folderExists(tree, path))
 }

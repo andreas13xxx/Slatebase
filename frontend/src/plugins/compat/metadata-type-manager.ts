@@ -81,6 +81,16 @@ export function createMetadataTypeManager() {
   /** Types from the vault's property-type registry, below what a plugin assigned. */
   let vaultTypes = new Map<string, string>()
 
+  /**
+   * Types plugins assigned with `Plugin.registerPropertyType()` (Obsidian 1.16): a runtime overlay, in memory only.
+   * It is never written to `.obsidian/types.json`, which holds the user's own choices. Per property (lower-case
+   * name) the registrations stay in order; the first plugin that registered a name keeps it until it unloads.
+   */
+  const pluginTypes = new Map<string, Array<{ pluginId: string; name: string; type: string }>>()
+
+  /** The type the first registering plugin assigned to a property, if any. */
+  const overlayType = (key: string): string | undefined => pluginTypes.get(key)?.[0]?.type
+
   const hasWidget = (type: string): boolean => Object.hasOwn(registeredTypeWidgets, type)
 
   /** The unpatched lookup: `inferred` from the value's shape, `expected` the assigned widget, else the inferred one. */
@@ -104,7 +114,9 @@ export function createMetadataTypeManager() {
     getPropertyInfo: (property: string): PropertyTypeAssignment | undefined => {
       const key = property.toLowerCase()
       // Own keys only: a property named `constructor` must not resolve to Object.prototype's.
-      return Object.hasOwn(properties, key) ? properties[key] : undefined
+      if (Object.hasOwn(properties, key)) return properties[key]
+      const overlay = pluginTypes.get(key)?.[0]
+      return overlay ? { name: overlay.name, type: overlay.type } : undefined
     },
 
     setType: (property: string, type: string): void => {
@@ -125,7 +137,7 @@ export function createMetadataTypeManager() {
     /** The type name assigned to a property (by a plugin, else the vault registry), or null. As in Obsidian this is a string, not a widget. */
     getAssignedWidget: (property: string): string | null => {
       const key = property.toLowerCase()
-      const assigned = (Object.hasOwn(properties, key) ? properties[key]?.type : undefined) ?? vaultTypes.get(key)
+      const assigned = (Object.hasOwn(properties, key) ? properties[key]?.type : undefined) ?? vaultTypes.get(key) ?? overlayType(key)
       return assigned !== undefined && hasWidget(assigned) ? assigned : null
     },
 
@@ -147,6 +159,37 @@ export function createMetadataTypeManager() {
       const unchanged = next.size === vaultTypes.size && [...next].every(([key, type]) => vaultTypes.get(key) === type)
       vaultTypes = next
       if (!unchanged) notify()
+    },
+
+    /**
+     * `Plugin.registerPropertyType()`: assigns `type` to a property until the plugin unloads. The name is matched
+     * case-insensitively. If another plugin registered the name first, that plugin's type stays in force until it
+     * unloads. A type the user chose (the vault's `.obsidian/types.json`) still wins, so a plugin cannot override it.
+     * @param type Obsidian's type id (`text`, `number`, `date`, `datetime`, `checkbox`, `multitext`, `tags`, `aliases`);
+     *   Slatebase's `list` is accepted as an alias of `multitext`.
+     */
+    registerPluginPropertyType: (pluginId: string, name: string, type: string): void => {
+      const key = name.toLowerCase()
+      const list = pluginTypes.get(key) ?? []
+      const widgetType = toWidgetType(type)
+      const existing = list.find((entry) => entry.pluginId === pluginId)
+      if (existing) existing.type = widgetType
+      else list.push({ pluginId, name, type: widgetType })
+      pluginTypes.set(key, list)
+      notify()
+    },
+
+    /** Drops every type this plugin registered, so the next plugin's (or the vault's) type applies again. */
+    unregisterPluginPropertyTypes: (pluginId: string): void => {
+      let changed = false
+      for (const [key, list] of [...pluginTypes]) {
+        const kept = list.filter((entry) => entry.pluginId !== pluginId)
+        if (kept.length === list.length) continue
+        changed = true
+        if (kept.length === 0) pluginTypes.delete(key)
+        else pluginTypes.set(key, kept)
+      }
+      if (changed) notify()
     },
 
     /** Calls `listener` after the registered widgets or assigned types changed; returns the unsubscribe function. */

@@ -15,7 +15,19 @@ import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml'
 import type { DataWriteOptions, IVaultShim, TFile, TFolder } from '../types'
 import { renameInExplorer } from '../../../state/fileNavigation'
 import { computeLinkpath, toNewLinkFormat } from '../link-text'
+import { getAppConfigValue } from '../../../state/vaultAppConfigStore';
+import { resolveNewNoteFolderBy } from '../../../utils/newNoteLocation';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry'
+
+/** Options for {@link IFileManagerShim.createNewNote} (Obsidian 1.16). */
+export interface NewNoteOptions {
+  /** Path of the current file; picks the folder when new notes go "in the same folder as the current file". */
+  sourcePath?: string;
+  /** Folder to create the note in, instead of the default location. */
+  parent?: TFolder;
+  /** Name or path of the note, relative to the folder. Defaults to "Untitled". */
+  name?: string;
+}
 
 /**
  * IFileManagerShim — Obsidian FileManager interface subset.
@@ -31,6 +43,8 @@ export interface IFileManagerShim {
   getNewFileParent(sourcePath: string): TFolder;
   /** Create a new markdown file with the given name in the given folder. */
   createNewMarkdownFile(folder: TFolder, name: string): Promise<TFile>;
+  /** Create a note in the default location with the default name (Obsidian 1.16); another extension gives an empty file of that type. */
+  createNewNote(options?: NewNoteOptions): Promise<TFile>;
   /** Create a new file of any extension, with optional initial content, in the given folder. */
   createNewFile(folder: TFolder, name: string, extension: string, data?: string): Promise<TFile>;
   /** Prompt user for deletion and delete the file (moves to trash). Resolves to whether it was deleted. */
@@ -227,6 +241,50 @@ export class FileManagerShim implements IFileManagerShim {
   }
 
   /**
+   * Create a note in the default location with the default name (Obsidian 1.16).
+   *
+   * The folder comes from `options.parent`, otherwise from the vault's `newFileLocation` /
+   * `newFileFolderPath` (app.json), the same rule the file explorer uses. A name with a file
+   * extension other than `md`, such as `Board.canvas`, creates an empty file of that type.
+   * A name that is already taken gets a number suffix. Slatebase has no default note template,
+   * so the note starts empty.
+   *
+   * @param options - Folder, name and the path of the current file
+   * @returns The created TFile
+   */
+  async createNewNote(options: NewNoteOptions = {}): Promise<TFile> {
+    const rawName = (options.name ?? '').trim() || 'Untitled';
+    const extMatch = /^.+\.([A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)$/.exec(rawName);
+    const extension = extMatch ? extMatch[1] : 'md';
+    const name = extMatch ? rawName.slice(0, -(extension.length + 1)) : rawName;
+
+    const parentPath = options.parent
+      ? options.parent.path
+      : resolveNewNoteFolderBy(
+          getAppConfigValue('newFileLocation'),
+          getAppConfigValue('newFileFolderPath'),
+          options.sourcePath || null,
+          (path) => {
+            const found = this.vault.getAbstractFileByPath(path);
+            return found !== null && 'children' in found;
+          },
+        );
+    const folder = options.parent ?? this.getFolderStub(parentPath);
+    return this.createNewFile(folder, name || 'Untitled', extension);
+  }
+
+  /** A minimal TFolder for a path, enough for createNewFile() which only reads `path`. */
+  private getFolderStub(path: string): TFolder {
+    return {
+      path,
+      name: path.slice(path.lastIndexOf('/') + 1),
+      children: [],
+      parent: null,
+      isRoot: () => path === '',
+    };
+  }
+
+  /**
    * Create a new, uniquely-named folder inside the given parent folder.
    *
    * Unlike createNewFile()/vault.create(), vault.createFolder() throws if the
@@ -358,6 +416,7 @@ export class FileManagerShim implements IFileManagerShim {
       'getNewFileParent',
       'createNewMarkdownFile',
       'createNewFile',
+      'createNewNote',
       'createNewFolder',
       'createAndOpenMarkdownFile',
       'promptForFileDeletion',

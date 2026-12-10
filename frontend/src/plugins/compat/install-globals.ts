@@ -438,6 +438,26 @@ export function installObsidianGlobals(): void {
       configurable: true,
     })
   }
+  // Obsidian 1.16: `node.constructorWin` / `event.constructorWin` is the window whose constructors created
+  // the object. Without a popout-window move it equals `win`, so the owner window is the right answer here.
+  if (!('constructorWin' in Node.prototype)) {
+    Object.defineProperty(Node.prototype, 'constructorWin', {
+      get: function (this: Node): Window {
+        const doc = this.nodeType === Node.DOCUMENT_NODE ? (this as Document) : this.ownerDocument ?? document
+        return doc.defaultView ?? window
+      },
+      configurable: true,
+    })
+  }
+  if (typeof Event !== 'undefined' && !('constructorWin' in Event.prototype)) {
+    Object.defineProperty(Event.prototype, 'constructorWin', {
+      get: function (this: Event): Window {
+        const target = this.target as Node | null
+        return (target && 'ownerDocument' in target ? (target as Node).ownerDocument?.defaultView : null) ?? window
+      },
+      configurable: true,
+    })
+  }
   // Obsidian also patches `win`/`doc` onto UIEvent (MouseEvent, FocusEvent,
   // KeyboardEvent, ...), not just Element — plugins read `evt.win` inside DOM
   // event handlers to schedule follow-up work on the right window (e.g.
@@ -1750,6 +1770,18 @@ export function installObsidianGlobals(): void {
       addStatusBarItem(): HTMLElement {
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         return registerStatusBarItem(pluginId)
+      }
+      /**
+       * Assign a property type until the plugin unloads (Obsidian 1.16). A runtime overlay in
+       * `metadataTypeManager`; it is never written to `.obsidian/types.json`.
+       */
+      registerPropertyType(name: string, type: string): void {
+        const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
+        if (typeof name !== 'string' || name === '' || typeof type !== 'string' || type === '') {
+          warnNoOp(pluginId, 'registerPropertyType', 'Both the property name and the type must be non-empty strings.')
+          return
+        }
+        getMetadataTypeManager().registerPluginPropertyType(pluginId, name, type)
       }
       /** Register an editor suggest (autocomplete). Not implemented in Slatebase. */
       registerEditorSuggest(_suggest: unknown): void {

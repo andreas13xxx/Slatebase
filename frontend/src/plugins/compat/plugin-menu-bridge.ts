@@ -1,6 +1,6 @@
 /**
- * Bridges the four real Obsidian `workspace.on(...)` context-menu events
- * (`file-menu`, `files-menu`, `editor-menu`, `url-menu` — verified against
+ * Bridges the real Obsidian `workspace.on(...)` context-menu events
+ * (`file-menu`, `files-menu`, `editor-menu`, `url-menu`, `property-menu` — verified against
  * `obsidian.d.ts`) to Slatebase's own `ContextMenu` React component.
  *
  * Any UI surface that shows a right-click menu on a file, a multi-selection,
@@ -19,7 +19,7 @@ import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import type { ContextMenuItem } from '../../components/ContextMenu'
 
 /** The workspace menu events plugins can hook via `workspace.on(name, (menu, ...) => ...)`. */
-export type PluginMenuEvent = 'file-menu' | 'files-menu' | 'editor-menu' | 'url-menu'
+export type PluginMenuEvent = 'file-menu' | 'files-menu' | 'editor-menu' | 'url-menu' | 'property-menu'
 
 /**
  * Resolves a plugin `MenuItem.icon` name (an Obsidian/Lucide icon id, the
