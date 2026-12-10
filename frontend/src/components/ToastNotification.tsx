@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from '../i18n'
 import { X, Info, CheckCircle, AlertTriangle, XCircle } from 'lucide-react'
+import { splitToastStack, trimToastQueue } from './toast-queue'
 import './ToastNotification.css'
 
 /** Toast notification variant. */
@@ -68,8 +69,12 @@ export function dismissToast(id: string): void {
   dismissToastListener?.(id)
 }
 
-/** Maximum number of simultaneously visible toasts. */
-const MAX_VISIBLE_TOASTS = 5
+/**
+ * Maximum number of notices waiting in the queue. Notices show one at a time, so a burst (a plugin
+ * that notices in a loop) would otherwise keep the screen busy for minutes; beyond this the oldest
+ * waiting timed notices are dropped.
+ */
+const MAX_QUEUED_TOASTS = 20
 
 /** Default auto-dismiss duration in milliseconds. */
 const AUTO_DISMISS_MS = 5000
@@ -108,9 +113,10 @@ function MountedNode({ node, className }: { node: HTMLElement; className: string
 }
 
 /**
- * Toast notification stack component.
- * Renders at the bottom-right of the viewport.
- * Manages its own internal toast queue.
+ * Toast notification component (Obsidian 1.16 behaviour).
+ * Renders at the bottom-right of the viewport and manages its own queue: one notice shows at a
+ * time, in the order they arrive, with the edges of up to two more behind it. A notice's dismiss
+ * timer starts when it comes to the front. Persistent notices (duration 0) let timed ones show first.
  */
 export function ToastNotification() {
   const { t } = useTranslation()
@@ -166,44 +172,13 @@ export function ToastNotification() {
 
   /** Add a new toast to the queue. The id is supplied by the caller (see showToast()). */
   const addToast = useCallback((incoming: Omit<ToastItem, 'createdAt'>) => {
-    const { id } = incoming
     const newToast: ToastItem = {
       ...incoming,
       createdAt: Date.now(),
     }
 
-    setToasts((prev) => {
-      let updated = [...prev, newToast]
-      // Enforce max visible limit — remove oldest when exceeding
-      while (updated.length > MAX_VISIBLE_TOASTS) {
-        const oldest = updated[0]
-        if (oldest) {
-          // Clean up the timer for the evicted toast
-          const timer = dismissTimersRef.current.get(oldest.id)
-          if (timer) {
-            clearTimeout(timer)
-            dismissTimersRef.current.delete(oldest.id)
-          }
-          const fTimer = fadeTimersRef.current.get(oldest.id)
-          if (fTimer) {
-            clearTimeout(fTimer)
-            fadeTimersRef.current.delete(oldest.id)
-          }
-        }
-        updated = updated.slice(1)
-      }
-      return updated
-    })
-
-    // duration: 0 means "stay until dismissed" (Obsidian's Notice semantics) — no timer.
-    if (incoming.duration > 0) {
-      const dismissTimer = setTimeout(() => {
-        dismissTimersRef.current.delete(id)
-        startFadeOut(id)
-      }, incoming.duration)
-      dismissTimersRef.current.set(id, dismissTimer)
-    }
-  }, [startFadeOut])
+    setToasts((prev) => trimToastQueue([...prev, newToast], MAX_QUEUED_TOASTS))
+  }, [])
 
   /** Replace an already-shown toast's message in place. */
   const updateToast = useCallback((id: string, message: string) => {
@@ -230,37 +205,55 @@ export function ToastNotification() {
     }
   }, [])
 
-  if (toasts.length === 0) {
+  const { front, edges } = splitToastStack(toasts)
+  const frontId = front?.id ?? null
+  const frontDuration = front?.duration ?? 0
+
+  // The dismiss timer starts when a notice comes to the front, not when it arrives. A duration of 0
+  // means "stay until dismissed" (Obsidian's Notice semantics), so such a notice never gets a timer.
+  useEffect(() => {
+    if (frontId === null || frontDuration <= 0) return
+    if (dismissTimersRef.current.has(frontId)) return
+    const timer = setTimeout(() => {
+      dismissTimersRef.current.delete(frontId)
+      startFadeOut(frontId)
+    }, frontDuration)
+    dismissTimersRef.current.set(frontId, timer)
+  }, [frontId, frontDuration, startFadeOut])
+
+  if (front === null) {
     return null
   }
 
-  return (
-    <div className="toast-notification-container" aria-live="polite" aria-atomic="false">
-      {toasts.map((toast) => {
-        const Icon = VARIANT_ICONS[toast.variant]
-        const isFading = fadingOut.has(toast.id)
+  const Icon = VARIANT_ICONS[front.variant]
+  const isFading = fadingOut.has(front.id)
 
-        return (
-          <div
-            key={toast.id}
-            className={`toast-notification-item toast-notification-item--${toast.variant}${isFading ? ' toast-notification-item--fading' : ''}`}
-            role="alert"
-          >
-            <Icon size={16} className="toast-notification-item__icon" />
-            {toast.messageEl
-              ? <MountedNode className="toast-notification-item__message" node={toast.messageEl} />
-              : <span className="toast-notification-item__message">{toast.message}</span>}
-            <button
-              type="button"
-              className="toast-notification-item__close"
-              onClick={() => handleClose(toast.id)}
-              aria-label={t('commonUi.c_close')}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )
-      })}
+  return (
+    <div className="toast-notification-container" role="status" aria-live="polite" aria-atomic="false">
+      <div
+        key={front.id}
+        className={`toast-notification-item toast-notification-item--${front.variant}${isFading ? ' toast-notification-item--fading' : ''}`}
+      >
+        <Icon size={16} className="toast-notification-item__icon" />
+        {front.messageEl
+          ? <MountedNode className="toast-notification-item__message" node={front.messageEl} />
+          : <span className="toast-notification-item__message">{front.message}</span>}
+        <button
+          type="button"
+          className="toast-notification-item__close"
+          onClick={() => handleClose(front.id)}
+          aria-label={t('commonUi.c_close')}
+        >
+          <X size={14} />
+        </button>
+      </div>
+      {edges.map((edge, index) => (
+        <div
+          key={edge.id}
+          className={`toast-notification-edge toast-notification-edge--${edge.variant} toast-notification-edge--${index + 1}`}
+          aria-hidden="true"
+        />
+      ))}
     </div>
   )
 }

@@ -7,7 +7,6 @@
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   max-width: 380px;
   pointer-events: none;
 }
@@ -25,6 +24,8 @@
   line-height: 1.4;
   opacity: 1;
   transition: opacity 300ms ease;
+  position: relative;
+  z-index: 3;
 }
 
 .toast-notification-item--fading {
@@ -98,5 +99,51 @@
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+/* Edges of the notices waiting behind the front one (at most two) */
+.toast-notification-edge {
+  position: relative;
+  height: 14px;
+  margin-top: -8px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.toast-notification-edge--1 {
+  z-index: 2;
+  margin-inline: 8px;
+}
+
+.toast-notification-edge--2 {
+  z-index: 1;
+  margin-inline: 16px;
+}
+
+.toast-notification-edge--info {
+  background: var(--toast-info-bg);
+  border: 1px solid var(--toast-info-border);
+}
+
+.toast-notification-edge--success {
+  background: var(--toast-success-bg);
+  border: 1px solid var(--toast-success-border);
+}
+
+.toast-notification-edge--warning {
+  background: var(--toast-warning-bg);
+  border: 1px solid var(--toast-warning-border);
+}
+
+.toast-notification-edge--error {
+  background: var(--toast-error-bg);
+  border: 1px solid var(--toast-error-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-notification-item {
+    animation: none;
+    transition: none;
   }
 }
