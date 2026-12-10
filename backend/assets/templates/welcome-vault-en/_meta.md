@@ -1,7 +1,7 @@
 ---
-version: "0.106.0" # x-release-please-version
+version: "0.107.0" # x-release-please-version
 updated: "2026-12-10T17:40"
-min_slatebase_version: "0.106.0" # x-release-please-version
+min_slatebase_version: "0.107.0" # x-release-please-version
 ---
 
 # Slatebase Tutorial Vault
@@ -10,8 +10,8 @@ This vault contains a complete guide for all Slatebase features.
 
 [//]: # (x-release-please-start-version)
 
-- **Version:** 0.106.0
+- **Version:** 0.107.0
 - **Last updated:** 10 December 2026, 17:40
-- **Minimum Slatebase version:** 0.106.0
+- **Minimum Slatebase version:** 0.107.0
 
 [//]: # (x-release-please-end)
