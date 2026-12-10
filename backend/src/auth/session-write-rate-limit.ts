@@ -188,6 +188,16 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: MINUTE,
   },
   {
+    // Reads every note of the vault in one response (plugin metadataCache startup).
+    // Needed once per page load and vault switch; a stolen session must not use it to
+    // pull the whole vault in a loop.
+    name: 'markdown-contents',
+    methods: ['GET', 'HEAD'],
+    pattern: new RegExp(`^${V}/markdown-contents$`),
+    limit: 30,
+    windowMs: MINUTE,
+  },
+  {
     name: 'generate-ssh-key',
     methods: ['POST'],
     pattern: new RegExp(`^${V}/git-sync/generate-ssh-key$`),

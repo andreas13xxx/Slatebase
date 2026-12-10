@@ -1,0 +1,24 @@
+filters:
+  and:
+    - file.inFolder("Advanced/Bases/Example Tasks")
+    - 'type == "task"'
+properties:
+  file.name:
+    displayName: "Task"
+  priority:
+    displayName: "Priority"
+  estimate:
+    displayName: "Estimate (h)"
+views:
+  - type: kanban
+    name: "By status"
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - file.name
+      - priority
+      - estimate
+    summaries:
+      file.name: Filled
+      estimate: Sum

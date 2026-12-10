@@ -154,6 +154,16 @@ Registered via `routeModules` → `createRouter()` → `app.route('/api/v1', rou
 | GET | `/vaults/:vaultId/config` | read |
 | PUT | `/vaults/:vaultId/config` | **owner** — Exception |
 
+### `markdownContentsRoutes.ts`
+
+| Method | Path | Level |
+|---|---|---|
+| GET | `/vaults/:vaultId/markdown-contents` | read |
+
+Text of every visible note in one response, for the plugin compat layer's `metadataCache`.
+Returns only what `GET …/files` would return note by note (same service call per note), so
+`read` is the right level.
+
 ### Graph, properties, search, upload, trash, versions, templates, statistics, transcription
 
 All follow the method default; the only exception among them is `POST …/properties/query`.
@@ -448,20 +458,20 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 ## Counts
 
 Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
-`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **242** routes — **143** under
-`/api/v1/vaults/:vaultId/*` (53 read, 64 write, 26 owner; 34 of them are exception rows) and
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **243** routes — **144** under
+`/api/v1/vaults/:vaultId/*` (54 read, 64 write, 26 owner; 34 of them are exception rows) and
 **99** outside that pattern (98 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
-Of the 143, **44** are in modules the test sweep does not mount (see F8), so the sweep
-itself sees exactly **99**: dumped from `app.routes` of the test harness at this commit,
-method, path and level of all 99 are identical to the scan, and the 174 tests in
+Of the 144, **44** are in modules the test sweep does not mount (see F8), so the sweep
+itself sees exactly **100**: dumped from `app.routes` of the test harness at this commit,
+method, path and level of all 100 are identical to the scan, and the 175 tests in
 `vault-authorization-middleware.test.ts` pass. The sweep itself only asserts that it found
 more than 50.
 
 | Item | Count |
 |---|---|
 | `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 34 (4 read, 4 write, 26 owner) |
-| All route registrations | 242 |
-| Vault-scoped routes by module | 143 (53 read, 64 write, 26 owner) |
+| All route registrations | 243 |
+| Vault-scoped routes by module | 144 (54 read, 64 write, 26 owner) |
 | Vault routes not covered by the test sweep | 44 (43 unmounted, plus Bases with its own harness) |
 | Routes outside the middleware pattern | 99, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |
