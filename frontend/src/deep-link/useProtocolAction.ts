@@ -5,7 +5,7 @@ import { generateTabId } from '../state/tabState'
 import { add as addRecentFile } from '../state/recentFilesStore'
 import { showToast } from '../components/ToastNotification'
 import { useTranslation } from '../i18n'
-import { protocolHandlerOwner, runProtocolHandler } from '../plugins/compat/protocol-handlers'
+import { protocolHandlerOwner, protocolPluginsSettled, runProtocolHandler } from '../plugins/compat/protocol-handlers'
 import {
   consumeInvalidProtocolAction,
   consumePendingProtocolAction,
@@ -75,18 +75,20 @@ export function useProtocolAction(options: UseProtocolActionOptions): UseProtoco
     const started = Date.now()
     const timer = setInterval(() => {
       const owner = protocolHandlerOwner(request.action)
-      // A plugin that handles `new` keeps it; otherwise the built-in does (after the same confirmation).
-      if (owner === null && request.action === NEW_ACTION) {
+      const expired = Date.now() - started > PROTOCOL_ACTION_WAIT_MS
+      if (owner !== null) {
+        clearInterval(timer)
+        setPrompt({ pluginId: owner, request })
+        setRequest(null)
+      } else if (request.action === NEW_ACTION && (protocolPluginsSettled() || expired)) {
+        // A plugin that handles `new` keeps it. The built-in takes over only once the plugins are
+        // done loading (or the wait ran out), so a link without plugins does not hang.
         clearInterval(timer)
         const newRequest = parseNewRequest(request.params)
         if (newRequest) setPrompt({ pluginId: null, request, newRequest })
         else showToast('error', tRef.current('deepLink.invalid'))
         setRequest(null)
-      } else if (owner !== null) {
-        clearInterval(timer)
-        setPrompt({ pluginId: owner, request })
-        setRequest(null)
-      } else if (Date.now() - started > PROTOCOL_ACTION_WAIT_MS) {
+      } else if (expired) {
         clearInterval(timer)
         showToast('error', tRef.current('deepLink.protocolNoHandler'))
         storePendingProtocolAction(request)

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useProtocolAction } from './useProtocolAction'
 import { consumeInvalidProtocolAction, storePendingProtocolAction } from './protocolAction'
-import { clearProtocolHandlers, registerProtocolHandler } from '../plugins/compat/protocol-handlers'
+import { clearProtocolHandlers, registerProtocolHandler, setProtocolPluginsSettled } from '../plugins/compat/protocol-handlers'
 import * as Toast from '../components/ToastNotification'
 import type { IApiClient } from '../api'
 
@@ -22,6 +22,7 @@ describe('useProtocolAction: built-in new', () => {
     window.sessionStorage.clear()
     consumeInvalidProtocolAction()
     vi.spyOn(Toast, 'showToast').mockReturnValue('t')
+    setProtocolPluginsSettled(true)
   })
   afterEach(() => {
     clearProtocolHandlers()
@@ -81,5 +82,28 @@ describe('useProtocolAction: built-in new', () => {
     await waitFor(() => expect(result.current.prompt).not.toBeNull())
     expect(result.current.prompt?.pluginId).toBe('demo')
     expect(result.current.prompt?.newRequest).toBeUndefined()
+  })
+
+  it('waits for the plugins to finish loading before the built-in takes "new"', async () => {
+    setProtocolPluginsSettled(false)
+    storePendingProtocolAction({ action: 'new', params: { file: 'a' } })
+    const { result } = setup()
+    await new Promise((r) => setTimeout(r, 800))
+    expect(result.current.prompt).toBeNull()
+    // The plugin registers late, as plugins do after the vault opened: it wins.
+    registerProtocolHandler('demo', 'new', vi.fn())
+    setProtocolPluginsSettled(true)
+    await waitFor(() => expect(result.current.prompt).not.toBeNull())
+    expect(result.current.prompt?.pluginId).toBe('demo')
+  })
+
+  it('takes "new" itself as soon as the plugins are settled without a handler', async () => {
+    setProtocolPluginsSettled(false)
+    storePendingProtocolAction({ action: 'new', params: { file: 'a' } })
+    const { result } = setup()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(result.current.prompt).toBeNull()
+    setProtocolPluginsSettled(true)
+    await waitFor(() => expect(result.current.prompt?.newRequest?.path).toBe('a.md'))
   })
 })

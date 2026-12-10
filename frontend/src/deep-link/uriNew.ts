@@ -46,15 +46,22 @@ function flag(params: Record<string, string>, key: string): boolean {
   return params[key] !== undefined && params[key]?.trim().toLowerCase() !== 'false'
 }
 
+/**
+ * Same rule as the server's `isGitMetadataPath` (backend/src/vault): case-insensitive, trailing dots
+ * and spaces ignored, an NTFS stream suffix after `:` ignored, and the 8.3 short name `git~1`.
+ */
 function hasGitSegment(path: string): boolean {
-  return path.split('/').some((s) => s.toLowerCase() === '.git')
+  return path.split(/[\\/]/).some((segment) => {
+    const name = (segment.split(':')[0] ?? '').replace(/[. ]+$/, '').toLowerCase()
+    return name === '.git' || name === 'git~1'
+  })
 }
 
 /**
  * Validates the parameters of an `obsidian://new` link.
  *
  * @returns The request, or `null` when the link is unusable: no `file`/`name`, an unsafe path
- *   (`..`, absolute, `\`, `.git`), the unsupported `path` parameter, both `append` and `prepend`,
+ *   (`..`, absolute, `\`, `.git`, `%`), the unsupported `path` parameter, both `append` and `prepend`,
  *   an empty `heading` or an unknown `spacing`. `heading` without `append`/`prepend` appends (1.15.1).
  *   shortcut: `name` creates the note in the vault root, not in "Default location for new notes".
  */
@@ -67,6 +74,9 @@ export function parseNewRequest(params: Record<string, string>): NewRequest | nu
   } else {
     raw = raw.replace(/^\//, '')
   }
+  // The server decodes the path once more (`decodeURIComponent`), so `a%2Fb` would be written as
+  // `a/b` while the dialog shows `a%2Fb`. A `%` is refused, so the dialog shows the real target.
+  if (raw.includes('%')) return null
   const path = /\.md$/i.test(raw) ? raw : `${raw}.md`
   if (!isSafeVaultPath(path) || hasGitSegment(path)) return null
 
@@ -121,23 +131,59 @@ function frontMatterEnd(lines: Line[]): number {
 }
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/
-const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/
+// No lazy quantifier before a trailing-blank match: that was quadratic on long runs of spaces.
+const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 
-/** ATX headings outside code fences and front matter: level, text, the line they sit on. */
+/** Strips spaces and tabs from the end in one pass (a `[ \t]+$` regex is quadratic on long runs). */
+function trimEndBlank(text: string): string {
+  let end = text.length
+  while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--
+  return text.slice(0, end)
+}
+
+/** The heading text without the optional closing `#`s (`## Title ##` gives `Title`). */
+function headingText(rest: string): string {
+  const text = trimEndBlank(rest)
+  let end = text.length
+  while (end > 0 && text[end - 1] === '#') end--
+  if (end < text.length && end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) return trimEndBlank(text.slice(0, end)).trim()
+  return text.trim()
+}
+
+/**
+ * Whether an HTML comment is still open at the end of `line`, given whether one was open at its start.
+ * shortcut: `<!--` inside inline code counts as a comment start; upgrade with a real Markdown parser.
+ */
+function commentOpenAfter(line: string, open: boolean): boolean {
+  let at = 0
+  let isOpen = open
+  for (;;) {
+    const i = line.indexOf(isOpen ? '-->' : '<!--', at)
+    if (i === -1) return isOpen
+    isOpen = !isOpen
+    at = i + (isOpen ? 3 : 4)
+  }
+}
+
+/** ATX headings outside code fences, HTML comments and front matter: level, text, the line they sit on. */
 function findHeadings(lines: Line[], from: number): Array<{ level: number; text: string; index: number }> {
   const found: Array<{ level: number; text: string; index: number }> = []
   let fence: string | null = null
+  let inComment = false
   lines.forEach((line, index) => {
     if (line.start < from) return
     const f = FENCE_RE.exec(line.text)
     if (fence === null) {
-      if (f && !(f[1]?.startsWith('`') && f[2]?.includes('`'))) { fence = f[1] ?? null; return }
+      if (!inComment && f && !(f[1]?.startsWith('`') && f[2]?.includes('`'))) { fence = f[1] ?? null; return }
     } else {
       if (f && f[1]?.[0] === fence[0] && (f[1]?.length ?? 0) >= fence.length && (f[2] ?? '').trim() === '') fence = null
       return
     }
-    const h = HEADING_RE.exec(line.text)
-    if (h) found.push({ level: h[1]?.length ?? 1, text: (h[2] ?? '').replace(/[ \t]+#+$/, '').trim(), index })
+    const startedInComment = inComment
+    inComment = commentOpenAfter(line.text, inComment)
+    if (startedInComment) return
+    const h = HEADING_RE.exec(trimEndBlank(line.text))
+    if (h) found.push({ level: h[1]?.length ?? 1, text: headingText(h[2] ?? ''), index })
   })
   return found
 }
@@ -193,11 +239,17 @@ export function insertIntoNote(
   return before + lead + add + sep + body + rest
 }
 
+/** How much of the text the dialog shows (the link parser allows 4096 per parameter). */
+const PREVIEW_CHARS = 1000
+
 /** The text the user confirms: what will be written where. All wording comes from `t`. */
 export function describeNewRequest(req: NewRequest, t: ReturnType<typeof useTranslation>['t']): string {
   const mode = req.mode === 'create' ? (req.overwrite ? 'newModeOverwrite' : 'newModeCreate') : req.mode === 'append' ? 'newModeAppend' : 'newModePrepend'
-  const shown = req.content.length > 200 ? `${req.content.slice(0, 200)}…` : req.content
+  const shown = req.content.length > PREVIEW_CHARS
+    ? `${req.content.slice(0, PREVIEW_CHARS)}${t('deepLink.newMore', { rest: String(req.content.length - PREVIEW_CHARS) })}`
+    : req.content
   return t('deepLink.newMessage', {
+    size: req.clipboard ? t('deepLink.newSizeUnknown') : t('deepLink.newSize', { count: String(req.content.length) }),
     vault: req.vault ?? t('deepLink.newCurrentVault'),
     file: req.path,
     mode: t(`deepLink.${mode}`),
@@ -248,7 +300,9 @@ async function readIfExists(api: NewDeps['api'], vaultId: string, path: string) 
 /**
  * Carries out a confirmed link. Call it only after the user said yes.
  * A vault the user can only read is refused here; the server enforces write access again.
- * shortcut: create-then-write has a small race (two links at once); it needs a create-only API to close.
+ * shortcut: create is check-then-write. `PUT /files` has no create-only mode (no `If-None-Match`),
+ * so a note that appears between the check and the write is replaced; the server keeps the old
+ * content as a version (`versions.maxPerFile > 0`). Upgrade when the file API gets an exclusive create.
  */
 export async function runNewRequest(req: NewRequest, deps: NewDeps): Promise<NewResult> {
   const vaultId = req.vault === null ? deps.selectedVaultId : resolveVaultRef(req.vault, deps.vaults)

@@ -79,8 +79,25 @@ export function unregisterProtocolHandlersForPlugin(pluginId: string): void {
 
 /** Drops all handlers (plugin system teardown). */
 export function clearProtocolHandlers(): void {
+  pluginsSettled = false
   registrations.clear()
   protocolHandlerMap.clear()
+}
+
+let pluginsSettled = false
+
+/**
+ * Tells the protocol layer whether the plugin load of the open vault has finished (loaded or failed).
+ * A built-in action that a plugin may override (`new`) waits for this, so it does not run before
+ * the plugin had a chance to register its handler. Set by the plugin provider.
+ */
+export function setProtocolPluginsSettled(settled: boolean): void {
+  pluginsSettled = settled
+}
+
+/** Whether the plugins of the open vault are done loading (see {@link setProtocolPluginsSettled}). */
+export function protocolPluginsSettled(): boolean {
+  return pluginsSettled
 }
 
 /** The plugin whose handler is active for `action`, or `null`. */
