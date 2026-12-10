@@ -142,6 +142,16 @@ This way you have all relevant information at hand without constantly navigating
 
 ---
 
+## Copy a Note as Markdown
+
+**Copy as Markdown** puts the whole note, including its properties (frontmatter), on the clipboard. It is in the tab context menu, in the "…" menu next to the breadcrumb bar and in the command palette (**Copy as Markdown**). If the tab has unsaved changes, Slatebase copies the current editor content. If copying fails, the message names the reason (for example: the browser only allows clipboard access over HTTPS or localhost).
+
+## Notices
+
+Notices (toasts at the bottom right) appear one at a time in the order they arrive. The edges of up to two more are visible behind the current one. The display timer only starts when a notice comes to the front. Persistent notices (for example "indexing") let others appear first.
+
+---
+
 ## Related Pages
 
 - [[Basics/File Explorer|File Explorer]] — Next guide

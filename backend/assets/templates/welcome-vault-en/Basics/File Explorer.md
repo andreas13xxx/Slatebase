@@ -97,6 +97,18 @@ Right-clicking on a file or folder opens the context menu with these options:
 
 ---
 
+## Search Filter
+
+The **filter icon** at the top of the explorer (or **Show search filter** in a folder's context menu) shows an input above the file list. It filters the visible file and folder names, ignoring case and accents ("ubersicht" finds "Übersicht").
+
+- Folders with a match below them stay visible and are expanded.
+- If a folder's own name matches, its whole content stays visible.
+- **Escape** (or the ×) clears the filter; an empty filter shows everything again.
+- The filter applies to all open vaults whose file tree is loaded.
+- Slatebase remembers whether the input is shown per user and vault. The typed text is not stored.
+
+---
+
 ## Favorites
 
 Frequently used files can be marked as favorites:
