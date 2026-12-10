@@ -142,6 +142,7 @@ import { ConnectPage } from './oauth/ConnectPage'
 import { useDeepLink } from './deep-link/useDeepLink'
 import { captureProtocolActionFromLocation } from './deep-link/protocolAction'
 import { useProtocolAction } from './deep-link/useProtocolAction'
+import { describeNewRequest } from './deep-link/uriNew'
 import { ConfirmModal } from './components/ConfirmModal'
 import { initialize as initializeWorkspace, getState as getWorkspaceState, clear as clearWorkspace } from './state/workspaceStore'
 import { requestReveal } from './state/revealFileBridge'
@@ -664,7 +665,7 @@ function AppContent() {
   // Must stay AFTER the vault-switch effect above (it clears/restores tabs on a vault change; the
   // link's tab has to be opened after that so it wins).
   useDeepLink({ vaults: state.vaults, selectedVaultId: state.selectedVaultId, dispatch, tabDispatch, apiClient })
-  const protocolAction = useProtocolAction()
+  const protocolAction = useProtocolAction({ vaults: state.vaults, selectedVaultId: state.selectedVaultId, apiClient, tabDispatch })
 
   const handleLogout = useCallback(async () => {
     try { await apiClient.logout() } catch { /* ignore */ }
@@ -1277,13 +1278,13 @@ function AppContent() {
     <div className="app app-container">
       <ConfirmModal
         open={protocolAction.prompt !== null}
-        title={t('deepLink.protocolTitle')}
-        message={protocolAction.prompt === null ? '' : t('deepLink.protocolMessage', {
-          plugin: protocolAction.prompt.pluginId,
+        title={t(protocolAction.prompt?.newRequest ? 'deepLink.newTitle' : 'deepLink.protocolTitle')}
+        message={protocolAction.prompt === null ? '' : protocolAction.prompt.newRequest ? describeNewRequest(protocolAction.prompt.newRequest, t) : t('deepLink.protocolMessage', {
+          plugin: protocolAction.prompt.pluginId ?? '',
           action: protocolAction.prompt.request.action,
           params: Object.entries(protocolAction.prompt.request.params).map(([k, v]) => `${k} = ${v.length > 200 ? `${v.slice(0, 200)}…` : v}`).join('\n') || '–',
         })}
-        confirmLabel={t('deepLink.protocolRun')}
+        confirmLabel={t(protocolAction.prompt?.newRequest ? 'deepLink.newRun' : 'deepLink.protocolRun')}
         variant="primary"
         onConfirm={protocolAction.confirm}
         onCancel={protocolAction.cancel}
