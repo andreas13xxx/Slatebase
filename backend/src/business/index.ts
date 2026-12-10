@@ -1,6 +1,7 @@
 // Business Logic Layer — VaultService
 
 import fs from 'node:fs/promises'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import type { IConfigService } from '../config/index.js'
 import type { ILogger } from '../logger/index.js'
@@ -586,7 +587,7 @@ export class VaultService implements IVaultService {
     }
 
     // 6. Atomic write: write to temp file, then rename
-    const tempPath = `${resolvedPath}.${Date.now()}.tmp`
+    const tempPath = `${resolvedPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
     try {
       await fs.writeFile(tempPath, contentBuffer)
       await fs.rename(tempPath, resolvedPath)

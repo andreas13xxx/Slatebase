@@ -942,6 +942,29 @@ describe('VaultService', () => {
       await fs.rm(tmpDir, { recursive: true, force: true })
     })
 
+    it('survives concurrent saves of the same file (unique temp names)', async () => {
+      const tmpDir = path.join(process.env['TEMP'] || '/tmp', `slatebase-concurrent-test-${Date.now()}`)
+      const vaultDir = path.join(tmpDir, 'vault')
+      await fs.mkdir(vaultDir, { recursive: true })
+
+      const vault = createMockVault('abc123def456', 'Test Vault', vaultDir)
+      const service = new VaultService(
+        createMockVaultManager([vault]),
+        createMockVaultReader(),
+        createMockConfigService(),
+        createMockLogger(),
+      )
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_, i) => service.saveFile('abc123def456', '.obsidian/stats.json', `{"n":${i}}`)),
+      )
+
+      expect(results).toHaveLength(20)
+      const leftovers = (await fs.readdir(path.join(vaultDir, '.obsidian'))).filter((f) => f.endsWith('.tmp'))
+      expect(leftovers).toEqual([])
+
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    })
+
     it('honours the maxSize override, rejecting only above it (MCP writes its own limit)', async () => {
       const tmpDir = path.join(process.env['TEMP'] || '/tmp', `slatebase-maxsize-test-${Date.now()}`)
       const vaultDir = path.join(tmpDir, 'vault')
