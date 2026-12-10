@@ -8,23 +8,6 @@ Excalidraw bringt ein visuelles Whiteboard direkt in deinen Vault. Du erstellst 
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Excalidraw-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-excalidraw-plugin`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Excalidraw" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Zeichnung erstellen
 
 ### Über die Command Palette

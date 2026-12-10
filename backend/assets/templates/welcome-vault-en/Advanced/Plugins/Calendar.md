@@ -11,22 +11,8 @@ The Calendar plugin shows a monthly calendar in the sidebar. Click on a date to 
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Calendar plugin installed and activated
-- Daily notes directory configured (Settings → Vault → Daily Notes)
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Calendar"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead (`obsidian-calendar-plugin`) and use **"Installed Plugins" → Upload Plugin**.
-
----
+> [!note] Note
+> The daily notes folder must be set (Settings → Vault → Daily Notes).
 
 ## Basic Function
 

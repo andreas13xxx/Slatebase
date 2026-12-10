@@ -8,23 +8,6 @@ The Leaflet plugin shows interactive maps right inside your notes. You place mar
 
 ---
 
-## Requirements
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Leaflet plugin installed and enabled
-- Plugin ZIP from GitHub: `obsidian-leaflet-plugin`
-
----
-
-## Installation
-
-1. Open **Plugin Management** → tab **"Available Plugins"** and search for "Leaflet"
-2. Click **Install**, then turn on the **activation switch**
-
-Not listed, or need a specific fork/version? Download the plugin ZIP from GitHub instead and use **"Installed Plugins" → Upload plugin**.
-
----
-
 ## Set up a tile server
 
 The plugin's default tile server (CARTO) now requires an API key. Without a key, the tiles only show "API KEY REQUIRED".

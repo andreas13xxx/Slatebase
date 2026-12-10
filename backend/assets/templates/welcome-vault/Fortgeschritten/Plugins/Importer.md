@@ -11,23 +11,6 @@ Importer (`obsidian-importer`) ist Obsidians eigenes Migrationswerkzeug — es w
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Importer-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-importer`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Importer" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Unterstützte Quellen
 
 Ein Import läuft über die Command Palette (`Ctrl+P` → "Importer: Open importer"): Quellformat wählen, dann die Export-Datei oder den Ordner zum Konvertieren auswählen:

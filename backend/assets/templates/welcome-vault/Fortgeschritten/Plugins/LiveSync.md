@@ -11,24 +11,8 @@ Self-hosted LiveSync ermöglicht bidirektionale Echtzeit-Synchronisation deines 
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Zugang zu einer CouchDB-Instanz (selbst gehostet oder extern)
-- CouchDB mit CORS aktiviert oder Slatebase-Proxy konfiguriert
-- Plugin-ZIP von GitHub: `obsidian-livesync`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "LiveSync" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-3. Plugin zeigt Initial-Setup-Dialog
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von der GitHub-Release-Seite herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
+> [!note] Hinweis
+> Du brauchst eine CouchDB-Instanz (selbst gehostet oder extern) mit aktiviertem CORS oder konfiguriertem Slatebase-Proxy. Nach dem Aktivieren zeigt das Plugin einen Einrichtungsdialog.
 
 ## Einrichtung
 

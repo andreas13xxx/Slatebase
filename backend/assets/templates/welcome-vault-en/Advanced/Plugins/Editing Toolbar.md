@@ -8,23 +8,6 @@ Editing Toolbar adds a formatting bar above the editor — bold, italic, heading
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Editing Toolbar plugin installed and activated
-- Plugin ZIP from GitHub: `editing-toolbar`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Editing Toolbar"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Toolbar Variants
 
 | Variant | When it's visible |

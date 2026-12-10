@@ -8,23 +8,6 @@ Editing Toolbar blendet eine Formatierungsleiste über dem Editor ein — Fettsc
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Editing-Toolbar-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `editing-toolbar`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Editing Toolbar" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Toolbar-Varianten
 
 | Variante | Wann sichtbar |

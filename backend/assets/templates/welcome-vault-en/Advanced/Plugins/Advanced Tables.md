@@ -8,23 +8,6 @@ Advanced Tables extends Markdown table editing with auto-formatting, Tab-based c
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Advanced Tables plugin installed and activated
-- Plugin ZIP from GitHub: `table-editor-obsidian`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Advanced Tables"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Auto-Formatting
 
 As soon as the cursor leaves a Markdown table, Advanced Tables re-aligns every column — separator dashes and padding are recalculated regardless of how messily the table was typed:

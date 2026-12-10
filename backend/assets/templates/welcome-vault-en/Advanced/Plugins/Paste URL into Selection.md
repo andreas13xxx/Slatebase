@@ -11,23 +11,6 @@ Paste URL into Selection (`url-into-selection`) is a small quality-of-life plugi
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Paste URL into Selection plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-url-into-selection`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Paste URL into selection"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Core Features
 
 - **Select, then paste a link** — highlight any text, paste a URL over it, and it becomes `[selected text](url)` instead of replacing the selection with the raw URL

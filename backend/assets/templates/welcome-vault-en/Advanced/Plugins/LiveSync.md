@@ -11,24 +11,8 @@ Self-hosted LiveSync enables bidirectional real-time synchronization of your vau
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Access to a CouchDB instance (self-hosted or external)
-- CouchDB with CORS enabled or Slatebase proxy configured
-- Plugin ZIP from GitHub: `obsidian-livesync`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "LiveSync"
-2. Click **Install**, then switch on the **activation toggle**
-3. Plugin shows initial setup dialog
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub's releases page instead and use **"Installed Plugins" → Upload Plugin**.
-
----
+> [!note] Note
+> You need a CouchDB instance (self-hosted or external) with CORS enabled or the Slatebase proxy configured. After activation the plugin shows a setup dialog.
 
 ## Setup
 

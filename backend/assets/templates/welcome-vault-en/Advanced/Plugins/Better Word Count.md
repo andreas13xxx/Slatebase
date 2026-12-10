@@ -11,23 +11,6 @@ Better Word Count (`better-word-count`) replaces the status bar display with mor
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Better Word Count plugin installed and activated
-- Plugin ZIP from GitHub: `better-word-count`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Better Word Count"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Core Features
 
 - **Extended status bar statistics** — word count, character count (with/without spaces), sentence count, estimated reading time, and page count

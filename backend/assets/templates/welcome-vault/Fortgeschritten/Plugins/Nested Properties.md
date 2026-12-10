@@ -17,23 +17,6 @@ Nested Properties (von mnaoumov) zeigt verschachtelte Frontmatter-Werte im Eigen
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Nested-Properties-Plugin installiert und aktiviert
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Nested Properties" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-3. Eine der Beispielnotizen oben öffnen und die Eigenschaften ansehen
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Was du ohne das Plugin siehst
 
 Verschachtelte Werte (ein Objekt, oder eine Liste mit mehr als nur Text) zeigt der Eigenschaften-Editor auch ohne das Plugin an, und zwar als kleines YAML-Feld ("Verschachtelter Wert (YAML)"). Du bearbeitest den Wert dort als YAML-Text; ungültiges YAML wird als solches gemeldet. Mit dem Plugin ersetzt eine Gruppen-Darstellung dieses Feld.

@@ -21,6 +21,16 @@ Slatebase emulates Obsidian's plugin API:
 
 ---
 
+## Prerequisites
+
+- Feature toggle `obsidian-plugin-compat` is on (default: on, an admin can turn it off)
+- Write access to the vault (plugins belong to the vault)
+- For manual installation: the plugin as a ZIP file (from GitHub or from `.obsidian/plugins/<id>/` of an existing Obsidian install)
+
+This applies to all plugin guides below. The guides only mention what a single plugin needs on top.
+
+---
+
 ## Installing a Plugin
 
 ### From the Community Plugin Directory (recommended)
@@ -129,9 +139,9 @@ These plugins have been tested and work with Slatebase:
 | Git | Good | Commit/push/pull over HTTPS + PAT, no SSH |
 | Mind Map | Good | Headings/lists as an interactive mind map — ⚠️ plugin itself is probably broken (see plugin guide) |
 | Editing Toolbar | Good | Fixed and floating formatting toolbar |
-| Iconize | Partial | Icon picker works, icons usually not visible in the file tree |
+| Iconize | Partial | Icon picker works, icons appear in the file tree in addition to the Slatebase icon |
 | Day Planner | Good | Timeline view + Time Tracker, verified with a real plugin bundle |
-| Outliner | Good | Move/indent/zoom/fold whole branches, optional Vim key override non-functional |
+| Outliner | Good | Move/indent/zoom/fold whole branches, optional Vim key override only with Vim mode on |
 | Nested Properties | Partial | Nested frontmatter objects as groups in the properties editor (sidebar, Live Preview, hover preview, reading view display only); newly wired up, Bases behavior not checked |
 | Recent Files | Good | Sidebar pane of recently opened notes, pin/omit support |
 | Importer | Partial | Migrates Notion/Evernote/Keep/HTML/Markdown; Apple Notes needs macOS and doesn't work here |
@@ -142,6 +152,9 @@ These plugins have been tested and work with Slatebase:
 | Base Graph | Good | Adds a graph view (`type: base-graph`) to Bases - notes as a force-directed graph. Demo: [[Features/Example Tasks (Base)]] |
 | Bases Charts | Good | Adds bar/line/scatter chart views (`type: chart-bar` etc.) to Bases. Demo: [[Features/Example Tasks (Base)]] |
 | Bases Timeline View | Good | Adds a timeline view (`type: timeline-view`) to Bases - notes with start/end dates as bars. Demo: [[Features/Example Projects (Base)]] |
+| QuickAdd | Good | Settings page (choices, packages, templates) renders fully; choices themselves were not run. Protocol and CLI handlers do not exist in a web app |
+| Remotely Save | Good | Settings page and consent dialog work; a sync against a real service was not checked |
+| Minimal Theme Settings | Good | Color schemes and features of the Minimal theme; toggles set their classes on `<body>` |
 | TaskNotes | Partial | Tasks as notes (status, priority and dates in the frontmatter) with Bases views for task list, Kanban, calendar and mini calendar (`type: tasknotesTaskList` etc.). Features that need a local server (HTTP API, calendar sync) do not run in the browser. Demo: [[Features/Example TaskNotes (Base)]] |
 
 See the individual [[Advanced/Plugins/Calendar|plugin guides]] for detailed compatibility information.
@@ -166,7 +179,7 @@ See the individual [[Advanced/Plugins/Calendar|plugin guides]] for detailed comp
 
 Plugin CSS is scoped with `[data-plugin-id]` so one plugin cannot restyle the rest of the app. Rules a plugin writes for its own elements apply normally, including its dark-mode rules — Slatebase keeps Obsidian's `theme-dark`/`theme-light` and platform classes (`is-mobile`, `mod-macos`, …) on `<body>` and leaves them in front of the scope.
 
-Rules aimed at Slatebase's own interface (the file tree, the editor pane, the tab bar) are the deliberate exception: they are scoped away, so a plugin cannot rebuild the surrounding UI. Full Obsidian themes work the same way and are not supported.
+Rules aimed at Slatebase's own interface (the file tree, the editor pane, the tab bar) are the deliberate exception: they are scoped away, so a plugin cannot rebuild the surrounding UI. Obsidian themes are separate: they load as their own CSS and work (see [[Features/Themes]]).
 
 ---
 

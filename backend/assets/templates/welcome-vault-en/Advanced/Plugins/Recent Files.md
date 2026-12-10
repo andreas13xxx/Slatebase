@@ -11,23 +11,6 @@ Recent Files (`recent-files-obsidian`) adds a sidebar pane that tracks the notes
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Recent Files plugin installed and activated
-- Plugin ZIP from GitHub: `recent-files-obsidian`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Recent Files"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Core Features
 
 - **Recent Files pane** — a sidebar view listing the notes you opened most recently, newest first

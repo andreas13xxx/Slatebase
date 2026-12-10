@@ -17,24 +17,8 @@ Templater extends the template system with dynamic commands. Instead of static p
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Templater plugin installed and activated
-- Plugin ZIP from GitHub: `templater-obsidian`
-- Templates directory configured (Settings → Vault)
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Templater"
-2. Click **Install**, then switch on the **activation toggle**
-3. In plugin settings: Set templates folder
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
+> [!note] Note
+> The templates folder must be set (Settings → Vault and in the plugin settings).
 
 ## Basic Syntax
 
