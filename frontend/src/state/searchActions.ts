@@ -7,7 +7,7 @@
  */
 
 import type { Dispatch } from 'react'
-import type { SearchAction, SearchFileResult, ReplaceResponse } from './searchState'
+import type { SearchAction, SearchFileResult, ReplaceResponse, SearchQueryNode } from './searchState'
 import { extractErrorMessage } from '../utils/error'
 
 /**
@@ -20,12 +20,22 @@ export interface ISearchApiClient {
   replaceInVault(vaultId: string, body: ReplaceRequestBody): Promise<unknown>
 }
 
-/** Response shape from the search endpoints. */
+/** Response shape of the single-vault search endpoint. */
 interface SearchVaultResponse {
   results: SearchFileResult[]
   totalHits: number
   truncated: boolean
-  truncationMessage: string | null
+  truncationMessage?: string | null
+  parsedQuery?: SearchQueryNode
+}
+
+/** Response shape of the multi-vault search endpoint: results grouped per vault. */
+interface MultiVaultSearchResponse {
+  vaults: Array<{ vaultId: string; vaultName: string; results: SearchFileResult[]; totalHits: number }>
+  totalHits: number
+  truncated: boolean
+  truncationMessage?: string | null
+  parsedQuery?: SearchQueryNode
 }
 
 /** Request body for the replace endpoint. */
@@ -98,7 +108,8 @@ export async function performSearch(
         results: result.results,
         totalHits: result.totalHits,
         truncated: result.truncated,
-        truncationMessage: result.truncationMessage,
+        truncationMessage: result.truncationMessage ?? null,
+        parsedQuery: result.parsedQuery ?? null,
       },
     })
   } catch (err: unknown) {
@@ -141,14 +152,19 @@ export async function performMultiVaultSearch(
 
     if (signal?.aborted) return
 
-    const result = rawResult as SearchVaultResponse
+    // The endpoint groups results per vault (`vaults`), it has no flat `results`.
+    const result = rawResult as MultiVaultSearchResponse
+    const vaultResults: Record<string, SearchFileResult[]> = {}
+    for (const vault of result.vaults ?? []) vaultResults[vault.vaultId] = vault.results
     dispatch({
       type: 'SEARCH_SUCCESS',
       payload: {
-        results: result.results,
+        results: Object.values(vaultResults).flat(),
+        vaultResults,
         totalHits: result.totalHits,
         truncated: result.truncated,
-        truncationMessage: result.truncationMessage,
+        truncationMessage: result.truncationMessage ?? null,
+        parsedQuery: result.parsedQuery ?? null,
       },
     })
   } catch (err: unknown) {

@@ -5,13 +5,15 @@
 
 // ─── Data Models (mirror backend response types for the frontend) ────────────
 
-/** A single search hit within a file. */
+/** A single search hit within a file (one per matching line). */
 export interface SearchHit {
   line: number
   matchText: string
   contextBefore: string[]
   contextAfter: string[]
   matchLine: string
+  /** Every match in `matchLine` as `[start, end)` offsets (absent from older servers). */
+  ranges?: Array<{ start: number; end: number }>
 }
 
 /** Search results grouped by file. */
@@ -20,7 +22,34 @@ export interface SearchFileResult {
   fileName: string
   hits: SearchHit[]
   hitCount: number
+  /** Last-modified / creation time, unix ms (for sorting). */
+  mtime?: number
+  ctime?: number
 }
+
+/** Text-scoping operators of the query syntax. */
+export type SearchScopeOperator =
+  | 'line' | 'section' | 'block' | 'content' | 'task' | 'task-todo' | 'task-done' | 'match-case' | 'ignore-case'
+
+/**
+ * The query as the server parsed it — mirrors `QueryNode` in `backend/src/search/query-expression.ts`.
+ * Drives "explain search terms".
+ */
+export type SearchQueryNode =
+  | { kind: 'and'; children: SearchQueryNode[] }
+  | { kind: 'or'; children: SearchQueryNode[] }
+  | { kind: 'not'; child: SearchQueryNode }
+  | { kind: 'text'; value: string; phrase: boolean }
+  | { kind: 'regex'; source: string; flags: string }
+  | { kind: 'file'; op: 'path' | 'file' | 'tag' | 'property'; value: string; propertyKey?: string; propertyValue?: string; regex?: { source: string; flags: string } }
+  | { kind: 'field'; op: 'path' | 'file'; child: SearchQueryNode }
+  | { kind: 'scope'; op: SearchScopeOperator; child: SearchQueryNode }
+
+/** Result order, as in Obsidian's search sort menu. */
+export type SearchSortOrder = 'name-asc' | 'name-desc' | 'mtime-desc' | 'mtime-asc' | 'ctime-desc' | 'ctime-asc'
+
+/** Display toggles of the results area. */
+export type SearchViewOption = 'collapsed' | 'showContext' | 'explain'
 
 /** Response from the replace endpoint. */
 export interface ReplaceResponse {
@@ -70,6 +99,15 @@ export interface SearchState {
   replaceError: string | null
   lastReplaceResult: ReplaceResponse | null
   activeResultId: string | null
+  /** The parsed query of the last search (null before the first, or from an older server). */
+  parsedQuery: SearchQueryNode | null
+  sortOrder: SearchSortOrder
+  /** All file groups collapsed (file names only). */
+  collapsed: boolean
+  /** Show the context lines around each hit. */
+  showContext: boolean
+  /** Show the explanation of the search terms. */
+  explain: boolean
 }
 
 /** Initial search state with no query or results. */
@@ -90,6 +128,11 @@ export const initialSearchState: SearchState = {
   replaceError: null,
   lastReplaceResult: null,
   activeResultId: null,
+  parsedQuery: null,
+  sortOrder: 'name-asc',
+  collapsed: false,
+  showContext: false,
+  explain: false,
 }
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
@@ -100,7 +143,20 @@ export type SearchAction =
   | { type: 'SET_REPLACEMENT'; payload: string }
   | { type: 'SET_OPTION'; payload: { key: 'caseSensitive' | 'regex' | 'scope'; value: boolean | 'single' | 'all' } }
   | { type: 'SEARCH_STARTED' }
-  | { type: 'SEARCH_SUCCESS'; payload: { results: SearchFileResult[]; totalHits: number; truncated: boolean; truncationMessage: string | null } }
+  | {
+      type: 'SEARCH_SUCCESS'
+      payload: {
+        results: SearchFileResult[]
+        /** Per-vault results of a multi-vault search (null for a single vault). */
+        vaultResults?: Record<string, SearchFileResult[]> | null
+        totalHits: number
+        truncated: boolean
+        truncationMessage: string | null
+        parsedQuery?: SearchQueryNode | null
+      }
+    }
+  | { type: 'SET_SORT_ORDER'; payload: SearchSortOrder }
+  | { type: 'TOGGLE_VIEW_OPTION'; payload: SearchViewOption }
   | { type: 'SEARCH_ERROR'; payload: string }
   | { type: 'REPLACE_STARTED' }
   | { type: 'REPLACE_SUCCESS'; payload: ReplaceResponse }
@@ -146,6 +202,8 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
       return {
         ...state,
         results: action.payload.results,
+        vaultResults: action.payload.vaultResults ?? null,
+        parsedQuery: action.payload.parsedQuery ?? null,
         totalHits: action.payload.totalHits,
         truncated: action.payload.truncated,
         truncationMessage: action.payload.truncationMessage,
@@ -192,7 +250,14 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
         truncationMessage: null,
         error: null,
         activeResultId: null,
+        parsedQuery: null,
       }
+
+    case 'SET_SORT_ORDER':
+      return { ...state, sortOrder: action.payload }
+
+    case 'TOGGLE_VIEW_OPTION':
+      return { ...state, [action.payload]: !state[action.payload] }
 
     case 'SET_ACTIVE_RESULT':
       return {
@@ -200,4 +265,34 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
         activeResultId: action.payload,
       }
   }
+}
+
+// ─── Sorting ─────────────────────────────────────────────────────────────────
+
+/** Sorts file results by the chosen order; a missing timestamp sorts last, ties fall back to the path. */
+export function sortSearchResults(results: SearchFileResult[], order: SearchSortOrder): SearchFileResult[] {
+  const byName = (a: SearchFileResult, b: SearchFileResult) =>
+    a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' }) || a.filePath.localeCompare(b.filePath)
+  const byTime = (key: 'mtime' | 'ctime', dir: 1 | -1) => (a: SearchFileResult, b: SearchFileResult) => {
+    const av = a[key]
+    const bv = b[key]
+    if (av === undefined && bv === undefined) return byName(a, b)
+    if (av === undefined) return 1
+    if (bv === undefined) return -1
+    return (av - bv) * dir || byName(a, b)
+  }
+  const compare = {
+    'name-asc': byName,
+    'name-desc': (a: SearchFileResult, b: SearchFileResult) => byName(b, a),
+    'mtime-desc': byTime('mtime', -1),
+    'mtime-asc': byTime('mtime', 1),
+    'ctime-desc': byTime('ctime', -1),
+    'ctime-asc': byTime('ctime', 1),
+  }[order]
+  return [...results].sort(compare)
+}
+
+/** A Markdown list of links to the result files: `[[path]]` for notes (no `.md`), `[[path.ext]]` for other files. */
+export function resultsAsMarkdown(files: SearchFileResult[]): string {
+  return files.map((f) => `- [[${f.filePath.replace(/\.md$/i, '')}]]`).join('\n')
 }

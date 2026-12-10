@@ -115,6 +115,8 @@ export class LinkMigrationService implements ILinkMigrationService {
       try {
         const searchResult = await this.searchService.search(vaultId, {
           query: baseName,
+          // A note name is not a search query: "-draft" or "A OR B" must match as written.
+          literal: true,
           caseSensitive: false,
           regex: false,
           contextLines: 0,

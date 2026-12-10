@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseSearchQuery } from './query-parser.js'
-import { matchTextOperators } from './scoped-match.js'
+import { parseQueryExpression } from './query-expression.js'
+import { evaluateContent, type FileFacts } from './query-evaluator.js'
 
 const doc = [
   '# Baking',
@@ -13,9 +14,13 @@ const doc = [
   'eggs only',
 ].join('\n')
 
-const run = (q: string, caseSensitive = false) =>
-  matchTextOperators(doc, parseSearchQuery(q).operators, caseSensitive)
-const lines = (q: string) => run(q)?.map((h) => h.lineIndex)
+const facts: FileFacts = { path: 'a.md', name: 'a.md', matchesFileNode: () => true }
+/** Hit lines (0-based) when the query matches the doc, `null` when it does not. */
+const run = (q: string, caseSensitive = false): number[] | null => {
+  const r = evaluateContent(parseQueryExpression(q), facts, doc.split('\n'), caseSensitive)
+  return r.ok ? [...r.hits.keys()].sort((a, b) => a - b) : null
+}
+const lines = run
 
 describe('parseSearchQuery — text operators', () => {
   it('parses terms in parentheses and quotes', () => {
@@ -40,7 +45,7 @@ describe('parseSearchQuery — text operators', () => {
   })
 })
 
-describe('matchTextOperators', () => {
+describe('text-scoping operators', () => {
   it('line: needs all terms on one line', () => {
     expect(lines('line:(flour eggs)')).toEqual([1])
     expect(run('line:(mix heavy)')).toBeNull()
@@ -60,7 +65,7 @@ describe('matchTextOperators', () => {
     expect(run('task:mix')).toBeNull()
   })
   it('match-case and ignore-case override the default', () => {
-    expect(run('match-case:flour')?.map((h) => h.lineIndex)).toEqual([1, 3])
+    expect(run('match-case:flour')).toEqual([1, 3])
     expect(run('ignore-case:FLOUR', true)).not.toBeNull()
     expect(run('content:FLOUR', true)).toBeNull()
   })

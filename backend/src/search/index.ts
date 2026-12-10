@@ -47,6 +47,8 @@ export { ReplaceService } from './replace-service.js'
 // Query parser
 export { parseSearchQuery } from './query-parser.js'
 export type { ParsedQuery, ParsedOperator, OperatorType } from './query-parser.js'
+export { parseQueryExpression } from './query-expression.js'
+export type { QueryNode, FileOperatorType } from './query-expression.js'
 
 // Glob matching utility
 export { globMatch } from './glob-match.js'

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ReplaceService } from './replace-service.js'
-import { RegexValidationError, RegexTooLongError } from './errors.js'
+import { RegexValidationError, RegexTooLongError, ReplaceValidationError } from './errors.js'
 import type { IVaultService } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { DirectoryTree, FileContent } from '../vault/index.js'
@@ -583,6 +583,37 @@ describe('ReplaceService', () => {
       // Empty query should not match anything
       expect(result.totalReplacements).toBe(0)
       expect(result.fileCount).toBe(0)
+    })
+  })
+
+  describe('replace() — query syntax', () => {
+    const run = (query: string, content = 'Projekt Alpha und Projekt Beta') => {
+      const vaultService = createMockVaultService({ files: { 'a.md': { content } } })
+      const service = new ReplaceService(vaultService, logger)
+      return service.replace('vault1', { query, replacement: 'X', caseSensitive: false, regex: false, paths: ['a.md'] })
+        .then((r) => ({ r, saved: vaultService.savedFiles[0]?.content }))
+    }
+
+    it('replaces a quoted phrase without its quotes', async () => {
+      const { saved } = await run('"Projekt Alpha"')
+      expect(saved).toBe('X und Projekt Beta')
+    })
+
+    it('replaces bare words as the phrase they form', async () => {
+      const { saved } = await run('Projekt Alpha')
+      expect(saved).toBe('X und Projekt Beta')
+    })
+
+    it('ignores operators that only narrow the files', async () => {
+      const { saved } = await run('path:a Beta')
+      expect(saved).toBe('Projekt Alpha und Projekt X')
+    })
+
+    it('refuses an ambiguous query', async () => {
+      await expect(run('Alpha OR Beta')).rejects.toThrow(ReplaceValidationError)
+      await expect(run('Alpha -Beta')).rejects.toThrow(ReplaceValidationError)
+      await expect(run('/Al.ha/')).rejects.toThrow(ReplaceValidationError)
+      await expect(run('"Projekt Alpha" "Projekt Beta"')).rejects.toThrow(ReplaceValidationError)
     })
   })
 })

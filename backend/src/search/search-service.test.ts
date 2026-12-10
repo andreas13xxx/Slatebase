@@ -252,4 +252,73 @@ describe('SearchService', () => {
       expect(result.results[0]?.hits.map((h) => h.line)).toEqual([1, 2])
     })
   })
+
+  describe('search() — Obsidian query syntax', () => {
+    const files = {
+      'Projects/plan.md': { content: 'meeting notes\nwork on monday' },
+      'Daily/today.md': { content: 'meetup in town' },
+      'other.md': { content: 'nothing here' },
+    }
+    const run = (query: string, extra: Partial<import('./types.js').ISearchOptions> = {}) =>
+      new SearchService(createMockVaultService({ files }), accessControl, logger).search('v', defaultOptions({ query, ...extra }))
+
+    it('matches separate words anywhere in the file', async () => {
+      const r = await run('meeting monday')
+      expect(r.results.map((f) => f.filePath)).toEqual(['Projects/plan.md'])
+      expect(r.results[0]!.hits.map((h) => h.line)).toEqual([1, 2])
+    })
+
+    it('supports OR, parentheses and negation', async () => {
+      expect((await run('meeting OR meetup')).results.map((f) => f.filePath)).toEqual(['Daily/today.md', 'Projects/plan.md'])
+      expect((await run('(meeting OR meetup) -monday')).results.map((f) => f.filePath)).toEqual(['Daily/today.md'])
+    })
+
+    it('lists the files a pure negation leaves, without hits', async () => {
+      const r = await run('-meet')
+      expect(r.results.map((f) => [f.filePath, f.hitCount])).toEqual([['other.md', 0]])
+    })
+
+    it('matches path: as a substring and path:/regex/', async () => {
+      expect((await run('path:projects meeting')).results.map((f) => f.filePath)).toEqual(['Projects/plan.md'])
+      expect((await run('path:/^daily/ meet')).results.map((f) => f.filePath)).toEqual(['Daily/today.md'])
+    })
+
+    it('reports the match ranges of a line and counts matches', async () => {
+      const r = await run('work monday')
+      const hit = r.results[0]!.hits[0]!
+      expect(hit.ranges).toEqual([{ start: 0, end: 4 }, { start: 8, end: 14 }])
+      expect(r.totalHits).toBe(2)
+    })
+
+    it('returns the parsed query', async () => {
+      expect((await run('a OR b')).parsedQuery).toMatchObject({ kind: 'or' })
+    })
+
+    it('literal: treats syntax characters as plain text', async () => {
+      const svc = new SearchService(createMockVaultService({ files: { 'x.md': { content: 'see -draft (A OR B)' } } }), accessControl, logger)
+      expect((await svc.search('v', defaultOptions({ query: '-draft', literal: true }))).totalHits).toBe(1)
+      expect((await svc.search('v', defaultOptions({ query: '(A OR B)', literal: true }))).totalHits).toBe(1)
+    })
+
+    it('passes the file timestamps through for sorting', async () => {
+      const tree: DirectoryTree = {
+        name: 'root', path: '', type: 'directory',
+        children: [{ name: 'a.md', path: 'a.md', type: 'file', mtime: 200, ctime: 100 }],
+      }
+      const svc = new SearchService(createMockVaultService({ tree, files: { 'a.md': { content: 'x' } } }), accessControl, logger)
+      expect((await svc.search('v', defaultOptions({ query: 'x' }))).results[0]).toMatchObject({ mtime: 200, ctime: 100 })
+    })
+  })
+
+  describe('searchMultiVault() — query syntax', () => {
+    it('applies operators and OR in every vault', async () => {
+      const vaultService = createMockVaultService({
+        files: { 'a.md': { content: 'alpha' }, 'b.md': { content: 'beta' }, 'c.md': { content: 'gamma' } },
+        vaults: [{ id: 'v1', name: 'One', path: '', status: 'loaded' }],
+      })
+      const service = new SearchService(vaultService, accessControl, logger)
+      const r = await service.searchMultiVault('u', [], defaultOptions({ query: 'alpha OR beta -file:b' }))
+      expect(r.vaults[0]!.results.map((f) => f.filePath)).toEqual(['a.md'])
+    })
+  })
 })

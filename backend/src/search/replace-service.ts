@@ -8,6 +8,9 @@ import type {
   ReplaceFailure,
 } from './types.js'
 import { validateRegexPattern } from './regex-safety.js'
+import { parseQueryExpression, replaceTerms } from './query-expression.js'
+import { parseSearchQuery } from './query-parser.js'
+import { ReplaceValidationError } from './errors.js'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -44,10 +47,9 @@ export class ReplaceService implements IReplaceService {
   async replace(vaultId: string, options: IReplaceOptions): Promise<ReplaceResponse> {
     const startTime = Date.now()
 
-    // Validate regex pattern if regex mode is enabled
-    if (options.regex) {
-      validateRegexPattern(options.query)
-    }
+    // Replace what the search found: the search's query syntax decides the text to substitute.
+    const target = replaceTarget(options)
+    if (options.regex) validateRegexPattern(target)
 
     const files: ReplaceFileResult[] = []
     const failed: ReplaceFailure[] = []
@@ -60,7 +62,7 @@ export class ReplaceService implements IReplaceService {
     const filesToProcess = filePaths.slice(0, MAX_REPLACE_FILES)
 
     // Build the replacer
-    const replacer = this.buildReplacer(options)
+    const replacer = this.buildReplacer({ ...options, query: target })
 
     // Process files sequentially
     for (const filePath of filesToProcess) {
@@ -256,4 +258,26 @@ export class ReplaceService implements IReplaceService {
     const parts = filePath.split('/')
     return parts[parts.length - 1] ?? filePath
   }
+}
+
+/**
+ * The text (or regex) a replace substitutes, read the way the search reads the query:
+ *  - regex toggle: the free text after the operators is the pattern (as in the search);
+ *  - one word or quoted phrase: that text (`"Projekt Alpha"`);
+ *  - only bare words (`Projekt Alpha`): the words as written, as one phrase — the plain case;
+ *  - anything with OR, `/regex/`, an excluded word or several phrases is refused.
+ *
+ * @throws ReplaceValidationError when the query has no unambiguous text to replace
+ */
+function replaceTarget(options: IReplaceOptions): string {
+  const parsed = parseSearchQuery(options.query)
+  const freeText = parsed.operators.length > 0 ? parsed.freeText : options.query
+  if (options.regex || freeText.trim() === '') return freeText
+
+  const found = replaceTerms(parseQueryExpression(options.query))
+  if (found !== null && found.terms.length === 1) return found.terms[0]!
+  if (found !== null && found.terms.length > 1 && found.allWords) return freeText.trim()
+  throw new ReplaceValidationError(
+    'Ersetzen braucht einen einzelnen Suchbegriff oder eine Wortfolge — ohne OR, Ausschluss oder /Regex/, z. B. "Projekt Alpha".',
+  )
 }

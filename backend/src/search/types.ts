@@ -1,3 +1,5 @@
+import type { QueryNode } from './query-expression.js'
+
 // ─── Search Options ──────────────────────────────────────────────────────────
 
 /**
@@ -14,6 +16,11 @@ export interface ISearchOptions {
   contextLines: number
   /** Maximum number of hits to return (1–500). Default: 500. */
   maxResults: number
+  /**
+   * Match the query as one literal substring, without query syntax (no OR, -, operators).
+   * For internal callers that search for a name (link migration), never set by the HTTP route.
+   */
+  literal?: boolean | undefined
 }
 
 // ─── Search Response Models ──────────────────────────────────────────────────
@@ -38,6 +45,8 @@ export interface SearchResponse {
   skippedFiles: SkippedFile[]
   /** Total duration of the search in milliseconds. */
   durationMs: number
+  /** The query as the server understood it (drives the client's "explain search terms"). */
+  parsedQuery?: QueryNode
 }
 
 /**
@@ -50,8 +59,12 @@ export interface SearchFileResult {
   fileName: string
   /** Individual hits found in this file. */
   hits: SearchHit[]
-  /** Total number of hits in this file. */
+  /** Total number of hits (matches) in this file. */
   hitCount: number
+  /** Last-modified time, unix ms (for sorting results). */
+  mtime?: number
+  /** Creation time, unix ms (for sorting results). */
+  ctime?: number
 }
 
 /**
@@ -68,6 +81,8 @@ export interface SearchHit {
   contextAfter: string[]
   /** Full line content containing the match. */
   matchLine: string
+  /** Every match in `matchLine`, as `[start, end)` offsets (one hit per line; several terms may match it). */
+  ranges?: Array<{ start: number; end: number }>
 }
 
 /**
@@ -102,6 +117,8 @@ export interface MultiVaultSearchResponse {
   failedVaults: FailedVault[]
   /** Total duration of the search in milliseconds. */
   durationMs: number
+  /** The query as the server understood it (drives the client's "explain search terms"). */
+  parsedQuery?: QueryNode
 }
 
 /**

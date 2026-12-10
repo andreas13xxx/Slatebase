@@ -1,18 +1,20 @@
-import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { Search, ChevronDown, ChevronRight, Loader2, Replace, FileText, HelpCircle, FolderOpen, Pencil, Trash2 } from 'lucide-react'
+import React, { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { Search, ChevronDown, ChevronRight, Loader2, Replace, FileText, HelpCircle, FolderOpen, Pencil, Trash2, ChevronsDownUp, AlignLeft, Lightbulb, Copy, ArrowUpDown } from 'lucide-react'
 import { useSearchContext } from '../state/searchContext'
 import { useAppContext } from '../state'
-import { useTranslation } from '../i18n'
+import { useTranslation, type TranslationKey } from '../i18n'
 import { performSearch, performMultiVaultSearch, performReplace, performSingleReplace } from '../state/searchActions'
 import { ConfirmModal } from './ConfirmModal'
 import { hoverPreviewProps } from './hoverPreviewTrigger'
 import { highlightSearchQuery } from './search-operator-highlight'
 import { SearchOperatorHelp } from './SearchOperatorHelp'
+import { SearchExplanation } from './SearchExplanation'
+import { showToast } from './ToastNotification'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
-import type { SearchFileResult } from '../state/searchState'
+import { sortSearchResults, resultsAsMarkdown, type SearchFileResult, type SearchHit, type SearchSortOrder, type SearchViewOption } from '../state/searchState'
 import type { VaultInfo } from '../types'
 import type { ISearchApiClient } from '../state/searchActions'
 import { useLongPress } from '../hooks/useLongPress'
@@ -259,18 +261,25 @@ export function SearchPanel({
     setShowReplaceConfirm(false)
     const apiClient = buildReplaceApiClient()
 
+    // Replace exactly in the files the search shows for this vault, not in every file that
+    // happens to contain the text (the query may narrow by path, tag, OR, …). The server caps at 100.
+    const vaultFiles = state.scope === 'all' ? state.vaultResults?.[selectedVaultId] ?? [] : state.results ?? []
+    const paths = vaultFiles.map((f) => f.filePath).slice(0, 100)
+    if (paths.length === 0) return
+
     await performReplace(dispatch, apiClient, selectedVaultId, {
       query: state.query,
       replacement: state.replacement,
       caseSensitive: state.caseSensitive,
       regex: state.regex,
+      paths,
     })
 
     // Re-trigger search to refresh results after replace
     setTimeout(() => {
       triggerSearch(state.query)
     }, 100)
-  }, [selectedVaultId, state.query, state.replacement, state.caseSensitive, state.regex, dispatch, buildReplaceApiClient, triggerSearch])
+  }, [selectedVaultId, state.query, state.replacement, state.caseSensitive, state.regex, state.scope, state.results, state.vaultResults, dispatch, buildReplaceApiClient, triggerSearch])
 
   /**
    * Derives replace feedback directly from state — no useEffect needed.
@@ -423,6 +432,27 @@ export function SearchPanel({
     return `${vaultId}::${filePath}:${line}`
   }, [])
 
+  const sortedResults = useMemo(
+    () => (state.results ? sortSearchResults(state.results, state.sortOrder) : []),
+    [state.results, state.sortOrder],
+  )
+  const display = useMemo(
+    () => ({ collapsed: state.collapsed, showContext: state.showContext }),
+    [state.collapsed, state.showContext],
+  )
+
+  /** Copies the result files as a Markdown list of links (Obsidian's "Copy search results"). */
+  const handleCopyResults = useCallback(() => {
+    const files = state.scope === 'all' && state.vaultResults
+      ? Object.values(state.vaultResults).flatMap((r) => sortSearchResults(r, state.sortOrder))
+      : sortedResults
+    if (files.length === 0) return
+    navigator.clipboard.writeText(resultsAsMarkdown(files)).then(
+      () => showToast('success', t('search.copied', { count: files.length })),
+      () => showToast('error', t('search.copyFailed')),
+    )
+  }, [state.scope, state.vaultResults, state.sortOrder, sortedResults, t])
+
   return (
     <div className="search-panel">
       <div className="search-panel__header">
@@ -556,6 +586,43 @@ export function SearchPanel({
             <option value="all">{t('search.scopeAllVaults')}</option>
           </select>
         </div>
+
+        <div className="search-panel__toolbar" role="toolbar" aria-label={t('search.toolbarAriaLabel')}>
+          <label className="search-panel__sort">
+            <ArrowUpDown size={13} aria-hidden="true" />
+            <select
+              className="search-panel__sort-select"
+              value={state.sortOrder}
+              onChange={(e) => dispatch({ type: 'SET_SORT_ORDER', payload: e.target.value as SearchSortOrder })}
+              aria-label={t('search.sortLabel')}
+            >
+              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{t(o.labelKey)}</option>)}
+            </select>
+          </label>
+          {VIEW_TOGGLES.map(({ option, labelKey, Icon }) => (
+            <button
+              key={option}
+              type="button"
+              className={`search-panel__toggle ${state[option] ? 'search-panel__toggle--active' : ''}`}
+              title={t(labelKey)}
+              aria-label={t(labelKey)}
+              aria-pressed={state[option]}
+              onClick={() => dispatch({ type: 'TOGGLE_VIEW_OPTION', payload: option })}
+            >
+              <Icon size={14} />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="search-panel__toggle"
+            title={t('search.copyResults')}
+            aria-label={t('search.copyResults')}
+            disabled={!hasResults}
+            onClick={handleCopyResults}
+          >
+            <Copy size={14} />
+          </button>
+        </div>
       </div>
 
       <div className="search-panel__results">
@@ -578,6 +645,10 @@ export function SearchPanel({
           </div>
         )}
 
+        {state.explain && state.parsedQuery && !state.loading && (
+          <SearchExplanation query={state.parsedQuery} />
+        )}
+
         {hasResults && !state.loading && (
           <div className="search-panel__results-list">
             <div className="search-panel__results-summary">
@@ -594,6 +665,8 @@ export function SearchPanel({
             {state.scope === 'all' && state.vaultResults ? (
               <SearchResultsMultiVault
                 vaultResults={state.vaultResults}
+                sortOrder={state.sortOrder}
+                display={display}
                 vaults={vaults}
                 activeResultId={state.activeResultId}
                 query={state.query}
@@ -605,7 +678,8 @@ export function SearchPanel({
               />
             ) : (
               <SearchResultsFileGroups
-                results={state.results!}
+                results={sortedResults}
+                display={display}
                 vaultId={selectedVaultId ?? ''}
                 activeResultId={state.activeResultId}
                 query={state.query}
@@ -644,8 +718,30 @@ export function SearchPanel({
 
 // ─── Helper Components for Results Display ───────────────────────────────────
 
+/** How the file groups are shown (results-area toggles). */
+interface ResultDisplay {
+  collapsed: boolean
+  showContext: boolean
+}
+
+const SORT_OPTIONS: Array<{ value: SearchSortOrder; labelKey: TranslationKey }> = [
+  { value: 'name-asc', labelKey: 'search.sort.nameAsc' },
+  { value: 'name-desc', labelKey: 'search.sort.nameDesc' },
+  { value: 'mtime-desc', labelKey: 'search.sort.mtimeDesc' },
+  { value: 'mtime-asc', labelKey: 'search.sort.mtimeAsc' },
+  { value: 'ctime-desc', labelKey: 'search.sort.ctimeDesc' },
+  { value: 'ctime-asc', labelKey: 'search.sort.ctimeAsc' },
+]
+
+const VIEW_TOGGLES: Array<{ option: SearchViewOption; labelKey: TranslationKey; Icon: typeof Copy }> = [
+  { option: 'collapsed', labelKey: 'search.collapseResults', Icon: ChevronsDownUp },
+  { option: 'showContext', labelKey: 'search.showContext', Icon: AlignLeft },
+  { option: 'explain', labelKey: 'search.explainTerms', Icon: Lightbulb },
+]
+
 interface SearchResultsFileGroupsProps {
   results: SearchFileResult[]
+  display: ResultDisplay
   vaultId: string
   activeResultId: string | null
   query: string
@@ -660,6 +756,7 @@ interface SearchResultsFileGroupsProps {
  */
 function SearchResultsFileGroups({
   results,
+  display,
   vaultId,
   activeResultId,
   query,
@@ -674,6 +771,7 @@ function SearchResultsFileGroups({
         <SearchFileGroup
           key={fileResult.filePath}
           fileResult={fileResult}
+          display={display}
           vaultId={vaultId}
           activeResultId={activeResultId}
           query={query}
@@ -689,6 +787,8 @@ function SearchResultsFileGroups({
 
 interface SearchResultsMultiVaultProps {
   vaultResults: Record<string, SearchFileResult[]>
+  sortOrder: SearchSortOrder
+  display: ResultDisplay
   vaults: VaultInfo[]
   activeResultId: string | null
   query: string
@@ -705,6 +805,8 @@ interface SearchResultsMultiVaultProps {
  */
 function SearchResultsMultiVault({
   vaultResults,
+  sortOrder,
+  display,
   vaults,
   activeResultId,
   query,
@@ -718,7 +820,7 @@ function SearchResultsMultiVault({
   const sortedVaultEntries = Object.entries(vaultResults)
     .map(([vaultId, results]) => {
       const vault = vaults.find(v => v.id === vaultId)
-      return { vaultId, vaultName: vault?.name ?? vaultId, results }
+      return { vaultId, vaultName: vault?.name ?? vaultId, results: sortSearchResults(results, sortOrder) }
     })
     .sort((a, b) => a.vaultName.localeCompare(b.vaultName))
 
@@ -733,6 +835,7 @@ function SearchResultsMultiVault({
             <SearchFileGroup
               key={`${vaultId}::${fileResult.filePath}`}
               fileResult={fileResult}
+              display={display}
               vaultId={vaultId}
               activeResultId={activeResultId}
               query={query}
@@ -751,6 +854,7 @@ function SearchResultsMultiVault({
 
 interface SearchFileGroupProps {
   fileResult: SearchFileResult
+  display: ResultDisplay
   vaultId: string
   activeResultId: string | null
   query: string
@@ -768,6 +872,7 @@ interface SearchFileGroupProps {
  */
 function SearchFileGroup({
   fileResult,
+  display,
   vaultId,
   activeResultId,
   query,
@@ -777,7 +882,11 @@ function SearchFileGroup({
   replaceLoading,
   isActiveVault = true,
 }: SearchFileGroupProps) {
-  const [expanded, setExpanded] = useState(true)
+  // A click toggles this group; switching "collapse results" resets every group to the new default.
+  const [toggle, setToggle] = useState<{ forCollapsed: boolean; open: boolean } | null>(null)
+  const expanded = toggle !== null && toggle.forCollapsed === display.collapsed ? toggle.open : !display.collapsed
+  const setExpanded = (update: (prev: boolean) => boolean) =>
+    setToggle({ forCollapsed: display.collapsed, open: update(expanded) })
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const longPress = useLongPress()
   const { t } = useTranslation()
@@ -851,7 +960,13 @@ function SearchFileGroup({
               >
                 <span className="search-panel__hit-line">{hit.line}</span>
                 <span className="search-panel__hit-text">
-                  <HighlightedText text={hit.matchLine} query={query} />
+                  {display.showContext && hit.contextBefore.map((l, i) => (
+                    <span key={`b${i}`} className="search-panel__hit-context">{l}</span>
+                  ))}
+                  <span className="search-panel__hit-match"><HighlightedText hit={hit} query={query} /></span>
+                  {display.showContext && hit.contextAfter.map((l, i) => (
+                    <span key={`a${i}`} className="search-panel__hit-context">{l}</span>
+                  ))}
                 </span>
               </button>
             )
@@ -863,14 +978,28 @@ function SearchFileGroup({
 }
 
 interface HighlightedTextProps {
-  text: string
+  hit: SearchHit
   query: string
 }
 
 /**
- * Renders text with the search query highlighted using a distinct background color.
+ * Renders the hit's line with its matches highlighted: the server's match ranges when
+ * present (every term of the query), else the raw query as a fallback for older servers.
  */
-function HighlightedText({ text, query }: HighlightedTextProps) {
+function HighlightedText({ hit, query }: HighlightedTextProps) {
+  const text = hit.matchLine
+  if (hit.ranges && hit.ranges.length > 0) {
+    const parts: ReactNode[] = []
+    let pos = 0
+    for (const r of [...hit.ranges].sort((a, b) => a.start - b.start)) {
+      if (r.start < pos) continue
+      if (r.start > pos) parts.push(<span key={`t${pos}`}>{text.slice(pos, r.start)}</span>)
+      parts.push(<mark key={`m${r.start}`} className="search-panel__highlight">{text.slice(r.start, r.end)}</mark>)
+      pos = r.end
+    }
+    if (pos < text.length) parts.push(<span key={`t${pos}`}>{text.slice(pos)}</span>)
+    return <>{parts}</>
+  }
   if (!query) {
     return <>{text}</>
   }

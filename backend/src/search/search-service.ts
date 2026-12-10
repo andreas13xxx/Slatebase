@@ -1,5 +1,6 @@
 import type { IVaultService, IVaultAccessControl } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
+import type { DirectoryTree } from '../vault/index.js'
 import type {
   ISearchService,
   ISearchOptions,
@@ -11,13 +12,21 @@ import type {
   VaultSearchResult,
   FailedVault,
 } from './types.js'
-import { validateRegexPattern } from './regex-safety.js'
 import { parseSearchQuery, isTextOperator } from './query-parser.js'
-import { matchTextOperators } from './scoped-match.js'
 import type { ParsedOperator } from './query-parser.js'
+import {
+  parseQueryExpression,
+  literalQuery,
+  regexNode,
+  needsContent,
+  isEmptyQuery,
+  collectFileNodes,
+  type QueryNode,
+} from './query-expression.js'
+import { evaluateMeta, evaluateContent, type FileFacts, type LineHits, type MatchRange } from './query-evaluator.js'
 import { globMatch } from './glob-match.js'
 import type { ILinkIndex } from '../link-index/types.js'
-import { foldForSearch, foldQuery, toOriginalRange } from '@slatebase/shared-contracts'
+import { foldForSearch, foldQuery } from '@slatebase/shared-contracts'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -27,21 +36,50 @@ const MAX_FILES = 1000
 /** Global timeout for search operations in milliseconds (30 seconds). */
 const GLOBAL_TIMEOUT_MS = 30_000
 
-/** Per-file regex evaluation timeout in milliseconds (5 seconds). */
-const PER_FILE_REGEX_TIMEOUT_MS = 5_000
-
 /** Maximum file size to search (10 MB). */
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 
 /** Maximum length of matched text returned per hit. */
 const MAX_MATCH_TEXT_LENGTH = 200
 
+type TruncationReason = 'file_limit' | 'time_limit' | 'result_limit'
+type FileNode = Extract<QueryNode, { kind: 'file' }>
+
+/** A file of the vault tree with the timestamps used for sorting. */
+interface FileEntry {
+  path: string
+  mtime?: number | undefined
+  ctime?: number | undefined
+}
+
+/** Result of searching one vault within shared budgets. */
+interface VaultPassResult {
+  results: SearchFileResult[]
+  totalHits: number
+  filesSearched: number
+  truncationReason?: TruncationReason
+}
+
+/** A matched line before context is attached. */
+interface RawHit {
+  lineIndex: number
+  matchText: string
+  matchLine: string
+  ranges: MatchRange[]
+}
+
+const TRUNCATION_MESSAGE: Record<TruncationReason, (maxResults: number) => string> = {
+  file_limit: () => `Dateilimit von ${MAX_FILES} erreicht. Nicht alle Dateien wurden durchsucht.`,
+  time_limit: () => 'Zeitlimit von 30 Sekunden erreicht. Nicht alle Dateien wurden durchsucht.',
+  result_limit: (max) => `Ergebnislimit von ${max} erreicht. Es existieren weitere Treffer.`,
+}
+
 // ─── SearchService Implementation ───────────────────────────────────────────
 
 /**
- * Service for performing full-text search across vault files.
- * Iterates text files linearly, matching plain-text or regex patterns.
- * Respects file limit (1000), time limit (30s), and result limit (maxResults).
+ * Full-text search over vault files with Obsidian's query syntax (see `query-expression.ts`).
+ * File metadata (path, name, tags, properties) is checked first, so a file it rules out is never
+ * read. Respects file limit (1000), time limit (30s) and result limit (maxResults).
  */
 export class SearchService implements ISearchService {
   constructor(
@@ -57,189 +95,42 @@ export class SearchService implements ISearchService {
    */
   async search(vaultId: string, options: ISearchOptions): Promise<SearchResponse> {
     const startTime = Date.now()
-
-    // Parse operators from query
-    const parsed = parseSearchQuery(options.query)
-
-    // Validate regex pattern if regex mode is enabled (on the free-text portion)
-    if (options.regex && parsed.freeText.length > 0) {
-      validateRegexPattern(parsed.freeText)
-    } else if (options.regex && parsed.operators.length === 0) {
-      validateRegexPattern(options.query)
-    }
-
-    // File-level operators narrow the candidate list; text operators are checked on the content.
-    const fileOperators = parsed.operators.filter((op) => !isTextOperator(op.type))
-    const textOperators = parsed.operators.filter((op) => isTextOperator(op.type))
-
-    const results: SearchFileResult[] = []
+    const query = this.compileQuery(options)
     const skippedFiles: SkippedFile[] = []
-    let totalHits = 0
-    let filesSearched = 0
-    let truncated = false
-    let truncationReason: 'file_limit' | 'time_limit' | 'result_limit' | undefined
-    let truncationMessage: string | undefined
 
-    // Get directory tree and extract all file paths
-    const tree = await this.vaultService.getVaultTree(vaultId)
-    const allFiles = this.extractFilePaths(tree)
-
-    // Sort alphabetically
-    allFiles.sort((a, b) => a.localeCompare(b))
-
-    // Apply operator pre-filtering if operators are present
-    let filesToSearch: string[]
-    if (fileOperators.length > 0) {
-      const filtered = await this.resolveOperatorFilters(vaultId, fileOperators, allFiles)
-      filesToSearch = filtered.length > MAX_FILES ? filtered.slice(0, MAX_FILES) : filtered
-      if (filtered.length > MAX_FILES) {
-        truncated = true
-        truncationReason = 'file_limit'
-        truncationMessage = `Dateilimit von ${MAX_FILES} erreicht. Nicht alle Dateien wurden durchsucht.`
-      }
-    } else if (allFiles.length > MAX_FILES) {
-      filesToSearch = allFiles.slice(0, MAX_FILES)
-      truncated = true
-      truncationReason = 'file_limit'
-      truncationMessage = `Dateilimit von ${MAX_FILES} erreicht. Nicht alle Dateien wurden durchsucht.`
-    } else {
-      filesToSearch = allFiles
-    }
-
-    // File-listing mode: operators present but no free-text query
-    if (parsed.operators.length > 0 && parsed.freeText.trim() === '' && textOperators.length === 0) {
-      return this.buildFileListingResponse(filesToSearch, startTime)
-    }
-
-    // Build regex or plain-text matcher using the effective query (free-text portion)
-    const matcherOptions = parsed.operators.length > 0
-      ? { ...options, query: parsed.freeText }
-      : options
-    const matcher = parsed.freeText.trim() === '' && textOperators.length > 0
-      ? null
-      : this.buildMatcher(matcherOptions)
-
-    // Iterate over files
-    for (const filePath of filesToSearch) {
-      // Check global timeout
-      if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) {
-        truncated = true
-        truncationReason = 'time_limit'
-        truncationMessage = 'Zeitlimit von 30 Sekunden erreicht. Nicht alle Dateien wurden durchsucht.'
-        break
-      }
-
-      // Check result limit
-      if (totalHits >= options.maxResults) {
-        truncated = true
-        truncationReason = 'result_limit'
-        truncationMessage = `Ergebnislimit von ${options.maxResults} erreicht. Es existieren weitere Treffer.`
-        break
-      }
-
-      // Read file content
-      let fileContent: { content: string; size: number; isBinary: boolean }
-      try {
-        const fc = await this.vaultService.getFileContent(vaultId, filePath)
-
-        // Skip files that are too large
-        if (fc.size > MAX_FILE_SIZE) {
-          skippedFiles.push({ path: filePath, reason: 'too_large' })
-          continue
-        }
-
-        // Skip binary files
-        if (fc.isBinary) {
-          skippedFiles.push({ path: filePath, reason: 'binary' })
-          continue
-        }
-
-        fileContent = { content: fc.content, size: fc.size, isBinary: fc.isBinary }
-      } catch {
-        skippedFiles.push({ path: filePath, reason: 'unreadable' })
-        continue
-      }
-
-      filesSearched++
-
-      // Search within the file
-      const fileHits = this.searchInFile(
-        fileContent.content,
-        matcher,
-        options,
-        startTime,
-        filePath,
-        textOperators,
-      )
-
-      if (fileHits === null) {
-        // Per-file regex timeout — skip file
-        skippedFiles.push({ path: filePath, reason: 'unreadable' })
-        continue
-      }
-
-      if (fileHits.length === 0) {
-        continue
-      }
-
-      // Enforce result limit
-      const remainingSlots = options.maxResults - totalHits
-      const hitsToKeep = fileHits.length <= remainingSlots ? fileHits : fileHits.slice(0, remainingSlots)
-
-      if (hitsToKeep.length > 0) {
-        results.push({
-          filePath,
-          fileName: this.getFileName(filePath),
-          hits: hitsToKeep,
-          hitCount: hitsToKeep.length,
-        })
-        totalHits += hitsToKeep.length
-      }
-
-      // Check if we hit the result limit after adding
-      if (totalHits >= options.maxResults) {
-        truncated = true
-        truncationReason = 'result_limit'
-        truncationMessage = `Ergebnislimit von ${options.maxResults} erreicht. Es existieren weitere Treffer.`
-      }
-    }
+    const pass = isEmptyQuery(query)
+      ? { results: [], totalHits: 0, filesSearched: 0 }
+      : await this.searchVault(vaultId, query, options, startTime, MAX_FILES, options.maxResults, skippedFiles)
 
     const durationMs = Date.now() - startTime
-
     this.logger.info('Search completed', {
       vaultId,
       query: options.query,
-      totalHits,
-      filesSearched,
-      truncated,
+      totalHits: pass.totalHits,
+      filesSearched: pass.filesSearched,
+      truncated: pass.truncationReason !== undefined,
       durationMs,
     })
 
     const response: SearchResponse = {
-      results,
-      totalHits,
-      filesSearched,
-      truncated,
+      results: pass.results,
+      totalHits: pass.totalHits,
+      filesSearched: pass.filesSearched,
+      truncated: pass.truncationReason !== undefined,
       skippedFiles,
       durationMs,
+      parsedQuery: query,
     }
-
-    if (truncationReason !== undefined) {
-      response.truncationReason = truncationReason
+    if (pass.truncationReason !== undefined) {
+      response.truncationReason = pass.truncationReason
+      response.truncationMessage = TRUNCATION_MESSAGE[pass.truncationReason](options.maxResults)
     }
-
-    if (truncationMessage !== undefined) {
-      response.truncationMessage = truncationMessage
-    }
-
     return response
   }
 
   /**
-   * Searches across multiple vaults.
-   * Filters vaults by user read access, enforces global file limit (1000)
-   * and time limit (30s) across all vaults.
-   * Returns partial results on vault failure. Results sorted alphabetically by vault name.
+   * Searches across multiple vaults with the same query and shared limits.
+   * Filters vaults by user read access, returns partial results on vault failure.
    *
    * @param userId - The authenticated user's ID for access control checks
    * @param vaultIds - Specific vault IDs to search (max 20). If empty, searches all accessible vaults.
@@ -247,694 +138,358 @@ export class SearchService implements ISearchService {
    */
   async searchMultiVault(userId: string, vaultIds: string[], options: ISearchOptions): Promise<MultiVaultSearchResponse> {
     const startTime = Date.now()
+    // Compiling validates every regex before any vault is touched.
+    const query = this.compileQuery(options)
 
-    // Validate regex pattern if regex mode is enabled
-    if (options.regex) {
-      validateRegexPattern(options.query)
-    }
-
-    // Determine which vaults to search
+    const allVaults = await this.vaultService.getVaultList(userId)
     let vaultsToSearch: Array<{ id: string; name: string }>
-
     if (vaultIds.length === 0) {
-      // Search all vaults the user has read access to
-      const allVaults = await this.vaultService.getVaultList(userId)
       vaultsToSearch = allVaults.map((v) => ({ id: v.id, name: v.name }))
     } else {
-      // Cap at 20 vault IDs
-      const limitedIds = vaultIds.slice(0, 20)
-
-      // Filter by read access — only include vaults the user can read
-      const accessible: Array<{ id: string; name: string }> = []
-      for (const vId of limitedIds) {
+      vaultsToSearch = []
+      for (const vId of vaultIds.slice(0, 20)) {
         try {
           await this._vaultAccessControl.checkReadAccess(vId, userId)
-          // Get vault name via getVaultTree (which throws VaultNotFoundError if missing)
-          const allVaults = await this.vaultService.getVaultList(userId)
-          const vaultInfo = allVaults.find((v) => v.id === vId)
-          if (vaultInfo) {
-            accessible.push({ id: vaultInfo.id, name: vaultInfo.name })
-          }
+          const info = allVaults.find((v) => v.id === vId)
+          if (info) vaultsToSearch.push({ id: info.id, name: info.name })
         } catch {
-          // User doesn't have access or vault doesn't exist — skip silently
+          // No access or no such vault — skip silently
         }
       }
-      vaultsToSearch = accessible
     }
-
-    // Sort vaults alphabetically by name for processing order
     vaultsToSearch.sort((a, b) => a.name.localeCompare(b.name))
 
     const vaultResults: VaultSearchResult[] = []
     const failedVaults: FailedVault[] = []
     let totalHits = 0
-    let totalFilesSearched = 0
-    let truncated = false
-    let truncationReason: 'file_limit' | 'time_limit' | 'result_limit' | undefined
-    let truncationMessage: string | undefined
-    let globalFilesProcessed = 0
-
-    // Build regex or plain-text matcher
-    const matcher = this.buildMatcher(options)
+    let filesSearched = 0
+    let truncationReason: TruncationReason | undefined
 
     for (const vault of vaultsToSearch) {
-      // Check global timeout
-      if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) {
-        truncated = true
-        truncationReason = 'time_limit'
-        truncationMessage = 'Zeitlimit von 30 Sekunden erreicht. Nicht alle Vaults wurden durchsucht.'
-        break
-      }
-
-      // Check global file limit
-      if (globalFilesProcessed >= MAX_FILES) {
-        truncated = true
-        truncationReason = 'file_limit'
-        truncationMessage = `Dateilimit von ${MAX_FILES} erreicht. Nicht alle Vaults wurden durchsucht.`
-        break
-      }
-
-      // Check result limit
-      if (totalHits >= options.maxResults) {
-        truncated = true
-        truncationReason = 'result_limit'
-        truncationMessage = `Ergebnislimit von ${options.maxResults} erreicht. Es existieren weitere Treffer.`
-        break
-      }
+      if (isEmptyQuery(query)) break
+      if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) { truncationReason = 'time_limit'; break }
+      if (filesSearched >= MAX_FILES) { truncationReason = 'file_limit'; break }
+      if (totalHits >= options.maxResults) { truncationReason = 'result_limit'; break }
 
       try {
-        const vaultSearchResult = await this.searchSingleVaultInternal(
-          vault.id,
-          matcher,
-          options,
-          startTime,
-          MAX_FILES - globalFilesProcessed,
-          options.maxResults - totalHits,
+        const pass = await this.searchVault(
+          vault.id, query, options, startTime, MAX_FILES - filesSearched, options.maxResults - totalHits, null,
         )
-
-        globalFilesProcessed += vaultSearchResult.filesSearched
-
-        if (vaultSearchResult.results.length > 0) {
-          vaultResults.push({
-            vaultId: vault.id,
-            vaultName: vault.name,
-            results: vaultSearchResult.results,
-            totalHits: vaultSearchResult.totalHits,
-          })
-          totalHits += vaultSearchResult.totalHits
+        filesSearched += pass.filesSearched
+        if (pass.results.length > 0) {
+          vaultResults.push({ vaultId: vault.id, vaultName: vault.name, results: pass.results, totalHits: pass.totalHits })
+          totalHits += pass.totalHits
         }
-
-        totalFilesSearched += vaultSearchResult.filesSearched
-
-        // Propagate truncation from single vault search
-        if (vaultSearchResult.truncated) {
-          truncated = true
-          truncationReason = vaultSearchResult.truncationReason
-          truncationMessage = vaultSearchResult.truncationMessage
-          if (truncationReason === 'time_limit' || truncationReason === 'result_limit') {
-            break
-          }
+        if (pass.truncationReason !== undefined) {
+          truncationReason = pass.truncationReason
+          if (truncationReason !== 'file_limit') break
         }
       } catch (error) {
-        // Partial failure: track the failed vault and continue
         const reason = error instanceof Error ? error.message : String(error)
-        failedVaults.push({
-          vaultId: vault.id,
-          vaultName: vault.name,
-          reason,
-        })
-        this.logger.warn('Multi-vault search: vault failed', {
-          vaultId: vault.id,
-          vaultName: vault.name,
-          reason,
-        })
+        failedVaults.push({ vaultId: vault.id, vaultName: vault.name, reason })
+        this.logger.warn('Multi-vault search: vault failed', { vaultId: vault.id, vaultName: vault.name, reason })
       }
     }
 
     const durationMs = Date.now() - startTime
-
     this.logger.info('Multi-vault search completed', {
       userId,
       query: options.query,
       vaultsSearched: vaultResults.length,
       vaultsFailed: failedVaults.length,
       totalHits,
-      filesSearched: totalFilesSearched,
-      truncated,
+      filesSearched,
+      truncated: truncationReason !== undefined,
       durationMs,
     })
 
     const response: MultiVaultSearchResponse = {
       vaults: vaultResults,
       totalHits,
-      filesSearched: totalFilesSearched,
-      truncated,
+      filesSearched,
+      truncated: truncationReason !== undefined,
       failedVaults,
       durationMs,
+      parsedQuery: query,
     }
-
     if (truncationReason !== undefined) {
       response.truncationReason = truncationReason
+      response.truncationMessage = TRUNCATION_MESSAGE[truncationReason](options.maxResults)
     }
-
-    if (truncationMessage !== undefined) {
-      response.truncationMessage = truncationMessage
-    }
-
     return response
   }
 
+  // ─── Query compilation ─────────────────────────────────────────────────────
+
   /**
-   * Internal helper: searches a single vault with shared global budget constraints.
-   * Used by searchMultiVault to distribute file and result budgets across vaults.
+   * Turns the request into a query tree.
+   *  - `literal`: the whole query is one substring (internal callers searching for a name);
+   *  - `regex` toggle: operators are extracted as before and the remaining free text is ONE regex;
+   *  - otherwise: Obsidian's search syntax (words, OR, parentheses, `/regex/`, operators).
    */
-  private async searchSingleVaultInternal(
+  private compileQuery(options: ISearchOptions): QueryNode {
+    if (options.literal) return literalQuery(options.query)
+    if (!options.regex) return parseQueryExpression(options.query)
+
+    const parsed = parseSearchQuery(options.query)
+    const nodes: QueryNode[] = parsed.operators.map(operatorToNode)
+    if (parsed.freeText.length > 0) nodes.push(regexNode(parsed.freeText, options.caseSensitive))
+    else if (parsed.operators.length === 0) nodes.push(regexNode(options.query, options.caseSensitive))
+    return nodes.length === 1 ? nodes[0]! : { kind: 'and', children: nodes }
+  }
+
+  // ─── One vault ─────────────────────────────────────────────────────────────
+
+  /**
+   * Searches one vault within the remaining file and hit budgets.
+   * @param skipped Collects skipped files (single-vault search); `null` drops them (multi-vault).
+   */
+  private async searchVault(
     vaultId: string,
-    matcher: (line: string) => Array<{ start: number; end: number; text: string }> | null,
+    query: QueryNode,
     options: ISearchOptions,
-    globalStartTime: number,
-    remainingFilesBudget: number,
-    remainingResultsBudget: number,
-  ): Promise<{
-    results: SearchFileResult[]
-    totalHits: number
-    filesSearched: number
-    truncated: boolean
-    truncationReason?: 'file_limit' | 'time_limit' | 'result_limit'
-    truncationMessage?: string
-  }> {
+    startTime: number,
+    fileBudget: number,
+    hitBudget: number,
+    skipped: SkippedFile[] | null,
+  ): Promise<VaultPassResult> {
+    const tree = await this.vaultService.getVaultTree(vaultId)
+    const files = collectFiles(tree).sort((a, b) => a.path.localeCompare(b.path))
+    const factsFor = await this.buildFacts(vaultId, query)
+
+    // Metadata pass: drop files the path/name/tag/property terms already rule out, unread.
+    const candidates = files.filter((f) => evaluateMeta(query, factsFor(f)) !== false)
+    let truncationReason: TruncationReason | undefined
+    const toSearch = candidates.length > fileBudget ? candidates.slice(0, fileBudget) : candidates
+    if (candidates.length > fileBudget) truncationReason = 'file_limit'
+
+    // No text terms: metadata alone decided — list the files without opening them.
+    if (!needsContent(query)) {
+      return {
+        results: toSearch.map((f) => this.fileResult(f, [], 0)),
+        totalHits: 0,
+        filesSearched: toSearch.length,
+        ...(truncationReason !== undefined ? { truncationReason } : {}),
+      }
+    }
+
     const results: SearchFileResult[] = []
     let totalHits = 0
     let filesSearched = 0
-    let truncated = false
-    let truncationReason: 'file_limit' | 'time_limit' | 'result_limit' | undefined
-    let truncationMessage: string | undefined
 
-    // Get directory tree and extract all file paths
-    const tree = await this.vaultService.getVaultTree(vaultId)
-    const allFiles = this.extractFilePaths(tree)
+    for (const file of toSearch) {
+      if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) { truncationReason = 'time_limit'; break }
+      if (totalHits >= hitBudget) { truncationReason = 'result_limit'; break }
 
-    // Sort alphabetically
-    allFiles.sort((a, b) => a.localeCompare(b))
-
-    // Cap at remaining file budget
-    const filesToSearch = allFiles.length > remainingFilesBudget
-      ? allFiles.slice(0, remainingFilesBudget)
-      : allFiles
-
-    if (allFiles.length > remainingFilesBudget) {
-      truncated = true
-      truncationReason = 'file_limit'
-      truncationMessage = `Dateilimit von ${MAX_FILES} erreicht. Nicht alle Dateien wurden durchsucht.`
-    }
-
-    for (const filePath of filesToSearch) {
-      // Check global timeout
-      if (Date.now() - globalStartTime > GLOBAL_TIMEOUT_MS) {
-        truncated = true
-        truncationReason = 'time_limit'
-        truncationMessage = 'Zeitlimit von 30 Sekunden erreicht. Nicht alle Dateien wurden durchsucht.'
-        break
-      }
-
-      // Check result budget
-      if (totalHits >= remainingResultsBudget) {
-        truncated = true
-        truncationReason = 'result_limit'
-        truncationMessage = `Ergebnislimit von ${options.maxResults} erreicht. Es existieren weitere Treffer.`
-        break
-      }
-
-      // Read file content
-      let fileContent: { content: string; size: number; isBinary: boolean }
+      let content: string
       try {
-        const fc = await this.vaultService.getFileContent(vaultId, filePath)
-
-        // Skip files that are too large
-        if (fc.size > MAX_FILE_SIZE) {
-          continue
-        }
-
-        // Skip binary files
-        if (fc.isBinary) {
-          continue
-        }
-
-        fileContent = { content: fc.content, size: fc.size, isBinary: fc.isBinary }
+        const fc = await this.vaultService.getFileContent(vaultId, file.path)
+        if (fc.size > MAX_FILE_SIZE) { skipped?.push({ path: file.path, reason: 'too_large' }); continue }
+        if (fc.isBinary) { skipped?.push({ path: file.path, reason: 'binary' }); continue }
+        content = fc.content
       } catch {
+        skipped?.push({ path: file.path, reason: 'unreadable' })
         continue
       }
-
       filesSearched++
 
-      // Search within the file
-      const fileHits = this.searchInFile(
-        fileContent.content,
-        matcher,
-        options,
-        globalStartTime,
-        filePath,
-      )
+      const lines = content.split('\n')
+      const result = evaluateContent(query, factsFor(file), lines, options.caseSensitive)
+      if (!result.ok) continue
 
-      if (fileHits === null) {
-        // Per-file regex timeout — skip file
-        continue
-      }
-
-      if (fileHits.length === 0) {
-        continue
-      }
-
-      // Enforce result budget
-      const remainingSlots = remainingResultsBudget - totalHits
-      const hitsToKeep = fileHits.length <= remainingSlots ? fileHits : fileHits.slice(0, remainingSlots)
-
-      if (hitsToKeep.length > 0) {
-        results.push({
-          filePath,
-          fileName: this.getFileName(filePath),
-          hits: hitsToKeep,
-          hitCount: hitsToKeep.length,
-        })
-        totalHits += hitsToKeep.length
-      }
-
-      // Check if we hit the result limit after adding
-      if (totalHits >= remainingResultsBudget) {
-        truncated = true
-        truncationReason = 'result_limit'
-        truncationMessage = `Ergebnislimit von ${options.maxResults} erreicht. Es existieren weitere Treffer.`
-      }
+      const { rawHits, matches } = takeHits(result.hits, lines, hitBudget - totalHits)
+      const hits = this.buildHitsWithContext(rawHits, lines, options.contextLines)
+      results.push(this.fileResult(file, hits, matches))
+      totalHits += matches
+      if (totalHits >= hitBudget && matches > 0) truncationReason = 'result_limit'
     }
 
-    const result: {
-      results: SearchFileResult[]
-      totalHits: number
-      filesSearched: number
-      truncated: boolean
-      truncationReason?: 'file_limit' | 'time_limit' | 'result_limit'
-      truncationMessage?: string
-    } = {
-      results,
-      totalHits,
-      filesSearched,
-      truncated,
-    }
-
-    if (truncationReason !== undefined) {
-      result.truncationReason = truncationReason
-    }
-
-    if (truncationMessage !== undefined) {
-      result.truncationMessage = truncationMessage
-    }
-
-    return result
+    return { results, totalHits, filesSearched, ...(truncationReason !== undefined ? { truncationReason } : {}) }
   }
 
-  // ─── Private Helpers ─────────────────────────────────────────────────────────
-
   /**
-   * Builds a matcher function based on search options.
-   * Returns a function that takes a line and returns all match positions,
-   * or null if no match.
+   * Resolves the tag/property terms of the query against the vault's link index once,
+   * and returns the per-file facts the evaluator asks.
    */
-  private buildMatcher(options: ISearchOptions): (line: string) => Array<{ start: number; end: number; text: string }> | null {
-    if (options.regex) {
-      const flags = options.caseSensitive ? 'g' : 'gi'
-      const regex = new RegExp(options.query, flags)
-      return (line: string) => {
-        const matches: Array<{ start: number; end: number; text: string }> = []
-        let match: RegExpExecArray | null
-        regex.lastIndex = 0
-        while ((match = regex.exec(line)) !== null) {
-          matches.push({
-            start: match.index,
-            end: match.index + match[0].length,
-            text: match[0],
-          })
-          // Prevent infinite loop on zero-length matches
-          if (match[0].length === 0) {
-            regex.lastIndex++
+  private async buildFacts(vaultId: string, query: QueryNode): Promise<(file: FileEntry) => FileFacts> {
+    const fileNodes = collectFileNodes(query)
+    const needsIndex = fileNodes.some((n) => n.op === 'tag' || n.op === 'property')
+    const linkIndex = needsIndex ? await this.linkIndexResolver?.(vaultId) : undefined
+    const sets = new Map<FileNode, Set<string> | null>()
+    // `path:/re/` and `file:/re/` were validated by the parser; compile each once per search.
+    const regexes = new Map<FileNode, RegExp>()
+    for (const node of fileNodes) {
+      if (node.op === 'tag' || node.op === 'property') sets.set(node, linkIndex ? resolveIndexSet(node, linkIndex) : null)
+      if (node.regex) regexes.set(node, new RegExp(node.regex.source, 'i'))
+    }
+
+    return (file) => {
+      const name = getFileName(file.path)
+      return {
+        path: file.path,
+        name,
+        matchesFileNode: (node) => {
+          switch (node.op) {
+            case 'path':
+              return matchPath(node, file.path, regexes.get(node))
+            case 'file': {
+              const re = regexes.get(node)
+              return re ? re.test(name) : foldForSearch(name).text.includes(foldQuery(node.value))
+            }
+            default: {
+              // Without a link index (tests, index not built yet) tag/property cannot narrow anything.
+              const set = sets.get(node)
+              return set === null || set === undefined ? true : set.has(file.path)
+            }
           }
-        }
-        return matches.length > 0 ? matches : null
+        },
       }
-    }
-
-    // Plain-text search. Case-insensitive search also ignores accents ("cafe" finds "café",
-    // Obsidian 1.15); the match range is mapped back onto the original line.
-    const query = options.caseSensitive ? options.query : foldQuery(options.query)
-    return (line: string) => {
-      const folded = options.caseSensitive ? null : foldForSearch(line)
-      const searchLine = folded ? folded.text : line
-      const matches: Array<{ start: number; end: number; text: string }> = []
-      if (query === '') return null
-      let startPos = 0
-      while (true) {
-        const idx = searchLine.indexOf(query, startPos)
-        if (idx === -1) break
-        const [start, end] = folded ? toOriginalRange(folded, line, idx, idx + query.length) : [idx, idx + query.length]
-        matches.push({ start, end, text: line.substring(start, end) })
-        startPos = idx + 1
-      }
-      return matches.length > 0 ? matches : null
     }
   }
 
-  /**
-   * Searches within a single file's content, returning hits with context lines.
-   * Returns null if the per-file regex timeout is exceeded.
-   */
-  private searchInFile(
-    content: string,
-    matcher: ((line: string) => Array<{ start: number; end: number; text: string }> | null) | null,
-    options: ISearchOptions,
-    globalStartTime: number,
-    filePath: string,
-    textOperators: ParsedOperator[] = [],
-  ): SearchHit[] | null {
-    const lines = content.split('\n')
-    let rawHits: Array<{ lineIndex: number; matchText: string; matchLine: string }> = []
-    const fileStartTime = Date.now()
-
-    // Text operators (line:, section:, ...) must all be satisfied, else the file has no hits.
-    let scopedHits: typeof rawHits = []
-    if (textOperators.length > 0) {
-      const scoped = matchTextOperators(content, textOperators, options.caseSensitive)
-      if (scoped === null) return []
-      scopedHits = scoped
+  private fileResult(file: FileEntry, hits: SearchHit[], hitCount: number): SearchFileResult {
+    return {
+      filePath: file.path,
+      fileName: getFileName(file.path),
+      hits,
+      hitCount,
+      ...(file.mtime !== undefined ? { mtime: file.mtime } : {}),
+      ...(file.ctime !== undefined ? { ctime: file.ctime } : {}),
     }
-
-    for (let i = 0; matcher !== null && i < lines.length; i++) {
-      const line = lines[i]!
-
-      // Check per-file regex timeout (only for regex mode)
-      if (options.regex && (Date.now() - fileStartTime > PER_FILE_REGEX_TIMEOUT_MS)) {
-        this.logger.warn('Per-file regex timeout exceeded, skipping file', { filePath })
-        return null
-      }
-
-      // Check global timeout
-      if (Date.now() - globalStartTime > GLOBAL_TIMEOUT_MS) {
-        break
-      }
-
-      const matches = matcher(line)
-      if (matches === null) continue
-
-      for (const match of matches) {
-        const matchText = match.text.length > MAX_MATCH_TEXT_LENGTH
-          ? match.text.substring(0, MAX_MATCH_TEXT_LENGTH)
-          : match.text
-        rawHits.push({
-          lineIndex: i,
-          matchText,
-          matchLine: line,
-        })
-      }
-    }
-
-    // Free text AND text operators: the file needs both; hits are merged by line.
-    if (matcher !== null && scopedHits.length > 0 && rawHits.length === 0) return []
-    if (scopedHits.length > 0) {
-      const seen = new Set(rawHits.map((h) => h.lineIndex))
-      rawHits = [...rawHits, ...scopedHits.filter((h) => !seen.has(h.lineIndex))]
-        .sort((a, b) => a.lineIndex - b.lineIndex)
-    }
-
-    if (rawHits.length === 0) return []
-
-    // Build context lines with merging for nearby hits
-    return this.buildHitsWithContext(rawHits, lines, options.contextLines)
   }
+
+  // ─── Context lines ─────────────────────────────────────────────────────────
 
   /**
    * Builds SearchHit objects with context lines.
    * Merges context blocks for nearby hits to avoid duplicate lines.
    */
-  private buildHitsWithContext(
-    rawHits: Array<{ lineIndex: number; matchText: string; matchLine: string }>,
-    lines: string[],
-    contextLines: number,
-  ): SearchHit[] {
+  private buildHitsWithContext(rawHits: RawHit[], lines: string[], contextLines: number): SearchHit[] {
     const totalLines = lines.length
     const result: SearchHit[] = []
 
-    // Group nearby hits into blocks for context merging
-    const blocks = this.groupNearbyHits(rawHits, contextLines)
+    for (const block of groupNearbyHits(rawHits, contextLines)) {
+      const blockStartLine = Math.max(0, block[0]!.lineIndex - contextLines)
+      const blockEndLine = Math.min(totalLines - 1, block[block.length - 1]!.lineIndex + contextLines)
 
-    for (const block of blocks) {
-      // Calculate the merged context range for this block
-      const firstHitLine = block[0]!.lineIndex
-      const lastHitLine = block[block.length - 1]!.lineIndex
-
-      const blockStartLine = Math.max(0, firstHitLine - contextLines)
-      const blockEndLine = Math.min(totalLines - 1, lastHitLine + contextLines)
-
-      // For each hit in the block, compute its individual context
       for (let hitIdx = 0; hitIdx < block.length; hitIdx++) {
         const hit = block[hitIdx]!
         const hitLine = hit.lineIndex
 
         // Context before: from the edge of the previous hit's context (or block start)
-        let contextBeforeStart: number
-        if (hitIdx === 0) {
-          contextBeforeStart = blockStartLine
-        } else {
-          // Start after the previous hit's line (avoid overlap)
-          const prevHitLine = block[hitIdx - 1]!.lineIndex
-          const midpoint = prevHitLine + 1
-          contextBeforeStart = Math.max(midpoint, hitLine - contextLines)
-        }
-        const contextBefore = lines.slice(contextBeforeStart, hitLine)
-
+        const contextBeforeStart = hitIdx === 0
+          ? blockStartLine
+          : Math.max(block[hitIdx - 1]!.lineIndex + 1, hitLine - contextLines)
         // Context after: up to the next hit's context start (or block end)
-        let contextAfterEnd: number
-        if (hitIdx === block.length - 1) {
-          contextAfterEnd = blockEndLine
-        } else {
-          const nextHitLine = block[hitIdx + 1]!.lineIndex
-          const midpoint = nextHitLine - 1
-          contextAfterEnd = Math.min(midpoint, hitLine + contextLines)
-        }
-        const contextAfter = lines.slice(hitLine + 1, contextAfterEnd + 1)
+        const contextAfterEnd = hitIdx === block.length - 1
+          ? blockEndLine
+          : Math.min(block[hitIdx + 1]!.lineIndex - 1, hitLine + contextLines)
 
         result.push({
           line: hitLine + 1, // 1-based
           matchText: hit.matchText,
-          contextBefore,
-          contextAfter,
+          contextBefore: lines.slice(contextBeforeStart, hitLine),
+          contextAfter: lines.slice(hitLine + 1, contextAfterEnd + 1),
           matchLine: hit.matchLine,
+          ranges: hit.ranges,
         })
       }
     }
-
     return result
   }
+}
 
-  /**
-   * Groups raw hits into blocks of nearby hits.
-   * Two hits are considered "nearby" if their distance is less than 2*contextLines+1.
-   */
-  private groupNearbyHits(
-    rawHits: Array<{ lineIndex: number; matchText: string; matchLine: string }>,
-    contextLines: number,
-  ): Array<Array<{ lineIndex: number; matchText: string; matchLine: string }>> {
-    if (rawHits.length === 0) return []
+// ─── Helpers ───────────────────────────────────────────────────────────────
 
-    const mergeDistance = 2 * contextLines + 1
-    const blocks: Array<Array<{ lineIndex: number; matchText: string; matchLine: string }>> = []
-    let currentBlock = [rawHits[0]!]
-
-    for (let i = 1; i < rawHits.length; i++) {
-      const current = rawHits[i]!
-      const lastInBlock = currentBlock[currentBlock.length - 1]!
-
-      if (current.lineIndex - lastInBlock.lineIndex < mergeDistance) {
-        currentBlock.push(current)
-      } else {
-        blocks.push(currentBlock)
-        currentBlock = [current]
-      }
-    }
-
-    blocks.push(currentBlock)
-    return blocks
-  }
-
-  /**
-   * Extracts all file paths (relative) from a directory tree recursively.
-   * Only includes files (not directories).
-   */
-  private extractFilePaths(tree: import('../vault/index.js').DirectoryTree): string[] {
-    const paths: string[] = []
-    this.collectFiles(tree, paths)
-    return paths
-  }
-
-  /**
-   * Recursively collects file paths from a directory tree node.
-   */
-  private collectFiles(node: import('../vault/index.js').DirectoryTree, paths: string[]): void {
-    if (node.type === 'file') {
-      // Only add if the path is non-empty (root node has empty path)
-      if (node.path) {
-        paths.push(node.path)
-      }
-      return
-    }
-
-    if (node.children) {
-      for (const child of node.children) {
-        this.collectFiles(child, paths)
-      }
+/** Converts an operator of the legacy parser (regex mode) into a tree node. */
+function operatorToNode(op: ParsedOperator): QueryNode {
+  let node: QueryNode
+  if (isTextOperator(op.type)) {
+    const terms: QueryNode[] = (op.terms ?? []).map((t) => ({ kind: 'text', value: t, phrase: true }))
+    node = { kind: 'scope', op: op.type, child: terms.length === 1 ? terms[0]! : { kind: 'and', children: terms } }
+  } else {
+    node = {
+      kind: 'file',
+      op: op.type as FileNode['op'],
+      value: op.type === 'tag' ? op.value.replace(/^#/, '') : op.value,
+      ...(op.propertyKey !== undefined ? { propertyKey: op.propertyKey } : {}),
+      ...(op.propertyValue !== undefined ? { propertyValue: op.propertyValue } : {}),
     }
   }
+  return op.negated ? { kind: 'not', child: node } : node
+}
 
-  /**
-   * Resolves operator filters against the vault's link-index and file list.
-   * Returns the filtered set of candidate file paths.
-   */
-  private async resolveOperatorFilters(
-    vaultId: string,
-    operators: ParsedOperator[],
-    allFiles: string[],
-  ): Promise<string[]> {
-    const linkIndex = await this.linkIndexResolver?.(vaultId)
-
-    // Separate inclusion and exclusion operators
-    const inclusions = operators.filter((op) => !op.negated)
-    const exclusions = operators.filter((op) => op.negated)
-
-    // Inclusion phase: intersect results of all positive operators
-    let candidates: Set<string> | null = null
-
-    for (const op of inclusions) {
-      const matchSet = this.resolveOperatorToFileSet(op, allFiles, linkIndex)
-
-      if (candidates === null) {
-        candidates = matchSet
-      } else {
-        // AND: intersect
-        for (const fp of candidates) {
-          if (!matchSet.has(fp)) {
-            candidates.delete(fp)
-          }
-        }
-      }
-
-      if (candidates.size === 0) return []
-    }
-
-    // If no inclusion operators, start with all files
-    if (candidates === null) {
-      candidates = new Set(allFiles)
-    }
-
-    // Exclusion phase: subtract from candidates
-    for (const op of exclusions) {
-      const excludeSet = this.resolveOperatorToFileSet(op, allFiles, linkIndex)
-      for (const fp of excludeSet) {
-        candidates.delete(fp)
-      }
-    }
-
-    return Array.from(candidates)
+/**
+ * Keeps hit lines in line order until the match budget is spent.
+ * @returns the lines kept and the number of matches they hold
+ */
+function takeHits(hits: LineHits, lines: string[], budget: number): { rawHits: RawHit[]; matches: number } {
+  const rawHits: RawHit[] = []
+  let matches = 0
+  for (const lineIndex of [...hits.keys()].sort((a, b) => a - b)) {
+    if (matches >= budget) break
+    const line = lines[lineIndex] ?? ''
+    const ranges = [...hits.get(lineIndex)!].sort((a, b) => a.start - b.start)
+    const first = ranges[0]!
+    const text = line.slice(first.start, first.end)
+    rawHits.push({
+      lineIndex,
+      matchText: text.length > MAX_MATCH_TEXT_LENGTH ? text.slice(0, MAX_MATCH_TEXT_LENGTH) : text,
+      matchLine: line,
+      ranges,
+    })
+    matches += ranges.length
   }
+  return { rawHits, matches }
+}
 
-  /**
-   * Resolves a single operator to a set of matching file paths.
-   */
-  private resolveOperatorToFileSet(
-    op: ParsedOperator,
-    allFiles: string[],
-    linkIndex: ILinkIndex | undefined,
-  ): Set<string> {
-    switch (op.type) {
-      case 'path': {
-        const result = new Set<string>()
-        for (const fp of allFiles) {
-          if (globMatch(fp, op.value)) {
-            result.add(fp)
-          }
-        }
-        return result
-      }
-
-      case 'file': {
-        const pattern = foldQuery(op.value)
-        const result = new Set<string>()
-        for (const fp of allFiles) {
-          const fileName = foldForSearch(this.getFileName(fp)).text
-          if (fileName.includes(pattern)) {
-            result.add(fp)
-          }
-        }
-        return result
-      }
-
-      case 'tag': {
-        if (!linkIndex) return new Set(allFiles)
-        // Use getFilesByTag if available, otherwise fall back to property-based lookup
-        const tagName = op.value.toLowerCase()
-        const result = new Set<string>()
-        // LinkIndexService doesn't expose getFilesByTag directly, but we can scan fileTags
-        // through the graph or property methods. Actually, tags are in the graph — let's
-        // use getGraph with includeTags and filter. But that's expensive.
-        // Better approach: iterate all files and check if they have the tag via the graph data.
-        // Actually the simplest: use the graph's tag data which is already indexed.
-        const graphData = linkIndex.getGraph({ includeTags: true })
-        const tagNodeId = `tag:${tagName}`
-        for (const edge of graphData.edges) {
-          if (edge.type === 'tag' && edge.target === tagNodeId) {
-            // source is the file node id (which is the normalized path)
-            result.add(edge.source)
-          }
-        }
-        return result
-      }
-
-      case 'property': {
-        if (!linkIndex) return new Set(allFiles)
-        const key = op.propertyKey ?? op.value
-        const value = op.propertyValue
-        const files = linkIndex.getFilesByProperty(key, value)
-        return new Set(files)
-      }
-
-      default:
-        return new Set(allFiles)
-    }
+/** Groups hits whose context would overlap (distance < 2*contextLines+1). */
+function groupNearbyHits(rawHits: RawHit[], contextLines: number): RawHit[][] {
+  if (rawHits.length === 0) return []
+  const mergeDistance = 2 * contextLines + 1
+  const blocks: RawHit[][] = []
+  let current = [rawHits[0]!]
+  for (let i = 1; i < rawHits.length; i++) {
+    const hit = rawHits[i]!
+    if (hit.lineIndex - current[current.length - 1]!.lineIndex < mergeDistance) current.push(hit)
+    else { blocks.push(current); current = [hit] }
   }
+  blocks.push(current)
+  return blocks
+}
 
-  /**
-   * Builds a file-listing response when there's no free-text query (operator-only mode).
-   * Returns files matching the operators with empty match details.
-   */
-  private buildFileListingResponse(files: string[], startTime: number): SearchResponse {
-    const results: SearchFileResult[] = files.map((filePath) => ({
-      filePath,
-      fileName: this.getFileName(filePath),
-      hits: [],
-      hitCount: 0,
-    }))
-
-    return {
-      results,
-      totalHits: 0,
-      filesSearched: files.length,
-      truncated: false,
-      skippedFiles: [],
-      durationMs: Date.now() - startTime,
-    }
+/** All files of a directory tree, with their timestamps. */
+function collectFiles(node: DirectoryTree, out: FileEntry[] = []): FileEntry[] {
+  if (node.type === 'file') {
+    if (node.path) out.push({ path: node.path, mtime: node.mtime, ctime: node.ctime })
+    return out
   }
+  for (const child of node.children ?? []) collectFiles(child, out)
+  return out
+}
 
-  /**
-   * Gets the file name (last segment) from a relative path.
-   */
-  private getFileName(filePath: string): string {
-    const parts = filePath.split('/')
-    return parts[parts.length - 1] ?? filePath
+/** `path:` — a regex, a glob (`*`, `?`), or else a case- and accent-insensitive substring (as in Obsidian). */
+function matchPath(node: FileNode, path: string, regex: RegExp | undefined): boolean {
+  if (regex) return regex.test(path)
+  if (/[*?]/.test(node.value)) return globMatch(path, node.value)
+  return foldForSearch(path).text.includes(foldQuery(node.value))
+}
+
+/** Files of a tag (nested tags included: `tag:#a` finds `#a/b`) or a property, from the link index. */
+function resolveIndexSet(node: FileNode, linkIndex: ILinkIndex): Set<string> {
+  if (node.op === 'property') {
+    return new Set(linkIndex.getFilesByProperty(node.propertyKey ?? node.value, node.propertyValue))
   }
+  const tagId = `tag:${node.value.toLowerCase()}`
+  const result = new Set<string>()
+  for (const edge of linkIndex.getGraph({ includeTags: true }).edges) {
+    if (edge.type === 'tag' && (edge.target === tagId || edge.target.startsWith(`${tagId}/`))) result.add(edge.source)
+  }
+  return result
+}
+
+/** The file name (last segment) of a relative path. */
+function getFileName(filePath: string): string {
+  const parts = filePath.split('/')
+  return parts[parts.length - 1] ?? filePath
 }

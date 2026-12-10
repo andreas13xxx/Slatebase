@@ -71,4 +71,38 @@ describe('highlightSearchQuery', () => {
     const result = highlightSearchQuery('http://example.com')
     expect(result).toEqual([{ text: 'http://example.com', type: 'freetext' }])
   })
+
+  it('highlights OR, parentheses and a negated group', () => {
+    expect(highlightSearchQuery('a OR -(b c)')).toEqual([
+      { text: 'a ', type: 'freetext' },
+      { text: 'OR', type: 'operator-keyword' },
+      { text: ' ', type: 'freetext' },
+      { text: '-', type: 'operator-negation' },
+      { text: '(', type: 'operator-keyword' },
+      { text: 'b c', type: 'freetext' },
+      { text: ')', type: 'operator-keyword' },
+    ])
+  })
+
+  it('leaves OR inside a word and lowercase or alone', () => {
+    expect(highlightSearchQuery('ORDER or x')).toEqual([{ text: 'ORDER or x', type: 'freetext' }])
+  })
+
+  it('highlights /regex/, [key:value] and text operators', () => {
+    expect(highlightSearchQuery('/\\d+/ [status:done] line:(a b)')).toEqual([
+      { text: '/\\d+/', type: 'operator-value' },
+      { text: ' ', type: 'freetext' },
+      { text: '[status:done]', type: 'operator-value' },
+      { text: ' ', type: 'freetext' },
+      { text: 'line:', type: 'operator-keyword' },
+      { text: '(', type: 'operator-keyword' },
+      { text: 'a b', type: 'freetext' },
+      { text: ')', type: 'operator-keyword' },
+    ])
+  })
+
+  it('covers every character of the query exactly once', () => {
+    const q = 'meeting (work OR "a b") -tag:#x [[Link]] path:/^P/ file:(a OR b)'
+    expect(highlightSearchQuery(q).map((s) => s.text).join('')).toBe(q)
+  })
 })

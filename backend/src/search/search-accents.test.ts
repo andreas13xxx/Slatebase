@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { SearchService } from './search-service.js'
-import { parseSearchQuery } from './query-parser.js'
-import { matchTextOperators } from './scoped-match.js'
+import { parseQueryExpression } from './query-expression.js'
+import { evaluateContent } from './query-evaluator.js'
 import type { IVaultService, IVaultAccessControl } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { DirectoryTree, FileContent } from '../vault/index.js'
@@ -77,16 +77,18 @@ describe('SearchService plain-text search — accent-insensitive', () => {
 
 describe('scoped text operators — accent-insensitive', () => {
   const doc = ['# Küche', 'Crème Brûlée backen', 'nichts'].join('\n')
+  const lines = doc.split('\n')
   const run = (q: string, caseSensitive = false) =>
-    matchTextOperators(doc, parseSearchQuery(q).operators, caseSensitive)
+    evaluateContent(parseQueryExpression(q), { path: 'k.md', name: 'k.md', matchesFileNode: () => true }, lines, caseSensitive)
 
-  it('finds accented lines and slices the original match text', () => {
-    const hits = run('line:(creme)')
-    expect(hits?.map((h) => h.lineIndex)).toEqual([1])
-    expect(hits?.[0]?.matchText).toBe('Crème')
+  it('finds accented lines and maps the range onto the original text', () => {
+    const r = run('line:(creme)')
+    expect([...r.hits.keys()]).toEqual([1])
+    const range = r.hits.get(1)![0]!
+    expect(lines[1]!.slice(range.start, range.end)).toBe('Crème')
   })
 
   it('is exact with match-case', () => {
-    expect(run('match-case:(creme)', true)).toBeNull()
+    expect(run('match-case:(creme)', true).ok).toBe(false)
   })
 })

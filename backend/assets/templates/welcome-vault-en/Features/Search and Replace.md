@@ -19,7 +19,7 @@ Slatebase offers powerful search capabilities — from simple full-text search t
 | `Ctrl+Shift+F` | Opens the search panel |
 | Command Palette | Search for "Search" |
 
-The search panel replaces the file explorer on the left when open.
+Search lives in the left sidebar, right next to the file explorer, as in Obsidian. You can drag its tab to the right sidebar, too.
 
 ---
 
@@ -27,9 +27,37 @@ The search panel replaces the file explorer on the left when open.
 
 Type your query and results appear in real-time:
 
-- Results show the file name, line number, and matching text
-- Context lines above and below the match are displayed
+- Results show the file name, line number, and matching text, with every match highlighted
 - Click a result to jump directly to that location
+- Accents do not matter: `cafe` finds "Café", `strasse` finds "Straße"
+
+### Several Terms, OR and Parentheses
+
+Search understands the same logic as Obsidian:
+
+| Query | Finds |
+|-------|-------|
+| `meeting work` | Files containing **both** words, anywhere |
+| `"star wars"` | Exactly this phrase |
+| `meeting OR meetup` | Files with either word |
+| `meeting (work OR club)` | "meeting" plus "work" or "club" |
+| `meeting -cancelled` | "meeting", but not "cancelled" |
+| `-draft` | Every file **without** "draft" |
+| `/\d{4}-\d{2}-\d{2}/` | A regular expression between slashes |
+
+`OR` must be uppercase. A space binds tighter than `OR`: `a b OR c` means `(a b) OR c`.
+
+### Adjusting the Results
+
+A toolbar below the search field holds these tools:
+
+| Tool | Effect |
+|------|--------|
+| Sort order | By file name, modified time or created time, each ascending or descending |
+| Collapse results | Shows only the file names; a click opens one file again |
+| Show more context | Shows the lines before and after each match |
+| Explain search terms | Explains in words how search reads your query |
+| Copy search results | Copies the files as a list of wikilinks, e.g. `- [[Projects/Plan]]` |
 
 ---
 
@@ -40,6 +68,7 @@ Type your query and results appear in real-time:
 | Case sensitive | Match exact capitalization |
 | Regex | Enable regular expression patterns |
 | Multi-vault | Search across all your vaults simultaneously |
+| Regex toggle | Reads the whole free text as one regular expression (`/…/` works without it) |
 
 ---
 
@@ -60,32 +89,36 @@ For more regex details, see [[Advanced/Regex Search|Regex Search]].
 
 ## Search Operators
 
-Beyond plain text, you can use structured **operators** to narrow your search. Operators are written directly into the search field and act as pre-filters before full-text matching.
+Beyond plain text, you can use structured **operators** to narrow your search. Operators are written directly into the search field. Files that already fail on path, name, tag or property are never read.
 
 ### Available Operators
 
 | Operator | Example | Description |
 |----------|---------|-------------|
-| `path:<pattern>` | `path:Projects/**` | Only files in the path |
-| `file:<name>` | `file:meeting` | Only files with matching name |
-| `tag:<tag>` | `tag:todo` | Only files with the tag |
+| `path:<text>` | `path:projects` | Path contains the text |
+| `path:<pattern>` | `path:Projects/**` | Path matches the pattern (`*`, `**`, `?`) |
+| `path:/<regex>/` | `path:/^Daily/` | Path matches the regular expression |
+| `file:<name>` | `file:meeting` | File name contains the text |
+| `file:( … )` | `file:(daily OR weekly)` | Sub-query on the file name |
+| `tag:<tag>` | `tag:todo` | Files with the tag, nested ones included (`#todo/today`) |
 | `property:<key>` | `property:status` | Only files with the property |
 | `property:<key>=<value>` | `property:status=active` | Property with specific value |
 | `-path:<pattern>` | `-path:Archive/**` | Exclude path |
 | `-tag:<tag>` | `-tag:done` | Exclude tag |
 | `-property:<key>` | `-property:draft` | Exclude property |
+| `[<key>]` | `[status]` | Short form of `property:<key>` |
 | `[<key>:<value>]` | `[status:active]` | Short form of `property:<key>=<value>` |
-| `line:(<a> <b>)` | `line:(flour eggs)` | All terms on the same line |
-| `section:(<a> <b>)` | `section:(flour eggs)` | All terms below the same heading |
-| `block:(<a> <b>)` | `block:(flour eggs)` | All terms in the same paragraph |
-| `content:(<a> <b>)` | `content:(flour eggs)` | All terms anywhere in the file |
+| `line:( … )` | `line:(flour eggs)` | The sub-query matches on one line |
+| `section:( … )` | `section:(flour eggs)` | … below the same heading |
+| `block:( … )` | `block:(flour eggs)` | … in the same paragraph |
+| `content:( … )` | `content:(flour eggs)` | … anywhere in the file content |
 | `task:<text>` | `task:shopping` | Text in a task (`- [ ]` or `- [x]`) |
 | `task-todo:<text>` | `task-todo:shopping` | Text in an open task |
 | `task-done:<text>` | `task-done:shopping` | Text in a completed task |
 | `match-case:<text>` | `match-case:API` | Match this term case-sensitively |
 | `ignore-case:<text>` | `ignore-case:api` | Match this term case-insensitively |
 
-A leading `-` excludes files for the text operators too, for example `-content:draft`. Put several terms in parentheses; quote a term with spaces: `line:("whole wheat" flour)`.
+A leading `-` excludes files for the text operators too, for example `-content:draft`. The parentheses hold a whole sub-query, with OR and phrases: `line:("whole wheat" (eggs OR milk))`.
 
 ### Embedding Search Results in a Note
 
@@ -101,13 +134,13 @@ The results update when the vault changes. Click a file name to open the note.
 
 ### Combining Operators
 
-Operators can be freely combined — they are AND-combined:
+Operators can be freely combined: with spaces (AND), `OR` and parentheses.
 
 ```
 tag:project path:Work/** meeting
 ```
 
-Finds files that have tag `#project` AND are in the `Work/` folder AND contain "meeting".
+Finds files that have tag `#project` AND are in the `Work/` folder AND contain "meeting". With `tag:project (meeting OR call)` either word is enough.
 
 ### Values with Spaces
 
@@ -139,13 +172,15 @@ tag:meeting -tag:archived
 
 1. Enter your search term
 2. Enter the replacement text
-3. Click **Replace** next to individual results
+3. Click **Replace** next to a file
 
 ### Batch Replace
 
 1. Enter search and replacement
-2. Click **Replace All** to replace in all matching files
+2. Click **Replace All** to replace in all files the search found in this vault
 3. A confirmation shows how many replacements were made
+
+The search term is what gets replaced: one word, a quoted phrase, or several plain words as one phrase. Operators such as `path:` or `tag:` only narrow the files. A query with `OR`, an exclusion (`-`) or a `/regex/` cannot be replaced; use the regex toggle for that.
 
 > [!warning] Batch Replace
 > Replace All modifies multiple files at once. Changes are saved immediately. Use with care — check the preview before confirming.
@@ -160,7 +195,7 @@ When enabled, the search spans all vaults you have access to. Results are groupe
 
 ## Context Lines
 
-Search results show surrounding context (lines before and after the match) to help you identify the right result without opening the file.
+Turn on **Show more context** to see the lines before and after each match, so you can identify the right result without opening the file.
 
 ---
 
@@ -185,6 +220,7 @@ Find all unchecked tasks across your vault:
 > 2. Search for the word "exercise" — how many results appear?
 > 3. Try a regex search: `\[\[Features/.*\]\]` (finds all feature links)
 > 4. Try replacing "example" with "sample" in a test file
+> 5. Search for `exercise OR task` and turn on "Explain search terms"
 
 ---
 
