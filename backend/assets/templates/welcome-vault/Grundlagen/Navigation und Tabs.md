@@ -142,6 +142,16 @@ So hast du alle relevanten Informationen griffbereit, ohne ständig hin- und her
 
 ---
 
+## Notiz als Markdown kopieren
+
+**Als Markdown kopieren** legt die komplette Notiz einschließlich der Properties (Frontmatter) in die Zwischenablage. Du findest die Funktion im Tab-Kontextmenü, im „…“-Menü neben der Breadcrumb-Leiste und in der Befehlspalette (**Copy as Markdown**). Hat der Tab ungespeicherte Änderungen, kopiert Slatebase den aktuellen Editorinhalt. Schlägt das Kopieren fehl, nennt die Meldung den Grund (zum Beispiel: Der Browser gibt die Zwischenablage nur über HTTPS oder localhost frei).
+
+## Hinweise
+
+Hinweise (Toasts unten rechts) erscheinen nacheinander in der Reihenfolge ihres Eintreffens. Hinter dem aktuellen Hinweis sind die Kanten von bis zu zwei weiteren zu sehen. Die Anzeigedauer läuft erst, wenn ein Hinweis vorne steht. Dauerhafte Hinweise (zum Beispiel „Indexierung läuft“) lassen andere zuerst erscheinen.
+
+---
+
 ## Verwandte Seiten
 
 - [[Grundlagen/Datei-Explorer|Datei-Explorer]] — Nächster Guide

@@ -103,6 +103,18 @@ Bei Ordnern stehen zusätzlich zur Verfügung:
 
 ---
 
+## Suchfilter
+
+Über das **Filter-Symbol** oben im Explorer (oder den Eintrag **Suchfilter anzeigen** im Kontextmenü eines Ordners) blendest du ein Eingabefeld über der Dateiliste ein. Es filtert die sichtbaren Datei- und Ordnernamen, ohne auf Groß-/Kleinschreibung und Akzente zu achten („ubersicht“ findet „Übersicht“).
+
+- Ordner mit einem Treffer darunter bleiben sichtbar und sind aufgeklappt.
+- Passt der Name eines Ordners selbst, bleibt sein gesamter Inhalt sichtbar.
+- **Escape** (oder das ×) leert den Filter; ein leerer Filter zeigt wieder alles.
+- Der Filter wirkt auf alle geöffneten Vaults, deren Dateibaum geladen ist.
+- Ob das Feld sichtbar ist, merkt sich Slatebase pro Benutzer und Vault. Der eingegebene Text wird nicht gespeichert.
+
+---
+
 ## Favoriten
 
 Markiere häufig genutzte Dateien als Favorit:

@@ -1,5 +1,5 @@
 import { useContext, useRef, useState, type ReactNode } from 'react'
-import { TextCursor, MoreHorizontal, Columns2, Rows2, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, X, PanelTopClose, Layers } from 'lucide-react'
+import { TextCursor, MoreHorizontal, Columns2, Rows2, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, X, PanelTopClose, Layers, ClipboardCopy } from 'lucide-react'
 import { useTranslation } from '../i18n'
 import { usePaneTree } from '../state/paneTreeContext'
 import { AppContext } from '../state'
@@ -7,6 +7,7 @@ import { findPane, getActivePaneTabState, listPanes, type PaneNode } from '../st
 import { splitActivePane, focusPaneInDirection } from './panes/pane-commands'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { NavigationControls } from './NavigationControls'
+import { copyNoteAsMarkdown, isMarkdownNotePath } from '../utils/copyNoteAsMarkdown'
 
 const ICON_SIZE = 14
 
@@ -71,6 +72,8 @@ export function EditorHeaderRow({ children, showPaneMenu = true, paneId }: Edito
     const canCloseOthers = multi && !others.some(hasUnsavedTabs)
     const icon = (Icon: typeof X) => <Icon size={ICON_SIZE} />
     return [
+      { id: 'copy-markdown', label: t('copyMarkdown.menuLabel'), icon: icon(ClipboardCopy), disabled: !editorTab || !isMarkdownNotePath(editorTab.filePath), run: () => { void copyNoteAsMarkdown(editorTab) } },
+      { id: 'sep-copy', label: '', separator: true },
       { id: 'split-right', label: t('splitPanes.splitRight'), icon: icon(Columns2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'horizontal') },
       { id: 'split-down', label: t('splitPanes.splitDown'), icon: icon(Rows2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'vertical') },
       { id: 'stacked-tabs', label: t('splitPanes.stackedTabs'), icon: icon(Layers), checked: findPane(paneTree, editorPaneId)?.stacked === true, disabled: !activeTabId, run: () => paneTreeDispatch({ type: 'TOGGLE_PANE_STACKED', payload: { paneId: editorPaneId } }) },

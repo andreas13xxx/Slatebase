@@ -127,6 +127,7 @@ function sanitizeVaultSettings(raw: unknown): UserVaultSettings {
       ? parsed['activityRange']
       : DEFAULT_VAULT_SETTINGS.activityRange,
     webEmbedEnabled: bool('webEmbedEnabled', DEFAULT_VAULT_SETTINGS.webEmbedEnabled),
+    explorerSearchFilter: bool('explorerSearchFilter', DEFAULT_VAULT_SETTINGS.explorerSearchFilter),
     companion: sanitizeCompanion(parsed['companion']),
   }
 }

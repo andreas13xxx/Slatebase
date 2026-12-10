@@ -52,6 +52,7 @@ import { parseCanvas } from '../../canvas'
 import { canvasToMarkdown } from '../../canvas/canvasToMarkdown'
 import { zoomIn, zoomOut, resetZoom } from '../../state/zoomStore'
 import { increaseFontSize, decreaseFontSize } from '../../state/fontSizeCommands'
+import { copyNoteAsMarkdown } from '../../utils/copyNoteAsMarkdown'
 import { extractErrorMessage } from '../../utils/error'
 import { defaultHotkeysFor } from './core-default-hotkeys'
 import { findHeadingSectionAtCursor, sanitizeFileNameFromHeading, extractRangeToNewFile } from '../../state/noteComposer'
@@ -795,6 +796,7 @@ function buildSpecs(): CoreAppCommandSpec[] {
     { id: 'workspace:open-in-new-window', name: 'Open current tab in new window', run: openActiveTabInNewWindow },
     { id: 'workspace:toggle-stacked-tabs', name: 'Toggle stacked tabs', run: (h) => h.onToggleStackedTabs() },
     { id: 'workspace:copy-url', name: 'Copy Obsidian URL for current file', run: copyActiveLink },
+    { id: 'slatebase:copy-as-markdown', name: 'Copy as Markdown', run: (h) => copyNoteAsMarkdown(getActiveTab(h)) },
     { id: 'workspace:export-pdf', name: 'Export to PDF...', run: exportActiveFileToPdf },
 
     // ── file-explorer:* ──

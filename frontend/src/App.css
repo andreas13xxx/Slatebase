@@ -986,6 +986,55 @@
   cursor: not-allowed;
 }
 
+.file-explorer-action-btn[aria-pressed='true'] {
+  background: var(--sidebar-hover);
+  color: var(--accent);
+}
+
+/* Name filter above the file list (Obsidian 1.16 "Show search filter") */
+.file-explorer-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.file-explorer-filter__input {
+  width: 100%;
+  padding: 4px 24px 4px 8px;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-sm);
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  font-size: 12px;
+  outline: none;
+}
+
+.file-explorer-filter__input:focus-visible {
+  border-color: var(--accent);
+}
+
+.file-explorer-filter__clear {
+  position: absolute;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-subtle);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.file-explorer-filter__clear:hover {
+  background: var(--sidebar-hover);
+  color: var(--text-primary);
+}
+
 .file-explorer-toolbar {
   display: flex;
   gap: 4px;

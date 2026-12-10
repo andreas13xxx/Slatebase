@@ -9,13 +9,14 @@
  */
 import { createElement } from 'react'
 import { translateNow } from '../i18n'
-import { X, CopyX, PanelRightClose, FolderOpen, Link, Pencil, Trash2, Pin, PinOff, ArrowLeft, ArrowRight, PanelRight } from 'lucide-react'
+import { X, CopyX, ClipboardCopy, PanelRightClose, FolderOpen, Link, Pencil, Trash2, Pin, PinOff, ArrowLeft, ArrowRight, PanelRight } from 'lucide-react'
 import type { ContextMenuItem } from './ContextMenu'
 import type { TabEntry } from '../state/tabState'
 import type { TabAction } from '../state/tabState'
 import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
+import { copyNoteAsMarkdown, isMarkdownNotePath } from '../utils/copyNoteAsMarkdown'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
 
 const VIEW_PATH_PREFIX = '__view::'
@@ -92,6 +93,9 @@ export function buildTabContextMenuItems(
     { id: 'sep-file-ops', label: '', separator: true },
     { id: 'reveal', label: translateNow('commonUi.c_tm_reveal'), icon: createElement(FolderOpen, { size: ICON_SIZE }), run: () => revealInExplorer(tab.filePath) },
     { id: 'copy-link', label: translateNow('commonUi.c_tm_copyLink'), icon: createElement(Link, { size: ICON_SIZE }), run: () => { void copyLinkWithFeedback(tab.vaultId, tab.filePath) } },
+    ...(isMarkdownNotePath(tab.filePath)
+      ? [{ id: 'copy-markdown', label: translateNow('copyMarkdown.menuLabel'), icon: createElement(ClipboardCopy, { size: ICON_SIZE }), run: () => { void copyNoteAsMarkdown(tab) } }]
+      : []),
     { id: 'rename', label: translateNow('commonUi.c_tm_rename'), icon: createElement(Pencil, { size: ICON_SIZE }), run: () => renameInExplorer(tab.filePath) },
     { id: 'delete', label: translateNow('commonUi.c_tm_delete'), icon: createElement(Trash2, { size: ICON_SIZE }), run: () => deleteInExplorer(tab.filePath) },
   )

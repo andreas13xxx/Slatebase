@@ -5,7 +5,7 @@ import { useTranslation, translateNow } from '../i18n'
 import { openTab } from '../state/tabActions'
 import type { DirectoryTree, VaultInfo } from '../types'
 import { extractErrorMessage } from '../utils/error'
-import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table } from 'lucide-react'
+import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table, ListFilter } from 'lucide-react'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
@@ -27,6 +27,9 @@ import { getState as getWorkspaceState, updateExpandedState } from '../state/wor
 import { consumePendingReveal } from '../state/revealFileBridge'
 import { consumePendingRename, consumePendingDelete, consumePendingMove } from '../state/fileOpBridge'
 import { TreeNode } from './file-explorer'
+import { ExplorerFilterInput } from './file-explorer/ExplorerFilterInput'
+import { filterExplorerChildren, isExplorerFilterActive } from './file-explorer/explorer-name-filter'
+import { useExplorerSearchFilter } from '../hooks/useExplorerSearchFilter'
 import type { DragState, ExternalDropState, ContextMenuState, InlineInputState } from './file-explorer'
 import { buildTFileFromPath, buildTFolderFromPath } from '../plugins/compat/plugin-event-bridge'
 import type { TFile, TFolder } from '../plugins/compat/types'
@@ -82,6 +85,18 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const createFileTriggerRef = useRef<(() => void) | null>(null)
   const createFolderTriggerRef = useRef<(() => void) | null>(null)
   const [sortMenuAnchor, setSortMenuAnchor] = useState<{ x: number; y: number } | null>(null)
+  // "Show search filter" (Obsidian 1.16): visibility is a per-user+vault setting, the typed text is not kept.
+  const { visible: filterVisible, setVisible: setFilterVisible } = useExplorerSearchFilter()
+  const [filterQuery, setFilterQuery] = useState('')
+  const filterInputRef = useRef<HTMLInputElement>(null)
+  const activeFilter = filterVisible ? filterQuery : ''
+  const filterActive = isExplorerFilterActive(activeFilter)
+  const toggleFilter = useCallback(() => {
+    const next = !filterVisible
+    setFilterVisible(next)
+    if (next) requestAnimationFrame(() => filterInputRef.current?.focus())
+    else setFilterQuery('')
+  }, [filterVisible, setFilterVisible])
   const emptyAreaPointerDown = (e: React.PointerEvent<Element>): void => {
     // Text fields keep the native selection/paste menu.
     if (e.target instanceof Element && e.target.closest('.tree-node-row, input, textarea, [contenteditable="true"]')) return
@@ -1447,7 +1462,8 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
           { id: 'newCanvas', icon: <LayoutDashboard size={15} />, label: t('commonUi.c_newCanvas'), needsVault: true, action: () => { if (state.selectedVaultId) void createCanvasFile(state.selectedVaultId, '') } },
           ...(basesEnabled ? [{ id: 'newBase', icon: <Table size={15} />, label: t('commonUi.c_newBase'), needsVault: true, action: () => { if (state.selectedVaultId) void createBaseFile(state.selectedVaultId, '') } }] : []),
           { id: 'sort', icon: <ArrowUpDown size={15} />, label: t('commonUi.c_es_title'), needsVault: true, action: (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setSortMenuAnchor({ x: r.left, y: r.bottom }) } },
-        ] as Array<{ id: string; icon: React.ReactNode; label: string; needsVault: boolean; action: (e: React.MouseEvent) => void }>).map((item) => {
+          { id: 'filter', icon: <ListFilter size={15} />, label: filterVisible ? t('commonUi.c_es_filterHide') : t('commonUi.c_es_filterShow'), needsVault: false, pressed: filterVisible, action: toggleFilter },
+        ] as Array<{ id: string; icon: React.ReactNode; label: string; needsVault: boolean; pressed?: boolean; action: (e: React.MouseEvent) => void }>).map((item) => {
           const disabled = item.needsVault && (!state.selectedVaultId || selectedVaultPermission === 'read')
           return (
             <button
@@ -1457,6 +1473,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
               title={item.label}
               aria-label={item.label}
               aria-disabled={disabled || undefined}
+              aria-pressed={item.pressed}
               onClick={disabled ? undefined : item.action}
             >
               {item.icon}
@@ -1464,6 +1481,10 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
           )
         })}
       </div>
+
+      {filterVisible && (
+        <ExplorerFilterInput value={filterQuery} onChange={setFilterQuery} inputRef={filterInputRef} />
+      )}
 
       {/* Vault list as tree */}
       {state.vaults.length === 0 ? (
@@ -1489,6 +1510,12 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
               const tree = rawTree && hideUnsupportedFiles ? filterUnsupportedFiles(rawTree) : rawTree
               const isLoading = state.vaultTreesLoading.has(vault.id)
               const permission = vault.permission
+              // Search filter: only loaded trees can be filtered; folders with a match below them show open.
+              const visibleChildren = (tree?.children ?? []).filter((child: DirectoryTree) => child.name !== '.trash' && child.name !== '.versions')
+              const filtered = filterExplorerChildren(visibleChildren, activeFilter)
+              const treeExpandedPaths = filterActive
+                ? new Set([...expandedPaths, ...filtered.expandedFolders.map((path) => `${vault.id}::${path}`)])
+                : expandedPaths
 
               // Show new file/folder/canvas input at vault root level
               const showRootNewFileInput = inlineInputState.visible
@@ -1541,15 +1568,12 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
                         </div>
                       )}
                       {!isLoading && tree?.children && tree.children.length > 0 && (
-                        sortExplorerEntries(
-                          tree.children.filter((child: DirectoryTree) => child.name !== '.trash' && child.name !== '.versions'),
-                          explorerSortOrder,
-                        ).map((child) => (
+                        sortExplorerEntries(filtered.children, explorerSortOrder).map((child) => (
                           <TreeNode
                             key={child.path}
                             node={child}
                             selectedFilePath={selectedFileVaultId === vault.id ? selectedFilePath : null}
-                            expandedPaths={expandedPaths}
+                            expandedPaths={treeExpandedPaths}
                             onToggleFolder={handleToggleFolder}
                             onSelectFile={(filePath, fileName) => handleSelectFile(vault.id, filePath, fileName)}
                             dragState={dragState}
@@ -1570,6 +1594,11 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
                             isShared={publicSharesEnabled ? (path) => sharedKeys.has(`${vault.id}::${path}`) : undefined}
                           />
                         ))
+                      )}
+                      {!isLoading && filterActive && tree?.children && tree.children.length > 0 && filtered.children.length === 0 && (
+                        <div className="tree-node tree-node--empty">
+                          <span className="tree-node-empty-text" role="status">{t('commonUi.c_es_filterNoMatches')}</span>
+                        </div>
                       )}
                       {!isLoading && tree && (!tree.children || tree.children.length === 0) && (
                         <div className="tree-node tree-node--empty">
@@ -1721,6 +1750,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
               icon: <ArrowUpDown size={14} />,
               submenu: buildExplorerSortMenuItems(getExplorerSortLabels(t), explorerSortOrder, (order) => changeExplorerSortOrder(t, order)),
             },
+            { id: 'explorerFilter', label: t('commonUi.c_es_filterShow'), icon: <ListFilter size={14} />, checked: filterVisible, run: toggleFilter },
           ]
         }
 

@@ -234,6 +234,8 @@ export interface UserVaultSettings {
    * reader's browser fetch URLs an author put there. Off = render a plain link.
    */
   webEmbedEnabled: boolean
+  /** Whether the file explorer shows its name filter input above the file list (Obsidian 1.16 "Show search filter"). */
+  explorerSearchFilter: boolean
   /** Companion (virtual creature) settings for this vault; replaced as a whole on write. */
   companion: CompanionSettings
 }
@@ -281,6 +283,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   contextPanel: null,
   activityRange: null,
   webEmbedEnabled: false,
+  explorerSearchFilter: false,
   companion: DEFAULT_COMPANION_SETTINGS,
 }
 

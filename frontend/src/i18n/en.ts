@@ -1423,6 +1423,18 @@ export const en: TranslationShape = {
     copied: 'Copied',
   },
 
+  copyMarkdown: {
+    copied: 'Note copied as Markdown',
+    failed: 'Copy as Markdown failed: {reason}',
+    noNote: 'No note is open',
+    notMarkdown: 'The active tab is not a Markdown note',
+    loadFailed: 'The note could not be loaded ({error})',
+    stillLoading: 'The note is still loading',
+    noClipboard: 'The browser provides no clipboard (only available over HTTPS or localhost)',
+    refused: 'The browser denied access to the clipboard',
+    menuLabel: 'Copy as Markdown',
+  },
+
   deepLink: {
     copied: 'Link copied',
     noVault: 'No vault open',
@@ -2874,6 +2886,12 @@ export const en: TranslationShape = {
     c_es_byCreatedTime: 'Created time (new to old)',
     c_es_byCreatedTimeReverse: 'Created time (old to new)',
     c_es_failed: 'The sort order could not be saved.',
+    c_es_filterShow: 'Show search filter',
+    c_es_filterHide: 'Hide search filter',
+    c_es_filterLabel: 'Filter files by name',
+    c_es_filterPlaceholder: 'Filter by name …',
+    c_es_filterClear: 'Clear filter',
+    c_es_filterNoMatches: 'No matches',
   },
   mailView: {
     tab: 'Mail',

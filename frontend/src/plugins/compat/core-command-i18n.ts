@@ -115,6 +115,7 @@ const NAMES: Record<string, { de: string; en: string }> = {
   'workspace:open-in-new-window': { de: 'Aktuellen Tab in neuem Fenster öffnen', en: 'Open current tab in new window' },
   'workspace:toggle-stacked-tabs': { de: 'Gestapelte Tabs umschalten', en: 'Toggle stacked tabs' },
   'workspace:copy-url': { de: 'Link zur aktuellen Datei kopieren', en: 'Copy link to current file' },
+  'slatebase:copy-as-markdown': { de: 'Notiz als Markdown kopieren', en: 'Copy as Markdown' },
   'workspace:export-pdf': { de: 'Als PDF exportieren …', en: 'Export to PDF...' },
   'workspace:goto-tab-1': { de: 'Zu Tab Nr. 1 wechseln', en: 'Go to tab #1' },
   'workspace:goto-tab-2': { de: 'Zu Tab Nr. 2 wechseln', en: 'Go to tab #2' },

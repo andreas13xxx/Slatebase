@@ -848,6 +848,8 @@ export interface UserVaultSettings {
   activityRange: string | null
   /** Whether `![](url)` in a note auto-embeds the page in a sandboxed iframe (default off). */
   webEmbedEnabled: boolean
+  /** Whether the file explorer shows its name filter input (Obsidian 1.16 "Show search filter"; default off). */
+  explorerSearchFilter: boolean
   /** Companion settings of this vault; written as a whole. */
   companion: CompanionSettings
 }

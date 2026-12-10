@@ -227,7 +227,7 @@ oversight — but it means:
 | Feature | Description |
 |---------|-------------|
 | 📁 **Multi-Vault Management** | Create, delete, import, and switch between multiple vaults |
-| 🌳 **File Explorer** | Navigate your vault's directory tree with context menus, drag & drop, and an optional "follow active file" auto-reveal |
+| 🌳 **File Explorer** | Navigate your vault's directory tree with context menus, drag & drop, and an optional "follow active file" auto-reveal, and a name filter ("Show search filter", Obsidian 1.16; accent-insensitive, remembered per user and vault) |
 | 📝 **Markdown Editor** | CodeMirror 6 editor with Live Preview, auto-save, optional Vim key bindings (vault setting `vimMode`, as in Obsidian), and keyboard shortcuts — formatting via Command Palette or an Obsidian toolbar plugin. Typing `[[` suggests notes, aliases, `#` headings and `^` blocks (`[[##` for headings across the vault); `#` suggests tags, and the Properties block suggests property names and tag values |
 | ✅ **Spellchecker** | Built in, with corrections — not the browser's. Unknown words are underlined; right-click offers suggestions, "add to dictionary", and "ignore for this session". Your own words are stored in the vault and travel with Git Sync. German and English dictionaries, switchable per editor; German compounds are resolved by splitting |
 | 🎙️ **Voice Dictation** | Record in the browser and transcribe to text at the cursor via a self-hosted Whisper backend — multilingual, optional audio attachment. Off by default (`voice-transcription` toggle); the Whisper backend is operator-provided |
