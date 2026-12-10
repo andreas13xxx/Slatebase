@@ -12,7 +12,13 @@ interface SearchOperatorHelpProps {
 }
 
 const OPERATORS: { syntax: string; example: string; descriptionKey: TranslationKey }[] = [
-  { syntax: 'path:<glob>', example: 'path:Projekte/**', descriptionKey: 'search.operatorHelp.operators.path' },
+  { syntax: '<a> <b>', example: 'treffen arbeit', descriptionKey: 'search.operatorHelp.operators.and' },
+  { syntax: '<a> OR <b>', example: 'treffen OR termin', descriptionKey: 'search.operatorHelp.operators.or' },
+  { syntax: '( … )', example: 'treffen (arbeit OR verein)', descriptionKey: 'search.operatorHelp.operators.group' },
+  { syntax: '-<a>, -( … )', example: 'treffen -abgesagt', descriptionKey: 'search.operatorHelp.operators.negate' },
+  { syntax: '"<a b>"', example: '"star wars"', descriptionKey: 'search.operatorHelp.operators.phrase' },
+  { syntax: '/<regex>/', example: '/\\d{4}-\\d{2}/', descriptionKey: 'search.operatorHelp.operators.regexLiteral' },
+  { syntax: 'path:<text>', example: 'path:Projekte/**', descriptionKey: 'search.operatorHelp.operators.path' },
   { syntax: 'file:<muster>', example: 'file:notizen', descriptionKey: 'search.operatorHelp.operators.file' },
   { syntax: 'tag:<tag>', example: 'tag:projekt', descriptionKey: 'search.operatorHelp.operators.tag' },
   { syntax: 'property:<key>', example: 'property:status', descriptionKey: 'search.operatorHelp.operators.property' },
@@ -20,6 +26,7 @@ const OPERATORS: { syntax: string; example: string; descriptionKey: TranslationK
   { syntax: '-path:<glob>', example: '-path:Archiv/**', descriptionKey: 'search.operatorHelp.operators.excludePath' },
   { syntax: '-tag:<tag>', example: '-tag:erledigt', descriptionKey: 'search.operatorHelp.operators.excludeTag' },
   { syntax: '-property:<key>', example: '-property:draft', descriptionKey: 'search.operatorHelp.operators.excludeProperty' },
+  { syntax: '[<key>]', example: '[status]', descriptionKey: 'search.operatorHelp.operators.bracketKey' },
   { syntax: '[<key>:<wert>]', example: '[status:aktiv]', descriptionKey: 'search.operatorHelp.operators.bracketProperty' },
   { syntax: 'line:(<a> <b>)', example: 'line:(mehl eier)', descriptionKey: 'search.operatorHelp.operators.line' },
   { syntax: 'section:(<a> <b>)', example: 'section:(mehl eier)', descriptionKey: 'search.operatorHelp.operators.section' },
