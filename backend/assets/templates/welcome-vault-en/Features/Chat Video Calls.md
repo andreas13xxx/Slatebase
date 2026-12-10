@@ -36,8 +36,8 @@ During the call you can mute the microphone, turn the camera off and hang up.
 
 ## Known limits
 
-- An incoming call makes no sound.
 - If the other person has two tabs open, both ring.
+- The ringtone only plays once the page has had a click or key press (browser rule).
 - There are no group calls.
 - Signals older than 30 seconds are dropped.
 
