@@ -57,6 +57,7 @@ export interface MetadataCacheVault {
  * External methods to update cache state:
  * - updateFileCache(file, metadata): Updates cache for a file and emits 'changed'
  * - buildInitialCache(entries): Sets initial cache and emits 'resolved'
+ * - seedFromContents(files) + markResolved(): fills the cache from all notes at startup, then emits 'resolved' once
  * - updateTree(tree): Updates directory tree for link resolution
  */
 export class MetadataCacheShim implements IMetadataCacheShim {
@@ -65,6 +66,8 @@ export class MetadataCacheShim implements IMetadataCacheShim {
   private tree: DirectoryTree | null;
   /** Content store for on-demand metadata parsing when explicit cache is empty */
   private contentStore: Map<string, string> = new Map();
+  /** Whether `resolved` was emitted (see markResolved). */
+  private resolvedEmitted = false;
   /**
    * Forward-link targets per file as the server's link index knows them. Fills
    * `resolvedLinks` for files no plugin has read yet — otherwise a graph built
@@ -469,6 +472,42 @@ export class MetadataCacheShim implements IMetadataCacheShim {
    */
   buildInitialCache(entries: Map<string, CachedMetadata>): void {
     this.cache = new Map(entries);
+    this.resolvedEmitted = true;
+    this.events.trigger('resolved');
+  }
+
+  /**
+   * Fills the cache from the text of the vault's notes, the way Obsidian's
+   * cache is already built when plugins start. Without it, only notes some plugin
+   * has read are known, and plugins that first ask `getFileCache()` whether a
+   * file is worth reading (Tasks checks `listItems`) skip every other note.
+   *
+   * A note already read, written or given metadata in the meantime keeps its newer state.
+   * Parsing yields to the browser every `chunkSize` notes so a large vault does
+   * not freeze the page. Emits nothing; call {@link markResolved} afterwards.
+   */
+  async seedFromContents(files: ReadonlyArray<{ path: string; content: string }>, chunkSize = 200): Promise<void> {
+    let sinceYield = 0;
+    for (const { path, content } of files) {
+      if (!this.contentStore.has(path) && !this.cache.has(path)) {
+        this.contentStore.set(path, content);
+        this.cache.set(path, this.parseContentToMetadata(content));
+      }
+      if (++sinceYield >= chunkSize) {
+        sinceYield = 0;
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  }
+
+  /**
+   * Emits Obsidian's one-time `resolved` event: "the cache covers the vault".
+   * Plugins re-index on it (Tasks calls `loadVault()` on the first `resolved`).
+   * Only the first call emits.
+   */
+  markResolved(): void {
+    if (this.resolvedEmitted) return;
+    this.resolvedEmitted = true;
     this.events.trigger('resolved');
   }
 
@@ -620,6 +659,8 @@ export class MetadataCacheShim implements IMetadataCacheShim {
       'updateFileCache',
       'refreshFileCache',
       'buildInitialCache',
+      'seedFromContents',
+      'markResolved',
       'updateTree',
       'getTags',
       'getCachedFiles',

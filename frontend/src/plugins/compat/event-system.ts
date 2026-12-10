@@ -135,7 +135,9 @@ export class EventSystem implements IEventEmitter {
    * Remove a listener by its EventRef.
    * Idempotent — does not throw if already removed.
    */
-  offref(ref: EventRef): void {
+  offref(ref: EventRef | null | undefined): void {
+    // Obsidian ignores a missing ref; plugins (obsidian-git) call this on unload with refs they never got.
+    if (!ref) return;
     const list = this.listeners.get(ref.event);
     if (!list) return;
 

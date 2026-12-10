@@ -117,14 +117,14 @@ Diese Plugins wurden getestet und funktionieren in Slatebase:
 | Paste URL into Selection | Gut | URL über eine Markierung einfügen wandelt sie in einen Markdown-Link um |
 | Better Word Count | Gut | Erweiterte Statusleisten-Statistik (Sätze, Lesezeit, Seitenanzahl), mit echtem Plugin-Bundle verifiziert |
 | Style Settings | Teilweise | Theme-Einstellungen: Variablen wirken voll, Klassen-Schalter nur wo Slatebase das Element hat |
-| Maps | Gut | Fügt Bases eine Karten-Ansicht (`type: map`) hinzu — Notizen mit Geokoordinaten als Pins. Slatebase hat keine eingebaute Karte; diese Ansicht kommt nur von diesem Plugin. Demo: [[Features/Beispiel-Orte (Base)]] |
-| Base Graph | Gut | Fügt Bases eine Graph-Ansicht (`type: base-graph`) hinzu — Notizen als kräftegesteuerter Graph. Demo: [[Features/Beispiel-Aufgaben (Base)]] |
-| Bases Charts | Gut | Fügt Bases Balken-/Linien-/Streudiagramme hinzu (`type: chart-bar` usw.). Demo: [[Features/Beispiel-Aufgaben (Base)]] |
-| Bases Timeline View | Gut | Fügt Bases eine Zeitleiste (`type: timeline-view`) hinzu — Notizen mit Start-/Enddatum als Balken. Demo: [[Features/Beispiel-Projekte (Base)]] |
+| Maps | Gut | Fügt Bases eine Karten-Ansicht (`type: map`) hinzu — Notizen mit Geokoordinaten als Pins. Slatebase hat keine eingebaute Karte; diese Ansicht kommt nur von diesem Plugin. Demo: [[Fortgeschritten/Bases/Beispiel-Orte (Base)]] |
+| Base Graph | Gut | Fügt Bases eine Graph-Ansicht (`type: base-graph`) hinzu — Notizen als kräftegesteuerter Graph. Demo: [[Fortgeschritten/Bases/Beispiel-Aufgaben (Base)]] |
+| Bases Charts | Gut | Fügt Bases Balken-/Linien-/Streudiagramme hinzu (`type: chart-bar` usw.). Demo: [[Fortgeschritten/Bases/Beispiel-Aufgaben (Base)]] |
+| Bases Timeline View | Gut | Fügt Bases eine Zeitleiste (`type: timeline-view`) hinzu — Notizen mit Start-/Enddatum als Balken. Demo: [[Fortgeschritten/Bases/Beispiel-Projekte (Base)]] |
 | QuickAdd | Gut | Einstellungsseite (Choices, Packages, Templates) wird vollständig angezeigt; Choices selbst wurden nicht ausgeführt. Protokoll- und CLI-Handler gibt es in einer Web-App nicht |
 | Remotely Save | Gut | Einstellungsseite und Zustimmungsfenster funktionieren; ein Sync gegen einen echten Dienst wurde nicht geprüft |
 | Minimal Theme Settings | Gut | Farbschemata und Funktionen des Minimal-Themes; Schalter setzen ihre Klassen auf `<body>` |
-| TaskNotes | Teilweise | Aufgaben als Notizen (Status, Priorität und Termine in der Frontmatter) mit Bases-Ansichten für Aufgabenliste, Kanban, Kalender und Mini-Kalender (`type: tasknotesTaskList` usw.). Funktionen, die einen lokalen Server brauchen (HTTP-API, Kalender-Synchronisation), laufen im Browser nicht. Demo: [[Features/Beispiel-TaskNotes (Base)]] |
+| TaskNotes | Teilweise | Aufgaben als Notizen (Status, Priorität und Termine in der Frontmatter) mit Bases-Ansichten für Aufgabenliste, Kanban, Kalender und Mini-Kalender (`type: tasknotesTaskList` usw.). Funktionen, die einen lokalen Server brauchen (HTTP-API, Kalender-Synchronisation), laufen im Browser nicht. Demo: [[Fortgeschritten/Bases/Beispiel-TaskNotes (Base)]] |
 
 Siehe die einzelnen [[Fortgeschritten/Plugins/Calendar|Plugin-Guides]] für detaillierte Kompatibilitäts-Informationen.
 
