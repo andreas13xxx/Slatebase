@@ -38,16 +38,19 @@ const PERSIST_DEBOUNCE_MS = 500
 /**
  * Applies a persisted layout to the base state.
  * Reconstructs sections with fresh IDs while preserving view assignments and heights.
- * Migrates old layouts by adding any missing default view IDs to the first section and tabOrder.
+ * Migrates old layouts by adding any missing default view IDs to the first section and tabOrder —
+ * except views the OTHER panel's persisted layout already holds. A view lives on one side only:
+ * after a cross-panel drag (or a change of default side) re-adding it here would show it twice.
  */
-function applyPersistedLayout(
+export function applyPersistedLayout(
   baseState: PanelState,
   persisted: PersistedPanelLayout,
   defaultViewIds: PanelViewId[],
+  otherSideViewIds: ReadonlySet<string> = new Set(),
 ): PanelState {
   // Migrate: add any new default view IDs that are missing from the persisted layout
   const persistedViewIds = new Set<string>(persisted.tabOrder)
-  const missingViewIds = defaultViewIds.filter(id => !persistedViewIds.has(id))
+  const missingViewIds = defaultViewIds.filter(id => !persistedViewIds.has(id) && !otherSideViewIds.has(id))
 
   const migratedTabOrder = [...persisted.tabOrder, ...missingViewIds]
 
@@ -88,7 +91,8 @@ function usePanelState(panel: PanelSide, defaultViewIds: PanelViewId[]): PanelCo
       if (!initialUserId) return baseState
       const persisted = loadPanelLayout(panel)
       if (!persisted) return baseState
-      return applyPersistedLayout(baseState, persisted, defaultViewIds)
+      const otherSide = loadPanelLayout(panel === 'sidebar' ? 'context' : 'sidebar')
+      return applyPersistedLayout(baseState, persisted, defaultViewIds, new Set(otherSide?.tabOrder ?? []))
     },
   )
 
@@ -133,7 +137,8 @@ function usePanelState(panel: PanelSide, defaultViewIds: PanelViewId[]): PanelCo
 
 // ─── Left panel ────────────────────────────────────────────────────────────
 
-const LEFT_DEFAULT_VIEW_IDS: PanelViewId[] = ['explorer', 'favorites', 'recent']
+/** Explorer, search, bookmarks: the order of Obsidian's left sidebar. */
+const LEFT_DEFAULT_VIEW_IDS: PanelViewId[] = ['explorer', 'search', 'favorites', 'recent']
 
 export const LeftPanelContext = createContext<PanelContextValue | null>(null)
 
@@ -153,7 +158,7 @@ export function useLeftPanelContext(): PanelContextValue {
 
 // ─── Right panel ───────────────────────────────────────────────────────────
 
-const RIGHT_DEFAULT_VIEW_IDS: PanelViewId[] = ['outline', 'links', 'tags', 'properties', 'footnotes', 'search', 'base']
+const RIGHT_DEFAULT_VIEW_IDS: PanelViewId[] = ['outline', 'links', 'tags', 'properties', 'footnotes', 'base']
 
 export const RightPanelContext = createContext<PanelContextValue | null>(null)
 

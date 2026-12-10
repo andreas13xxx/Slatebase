@@ -214,8 +214,8 @@ function ensureSidebarVisible(h: CoreAppCommandHandlers): void {
 /**
  * Activates a built-in view wherever it currently lives — left or right —
  * since any of these can now be dragged to the other panel. Checks the right
- * panel first (where outline/links/tags/properties/search start by default),
- * falling back to the left (explorer/favorites/recent's default side).
+ * panel first (where outline/links/tags/properties start by default),
+ * falling back to the left (explorer/search/favorites/recent's default side).
  */
 function setPanelView(h: CoreAppCommandHandlers, viewId: PanelViewId): void {
   const rightSection = h.rightPanelSections.find((s) => s.viewIds.includes(viewId))
