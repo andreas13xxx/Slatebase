@@ -1348,6 +1348,7 @@ export const de = {
     install: 'Installieren',
     update: 'Aktualisieren',
     installed: 'Installiert',
+    active: 'Aktiv',
     updateAvailable: 'Update verfügbar',
     desktopOnly: 'Nur Desktop',
     releaseNotes: 'Release Notes',

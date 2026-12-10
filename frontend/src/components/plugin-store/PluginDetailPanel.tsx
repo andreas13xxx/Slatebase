@@ -130,9 +130,15 @@ export function PluginDetailPanel({
             </Button>
           )}
           {plugin.isInstalled && !plugin.hasUpdate && (
-            <span className="plugin-store-card__badge plugin-store-card__badge--installed">
-              {t('pluginStore.installed')}
-            </span>
+            plugin.isInactive === true ? (
+              <span className="plugin-store-card__badge plugin-store-card__badge--installed">
+                {t('pluginStore.installed')}
+              </span>
+            ) : (
+              <span className="plugin-store-card__badge plugin-store-card__badge--active">
+                {t('pluginStore.active')}
+              </span>
+            )
           )}
           <a
             className="plugin-store-card__release-link"

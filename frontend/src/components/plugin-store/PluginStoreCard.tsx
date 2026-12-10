@@ -80,10 +80,17 @@ export function PluginStoreCard({ plugin, onInstall, onUpdate, onClick, onEnable
       <div className="plugin-store-card__footer">
         <div className="plugin-store-card__badges">
           {plugin.isInstalled && !plugin.hasUpdate && (
-            <span className="plugin-store-card__badge plugin-store-card__badge--installed">
-              <Check size={14} aria-hidden="true" />
-              {t('pluginStore.installed')}
-            </span>
+            plugin.isInactive === true ? (
+              <span className="plugin-store-card__badge plugin-store-card__badge--installed">
+                <Check size={14} aria-hidden="true" />
+                {t('pluginStore.installed')}
+              </span>
+            ) : (
+              <span className="plugin-store-card__badge plugin-store-card__badge--active">
+                <Check size={14} aria-hidden="true" />
+                {t('pluginStore.active')}
+              </span>
+            )
           )}
           {plugin.hasUpdate && (
             <span className="plugin-store-card__badge plugin-store-card__badge--update">
