@@ -14,24 +14,8 @@ The Git plugin (obsidian-git) versions your vault with a real Git repository —
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Git plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-git`
-- A remote repository (e.g. on GitHub) with HTTPS access
-- A Personal Access Token (PAT) from your remote provider
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Git"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
+> [!note] Note
+> You need a remote repository with HTTPS access and a Personal Access Token (PAT) from the provider.
 
 ## Setup
 

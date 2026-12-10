@@ -11,23 +11,6 @@ Das Mind-Map-Plugin verwandelt die Überschriften- und Listen-Struktur einer Not
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Mind-Map-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-mind-map`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Mind Map" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Mindmap öffnen
 
 ### Über die Command Palette

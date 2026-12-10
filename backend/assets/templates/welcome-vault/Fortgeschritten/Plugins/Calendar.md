@@ -11,22 +11,8 @@ Das Calendar-Plugin zeigt einen Monatskalender in der Seitenleiste. Per Klick au
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Calendar-Plugin installiert und aktiviert
-- Daily-Notes-Verzeichnis konfiguriert (Einstellungen → Vault → Daily Notes)
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Calendar" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen (`obsidian-calendar-plugin`) und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
+> [!note] Hinweis
+> Der Daily-Notes-Ordner muss gesetzt sein (Einstellungen → Vault → Daily Notes).
 
 ## Grundfunktion
 

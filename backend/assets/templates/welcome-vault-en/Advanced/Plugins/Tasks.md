@@ -8,23 +8,6 @@ The Tasks plugin turns ordinary checkbox lines (`- [ ]`) into a searchable task 
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Tasks plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-tasks-plugin`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Tasks"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Task Syntax
 
 A Tasks task is a normal Markdown checkbox with optional emoji signifiers at the end of the line:

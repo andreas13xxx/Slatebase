@@ -11,23 +11,6 @@ Outliner (`obsidian-outliner`) upgrades Slatebase's plain bullet lists into a pr
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Outliner plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-outliner`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Outliner"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Core Features
 
 - **Move whole branches** — drag or use hotkeys to move a bullet along with all of its children in one step
@@ -43,10 +26,10 @@ Not listed, or need a specific fork/version? Download the ZIP from GitHub instea
 |---------|--------|
 | Core outlining (move, indent/outdent, zoom, fold) | Works |
 | Plugin loads and activates | Works |
-| Optional Vim `o`/`O` key override | Not functional |
+| Optional Vim `o`/`O` key override | Works when Vim mode is on |
 
 > [!info] About the Vim key override
-> Outliner has an optional setting that overrides how the `o`/`O` keys behave in Obsidian's Vim mode. It checks for `window.CodeMirrorAdapter.Vim`, which Slatebase provides only as a non-crashing stub (Slatebase has no real Vim-keymap engine behind it) — so this one optional integration silently does nothing, while the rest of the plugin runs normally.
+> Outliner has an optional setting that overrides how the `o`/`O` keys behave in Vim mode. Slatebase has a real Vim keymap in the editor (setting `vimMode`), and Outliner uses it through `window.CodeMirrorAdapter.Vim`. Without Vim mode turned on, the setting has no effect.
 
 ---
 

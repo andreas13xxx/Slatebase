@@ -13,8 +13,11 @@ Slatebase bietet eine experimentelle Kompatibilitätsschicht für Obsidian-Plugi
 
 ## Voraussetzungen
 
-- Feature-Toggle `obsidian-plugin-compat` ist aktiviert (Admin)
-- Plugin als ZIP-Datei (von GitHub oder bestehender Obsidian-Installation)
+- Feature-Toggle `obsidian-plugin-compat` ist aktiviert (Standard: an, ein Admin kann ihn ausschalten)
+- Schreibzugriff auf den Vault (Plugins gehören zum Vault)
+- Für die manuelle Installation: das Plugin als ZIP-Datei (von GitHub oder aus `.obsidian/plugins/<id>/` einer bestehenden Obsidian-Installation)
+
+Das gilt für alle Plugin-Guides unten. Die Guides nennen nur noch, was ein einzelnes Plugin zusätzlich braucht.
 
 ---
 
@@ -105,9 +108,9 @@ Diese Plugins wurden getestet und funktionieren in Slatebase:
 | Git | Gut | Commit/Push/Pull über HTTPS + PAT, kein SSH |
 | Mind Map | Gut | Überschriften/Listen als interaktive Mindmap — ⚠️ Plugin selbst vermutlich kaputt (siehe Plugin-Guide) |
 | Editing Toolbar | Gut | Fixe und schwebende Formatierungsleiste |
-| Iconize | Eingeschränkt | Icon-Picker funktioniert, Icons im Dateibaum meist nicht sichtbar |
+| Iconize | Teilweise | Icon-Picker funktioniert, Icons im Dateibaum erscheinen zusätzlich zum Slatebase-Icon |
 | Day Planner | Gut | Timeline-Ansicht + Time Tracker, mit echtem Plugin-Bundle verifiziert |
-| Outliner | Gut | Ganze Äste verschieben/einrücken/zoomen/falten, optionale Vim-Tastenüberschreibung nicht funktional |
+| Outliner | Gut | Ganze Äste verschieben/einrücken/zoomen/falten, optionale Vim-Tastenüberschreibung nur bei eingeschaltetem Vim-Modus |
 | Nested Properties | Teilweise | Verschachtelte Frontmatter-Objekte als Gruppen im Eigenschaften-Editor (Seitenleiste, Live Preview, Hover-Vorschau, Lese-Ansicht nur Anzeige); frisch angebunden, Bases-Verhalten nicht geprüft |
 | Recent Files | Gut | Sidebar-Liste zuletzt geöffneter Notizen, Anpinnen/Ausschließen möglich |
 | Importer | Eingeschränkt | Migriert Notion/Evernote/Keep/HTML/Markdown; Apple Notes braucht macOS und funktioniert hier nicht |
@@ -118,6 +121,9 @@ Diese Plugins wurden getestet und funktionieren in Slatebase:
 | Base Graph | Gut | Fügt Bases eine Graph-Ansicht (`type: base-graph`) hinzu — Notizen als kräftegesteuerter Graph. Demo: [[Fortgeschritten/Bases/Beispiel-Aufgaben (Base)]] |
 | Bases Charts | Gut | Fügt Bases Balken-/Linien-/Streudiagramme hinzu (`type: chart-bar` usw.). Demo: [[Fortgeschritten/Bases/Beispiel-Aufgaben (Base)]] |
 | Bases Timeline View | Gut | Fügt Bases eine Zeitleiste (`type: timeline-view`) hinzu — Notizen mit Start-/Enddatum als Balken. Demo: [[Fortgeschritten/Bases/Beispiel-Projekte (Base)]] |
+| QuickAdd | Gut | Einstellungsseite (Choices, Packages, Templates) wird vollständig angezeigt; Choices selbst wurden nicht ausgeführt. Protokoll- und CLI-Handler gibt es in einer Web-App nicht |
+| Remotely Save | Gut | Einstellungsseite und Zustimmungsfenster funktionieren; ein Sync gegen einen echten Dienst wurde nicht geprüft |
+| Minimal Theme Settings | Gut | Farbschemata und Funktionen des Minimal-Themes; Schalter setzen ihre Klassen auf `<body>` |
 | TaskNotes | Teilweise | Aufgaben als Notizen (Status, Priorität und Termine in der Frontmatter) mit Bases-Ansichten für Aufgabenliste, Kanban, Kalender und Mini-Kalender (`type: tasknotesTaskList` usw.). Funktionen, die einen lokalen Server brauchen (HTTP-API, Kalender-Synchronisation), laufen im Browser nicht. Demo: [[Fortgeschritten/Bases/Beispiel-TaskNotes (Base)]] |
 
 Siehe die einzelnen [[Fortgeschritten/Plugins/Calendar|Plugin-Guides]] für detaillierte Kompatibilitäts-Informationen.
@@ -136,7 +142,7 @@ Siehe die einzelnen [[Fortgeschritten/Plugins/Calendar|Plugin-Guides]] für deta
 | App wird langsam | Plugin deaktivieren, Seite neu laden |
 | "Umgebung nicht unterstützt" | Plugin ist Desktop-only, kein Workaround |
 
-Slatebase hat einen 5-Sekunden-Timeout für die Plugin-Initialisierung.
+Slatebase bricht die Plugin-Initialisierung nach 10 Sekunden ab.
 
 ---
 
@@ -176,7 +182,7 @@ Die `styles.css` eines Plugins wird beim Aktivieren geladen und beim Deaktiviere
 
 Obsidians Theme- und Plattform-Klassen bleiben davon ausgenommen: Slatebase setzt `theme-dark`/`theme-light` sowie `is-mobile`, `mod-macos` & Co. auf `<body>`, genau wie Obsidian. Regeln wie `.theme-dark .mein-panel { … }` funktionieren deshalb, und Plugins, die zur Laufzeit das Theme abfragen, bekommen die richtige Antwort.
 
-Was **nicht** funktioniert, sind Regeln, die Slatebases eigene Oberfläche umgestalten (Dateibaum, Editor-Bereich, Tab-Leiste) — das ist die bewusste Grenze. Vollständige Obsidian-Themes werden aus demselben Grund nicht unterstützt.
+Was **nicht** funktioniert, sind Regeln, die Slatebases eigene Oberfläche umgestalten (Dateibaum, Editor-Bereich, Tab-Leiste) — das ist die bewusste Grenze. Obsidian-Themes sind davon getrennt: Sie werden als eigenes CSS geladen und funktionieren (siehe [[Features/Themes]]).
 
 ### Sandbox-Isolation
 

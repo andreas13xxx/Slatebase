@@ -11,23 +11,6 @@ Outliner (`obsidian-outliner`) macht aus Slatebases einfachen Aufzählungslisten
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Outliner-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-outliner`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Outliner" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Kernfunktionen
 
 - **Ganze Äste verschieben** — per Drag oder Hotkey einen Listenpunkt inklusive aller Kinder in einem Schritt verschieben
@@ -43,10 +26,10 @@ Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdes
 |---------|--------|
 | Kern-Outlining (Verschieben, Ein-/Ausrücken, Zoom, Falten) | Funktioniert |
 | Plugin lädt und aktiviert | Funktioniert |
-| Optionale Vim-`o`/`O`-Tastenüberschreibung | Nicht funktional |
+| Optionale Vim-`o`/`O`-Tastenüberschreibung | Funktioniert, wenn der Vim-Modus eingeschaltet ist |
 
 > [!info] Zur Vim-Tastenüberschreibung
-> Outliner hat eine optionale Einstellung, die das Verhalten der Tasten `o`/`O` in Obsidians Vim-Modus überschreibt. Dafür prüft es `window.CodeMirrorAdapter.Vim`, das Slatebase nur als nicht-abstürzenden Stub bereitstellt (Slatebase hat keine echte Vim-Keymap-Engine dahinter) — diese eine optionale Integration bleibt damit wirkungslos, während der Rest des Plugins normal läuft.
+> Outliner hat eine optionale Einstellung, die das Verhalten der Tasten `o`/`O` im Vim-Modus überschreibt. Slatebase hat eine echte Vim-Belegung im Editor (Einstellung `vimMode`); Outliner nutzt sie über `window.CodeMirrorAdapter.Vim`. Ohne eingeschalteten Vim-Modus hat die Einstellung keine Wirkung.
 
 ---
 

@@ -6,25 +6,8 @@ tags: [advanced, plugins]
 
 Iconize (`obsidian-icon-folder`) assigns custom icons to files and folders that appear before the name in the file tree. It also ships a searchable icon picker with several loadable icon packs (Boxicons, Feather, Simple Icons, Tabler, Lucide, …).
 
-> [!warning] Core feature limited in Slatebase
-> Iconize assigns icons via direct DOM access to the file explorer (`fileExplorer.view.fileItems[path]` → `titleEl.querySelector('.iconize-icon')`). Slatebase's file tree is React-rendered and doesn't expose that structure. The plugin installs, activates, and its icon picker opens normally — but the core feature, **showing icons in the file tree, doesn't work reliably**. Similar file-explorer extensions (e.g. File Explorer Note Count, Folder Notes) are likely affected the same way.
-
----
-
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Iconize plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-icon-folder` (repository [florianwoelki/obsidian-iconize](https://github.com/florianwoelki/obsidian-iconize))
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Iconize"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
+> [!warning] File tree with deviations
+> Iconize assigns icons via direct DOM access to the file explorer (`fileExplorer.view.fileItems[path]`). Slatebase provides that structure, so icons appear in the file tree. Deviations: the icon appears in addition to Slatebase's own icon. Only expanded folders have entries in `fileItems`. After a rename, Iconize sets the icon again. Similar file-explorer extensions (e.g. File Explorer Note Count, Folder Notes) have not been checked one by one.
 
 ---
 
@@ -62,7 +45,7 @@ The download goes through `requestUrl()` and works in principle in Slatebase, bu
 | Install/activate plugin | Works |
 | Open and browse icon picker | Works |
 | Load icon packs | Works (subject to network allowlist) |
-| Show icon in the file tree | Limited — usually not visible |
+| Show icon in the file tree | Works, with deviations (see above) |
 | Icon in note titles/tabs | Not supported |
 
 ---

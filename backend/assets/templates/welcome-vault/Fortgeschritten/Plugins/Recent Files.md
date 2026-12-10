@@ -11,23 +11,6 @@ Recent Files (`recent-files-obsidian`) fügt eine Seitenleisten-Ansicht hinzu, d
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Recent-Files-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `recent-files-obsidian`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Recent Files" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Kernfunktionen
 
 - **Recent-Files-Ansicht** — eine Seitenleisten-Ansicht mit den zuletzt geöffneten Notizen, neueste zuerst

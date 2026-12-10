@@ -24,23 +24,8 @@ Etwa jedes zweite Theme aus dem Katalog bietet solche Einstellungen an. In der T
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Style-Settings-Plugin installiert und aktiviert
-- Ein aktives Theme (oder Snippet), das Einstellungen mitbringt
-- Plugin-ZIP von GitHub: `obsidian-style-settings` (Repository [obsidian-community/obsidian-style-settings](https://github.com/obsidian-community/obsidian-style-settings))
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Style Settings" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
+> [!note] Hinweis
+> Du brauchst ein aktives Theme oder Snippet, das Einstellungen mitbringt.
 
 ## Einstellungen eines Themes ändern
 
@@ -86,7 +71,7 @@ Style Settings legt seine Werte wie jedes Plugin in der `data.json` des Plugins 
 | Wechsel des Vault-Themes aktualisiert die Abschnitte | Funktioniert |
 | Klassen-Schalter | Teilweise — nur wo Slatebase das Element hat |
 | Optionen für Tabs, Seitenleisten, Titelzeile | Ohne Wirkung — Slatebase hat diese Obsidian-Struktur nicht |
-| Wirkung auf die Leseansicht | Nicht vorhanden — Slatebase hat keine eigene Leseansicht |
+| Wirkung auf die Leseansicht | Variablen wirken; Klassen-Schalter nur wo Slatebase das Element hat |
 
 ---
 

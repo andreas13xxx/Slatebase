@@ -8,23 +8,6 @@ Excalidraw brings a visual whiteboard directly into your vault. Create freehand 
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Excalidraw plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-excalidraw-plugin`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Excalidraw"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Creating a Drawing
 
 ### Via Command Palette

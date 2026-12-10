@@ -11,23 +11,6 @@ Better Word Count (`better-word-count`) ersetzt die Statusleisten-Anzeige durch 
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Better-Word-Count-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `better-word-count`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Better Word Count" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Kernfunktionen
 
 - **Erweiterte Statusleisten-Statistik** — Wortanzahl, Zeichenanzahl (mit/ohne Leerzeichen), Satzanzahl, geschätzte Lesezeit und Seitenanzahl

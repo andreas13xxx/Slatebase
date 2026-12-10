@@ -16,6 +16,7 @@ import { showToast } from '../components/ToastNotification'
 import { CallController } from './CallController'
 import { createBrowserCallEnv } from './browserCallEnv'
 import { onStartCallRequest } from './callBridge'
+import { startRingtone } from './ringtone'
 import './call.css'
 
 export interface CallOverlayProps {
@@ -69,6 +70,8 @@ export function CallOverlay({ apiClient }: CallOverlayProps) {
   }, [call.notice, controller, t])
 
   const incoming = call.phase === 'incoming'
+  // An incoming call rings until it is answered, declined or cancelled.
+  useEffect(() => (incoming ? startRingtone() : undefined), [incoming])
   const trapRef = useFocusTrap<HTMLDivElement>({
     isActive: incoming,
     onEscape: () => { void controller.reject() },

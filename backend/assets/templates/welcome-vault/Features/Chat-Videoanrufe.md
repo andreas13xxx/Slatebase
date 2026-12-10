@@ -36,8 +36,8 @@ Während des Gesprächs kannst du das Mikrofon stummschalten, die Kamera ausscha
 
 ## Bekannte Grenzen
 
-- Ein eingehender Anruf macht kein Geräusch.
 - Hat die andere Person zwei Tabs offen, klingeln beide.
+- Der Klingelton ertönt erst, wenn auf der Seite einmal geklickt oder getippt wurde (Browser-Regel).
 - Es gibt keine Gruppenanrufe.
 - Signale, die älter als 30 Sekunden sind, werden verworfen.
 

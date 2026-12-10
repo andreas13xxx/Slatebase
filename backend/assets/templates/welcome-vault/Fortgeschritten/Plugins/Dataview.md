@@ -10,23 +10,6 @@ Dataview verwandelt deinen Vault in eine abfragbare Datenbank. Du schreibst Quer
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Dataview-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-dataview`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Dataview" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Query-Sprache (DQL)
 
 Dataview nutzt eine eigene Query-Sprache (Dataview Query Language). Queries werden in Code-Blöcke mit der Sprache `dataview` geschrieben:

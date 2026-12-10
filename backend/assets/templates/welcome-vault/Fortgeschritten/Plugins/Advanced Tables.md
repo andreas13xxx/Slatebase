@@ -8,23 +8,6 @@ Advanced Tables erweitert die Bearbeitung von Markdown-Tabellen um Auto-Formatie
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Advanced-Tables-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `table-editor-obsidian`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Advanced Tables" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Auto-Formatierung
 
 Sobald der Cursor eine Markdown-Tabelle verlässt, richtet Advanced Tables alle Spalten automatisch aus — Trennstriche und Leerzeichen werden neu berechnet, unabhängig davon, wie unordentlich die Tabelle vorher getippt wurde:

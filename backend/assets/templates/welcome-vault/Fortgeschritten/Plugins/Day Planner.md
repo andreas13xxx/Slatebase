@@ -11,23 +11,6 @@ Day Planner (`obsidian-day-planner`) verwandelt zeitlich geblockte Checkbox-Zeil
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Day-Planner-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-day-planner`
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Day Planner" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
-
 ## Kernfunktionen
 
 - **Timeline-Ansicht** — ein Seitenleisten-Panel, das zeitlich geblockte Aufgaben aus deiner Daily Note als vertikalen Tagesplan darstellt

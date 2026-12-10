@@ -6,25 +6,8 @@ tags: [fortgeschritten, plugins]
 
 Iconize (`obsidian-icon-folder`) weist Dateien und Ordnern individuelle Icons zu, die im Dateibaum vor dem Namen erscheinen. Dazu bringt es einen durchsuchbaren Icon-Picker mit mehreren nachladbaren Icon-Packs (Boxicons, Feather, Simple Icons, Tabler, Lucide, …).
 
-> [!warning] Kernfunktion in Slatebase eingeschränkt
-> Iconize weist Icons über einen direkten DOM-Zugriff auf den Datei-Explorer zu (`fileExplorer.view.fileItems[path]` → `titleEl.querySelector('.iconize-icon')`). Slatebases Dateibaum ist React-gerendert und exponiert diese Struktur nicht. Das Plugin installiert, aktiviert sich und der Icon-Picker öffnet sich normal — aber die eigentliche Kernfunktion, **Icons im Dateibaum anzuzeigen, funktioniert nicht zuverlässig**. Vermutlich sind auch ähnliche Datei-Explorer-Erweiterungen (z. B. File Explorer Note Count, Folder Notes) betroffen.
-
----
-
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Iconize-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `obsidian-icon-folder` (Repository [florianwoelki/obsidian-iconize](https://github.com/florianwoelki/obsidian-iconize))
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Iconize" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
+> [!warning] Im Dateibaum mit Abweichungen
+> Iconize weist Icons über einen direkten DOM-Zugriff auf den Datei-Explorer zu (`fileExplorer.view.fileItems[path]`). Slatebase stellt diese Struktur bereit, deshalb erscheinen die Icons im Dateibaum. Abweichungen: Das Icon steht zusätzlich zum Slatebase-eigenen Icon. Nur aufgeklappte Ordner haben Einträge in `fileItems`. Nach dem Umbenennen setzt Iconize das Icon neu. Ähnliche Datei-Explorer-Erweiterungen (z. B. File Explorer Note Count, Folder Notes) sind nicht einzeln geprüft.
 
 ---
 
@@ -62,7 +45,7 @@ Der Download läuft über `requestUrl()` und funktioniert grundsätzlich in Slat
 | Plugin installieren/aktivieren | Funktioniert |
 | Icon-Picker öffnen und durchsuchen | Funktioniert |
 | Icon-Pack nachladen | Funktioniert (abhängig von Netzwerk-Allowlist) |
-| Icon im Dateibaum anzeigen | Eingeschränkt — meist nicht sichtbar |
+| Icon im Dateibaum anzeigen | Funktioniert, mit Abweichungen (siehe oben) |
 | Icon in Notiz-Titeln/Tabs | Nicht unterstützt |
 
 ---

@@ -11,23 +11,6 @@ The Mind Map plugin turns a note's heading and list structure into an interactiv
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Mind Map plugin installed and activated
-- Plugin ZIP from GitHub: `obsidian-mind-map`
-
----
-
-## Installation
-
-1. Go to **Plugin Management** → **"Available Plugins"** tab and search for "Mind Map"
-2. Click **Install**, then switch on the **activation toggle**
-
-Not listed, or need a specific fork/version? Download the ZIP from GitHub instead and use **"Installed Plugins" → Upload Plugin**.
-
----
-
 ## Opening a Mind Map
 
 ### Via the Command Palette

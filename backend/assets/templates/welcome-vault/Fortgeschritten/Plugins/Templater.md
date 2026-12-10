@@ -17,24 +17,8 @@ Templater erweitert das Vorlagen-System um dynamische Befehle. Statt statischer 
 
 ---
 
-## Voraussetzungen
-
-- Feature-Toggle `obsidian-plugin-compat` aktiviert
-- Templater-Plugin installiert und aktiviert
-- Plugin-ZIP von GitHub: `templater-obsidian`
-- Templates-Verzeichnis konfiguriert (Einstellungen → Vault)
-
----
-
-## Installation
-
-1. **Plugin-Verwaltung** → Tab **"Verfügbare Plugins"** öffnen und nach "Templater" suchen
-2. **Installieren** klicken, dann den **Aktivierungs-Schalter** einschalten
-3. In den Plugin-Einstellungen: Templates-Ordner setzen
-
-Nicht gelistet, oder ein bestimmter Fork/eine bestimmte Version nötig? Stattdessen die Plugin-ZIP von GitHub herunterladen und unter **"Installierte Plugins" → Plugin hochladen** verwenden.
-
----
+> [!note] Hinweis
+> Der Templates-Ordner muss gesetzt sein (Einstellungen → Vault und in den Plugin-Einstellungen).
 
 ## Grundsyntax
 

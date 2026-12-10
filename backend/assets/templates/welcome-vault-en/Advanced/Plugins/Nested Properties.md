@@ -17,23 +17,6 @@ Nested Properties (by mnaoumov) shows nested frontmatter values in the propertie
 
 ---
 
-## Prerequisites
-
-- Feature toggle `obsidian-plugin-compat` enabled
-- Nested Properties plugin installed and activated
-
----
-
-## Installation
-
-1. Open **Plugin Management** → tab **"Available Plugins"** and search for "Nested Properties"
-2. Click **Install**, then switch on the **activation toggle**
-3. Open one of the example notes above and look at its properties
-
-Not listed, or need a specific fork/version? Download the plugin ZIP from GitHub and use **"Installed Plugins" → Upload plugin** instead.
-
----
-
 ## What you see without the plugin
 
 Without the plugin, the properties editor still shows nested values (an object, or a list with more than just text) as a small YAML field ("Nested value (YAML)"). You edit the value there as YAML text; invalid YAML is reported as such. With the plugin, a group view replaces this field.
