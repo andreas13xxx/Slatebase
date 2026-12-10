@@ -51,6 +51,7 @@ import { WorkspaceShim } from './shims/workspace-shim'
 import { setActiveWorkspaceShim } from './active-workspace-shim'
 import { MetadataCacheShim, type MetadataCacheVault } from './shims/metadata-cache-shim'
 import { FileManagerShim } from './shims/file-manager-shim'
+import { getMetadataTypeManager } from './metadata-type-manager'
 import { registerFileViewMatcher, unregisterAllFileViewMatchersForPlugin, removeActiveFileViewsForPlugin, registerExtensionsForPlugin } from './file-view-registry'
 import { clearProtocolHandlers, setProtocolPluginsSettled, unregisterProtocolHandlersForPlugin } from './protocol-handlers'
 import { registerCodeBlockProcessor, registerPostProcessor, unregisterAllForPlugin as unregisterAllCodeBlocksForPlugin } from './code-block-processor-registry'
@@ -341,6 +342,8 @@ export function PluginProvider({
     unregisterProtocolHandlersForPlugin(pluginId)
     // Remove any Bases view types this plugin registered
     clearBasesViewsForPlugin(pluginId)
+    // Remove property types this plugin assigned with registerPropertyType()
+    getMetadataTypeManager().unregisterPluginPropertyTypes(pluginId)
   }
 
   /**

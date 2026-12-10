@@ -50,7 +50,7 @@ root (manual DI, server startup, scheduler/cleanup lifecycle).
 | `oauth/` | OAuth authorization server for the MCP endpoint (toggle `mcp-oauth`; spec `.kiro/specs/mcp-oauth/`): clients/grants store, single-use auth codes (PKCE S256), refresh rotation with replay revocation, issuer from admin setting only (never from a header) |
 | `search/` | `SearchService` (plain/regex, multi-vault, operators `path:`/`file:`/`tag:`/`property:` via `query-parser.ts`), `ReplaceService` (atomic, max 100 files), `regex-safety.ts` (ReDoS guard), `glob-match.ts` |
 | `link-index/` | `LinkIndexService` (links, tags, properties, graph, backlinks; JSON v2 persistence, prunes missing files at rebuild), extractors (wikilink/tag/property/canvas), `link-match-resolver.ts` (backend port of the frontend wikilink resolution), `link-migration-service.ts` (rewrites wikilinks after rename/move) |
-| `property-type/`, `vault-config/`, `preferences/` | Property-type registry (`.slatebase/property-types.json`); per-vault config (`.slatebase/config.json`, template/daily-note folders come from `.obsidian/templates.json`/`daily-notes.json`); per-user preferences (recent files, bookmarks, keybindings, UI settings, per-vault settings as opaque JSON; `mutate()` prevents lost updates) |
+| `property-type/`, `vault-config/`, `preferences/` | Property types (the types themselves live in `.obsidian/types.json`; only the options allowed values/date format stay in `.slatebase/property-types.json`); per-vault config (`.slatebase/config.json`, template/daily-note folders come from `.obsidian/templates.json`/`daily-notes.json`); per-user preferences (recent files, bookmarks, keybindings, UI settings, per-vault settings as opaque JSON; `mutate()` prevents lost updates) |
 | `obsidian-config/` | Typed access to `<vault>/.obsidian/*.json` (app, appearance, graph, bookmarks, hotkeys, workspaces, templates, daily-notes). The vault is the single source of truth; unknown keys are kept; `deviation-reporter.ts` logs real-file deviations once. Routes via the shared factory in `api/obsidianConfigRoutes.ts` |
 | `plugin/`, `plugin-store/` | Installed plugins (files in `<vault>/.obsidian/plugins/<id>/`, registry server-side; `PluginService` mirrors activation into `community-plugins.json`) vs. community marketplace (GitHub releases, cache, update checker). Not the same thing |
 | `snippets/`, `themes/`, `theme-store/` | CSS snippets and Obsidian themes (vault content under `.obsidian/`; symlinks never followed; `appearance.json` edits under a mutex) and the theme catalog (toggle `obsidian-theme-store`) |
@@ -245,7 +245,7 @@ data/
 data/vaults/<vaultId>/
 ├── .slatebase/
 │   ├── config.json           — Per-vault configuration (uniqueNoteDirectory, activityRetentionDays, …)
-│   ├── property-types.json   — Per-vault property type registry (PropertyTypeEntry[], max 200 — declared types for frontmatter keys)
+│   ├── property-types.json   — Per-vault property type OPTIONS only (allowedValues, dateFormat; no Obsidian equivalent). The types live in `.obsidian/types.json`
 │   ├── link-index.json       — Persistent link index (v2: forwardLinks, tags, properties)
 │   ├── spellcheck-words.json — Personal spellcheck words (sorted, max 5000)
 │   ├── timeline.json, timeline-places.json — Timeline settings and geocoder cache

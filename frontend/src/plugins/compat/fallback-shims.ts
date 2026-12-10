@@ -567,6 +567,7 @@ export function registerFallbackShims(): void {
     addSettingTab(): void { warnNoOp('Plugin', 'addSettingTab', 'This is the minimal fallback Plugin; nothing is registered.') }
     registerView(): void { warnNoOp('Plugin', 'registerView', 'This is the minimal fallback Plugin; nothing is registered.') }
     registerEditorSuggest(): void { warnNoOp('Plugin', 'registerEditorSuggest', 'This is the minimal fallback Plugin; nothing is registered.') }
+    registerPropertyType(): void { warnNoOp('Plugin', 'registerPropertyType', 'This is the minimal fallback Plugin; nothing is registered.') }
     registerHoverLinkSource(): void { warnNoOp('Plugin', 'registerHoverLinkSource', 'This is the minimal fallback Plugin; nothing is registered.') }
     override registerDomEvent(...args: unknown[]): void {
       const [el, ev, h] = args as [HTMLElement, string, EventListener]

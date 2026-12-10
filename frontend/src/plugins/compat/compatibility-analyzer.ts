@@ -257,6 +257,7 @@ const SUPPORTED_METHODS: ReadonlySet<string> = new Set([
   'fileManager.getNewFileParent',
   'fileManager.createNewMarkdownFile',
   'fileManager.createNewFile',
+  'fileManager.createNewNote',
   'fileManager.promptForFileDeletion',
   'fileManager.promptForFolderDeletion',
   'fileManager.createNewFolder',
