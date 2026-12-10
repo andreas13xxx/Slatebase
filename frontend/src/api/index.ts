@@ -906,10 +906,6 @@ export type SessionBootstrapResult =
   | { status: 'dead' }
   | { status: 'unknown' }
 
-/**
- * Interface for the Slatebase API client.
- * All methods throw an AppError on non-2xx responses.
- */
 /** A video-call signal as sent to the server. */
 export interface CallSignalRequest {
   kind: 'invite' | 'accept' | 'reject' | 'hangup' | 'offer' | 'answer'
@@ -919,6 +915,20 @@ export interface CallSignalRequest {
   data?: string
 }
 
+/** Response of `GET /vaults/:vaultId/markdown-contents`. */
+export interface MarkdownContentsResult {
+  /** Notes with their text, sorted by path. */
+  files: Array<{ path: string; content: string }>
+  /** True when a server limit (file count, total size) left notes out. */
+  truncated: boolean
+  /** Notes left out because they were too large, binary or unreadable. */
+  skipped: number
+}
+
+/**
+ * Interface for the Slatebase API client.
+ * All methods throw an AppError on non-2xx responses.
+ */
 export interface IApiClient {
   /** Set the CSRF token for state-changing requests. */
   setCsrfToken(csrfToken: string | null): void
@@ -936,6 +946,12 @@ export interface IApiClient {
   fetchAllVaults(): Promise<VaultInfo[]>
   fetchVaultTree(vaultId: string): Promise<DirectoryTree>
   fetchFileContent(vaultId: string, filePath: string): Promise<FileContent>
+  /**
+   * Text of every visible Markdown note of a vault in one request
+   * (`GET /vaults/:vaultId/markdown-contents`). Fills the plugin compat
+   * layer's metadata cache at startup. See {@link MarkdownContentsResult}.
+   */
+  fetchMarkdownContents(vaultId: string): Promise<MarkdownContentsResult>
   createVault(name: string): Promise<VaultInfo>
   deleteVault(vaultId: string): Promise<void>
   /** Renames a vault (owner only). */
@@ -1430,6 +1446,10 @@ export class ApiClient implements IApiClient {
   async fetchFileContent(vaultId: string, filePath: string): Promise<FileContent> {
     const encodedPath = encodeURIComponent(filePath)
     return this.request<FileContent>('GET', `/api/v1/vaults/${vaultId}/files?path=${encodedPath}`)
+  }
+
+  async fetchMarkdownContents(vaultId: string): Promise<MarkdownContentsResult> {
+    return this.request<MarkdownContentsResult>('GET', `/api/v1/vaults/${vaultId}/markdown-contents`)
   }
 
   async createVault(name: string): Promise<VaultInfo> {

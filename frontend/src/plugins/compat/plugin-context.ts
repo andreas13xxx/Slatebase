@@ -55,6 +55,7 @@ import { registerFileViewMatcher, unregisterAllFileViewMatchersForPlugin, remove
 import { clearProtocolHandlers, unregisterProtocolHandlersForPlugin } from './protocol-handlers'
 import { registerCodeBlockProcessor, registerPostProcessor, unregisterAllForPlugin as unregisterAllCodeBlocksForPlugin } from './code-block-processor-registry'
 import { warnNoOp } from './log'
+import { primeMetadataCache, waitAtMost, METADATA_PRIME_WAIT_MS } from './metadata-cache-prime'
 import { AppShim, createCommandManager, createHotkeyManager, resetOpeningBehavior, runVaultOpeningBehavior } from './shims/app-shim'
 import { Scope } from './obsidian-api-extensions'
 import { setEditorComponentAccessor, setEditorViewAccessor } from './editor-shim'
@@ -317,6 +318,8 @@ export function PluginProvider({
   // Shared shim instances per vault (used by all plugins and the event bridge)
   const workspaceShimRef = useRef<WorkspaceShim | null>(null)
   const metadataCacheShimRef = useRef<MetadataCacheShim | null>(null)
+  /** The one priming run per metadataCache shim (= per vault session); see ensureMetadataCachePrimed. */
+  const metadataPrimeRef = useRef<{ shim: MetadataCacheShim; promise: Promise<boolean> } | null>(null)
   const vaultShimRef = useRef<VaultShim | null>(null)
 
   // Kept up to date by an effect below (needs tabDispatch/tabState) so the
@@ -1077,6 +1080,30 @@ export function PluginProvider({
   }
 
   /**
+   * Starts filling the vault's metadataCache with every note, once per shim, and
+   * returns that run. Shared by the startup load and a later user enable, so a
+   * vault that had no active plugin at startup is primed when the first one is
+   * switched on. `null` without a shim.
+   */
+  function ensureMetadataCachePrimed(vaultId: string, isCurrent: () => boolean): Promise<boolean> | null {
+    const shim = metadataCacheShimRef.current
+    if (!shim) return null
+    if (metadataPrimeRef.current?.shim !== shim) {
+      metadataPrimeRef.current = { shim, promise: primeMetadataCache(apiClient, vaultId, shim, isCurrent) }
+    }
+    return metadataPrimeRef.current.promise
+  }
+
+  /** Sends `resolved` once priming is done, if the vault is still the current one. */
+  function markMetadataCacheResolvedWhenPrimed(primed: Promise<boolean> | null, isCurrent: () => boolean): void {
+    const shim = metadataCacheShimRef.current
+    if (!primed || !shim) return
+    // A failed priming still sends it (logged in primeMetadataCache): plugins waiting
+    // for `resolved` must not wait forever.
+    void primed.then(() => { if (isCurrent() && metadataCacheShimRef.current === shim) shim.markResolved() })
+  }
+
+  /**
    * Load and activate all stored active plugins for a vault.
    */
   async function loadPluginsForVault(
@@ -1115,6 +1142,9 @@ export function PluginProvider({
 
       // Find active plugins and load their bundles
       const activePlugins = registry.listPlugins().filter(p => p.status === 'active')
+      // Fill metadataCache with every note while the bundles load, so plugins
+      // start with a cache that covers the vault, as in Obsidian.
+      const primed = activePlugins.length > 0 ? ensureMetadataCachePrimed(targetVaultId, isCurrentContext) : null
       const pluginsToLoad: Array<{ pluginId: string; bundle: string; manifest: PluginManifestData }> = []
       const cssInjector = new CssInjector()
 
@@ -1169,7 +1199,17 @@ export function PluginProvider({
           // Vault config unavailable — keep defaults (folder='')
         }
 
+        if (primed) await waitAtMost(primed, METADATA_PRIME_WAIT_MS)
+        if (!isCurrentContext()) {
+          await unloadLoaderPlugins(loader)
+          return
+        }
+
         await loader.loadAllActive(pluginsToLoad)
+        // Obsidian's `resolved` signal. Sent after onload(), so the listeners plugins
+        // register there hear it; when priming was slower than the wait above, as
+        // soon as it is done.
+        markMetadataCacheResolvedWhenPrimed(primed, isCurrentContext)
         if (!isCurrentContext()) {
           await unloadLoaderPlugins(loader)
           return
@@ -1295,7 +1335,15 @@ export function PluginProvider({
     if (loader.getStatus(pluginId) === 'active') {
       registry.updateStatus(pluginId, 'active')
     } else {
+      // A vault without active plugins at startup was never primed; do it before the
+      // first plugin starts, as the startup path does.
+      const primed = ensureMetadataCachePrimed(targetVaultId, isCurrentContext)
+      if (primed) await waitAtMost(primed, METADATA_PRIME_WAIT_MS)
+      if (!isCurrentContext()) {
+        throw new Error('Vault changed while enabling plugin')
+      }
       await loader.activatePlugin(pluginId)
+      markMetadataCacheResolvedWhenPrimed(primed, isCurrentContext)
       // Only reached via this user-driven toggle, never via loadPluginsForVault's
       // startup auto-load of already-active plugins — matching Obsidian, where
       // onUserEnable() fires once for a real enable action, not every load.

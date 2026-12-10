@@ -145,6 +145,13 @@ describe('route table', () => {
     expect((await call(app, 'GET', '/api/v1/search?q=x', 'x')).status).toBe(200)
   })
 
+  it('GET markdown-contents is limited by the table (30/min), per vault path pattern', async () => {
+    const app = createApp('enforce', createMockLogger(), SMALL)
+    for (let i = 0; i < 30; i++) expect((await call(app, 'GET', '/api/v1/vaults/v1/markdown-contents')).status).toBe(200)
+    expect((await call(app, 'GET', '/api/v1/vaults/v2/markdown-contents')).status).toBe(429)
+    expect((await call(app, 'GET', '/api/v1/vaults/v1/markdown-contents', 'other')).status).toBe(200)
+  })
+
   it('plugin/theme installs share one bucket (10 per 10 min)', async () => {
     const app = createApp('enforce', createMockLogger(), { defaultLimit: { limit: 1000, windowMs: 60_000 } })
     const paths = [

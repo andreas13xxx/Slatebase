@@ -59,6 +59,8 @@ import { OAuthStore } from './oauth/oauth-store.js'
 import { LinkIndexCache, LinkMigrationService } from './link-index/index.js'
 import type { ILinkIndex } from './link-index/index.js'
 import { createGraphRoutes } from './api/graphRoutes.js'
+import { createMarkdownContentsRoutes } from './api/markdownContentsRoutes.js'
+import { MarkdownContentService } from './vault-contents/index.js'
 import { createVaultAuthorizationMiddleware } from './api/vault-authorization-middleware.js'
 import { InstalledPluginStore, PluginInstaller, PluginService } from './plugin/index.js'
 import { createPluginRoutes } from './api/pluginRoutes.js'
@@ -695,6 +697,7 @@ const routeModules = [
   new VaultShareRouteModule(vaultAccessControl, vaultService, logger, vaultShareRegistry, userRepository),
   new ChatRouteModule(chatController),
   createGraphRoutes({ getLinkIndex, accessControl: vaultAccessControl, vaultRegistry, logger }),
+  createMarkdownContentsRoutes({ markdownContentService: new MarkdownContentService(vaultService, logger), logger }),
 ]
 const router = createRouter(routeModules)
 

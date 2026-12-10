@@ -59,6 +59,8 @@ import { SlidingWindowRateLimiter } from '../shared/sliding-window-rate-limiter.
 import { VaultController, VaultRouteModule, createRouter } from './index.js'
 import { VaultShareRouteModule } from './vaultShareRoutes.js'
 import { createGraphRoutes } from './graphRoutes.js'
+import { createMarkdownContentsRoutes } from './markdownContentsRoutes.js'
+import type { IMarkdownContentService } from '../vault-contents/index.js'
 import { createPluginRoutes } from './pluginRoutes.js'
 import { createSnippetRoutes } from './snippetRoutes.js'
 import { createVaultPluginStoreRoutes } from './pluginStoreRoutes.js'
@@ -213,6 +215,7 @@ const routeModules = [
   new VaultRouteModule(vaultController),
   new VaultShareRouteModule(accessControl, stub<IVaultService>('vaultService'), silentLogger, vaultShareRegistry, userRepository),
   createGraphRoutes({ getLinkIndex: () => undefined, accessControl, vaultRegistry, logger: silentLogger }),
+  createMarkdownContentsRoutes({ markdownContentService: stub<IMarkdownContentService>('markdownContentService'), logger: silentLogger }),
 ]
 const router = createRouter(routeModules)
 app.route('/api/v1', router)
