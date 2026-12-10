@@ -1354,6 +1354,7 @@ export const en: TranslationShape = {
     install: 'Install',
     update: 'Update',
     installed: 'Installed',
+    active: 'Active',
     updateAvailable: 'Update available',
     desktopOnly: 'Desktop only',
     releaseNotes: 'Release Notes',

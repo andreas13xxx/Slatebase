@@ -278,7 +278,7 @@ describe('PluginStoreBrowser', () => {
       fireEvent.click(installButtons[0]!)
 
       await waitFor(() => {
-        expect(screen.getByText('Installiert')).toBeInTheDocument()
+        expect(screen.getByText('Aktiv')).toBeInTheDocument()
       })
     })
 
@@ -393,10 +393,10 @@ describe('PluginStoreBrowser', () => {
       await waitFor(() => { expect(screen.getByText('Calendar')).toBeInTheDocument() })
       fireEvent.click(screen.getAllByText('Installieren')[0]!)
       await waitFor(() => { expect(onActivate).toHaveBeenCalled() })
-      expect(screen.queryByText('Installiert')).toBeNull()
+      expect(screen.queryByText('Aktiv')).toBeNull()
 
       finishActivation()
-      await waitFor(() => { expect(screen.getByText('Installiert')).toBeInTheDocument() })
+      await waitFor(() => { expect(screen.getByText('Aktiv')).toBeInTheDocument() })
     })
 
     it('reports checkbox changes', async () => {

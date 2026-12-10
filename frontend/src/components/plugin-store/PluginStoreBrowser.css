@@ -179,10 +179,16 @@
   white-space: nowrap;
 }
 
-.plugin-store-card__badge--installed {
+.plugin-store-card__badge--active {
   background: var(--success-bg);
   color: var(--success);
   border: 1px solid var(--success-border);
+}
+
+.plugin-store-card__badge--installed {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid var(--warning-border);
 }
 
 .plugin-store-card__badge--update {

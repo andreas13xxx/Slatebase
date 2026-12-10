@@ -76,7 +76,7 @@ describe('PluginStoreCard', () => {
 
       render(<PluginStoreCard plugin={plugin} onInstall={onInstall} onUpdate={onUpdate} />)
 
-      expect(screen.getByText('Installiert')).toBeInTheDocument()
+      expect(screen.getByText('Aktiv')).toBeInTheDocument()
     })
 
     it('shows installed version', () => {
