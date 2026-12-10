@@ -13,7 +13,7 @@
  *     onTrigger() must not reopen + re-confirm in a loop. The `confirming` flag
  *     guards the trigger loop while selectSuggestion() runs.
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   getEditorSuggestManager,
   destroyEditorSuggestManager,
@@ -191,5 +191,67 @@ describe('EditorSuggestManager context lifecycle', () => {
       getActiveFile: () => file,
     })!
     expect(manager.confirmSelection(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(false)
+  })
+})
+
+describe('EditorSuggestManager plugin isolation', () => {
+  beforeEach(() => {
+    destroyEditorSuggestManager()
+    document.body.innerHTML = ''
+  })
+
+  function makeSuggest(onTrigger: EditorSuggestInstance['onTrigger']): EditorSuggestInstance {
+    return {
+      context: null,
+      limit: 20,
+      onTrigger,
+      getSuggestions: () => ['x'],
+      renderSuggestion: (v, el) => { el.textContent = String(v) },
+      selectSuggestion() {},
+      open() {},
+      close() {},
+    }
+  }
+
+  const trigger = (): EditorSuggestTriggerInfo => ({ start: { line: 0, ch: 0 }, end: { line: 0, ch: 1 }, query: 'x' })
+
+  it('skips a suggest whose onTrigger throws and still asks the next one', () => {
+    const view = makeView()
+    const manager = getEditorSuggestManager({
+      getActiveEditorView: () => view,
+      getEditor: () => makeEditor(1),
+      getActiveFile: () => file,
+    })!
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = makeSuggest(() => { throw new TypeError('this.plugin.settings is null') })
+    const healthy = makeSuggest(trigger)
+    manager.register(broken, 'broken-plugin')
+    manager.register(healthy, 'healthy-plugin')
+
+    expect(() => manager.handleUpdate(view)).not.toThrow()
+    expect(manager.isOpen()).toBe(true)
+    expect(healthy.context).not.toBeNull()
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
+  it('unregisterAllForPlugin removes only that plugin\'s suggests and closes an open one', () => {
+    const view = makeView()
+    const manager = getEditorSuggestManager({
+      getActiveEditorView: () => view,
+      getEditor: () => makeEditor(1),
+      getActiveFile: () => file,
+    })!
+    const mine = makeSuggest(trigger)
+    const other = makeSuggest(() => null)
+    manager.register(mine, 'a')
+    manager.register(other, 'b')
+    manager.handleUpdate(view)
+    expect(manager.isOpen()).toBe(true)
+
+    expect(manager.unregisterAllForPlugin('a')).toEqual([mine])
+    expect(manager.isOpen()).toBe(false)
+    expect(manager.count).toBe(1)
+    expect(manager.unregisterAllForPlugin('a')).toEqual([])
   })
 })

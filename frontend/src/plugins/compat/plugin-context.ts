@@ -340,6 +340,10 @@ export function PluginProvider({
     // Remove CM6 editor extensions and completion sources for this plugin
     removePluginExtensions(pluginId)
     removePluginCompletionSources(pluginId)
+    // Remove its EditorSuggests (manager + the workspace.editorSuggest.suggests mirror). An unloaded
+    // plugin usually nulls its settings, so a leftover suggest throws on the next keystroke.
+    const removedSuggests = getEditorSuggestManager()?.unregisterAllForPlugin(pluginId) ?? []
+    for (const suggest of removedSuggests) workspaceShimRef.current?.editorSuggest.removeSuggest(suggest)
     // Remove code block processors and post-processors for this plugin
     unregisterAllCodeBlocksForPlugin(pluginId)
     unregisterProtocolHandlersForPlugin(pluginId)
@@ -997,7 +1001,7 @@ export function PluginProvider({
             if (!manager) return
 
             // Register the suggest instance with the manager
-            manager.register(suggestObj as EditorSuggestInstance)
+            manager.register(suggestObj as EditorSuggestInstance, pluginId)
 
             // Also push to workspace.editorSuggest.suggests (Kanban reads this)
             const wsSuggests = (newWorkspaceShim as unknown as { editorSuggest: { suggests: unknown[] } }).editorSuggest.suggests

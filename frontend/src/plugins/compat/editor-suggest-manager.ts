@@ -17,6 +17,7 @@ import type { EditorView } from '@codemirror/view'
 import type { EditorPosition, IEditor } from './editor-shim.js'
 import type { TFile } from './types.js'
 import { EditorSuggestPopover } from './editor-suggest-popover.js'
+import { errorOnce } from './log.js'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -73,6 +74,8 @@ export interface EditorSuggestManagerDeps {
  */
 export class EditorSuggestManager {
   private suggests: EditorSuggestInstance[] = []
+  /** Owning plugin per suggest (only for suggests registered with a pluginId). */
+  private owners = new Map<EditorSuggestInstance, string>()
   private activeSuggest: EditorSuggestInstance | null = null
   private items: unknown[] = []
   private selectedIndex = 0
@@ -99,12 +102,31 @@ export class EditorSuggestManager {
 
   // ─── Public API ────────────────────────────────────────────────────────────
 
-  /** Register a new EditorSuggest instance. */
-  register(suggest: EditorSuggestInstance): void {
+  /**
+   * Register a new EditorSuggest instance.
+   * @param pluginId Owning plugin; lets `unregisterAllForPlugin()` drop it when the plugin unloads
+   *                 (Obsidian removes a plugin's suggests on unload, too).
+   */
+  register(suggest: EditorSuggestInstance, pluginId?: string): void {
     if (this.destroyed) return
     if (!this.suggests.includes(suggest)) {
       this.suggests.push(suggest)
     }
+    if (pluginId !== undefined) this.owners.set(suggest, pluginId)
+  }
+
+  /**
+   * Unregister every suggest a plugin registered. An unloaded plugin typically nulls its own
+   * state (`this.settings = null`), so a suggest left behind would throw on the next keystroke.
+   * @returns the removed suggests, so callers can drop them from mirrored lists too.
+   */
+  unregisterAllForPlugin(pluginId: string): EditorSuggestInstance[] {
+    const removed = this.suggests.filter((s) => this.owners.get(s) === pluginId)
+    for (const suggest of removed) {
+      this.unregister(suggest)
+      this.owners.delete(suggest)
+    }
+    return removed
   }
 
   /** Unregister an EditorSuggest instance. */
@@ -155,7 +177,7 @@ export class EditorSuggestManager {
           this.close()
         } else {
           // Re-trigger: call onTrigger again to see if context changed
-          const newTrigger = this.activeSuggest.onTrigger(cursor, editor, file)
+          const newTrigger = this.safeTrigger(this.activeSuggest, cursor, editor, file)
           if (newTrigger === null) {
             this.close()
           } else {
@@ -175,7 +197,7 @@ export class EditorSuggestManager {
 
     // No active suggest — check all registered suggests
     for (const suggest of this.suggests) {
-      const triggerInfo = suggest.onTrigger(cursor, editor, file)
+      const triggerInfo = this.safeTrigger(suggest, cursor, editor, file)
       if (triggerInfo !== null) {
         // Build context
         const context: EditorSuggestContext = {
@@ -227,11 +249,32 @@ export class EditorSuggestManager {
   destroy(): void {
     this.close()
     this.suggests = []
+    this.owners.clear()
     this.destroyed = true
     this.popover.destroy()
   }
 
   // ─── Private ───────────────────────────────────────────────────────────────
+
+  /**
+   * Call a suggest's `onTrigger` and treat a throw as "no trigger". The loop runs inside the CM6
+   * ViewPlugin's update(); an exception escaping here crashes that ViewPlugin and with it every
+   * plugin's suggests, so one faulty plugin must not take the others down.
+   */
+  private safeTrigger(
+    suggest: EditorSuggestInstance,
+    cursor: EditorPosition,
+    editor: IEditor,
+    file: TFile | null,
+  ): EditorSuggestTriggerInfo | null {
+    try {
+      return suggest.onTrigger(cursor, editor, file)
+    } catch (err) {
+      const owner = this.owners.get(suggest) ?? 'unknown plugin'
+      errorOnce(`editor-suggest-onTrigger:${owner}`, `[EditorSuggestManager] onTrigger of ${owner} threw — suggest skipped:`, err)
+      return null
+    }
+  }
 
   private confirmSelectionAt(index: number, evt: KeyboardEvent | MouseEvent): void {
     if (this.confirming) return
