@@ -137,4 +137,4 @@ The following note shows maps with markers and two routes when the plugin is ena
 ## Related features
 
 - [[Advanced/Obsidian Plugins]] — Plugin basics
-- [[Features/Bases]] — The Maps plugin shows notes with coordinates as a map in Bases
+- [[Advanced/Bases/Bases]] — The Maps plugin shows notes with coordinates as a map in Bases

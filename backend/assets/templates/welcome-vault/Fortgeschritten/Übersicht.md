@@ -17,6 +17,7 @@ Hier findest du Guides für Power-User. Diese Themen bauen auf den Grundlagen un
 | [[Fortgeschritten/Tastenkürzel anpassen\|Tastenkürzel anpassen]] | Keyboard-Shortcuts nach eigenem Bedarf konfigurieren |
 | [[Fortgeschritten/MCP Context Server\|MCP Context Server]] | KI-Integration über das Model Context Protocol |
 | [[Fortgeschritten/Obsidian Plugins\|Obsidian Plugins]] | Obsidian-Plugins installieren und nutzen |
+| [[Fortgeschritten/Bases/Bases\|Bases]] | Metadaten als filterbare, editierbare Tabelle — mit Beispielen |
 
 ---
 
