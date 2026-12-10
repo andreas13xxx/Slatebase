@@ -1360,6 +1360,7 @@ export function installObsidianGlobals(): void {
       customCss: createCustomCssShim(),
       getTheme: getObsidianTheme,
       changeTheme: changeObsidianTheme,
+      setTheme: changeObsidianTheme,
       // Same reason: AppShim.renderContext exists, but a Bases view driven through
       // window.app (TaskNotes calls `value.renderTo(el, app.renderContext)`) must get
       // a real RenderContext too. Lazy, because the class is installed after this

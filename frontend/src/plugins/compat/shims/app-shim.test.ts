@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppShim } from './app-shim';
+import { getApiGaps } from '../api-gap-registry';
 import type {
   IVaultShim,
   IWorkspaceShim,
@@ -543,6 +544,15 @@ describe('AppShim', () => {
       expect(app.getTheme()).toBe('moonstone');
       document.documentElement.removeAttribute('data-theme');
       expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('emulates setTheme as the same visible no-op as changeTheme (Minimal Settings)', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
+      expect(typeof app.setTheme).toBe('function');
+      app.setTheme();
+      expect(getApiGaps().some((g) => g.property === 'setTheme')).toBe(false);
+      warnSpy.mockRestore();
     });
 
     it('records non-emulated dom/customCss members as gaps instead of returning undefined', () => {

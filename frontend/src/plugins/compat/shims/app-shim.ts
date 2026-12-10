@@ -668,6 +668,14 @@ export class AppShim implements IAppShim {
   }
 
   /**
+   * `app.setTheme('obsidian' | 'moonstone' | 'system')` — Obsidian's other spelling of the colour-scheme switch
+   * (Minimal Settings calls it for its light/dark toggle). Same no-op as `changeTheme`.
+   */
+  setTheme(): void {
+    changeObsidianTheme();
+  }
+
+  /**
    * metadataTypeManager - Obsidian's registry of property types and their widgets. One
    * window-wide instance (see metadata-type-manager.ts) shared with the property
    * editor, so widgets and getTypeInfo patches a plugin installs take effect there.
@@ -986,6 +994,7 @@ export class AppShim implements IAppShim {
       'customCss',
       'getTheme',
       'changeTheme',
+      'setTheme',
       'renderContext',
       'viewRegistry',
       'isMobile',
