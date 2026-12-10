@@ -601,7 +601,8 @@ export function htmlToMarkdown(html: string | HTMLElement | Document | DocumentF
  * Obsidian, which also sanitizes with DOMPurify.
  */
 export function sanitizeHTMLToDom(html: string): DocumentFragment {
-  return DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  // null (unparseable input, DOMPurify >=3.5.1) becomes an empty fragment.
+  return DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }) ?? document.createDocumentFragment();
 }
 
 /**

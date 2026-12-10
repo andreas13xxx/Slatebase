@@ -192,7 +192,8 @@ function fallbackSanitizeHTMLToDom(h: string): DocumentFragment {
   // inject script/on*/dangerous-URL markup straight into the host realm (CSRF
   // token, window.app, every vault). DOMPurify is already a dependency; a detached
   // <template> that strips nothing is not a sanitizer despite the name.
-  return DOMPurify.sanitize(h, { RETURN_DOM_FRAGMENT: true })
+  // null (unparseable input, DOMPurify >=3.5.1) becomes an empty fragment.
+  return DOMPurify.sanitize(h, { RETURN_DOM_FRAGMENT: true }) ?? document.createDocumentFragment()
 }
 
 interface FallbackCache {
