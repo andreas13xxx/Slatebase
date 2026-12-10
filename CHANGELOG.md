@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.106.0](https://github.com/andreas13xxx/Slatebase/compare/v0.105.0...v0.106.0) (2026-12-10)
+
+
+### Features
+
+* built-in obsidian://new with append, prepend, heading and spacing (Obsidian 1.15) ([#546](https://github.com/andreas13xxx/Slatebase/issues/546)) ([8540fad](https://github.com/andreas13xxx/Slatebase/commit/8540fade9952cab7aede1f433c562a8c620de17e))
+
+
+### Bugfixes
+
+* add insertChild/removeChild/replaceChild to WorkspaceParent ([#542](https://github.com/andreas13xxx/Slatebase/issues/542)) ([65bdd99](https://github.com/andreas13xxx/Slatebase/commit/65bdd996695edb6abdf9dab68779c9480f8a56e7))
+* render table cell Markdown in Live Preview like Reading view ([#544](https://github.com/andreas13xxx/Slatebase/issues/544)) ([d93c16a](https://github.com/andreas13xxx/Slatebase/commit/d93c16a3bbef6c268848b02693b50e11c6bfab2b))
+* run palette commands against current state ([#539](https://github.com/andreas13xxx/Slatebase/issues/539)) ([2ac28f8](https://github.com/andreas13xxx/Slatebase/commit/2ac28f86ec1487b8cece1d5e71f6ed06ef7c4b26))
+* style plugin portals under body (Excalidraw context menu) ([#543](https://github.com/andreas13xxx/Slatebase/issues/543)) ([16dbe7a](https://github.com/andreas13xxx/Slatebase/commit/16dbe7aa75b9260e430d597680774d359667136c))
+
+
+### Sonstige Änderungen
+
+* add welcome vault guides for missing features ([#540](https://github.com/andreas13xxx/Slatebase/issues/540)) ([8f78923](https://github.com/andreas13xxx/Slatebase/commit/8f78923c85b74b311c574f0c594300ab131956ec))
+* make MCP chunked body limit test tolerate EPIPE ([#545](https://github.com/andreas13xxx/Slatebase/issues/545)) ([3fcb2a1](https://github.com/andreas13xxx/Slatebase/commit/3fcb2a17c09c953bc5dc81e84a229891cb4ef39a))
+
 ## [0.105.0](https://github.com/andreas13xxx/Slatebase/compare/v0.104.0...v0.105.0) (2026-12-09)
 
 
