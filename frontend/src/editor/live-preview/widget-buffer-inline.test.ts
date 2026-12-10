@@ -21,7 +21,12 @@ describe('widget buffers in ordinary lines', () => {
   const selector = '.cm-editor .cm-content .cm-line:not(.cm-lp-tight-block-line) img.cm-widgetBuffer'
 
   it('are forced back to inline by a guard rule', () => {
-    expect(css).toContain(`${selector} {\n  display: inline;\n}`)
+    expect(css).toContain(`${selector} {\n  display: inline;\n  width: 0;\n}`)
+  })
+
+  it('outranks Minimal\'s full-width-media img rule (0,3,1), which sets width: 100%', () => {
+    const [, classes, elements] = specificity(selector)
+    expect(classes * 100 + elements).toBeGreaterThan(3 * 100 + 1)
   })
 
   it('outranks Blue Topaz\'s img rule (0,4,2) without !important', () => {

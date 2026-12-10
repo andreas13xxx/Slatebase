@@ -635,9 +635,14 @@
  * 0,4,2) beats CM's own `.ͼ1 .cm-widgetBuffer { display: inline }` and turns every inline widget into its own line.
  * Five classes + one element (0,5,1) outrank such a rule without `!important`; tight block lines are excluded
  * because they set `display: block` on purpose (above).
+ *
+ * `width: 0` restores CM's own width for the same reason: Minimal's "full width media" rule
+ * (`.full-width-media .markdown-source-view img:not(…) { width: 100% }`, 0,3,1) stretches every buffer to a
+ * full-width row, and Firefox draws a src-less sized <img> as an empty bordered box.
  */
 .cm-editor .cm-content .cm-line:not(.cm-lp-tight-block-line) img.cm-widgetBuffer {
   display: inline;
+  width: 0;
 }
 
 /* --- Standard Markdown Images --- */
