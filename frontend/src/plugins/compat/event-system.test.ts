@@ -191,6 +191,11 @@ describe('EventSystem', () => {
       expect(cb).not.toHaveBeenCalled();
     });
 
+    it('ignores a missing ref (undefined/null) like Obsidian', () => {
+      expect(() => emitter.offref(undefined)).not.toThrow();
+      expect(() => emitter.offref(null)).not.toThrow();
+    });
+
     it('is idempotent — calling offref() multiple times does not throw', () => {
       const cb = vi.fn();
       const ref = emitter.on('test', cb);
