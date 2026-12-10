@@ -103,15 +103,36 @@ export function createSlatebaseTheme(): Extension {
       borderBottom: '1px solid var(--border-subtle)',
       color: 'var(--text-primary)',
     },
-    '.cm-panels button': {
+    // CM's base theme gives `.cm-button` a gradient `background-image` (the light one, as this theme is not
+    // flagged dark). An image paints over `background-color`, so it must be switched off explicitly —
+    // otherwise dark mode shows light text on a light gradient.
+    '.cm-panels button, .cm-panels .cm-button': {
       color: 'var(--text-primary)',
       backgroundColor: 'var(--bg-elevated)',
+      backgroundImage: 'none',
       border: '1px solid var(--border-default)',
+      borderRadius: '4px',
+    },
+    '.cm-panels button:hover, .cm-panels .cm-button:hover': {
+      backgroundColor: 'var(--sidebar-hover)',
+      backgroundImage: 'none',
+    },
+    '.cm-panels button:active, .cm-panels .cm-button:active': {
+      backgroundColor: 'var(--accent-light)',
+      backgroundImage: 'none',
+    },
+    '.cm-panels button:focus-visible, .cm-panels .cm-textfield:focus-visible': {
+      outline: '2px solid var(--accent)',
+      outlineOffset: '1px',
     },
     '.cm-textfield': {
       backgroundColor: 'var(--bg-elevated)',
       border: '1px solid var(--border-default)',
+      borderRadius: '4px',
       color: 'var(--text-primary)',
+    },
+    '.cm-panels input[type=checkbox]': {
+      accentColor: 'var(--accent)',
     },
   })
 }
