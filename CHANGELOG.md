@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.107.0](https://github.com/andreas13xxx/Slatebase/compare/v0.106.0...v0.107.0) (2026-12-10)
+
+
+### Features
+
+* **compat:** close Obsidian 1.16.0 API gaps ([#552](https://github.com/andreas13xxx/Slatebase/issues/552)) ([179fdf8](https://github.com/andreas13xxx/Slatebase/commit/179fdf8236d6290aecaea2fd80cbeccc5bd3ba21))
+* Obsidian 1.16 web features (copy as Markdown, explorer filter, notices) ([#553](https://github.com/andreas13xxx/Slatebase/issues/553)) ([fb850a5](https://github.com/andreas13xxx/Slatebase/commit/fb850a5173d1119c68f0e5efbdae930e5ed4a606))
+* Obsidian search syntax, result tools and matching replace ([#563](https://github.com/andreas13xxx/Slatebase/issues/563)) ([4d57008](https://github.com/andreas13xxx/Slatebase/commit/4d5700852355b162dd48492436fbba782399bf13))
+* open vault search in the left sidebar by default ([#561](https://github.com/andreas13xxx/Slatebase/issues/561)) ([d61e242](https://github.com/andreas13xxx/Slatebase/commit/d61e242919fadd835bd6c079745ac24ff2580192))
+* show active chip for enabled plugins in the store ([#562](https://github.com/andreas13xxx/Slatebase/issues/562)) ([b5050da](https://github.com/andreas13xxx/Slatebase/commit/b5050da1d6905a0cbdd4e3872095d8c5f9151daf))
+
+
+### Bugfixes
+
+* **deep-link:** address review findings of obsidian://new (path, plugin precedence, preview, heading scan) ([#550](https://github.com/andreas13xxx/Slatebase/issues/550)) ([3794639](https://github.com/andreas13xxx/Slatebase/commit/3794639e3aa510946168d0ed9c43342d70224149))
+* fill plugin metadataCache at startup; move Bases docs ([#554](https://github.com/andreas13xxx/Slatebase/issues/554)) ([21ced2b](https://github.com/andreas13xxx/Slatebase/commit/21ced2b8d74c2d869cc97c65c74e35a0ae32c0fa))
+* ignore missing EventRef in EventSystem.offref ([#555](https://github.com/andreas13xxx/Slatebase/issues/555)) ([7811d4a](https://github.com/andreas13xxx/Slatebase/commit/7811d4aaadebdd63617b73f2e752a3ae5fc731c7))
+* isolate and unload plugin EditorSuggests ([#559](https://github.com/andreas13xxx/Slatebase/issues/559)) ([9b65b66](https://github.com/andreas13xxx/Slatebase/commit/9b65b664e5ba55e3a326f3f84042f6de632d2cc4))
+* keep CM widget buffers zero-width under Minimal theme ([#558](https://github.com/andreas13xxx/Slatebase/issues/558)) ([2d679a0](https://github.com/andreas13xxx/Slatebase/commit/2d679a042d57eb1b04a990a3280bd76c8d1a6f17))
+* show Outliner drag handle (list marker class, body-class CSS) ([#564](https://github.com/andreas13xxx/Slatebase/issues/564)) ([a0264f0](https://github.com/andreas13xxx/Slatebase/commit/a0264f0adb69041d6aa482f8a6bcb90a31df564f))
+* style and translate the editor's find/replace panel ([#560](https://github.com/andreas13xxx/Slatebase/issues/560)) ([72e6701](https://github.com/andreas13xxx/Slatebase/commit/72e670118e07d0888144fd7e3dbc507d5320b23c))
+* use random temp name for atomic file saves ([#565](https://github.com/andreas13xxx/Slatebase/issues/565)) ([c1073e8](https://github.com/andreas13xxx/Slatebase/commit/c1073e8f2cfc3a62bb1c2a0266e33058d4de0d3b))
+
+
+### Sonstige Änderungen
+
+* bump the minor-patch group in /backend with 3 updates ([#547](https://github.com/andreas13xxx/Slatebase/issues/547)) ([8d8545a](https://github.com/andreas13xxx/Slatebase/commit/8d8545a007f9c61cb8ed19359e3262f58d90aa4b))
+* **deps:** bump minor-patch group in /frontend (9 updates) + fix dompurify 3.5.1 types ([#551](https://github.com/andreas13xxx/Slatebase/issues/551)) ([0f6b6ec](https://github.com/andreas13xxx/Slatebase/commit/0f6b6ecda03a092844ce7549d3560cf591eaf4e5))
+* move Bases guide and examples to an advanced section ([#557](https://github.com/andreas13xxx/Slatebase/issues/557)) ([147cd8c](https://github.com/andreas13xxx/Slatebase/commit/147cd8c0a296caf4ccdebbea8bff15165bddc360))
+* plugin guides cleanup, ringtone for video calls ([#556](https://github.com/andreas13xxx/Slatebase/issues/556)) ([d5011e5](https://github.com/andreas13xxx/Slatebase/commit/d5011e5ce08ad3ed8edae2983545ce28c266bf9c))
+
 ## [0.106.0](https://github.com/andreas13xxx/Slatebase/compare/v0.105.0...v0.106.0) (2026-12-10)
 
 
