@@ -269,7 +269,15 @@ function scopeSingleSelector(selector: string, scope: string): string {
       return `${scope} ${selector.slice(5)}`;
     }
     // body.class or body:pseudo → scope.class / scope:pseudo
-    return scope + selector.slice(4);
+    const folded = scope + selector.slice(4);
+    // `body.<plugin-class> <descendant>`: a plugin that toggles its own class on <body>
+    // (Outliner's `outliner-plugin-dnd`) styles host DOM beneath it, e.g. the editor, which
+    // carries no `data-plugin-id`. The folded form can never match there, so the rule also
+    // stays as written. The class exists only while the plugin sets it.
+    if (selector[4] === '.' && /^body\.[\w-]+(?:\.[\w-]+|:[\w-]+(?:\([^)]*\))?)*[\s>]/.test(selector)) {
+      return `${folded}, ${selector}`;
+    }
+    return folded;
   }
 
   // Descendant form: matches when some ANCESTOR carries the scope attribute

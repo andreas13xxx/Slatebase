@@ -6,6 +6,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import { GFM } from '@lezer/markdown'
 import { tokenClassNodePropSource } from './token-class-node-prop'
+import { listMarkerClasses } from './list-marker-classes'
 // Registers the embedded-editor extension factory the compat layer's fake MarkdownEditor uses.
 import './embedded-markdown-extensions'
 /**
@@ -376,6 +377,7 @@ export function CodeMirrorEditor({
       // No Slatebase CSS targets it — see OBSIDIAN_EDITOR_AREA_CLASSES below for the container classes.
       EditorView.editorAttributes.of({ class: 'cm-s-obsidian' }),
       EditorView.lineWrapping,
+      listMarkerClasses(),
       // Multi-cursor support. CM6 renders only the browser's single native caret
       // unless `drawSelection()` replaces it with drawn selections/cursors, so
       // without it the secondary cursors from the commands below would be invisible.

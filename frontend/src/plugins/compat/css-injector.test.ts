@@ -238,6 +238,12 @@ describe('scopeCss()', () => {
       expect(result).toContain(`${scope}.my-plugin-active .sidebar`);
     });
 
+    it('also keeps body.<plugin class> descendant rules as written, so they reach host DOM', () => {
+      const result = scopeCss('body.outliner-plugin-dnd:not(.outliner-plugin-dragging) .markdown-source-view .cm-formatting-list { cursor: grab; }', pluginId);
+      expect(result).toContain(`${scope}.outliner-plugin-dnd:not(.outliner-plugin-dragging) .markdown-source-view`);
+      expect(result).toContain('body.outliner-plugin-dnd:not(.outliner-plugin-dragging) .markdown-source-view .cm-formatting-list {');
+    });
+
     it('replaces body descendant selector', () => {
       const result = scopeCss('body .content { padding: 10px; }', pluginId);
       expect(result).toContain(`${scope} .content`);

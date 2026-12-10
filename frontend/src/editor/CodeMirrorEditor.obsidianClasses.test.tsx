@@ -99,6 +99,7 @@ describe('Slatebase CSS does not target the Obsidian marker classes', () => {
     'mod-cm6', 'is-live-preview', 'is-readable-line-width', 'cm-s-obsidian',
     'HyperMD-header', 'HyperMD-codeblock', 'HyperMD-quote', 'HyperMD-task-line',
     'cm-inline-code', 'cm-highlight', 'cm-hashtag', 'cm-formatting',
+    'cm-formatting-list',
   ]
 
   /** Lists every CSS file under `src`, `plugins/compat/` included: no compat rule may target these classes either. */
