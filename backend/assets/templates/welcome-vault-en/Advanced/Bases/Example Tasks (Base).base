@@ -1,0 +1,45 @@
+filters:
+  and:
+    - file.inFolder("Advanced/Bases/Example Tasks")
+    - 'type == "task"'
+formulas:
+  days_left: '(date(deadline) - today()).days'
+properties:
+  file.name:
+    displayName: "Task"
+  status:
+    displayName: "Status"
+  priority:
+    displayName: "Priority"
+  deadline:
+    displayName: "Deadline"
+  estimate:
+    displayName: "Estimate (h)"
+  formula.days_left:
+    displayName: "Days left"
+views:
+  - type: table
+    name: "Open tasks"
+    order:
+      - file.name
+      - status
+      - priority
+      - deadline
+      - estimate
+      - formula.days_left
+    sort:
+      - property: priority
+        direction: DESC
+    summaries:
+      file.name: Filled
+      estimate: Sum
+      formula.days_left: Average
+  - type: chart-bar
+    name: "Effort (chart)"
+    x: file.name
+    order:
+      - estimate
+  - type: base-graph
+    name: "Connections (graph)"
+    order:
+      - file.name

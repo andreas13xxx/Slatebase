@@ -137,4 +137,4 @@ Die folgende Notiz zeigt Karten mit Markern und zwei Routen, wenn das Plugin akt
 ## Verwandte Features
 
 - [[Fortgeschritten/Obsidian Plugins]] — Plugin-Grundlagen
-- [[Features/Bases]] — Das Maps-Plugin zeigt Notizen mit Koordinaten als Karte in Bases
+- [[Fortgeschritten/Bases/Bases]] — Das Maps-Plugin zeigt Notizen mit Koordinaten als Karte in Bases

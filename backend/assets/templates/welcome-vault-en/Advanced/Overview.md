@@ -17,6 +17,7 @@ Here you'll find guides for power users. These topics build on the basics and fe
 | [[Advanced/Custom Keybindings\|Custom Keybindings]] | Configure keyboard shortcuts to your needs |
 | [[Advanced/MCP Context Server\|MCP Context Server]] | AI integration via the Model Context Protocol |
 | [[Advanced/Obsidian Plugins\|Obsidian Plugins]] | Install and use Obsidian plugins |
+| [[Advanced/Bases/Bases\|Bases]] | Metadata as a filterable, editable table — with examples |
 
 ---
 
