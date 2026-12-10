@@ -57,7 +57,7 @@ export function useGlobalShortcuts({
   onNavigateForward,
 }: UseGlobalShortcutsParams): void {
   // Vault search: opens whichever panel currently hosts the search view
-  // (right by default, but it can be dragged to the left), activates it, and
+  // (left by default, like Obsidian, but it can be dragged to the right), activates it, and
   // focuses the input. Shared between the keyboard shortcut and the Command
   // Palette's custom event since both need identical behavior.
   useEffect(() => {
