@@ -52,7 +52,7 @@ import { setActiveWorkspaceShim } from './active-workspace-shim'
 import { MetadataCacheShim, type MetadataCacheVault } from './shims/metadata-cache-shim'
 import { FileManagerShim } from './shims/file-manager-shim'
 import { registerFileViewMatcher, unregisterAllFileViewMatchersForPlugin, removeActiveFileViewsForPlugin, registerExtensionsForPlugin } from './file-view-registry'
-import { clearProtocolHandlers, unregisterProtocolHandlersForPlugin } from './protocol-handlers'
+import { clearProtocolHandlers, setProtocolPluginsSettled, unregisterProtocolHandlersForPlugin } from './protocol-handlers'
 import { registerCodeBlockProcessor, registerPostProcessor, unregisterAllForPlugin as unregisterAllCodeBlocksForPlugin } from './code-block-processor-registry'
 import { warnNoOp } from './log'
 import { AppShim, createCommandManager, createHotkeyManager, resetOpeningBehavior, runVaultOpeningBehavior } from './shims/app-shim'
@@ -1188,6 +1188,8 @@ export function PluginProvider({
     } finally {
       if (isCurrentContext()) {
         setIsLoading(false)
+        // Loaded or failed: either way a link for a plugin-overridable built-in may go on now.
+        setProtocolPluginsSettled(true)
       }
     }
   }

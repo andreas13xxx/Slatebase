@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { insertIntoNote, parseNewRequest, runNewRequest, type NewDeps, type NewRequest } from './uriNew'
+import { describeNewRequest, insertIntoNote, parseNewRequest, runNewRequest, type NewDeps, type NewRequest } from './uriNew'
 
 const req = (over: Partial<NewRequest> = {}): NewRequest => ({
   vault: 'v1', path: 'n.md', mode: 'append', heading: null, spacing: 'auto',
@@ -260,5 +260,52 @@ describe('runNewRequest', () => {
     fetchFileContent.mockResolvedValueOnce({ content: '', isBinary: true, isTruncated: false } as never)
     expect(await runNewRequest(req(), d)).toEqual({ ok: false, failure: 'failed' })
     expect(saveFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('review findings (PR #546)', () => {
+  it('refuses a "%" in the path, so the dialog cannot show another path than the server writes', () => {
+    for (const file of ['a%2Fb', 'a%252F..%252Fb', '%2egit/x', '100% done']) {
+      expect(parseNewRequest({ file })).toBeNull()
+    }
+    expect(parseNewRequest({ name: 'a%2Fb' })).toBeNull()
+  })
+
+  it('uses the same .git rule as the server (blanks, dots, stream suffix, short name)', () => {
+    for (const file of ['.git /x', '.git./x', 'a/.GIT /x', '.git::$INDEX_ALLOCATION/x', 'git~1/x', 'a/GIT~1/b']) {
+      expect(parseNewRequest({ file }), file).toBeNull()
+    }
+    expect(parseNewRequest({ file: '.github/x' })).not.toBeNull()
+    expect(parseNewRequest({ file: 'my.git/x' })).not.toBeNull()
+  })
+
+  it('finds a heading in linear time on a long run of blanks', () => {
+    const note = `# a${' '.repeat(80_000)}b\n## Tasks\nx\n`
+    const started = Date.now()
+    expect(insertIntoNote(note, 'n', 'append', 'Tasks', 'newline')).toBe(`# a${' '.repeat(80_000)}b\n## Tasks\nx\nn\n`)
+    expect(insertIntoNote(`## Tasks${' '.repeat(80_000)}\nx\n`, 'n', 'append', 'Tasks', 'newline')).not.toBeNull()
+    expect(insertIntoNote(`## Tasks ${' '.repeat(80_000)}#\nx\n`, 'n', 'append', 'Tasks', 'newline')).not.toBeNull()
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('ignores headings inside HTML comments', () => {
+    const text = '## A\n<!--\n## Tasks\n-->\n## Tasks\nx\n'
+    expect(insertIntoNote(text, 'n', 'append', 'Tasks', 'newline')).toBe('## A\n<!--\n## Tasks\n-->\n## Tasks\nx\nn\n')
+    expect(insertIntoNote('<!--\n## Tasks\n-->\n', 'n', 'append', 'Tasks', 'auto')).toBeNull()
+    expect(insertIntoNote('<!-- one line -->\n## Tasks\nx\n', 'n', 'append', 'Tasks', 'newline')).toBe('<!-- one line -->\n## Tasks\nx\nn\n')
+    expect(insertIntoNote('<!-- a -->\n<!--\n## T\n--> <!-- b -->\n## T\n', 'n', 'append', 'T', 'newline')).toBe('<!-- a -->\n<!--\n## T\n--> <!-- b -->\n## T\nn')
+  })
+
+  it('describes the real size and a longer preview of the text', () => {
+    const t = ((key: string, vars?: Record<string, string>) => `${key}(${vars ? Object.values(vars).join(',') : ''})`) as never
+    const long = describeNewRequest(req({ content: 'a'.repeat(4000) }), t)
+    expect(long).toContain('newSize(4000)')
+    expect(long).toContain('newMore(3000)')
+    expect(long).toContain('a'.repeat(1000))
+    expect(long).not.toContain('a'.repeat(1001))
+    const short = describeNewRequest(req({ content: 'abc' }), t)
+    expect(short).toContain('newSize(3)')
+    expect(short).not.toContain('newMore')
+    expect(describeNewRequest(req({ clipboard: true }), t)).toContain('newSizeUnknown()')
   })
 })
