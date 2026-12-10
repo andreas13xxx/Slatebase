@@ -143,7 +143,9 @@ describe('MCP body limit', () => {
     const url = new URL(base)
     const status = await new Promise<number | string>((resolve) => {
       const req = httpRequest({ host: url.hostname, port: url.port, method: 'POST', headers }, (res) => resolve(res.statusCode ?? 0))
-      req.on('error', (err) => resolve(String(err)))
+      // The server may close the socket right after its 413, so the client's write can fail with
+      // EPIPE/ECONNRESET before the response is read. Give the response a moment to win the race.
+      req.on('error', (err) => setTimeout(() => resolve(String(err)), 100))
       const chunk = 'x'.repeat(64 * 1024)
       let sent = 0
       const pump = (): void => {
@@ -156,7 +158,8 @@ describe('MCP body limit', () => {
       }
       pump()
     })
-    expect(status).toBe(413)
+    // Either the 413 arrived, or the server cut the connection off before we saw it: both mean it stopped reading.
+    expect([413, 'Error: write EPIPE', 'Error: read ECONNRESET', 'Error: write ECONNRESET']).toContain(status)
     expect(factory).not.toHaveBeenCalled()
   })
 
