@@ -378,6 +378,23 @@ describe('paneTreeReducer', () => {
       expect(next.activePaneId).toBe('p2')
     })
 
+    it('splits another pane with a dragged tab and collapses the emptied source', () => {
+      const tree = paneTreeReducer(twoTabPane(), {
+        type: 'SPLIT_PANE_WITH_TAB',
+        payload: { paneId: 'p1', direction: 'horizontal', newPaneId: 'p2', tabId: 'v::b.md' },
+      })
+      // p2 holds only b.md; drop it on the left edge of p1.
+      const next = paneTreeReducer(tree, {
+        type: 'SPLIT_PANE_WITH_TAB',
+        payload: { paneId: 'p1', fromPaneId: 'p2', direction: 'vertical', before: true, newPaneId: 'p3', tabId: 'v::b.md' },
+      })
+      expect(findPane(next, 'p2')).toBeFalsy()
+      expect((next.root as SplitNode).children.map((c) => c.id)).toEqual(['p3', 'p1'])
+      expect(findPane(next, 'p3')?.tabState.tabs.map((t) => t.id)).toEqual(['v::b.md'])
+      expect(findPane(next, 'p1')?.tabState.tabs.map((t) => t.id)).toEqual(['v::a.md'])
+      expect(next.activePaneId).toBe('p3')
+    })
+
     it('is a no-op when the tab is not in the pane', () => {
       const tree = twoTabPane()
       const next = paneTreeReducer(tree, {

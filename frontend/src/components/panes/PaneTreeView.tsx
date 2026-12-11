@@ -3,6 +3,7 @@ import type { Dispatch } from 'react'
 import type { PaneTree, PaneTreeNode, PaneNode, SplitNode, PaneTreeAction, SplitDirection } from '../../state/paneTreeState'
 import { PaneSplitHandle } from './PaneSplitHandle'
 import { TAB_DRAG_MIME } from '../TabBar'
+import { warnLog } from '../../plugins/compat/log'
 import './panes.css'
 
 interface PaneTreeViewProps {
@@ -27,7 +28,7 @@ interface PaneTreeViewProps {
 
 /** Recursively render the pane tree into nested flex containers. */
 export function PaneTreeView({ tree, dispatch, renderPane, resizeLabel, generatePaneId }: PaneTreeViewProps) {
-  const tabDragActive = useTabDragActive()
+  const tabDrag = useTabDrag()
   const renderNode = (node: PaneTreeNode): ReactNode => {
     if (node.kind === 'pane') {
       const isActive = node.id === tree.activePaneId
@@ -39,9 +40,10 @@ export function PaneTreeView({ tree, dispatch, renderPane, resizeLabel, generate
           onFocus={() => dispatch({ type: 'FOCUS_PANE', payload: { paneId: node.id } })}
           renderPane={renderPane}
           dispatch={dispatch}
-          // Edge zones overlay the pane's edges (tab bar, editor margins), so
-          // they exist only while a tab drag is in flight — never for clicks.
-          {...(tabDragActive && generatePaneId && { generatePaneId })}
+          // Drop zones overlay the pane content, so they exist only while a
+          // tab drag is in flight — never for clicks.
+          {...(tabDrag && generatePaneId && { generatePaneId })}
+          acceptsMove={tabDrag !== null && tree.root.kind === 'split' && tabDrag.sourcePaneId !== node.id}
         />
       )
     }
@@ -51,23 +53,41 @@ export function PaneTreeView({ tree, dispatch, renderPane, resizeLabel, generate
   return <div className="pane-tree-root">{renderNode(tree.root)}</div>
 }
 
+/** Read the `{ paneId, tabId }` payload of a tab drag, or null (with a warning if it is broken). */
+function readTabPayload(dataTransfer: DataTransfer): { paneId: string; tabId: string } | null {
+  const raw = dataTransfer.getData(TAB_DRAG_MIME)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as { paneId?: unknown; tabId?: unknown }
+    if (typeof parsed.paneId === 'string' && typeof parsed.tabId === 'string') {
+      return { paneId: parsed.paneId, tabId: parsed.tabId }
+    }
+  } catch { /* reported below */ }
+  warnLog(`[Panes] Ignored a tab drop with an unreadable payload: ${raw}`)
+  return null
+}
+
 /**
- * True while a tab drag (payload `TAB_DRAG_MIME`) is in flight anywhere in the
- * document. `dragstart` is watched in the bubble phase, after the tab bar has
- * set the payload. `dragend`/`drop` are watched in the capture phase because
- * tab bars and edge zones stop `drop` propagation; `drop` is needed too since
+ * Set while a tab drag (payload `TAB_DRAG_MIME`) is in flight anywhere in the
+ * document; `sourcePaneId` is the pane it started in. `dragstart` is watched
+ * in the bubble phase, after the tab bar has set the payload. `dragend`/`drop`
+ * are watched in the capture phase because tab bars and edge zones stop `drop`
+ * propagation; `drop` is needed too since
  * `dragend` never fires when the move unmounts the dragged tab element.
  * Both updates are deferred to a task: mutating the DOM inside `dragstart` can
  * make Chrome abort the drag, and a capture-phase `drop` must not unmount the
  * edge zone before its own handler runs.
  */
-function useTabDragActive(): boolean {
-  const [active, setActive] = useState(false)
+function useTabDrag(): { sourcePaneId: string | null } | null {
+  const [drag, setDrag] = useState<{ sourcePaneId: string | null } | null>(null)
   useEffect(() => {
     const onStart = (e: DragEvent): void => {
-      if (e.dataTransfer?.types.includes(TAB_DRAG_MIME)) setTimeout(() => setActive(true), 0)
+      if (!e.dataTransfer?.types.includes(TAB_DRAG_MIME)) return
+      // The payload is only readable now and on drop, not during dragover.
+      const sourcePaneId = readTabPayload(e.dataTransfer)?.paneId ?? null
+      setTimeout(() => setDrag({ sourcePaneId }), 0)
     }
-    const onEnd = (): void => { setTimeout(() => setActive(false), 0) }
+    const onEnd = (): void => { setTimeout(() => setDrag(null), 0) }
     document.addEventListener('dragstart', onStart)
     document.addEventListener('dragend', onEnd, true)
     document.addEventListener('drop', onEnd, true)
@@ -77,7 +97,7 @@ function useTabDragActive(): boolean {
       document.removeEventListener('drop', onEnd, true)
     }
   }, [])
-  return active
+  return drag
 }
 
 interface PaneLeafProps {
@@ -88,10 +108,13 @@ interface PaneLeafProps {
   dispatch: Dispatch<PaneTreeAction>
   /** Set only while a tab drag is in flight; enables the edge-drop zones. */
   generatePaneId?: () => string
+  /** A tab from another pane is being dragged: the pane's middle takes it. */
+  acceptsMove: boolean
 }
 
 /** Which edge a tab-drag is hovering, for the split-on-drop preview. */
 type DropEdge = 'left' | 'right' | 'top' | 'bottom'
+type DropTarget = DropEdge | 'center'
 
 const EDGE_SPLIT: Record<DropEdge, { direction: SplitDirection; before: boolean }> = {
   left: { direction: 'horizontal', before: true },
@@ -100,35 +123,28 @@ const EDGE_SPLIT: Record<DropEdge, { direction: SplitDirection; before: boolean 
   bottom: { direction: 'vertical', before: false },
 }
 
-function PaneLeaf({ pane, isActive, onFocus, renderPane, dispatch, generatePaneId }: PaneLeafProps) {
-  const [hoverEdge, setHoverEdge] = useState<DropEdge | null>(null)
+function PaneLeaf({ pane, isActive, onFocus, renderPane, dispatch, generatePaneId, acceptsMove }: PaneLeafProps) {
+  const [hoverTarget, setHoverTarget] = useState<DropTarget | null>(null)
 
-  /** Read the dragged tab's id from a cross-pane payload, or null. */
-  const readTabId = (e: React.DragEvent): string | null => {
-    const raw = e.dataTransfer.getData(TAB_DRAG_MIME)
-    if (!raw) return null
-    try {
-      const parsed = JSON.parse(raw) as { tabId?: unknown }
-      return typeof parsed.tabId === 'string' ? parsed.tabId : null
-    } catch {
-      return null
-    }
-  }
-
-  const onEdgeDrop = (e: React.DragEvent, edge: DropEdge): void => {
+  const onDrop = (e: React.DragEvent, target: DropTarget): void => {
     e.preventDefault()
     e.stopPropagation()
-    setHoverEdge(null)
-    const tabId = readTabId(e)
-    if (!tabId || !generatePaneId) return
-    const { direction } = EDGE_SPLIT[edge]
+    setHoverTarget(null)
+    const payload = readTabPayload(e.dataTransfer)
+    if (!payload || !generatePaneId) return
+    const { paneId: fromPaneId, tabId } = payload
+    if (target === 'center') {
+      dispatch({ type: 'MOVE_TAB_TO_PANE', payload: { fromPaneId, toPaneId: pane.id, tabId } })
+      return
+    }
     dispatch({
       type: 'SPLIT_PANE_WITH_TAB',
-      payload: { paneId: pane.id, direction, newPaneId: generatePaneId(), tabId },
+      payload: { paneId: pane.id, fromPaneId, newPaneId: generatePaneId(), tabId, ...EDGE_SPLIT[target] },
     })
   }
 
-  const edges: DropEdge[] = ['left', 'right', 'top', 'bottom']
+  // The center comes first so the edge zones lie on top of it.
+  const targets: DropTarget[] = [...(acceptsMove ? ['center' as const] : []), 'left', 'right', 'top', 'bottom']
 
   return (
     <div
@@ -142,22 +158,21 @@ function PaneLeaf({ pane, isActive, onFocus, renderPane, dispatch, generatePaneI
       onFocusCapture={onFocus}
     >
       {renderPane(pane, isActive, onFocus)}
-      {/* Edge-drop zones: only active during a cross-pane tab drag. They sit
-          above the pane content but are pointer-transparent until a drag with
-          the tab MIME is in flight (the dragover check gates preventDefault),
-          so ordinary clicks pass straight through. */}
-      {generatePaneId && edges.map((edge) => (
+      {/* Drop zones, rendered only during a tab drag: the edges split the
+          pane, the center moves the tab here. The pane's tab bar stays above
+          them (panes.css) so it keeps receiving drops itself. */}
+      {generatePaneId && targets.map((target) => (
         <div
-          key={edge}
-          className={`pane-drop-edge pane-drop-edge--${edge}${hoverEdge === edge ? ' pane-drop-edge--active' : ''}`}
+          key={target}
+          className={`pane-drop-edge pane-drop-edge--${target}${hoverTarget === target ? ' pane-drop-edge--active' : ''}`}
           onDragOver={(e) => {
             if (!e.dataTransfer.types.includes(TAB_DRAG_MIME)) return
             e.preventDefault()
             e.dataTransfer.dropEffect = 'move'
-            setHoverEdge(edge)
+            setHoverTarget(target)
           }}
-          onDragLeave={() => setHoverEdge((cur) => (cur === edge ? null : cur))}
-          onDrop={(e) => onEdgeDrop(e, edge)}
+          onDragLeave={() => setHoverTarget((cur) => (cur === target ? null : cur))}
+          onDrop={(e) => onDrop(e, target)}
         />
       ))}
     </div>

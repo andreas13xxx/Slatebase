@@ -103,10 +103,22 @@ export type PaneTreeAction =
    * `copy: true` (the split command) the tab is DUPLICATED into the new pane so
    * both panes show it, matching Obsidian's "split" — this works even for a
    * single-tab pane. The new pane becomes active.
+   *
+   * `fromPaneId` names the pane holding the tab when it is not the pane being
+   * split (edge-drop from another pane); the source collapses if it empties.
+   * `before` puts the new pane left of / above the split pane.
    */
   | {
       type: 'SPLIT_PANE_WITH_TAB'
-      payload: { paneId: string; direction: SplitDirection; newPaneId: string; tabId: string; copy?: boolean }
+      payload: {
+        paneId: string
+        direction: SplitDirection
+        newPaneId: string
+        tabId: string
+        copy?: boolean
+        fromPaneId?: string
+        before?: boolean
+      }
     }
   /**
    * Replace the ENTIRE pane tree (root + active pane) with a new one. Used when
@@ -375,14 +387,14 @@ export function paneTreeReducer(state: PaneTree, action: PaneTreeAction): PaneTr
     }
 
     case 'SPLIT_PANE_WITH_TAB': {
-      const { paneId, direction, newPaneId, tabId, copy = false } = action.payload
-      const source = findPane(state, paneId)
-      if (!source) return state
+      const { paneId, direction, newPaneId, tabId, copy = false, fromPaneId = paneId, before = false } = action.payload
+      const source = findPane(state, fromPaneId)
+      if (!source || !findPane(state, paneId)) return state
       const moved = source.tabState.tabs.find((t) => t.id === tabId)
       if (!moved) return state
       // MOVE mode: splitting a single-tab pane to relocate its only tab gains
       // nothing. COPY mode (the split command) duplicates, so it is allowed.
-      if (!copy && source.tabState.tabs.length <= 1) return state
+      if (!copy && fromPaneId === paneId && source.tabState.tabs.length <= 1) return state
 
       const sourceTabState = copy ? source.tabState : removeTabFromState(source.tabState, tabId)
       const newPaneTabState: TabState = {
@@ -392,18 +404,19 @@ export function paneTreeReducer(state: PaneTree, action: PaneTreeAction): PaneTr
       }
       const newPane = createPane(newPaneId, newPaneTabState)
 
-      const root = mapTree(state.root, (pane) => {
-        if (pane.id !== paneId) return pane
-        const updatedSource: PaneNode = { ...pane, tabState: sourceTabState }
+      let root = mapTree(state.root, (pane) => {
+        const updated: PaneNode = pane.id === fromPaneId ? { ...pane, tabState: sourceTabState } : pane
+        if (pane.id !== paneId) return updated
         const split: SplitNode = {
           kind: 'split',
           id: `split-${newPaneId}`,
           direction,
-          children: [updatedSource, newPane],
+          children: before ? [newPane, updated] : [updated, newPane],
           sizes: [0.5, 0.5],
         }
         return split
       })
+      if (sourceTabState.tabs.length === 0) root = removePane(root, fromPaneId)
       return { root, activePaneId: newPaneId }
     }
 
