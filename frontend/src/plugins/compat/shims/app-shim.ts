@@ -865,6 +865,17 @@ export class AppShim implements IAppShim {
    * built-ins, matching real Obsidian where a plugin claiming an extension
    * replaces the default handler.
    */
+  /**
+   * statusBar — Obsidian-internal (`app.statusBar.containerEl`, not in the public d.ts). Smart Connections reads it to
+   * find a status item it added earlier. `containerEl` is Slatebase's real status bar element, or `null` while it is
+   * not mounted (plugins optional-chain it); it is looked up on every access because React owns the element.
+   */
+  readonly statusBar = {
+    get containerEl(): HTMLElement | null {
+      return document.querySelector<HTMLElement>('footer.status-bar')
+    },
+  }
+
   readonly viewRegistry = {
     /**
      * View type -> view creator. Slatebase renders its views itself, so this stays empty;
@@ -997,6 +1008,7 @@ export class AppShim implements IAppShim {
       'setTheme',
       'renderContext',
       'viewRegistry',
+      'statusBar',
       'isMobile',
       'appId',
       'secretStorage',

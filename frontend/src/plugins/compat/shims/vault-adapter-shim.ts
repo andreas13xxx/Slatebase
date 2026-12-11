@@ -18,7 +18,6 @@
  */
 
 import type { IApiClient } from '../../../api/index'
-import { getCsrfToken } from '../../../state/authContext'
 import type { DirectoryTree } from '../../../types'
 import { markPluginWrite } from '../plugin-event-bridge'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry'
@@ -57,6 +56,8 @@ export interface IVaultAdapter {
   read(path: string): Promise<string>
   readBinary(path: string): Promise<ArrayBuffer>
   write(path: string, data: string): Promise<void>
+  append(path: string, data: string): Promise<void>
+  appendBinary(path: string, data: ArrayBuffer): Promise<void>
   writeBinary(path: string, data: ArrayBuffer): Promise<void>
   list(path: string): Promise<ListResult>
   stat(path: string): Promise<DataAdapterStat | null>
@@ -234,6 +235,60 @@ export class VaultAdapterShim implements IVaultAdapter {
     }
   }
 
+  /** Pending appends per path, so concurrent `append()` calls do not overwrite each other. */
+  private readonly appendChains = new Map<string, Promise<void>>()
+
+  /**
+   * Append string content to a file (creates it if it does not exist).
+   * Calls for the same path run one after the other.
+   * @throws Error if the existing content cannot be read although the file exists
+   */
+  append(path: string, data: string): Promise<void> {
+    return this.serialized(path, async () => {
+      let existing = ''
+      try {
+        existing = (await this.apiClient.fetchFileContent(this.vaultId, path)).content
+      } catch (err: unknown) {
+        // A failed read is not "file gone": only a file that does not exist starts empty.
+        if (await this.exists(path)) {
+          const appErr = err as { message?: string }
+          throw new Error(`adapter.append failed for "${path}": ${appErr.message ?? 'unknown error'}`, { cause: err })
+        }
+      }
+      await this.write(path, existing + data)
+    })
+  }
+
+  /**
+   * Append binary content to a file (creates it if it does not exist).
+   * Shares its queue with {@link append}, so calls for the same path run one after the other.
+   * @throws Error if the existing content cannot be read although the file exists
+   */
+  appendBinary(path: string, data: ArrayBuffer): Promise<void> {
+    return this.serialized(path, async () => {
+      let existing = new ArrayBuffer(0)
+      if (await this.exists(path)) {
+        existing = await this.readBinary(path)
+      }
+      const merged = new Uint8Array(existing.byteLength + data.byteLength)
+      merged.set(new Uint8Array(existing), 0)
+      merged.set(new Uint8Array(data), existing.byteLength)
+      await this.writeBinary(path, merged.buffer)
+    })
+  }
+
+  /** Runs `task` after every earlier task for the same path has finished (success or failure). */
+  private serialized(path: string, task: () => Promise<void>): Promise<void> {
+    const previous = this.appendChains.get(path) ?? Promise.resolve()
+    const run = previous.then(task)
+    const settled = run.catch(() => undefined)
+    this.appendChains.set(path, settled)
+    void settled.then(() => {
+      if (this.appendChains.get(path) === settled) this.appendChains.delete(path)
+    })
+    return run
+  }
+
   /**
    * List the contents of a directory.
    * Returns { files: string[], folders: string[] } with full paths.
@@ -349,31 +404,13 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
-   * Write binary content (ArrayBuffer) to a file.
-   * Uses the upload endpoint with multipart form data.
+   * Write binary content (ArrayBuffer) to a file, replacing it if it exists.
+   * Goes through the save endpoint (base64), not the upload endpoint: an upload never overwrites,
+   * it stores a copy as "name-1" and the plugin's own file would never change.
    */
   async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
     try {
-      const name = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path
-      const targetDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-
-      const blob = new Blob([data])
-      const file = new File([blob], name)
-      const formData = new FormData()
-      formData.append('file', file, name)
-      formData.append('targetDir', targetDir)
-
-      const csrf = getCsrfToken() ?? ''
-      const response = await fetch(`/api/v1/vaults/${this.vaultId}/upload`, {
-        method: 'POST',
-        headers: {
-          'X-CSRF-Token': csrf,
-        },
-        body: formData,
-      })
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
+      await this.apiClient.saveFile(this.vaultId, path, arrayBufferToBase64(data), undefined, { encoding: 'base64' })
       this.markOverlay(path, true, 'file', data.byteLength)
       markPluginWrite(path)
     } catch (err: unknown) {
@@ -386,7 +423,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Wraps a VaultAdapterShim instance with a Proxy for non-emulated API
    * interception. Real Obsidian's DataAdapter has methods this class doesn't
    * implement (`copy`, `trashSystem`, `trashLocal`,
-   * `process`, `append`, `getFullPath`, ...) — without this, reading one of
+   * `process`, `getFullPath`, ...) — without this, reading one of
    * those off the raw instance is `undefined`, and calling `undefined()` is
    * an uncaught TypeError. Mirrors VaultShim/WorkspaceShim's pattern: a
    * non-emulated method/property gets a warned no-op instead.
@@ -400,6 +437,8 @@ export class VaultAdapterShim implements IVaultAdapter {
       'read',
       'readBinary',
       'write',
+      'append',
+      'appendBinary',
       'writeBinary',
       'list',
       'stat',
@@ -475,4 +514,15 @@ function findNodeByPath(tree: DirectoryTree, targetPath: string): DirectoryTree 
     }
   }
   return null
+}
+
+/** Base64 of a byte buffer, built in slices so a large buffer does not overflow the call stack. */
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  const slice = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += slice) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + slice))
+  }
+  return btoa(binary)
 }

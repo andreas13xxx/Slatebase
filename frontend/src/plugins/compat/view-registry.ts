@@ -35,6 +35,10 @@ export class ItemView {
   containerEl: HTMLElement
   /** The content container (child of containerEl) */
   contentEl: HTMLElement
+  /** The element holding the view title in the header (Obsidian 1.1+) */
+  titleEl: HTMLElement
+  /** The parent of {@link titleEl} in the header */
+  titleParentEl: HTMLElement
   /** Reference to the app instance */
   app: unknown
   /** The leaf this view is attached to */
@@ -73,6 +77,13 @@ export class ItemView {
     // obsidian-day-planner's Timeline/TimeTracker views).
     const headerEl = document.createElement('div')
     headerEl.className = 'view-header'
+    // `titleParentEl`/`titleEl` (Obsidian 1.1+): plugins write the view title with `this.titleEl.setText(...)`.
+    this.titleParentEl = document.createElement('div')
+    this.titleParentEl.className = 'view-header-title-parent'
+    this.titleEl = document.createElement('div')
+    this.titleEl.className = 'view-header-title'
+    this.titleParentEl.appendChild(this.titleEl)
+    headerEl.appendChild(this.titleParentEl)
     this.containerEl.appendChild(headerEl)
     this.contentEl = document.createElement('div')
     // `view-content` matches real Obsidian's actual class name for

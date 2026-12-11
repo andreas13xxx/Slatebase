@@ -17,6 +17,7 @@
  * @module plugin-loader
  */
 
+import { beginPluginOnload, endPluginOnload } from './layout-ready-queue';
 import type { PluginManifest } from './manifest-parser';
 import type {
   IAppShim,
@@ -260,7 +261,17 @@ export class PluginLoader implements IPluginLoader {
       // (see plugin-execution-context.ts) get tagged with this plugin's id.
       const onloadPromise = withPluginContextAsync(pluginId, async () => {
         try {
-          return await record.instance.onload();
+          // onLayoutReady() callbacks registered by the sync part of onload() run right after it returns.
+          beginPluginOnload();
+          let started: unknown;
+          try {
+            started = record.instance.onload();
+          } catch (err) {
+            endPluginOnload(true);
+            throw err;
+          }
+          endPluginOnload();
+          return await started;
         } catch (err) {
           console.error(`[PluginLoader] Plugin "${pluginId}" onload() rejected:`, err);
           throw err;
