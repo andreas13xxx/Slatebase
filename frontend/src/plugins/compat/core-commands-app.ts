@@ -429,7 +429,10 @@ async function deleteActiveFile(h: CoreAppCommandHandlers): Promise<void> {
     await h.apiClient.deleteContent(h.vaultId, tab.filePath)
     h.tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: tab.filePath } })
     refreshTree(h)
-  } catch { /* ignore */ }
+  } catch (err) {
+    console.error(`[Commands] Failed to delete "${tab.filePath}":`, err)
+    showToast('error', extractErrorMessage(err, 'Fehler beim Löschen'))
+  }
 }
 
 // ─── Theme ───────────────────────────────────────────────────────────────────
