@@ -5186,6 +5186,9 @@
   position: fixed; inset: 0; z-index: 9999;
   display: flex; align-items: center; justify-content: center;
 }
+/* Plugins may replace the card's class list (Omnisearch: `omnisearch-modal prompt`, no `modal`),
+   so every non-backdrop child must sit above `.modal-bg` or it gets blurred by it. */
+.modal-container > :not(.modal-bg) { position: relative; z-index: 1; }
 /* The dialog card itself — Obsidian's `.modal`; plugin CSS sizes it via `container > .modal`. */
 .modal-container > .modal {
   position: relative; z-index: 1;
