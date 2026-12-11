@@ -75,6 +75,18 @@ export function embedFromMarkdown(): FromMarkdownExtension {
         if (current && current.type === 'embed') {
           const node = current as unknown as EmbedNode
           node.display = display
+          // Inside a GFM table cell the separator is written `\|`, because `|`
+          // also ends the cell (Obsidian's convention, as for aliased wikilinks).
+          // The tokenizer splits on the `|`, so the backslash ends whatever
+          // came before it; it belongs to the separator, not to the name.
+          if (node.blockRef?.endsWith('\\')) {
+            node.blockRef = node.blockRef.slice(0, -1)
+          } else if (node.heading?.endsWith('\\')) {
+            node.heading = node.heading.slice(0, -1)
+          } else if (node.heading === null && node.blockRef === null && node.target.endsWith('\\')) {
+            node.target = node.target.slice(0, -1)
+            node.embedType = detectEmbedType(node.target)
+          }
         }
       },
       embed(token) {
@@ -114,7 +126,7 @@ export function embedFromMarkdown(): FromMarkdownExtension {
 export function embedToMarkdown(): ToMarkdownExtension {
   return {
     handlers: {
-      embed(node: EmbedNode): string {
+      embed(node: EmbedNode, _parent, state): string {
         let value = `![[${node.target}`
         if (node.blockRef) {
           value += `#^${node.blockRef}`
@@ -122,7 +134,8 @@ export function embedToMarkdown(): ToMarkdownExtension {
           value += `#${node.heading}`
         }
         if (node.display) {
-          value += `|${node.display}`
+          // In a table cell a bare `|` would split the cell when the note is read again.
+          value += `${state.stack.includes('tableCell') ? '\\|' : '|'}${node.display}`
         }
         value += ']]'
         return value

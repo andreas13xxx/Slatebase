@@ -126,6 +126,23 @@ describe('Live Preview table cell editing', () => {
     expect(cell.contentEditable).not.toBe('true')
   })
 
+  it('renders cells against the note: vault images and footnotes defined below the table', () => {
+    const doc =
+      '| Bild | Notiz |\n' +
+      '| --- | --- |\n' +
+      '| ![[pic.png\\|80]] | Siehe[^1]<br>zweite Zeile |\n' +
+      '\n' +
+      '[^1]: Die Fußnote.\n'
+    const { view, parent } = mount(doc)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const [imageCell, noteCell] = Array.from(view.dom.querySelectorAll('tbody td')) as HTMLElement[]
+    expect(imageCell?.querySelector('img.cm-lp-embed-img')?.getAttribute('src'))
+      .toBe('/api/v1/vaults/v1/files?path=pic.png&raw=true')
+    expect(noteCell?.querySelector('.cm-lp-footnote-ref')?.textContent).toBe('1')
+    expect(noteCell?.querySelector('br')).not.toBeNull()
+  })
+
   it('mirrors a text selection made inside a cell into the editor selection when the cell loses focus', () => {
     const { view, parent } = mount(TABLE_DOC)
     cleanup = () => { view.destroy(); parent.remove() }
