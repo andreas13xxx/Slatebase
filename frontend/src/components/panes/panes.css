@@ -128,6 +128,18 @@
 .pane-drop-edge--top { top: 0; }
 .pane-drop-edge--bottom { bottom: 0; }
 
+.pane-drop-edge--center {
+  inset: 0;
+  z-index: 4;
+}
+
+/* The pane's own tab bar must win over the drop zones, otherwise a tab can
+   never be dropped between another pane's tabs. */
+.pane-leaf .tab-bar {
+  position: relative;
+  z-index: 6;
+}
+
 .pane-drop-edge--active {
   background: var(--accent);
   opacity: 0.25;

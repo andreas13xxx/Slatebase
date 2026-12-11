@@ -19,7 +19,7 @@ function twoPaneTree(): PaneTree {
 /** Simulate a tab drag starting somewhere in the document (edge zones appear). */
 async function startTabDrag() {
   await act(async () => {
-    fireEvent.dragStart(document.body, { dataTransfer: { types: ['application/x-slatebase-tab'] } })
+    fireEvent.dragStart(document.body, { dataTransfer: { types: ['application/x-slatebase-tab'], getData: () => '' } })
     await new Promise((r) => setTimeout(r, 0))
   })
 }
@@ -167,7 +167,30 @@ describe('PaneTreeView', () => {
       fireEvent.drop(rightEdge, { dataTransfer })
       expect(dispatch).toHaveBeenCalledWith({
         type: 'SPLIT_PANE_WITH_TAB',
-        payload: { paneId: 'p1', direction: 'horizontal', newPaneId: 'p2', tabId: 'v::a.md' },
+        payload: { paneId: 'p1', fromPaneId: 'p1', direction: 'horizontal', before: false, newPaneId: 'p2', tabId: 'v::a.md' },
+      })
+    })
+
+    it('moves a tab from another pane when dropped on the middle of a pane', async () => {
+      const dispatch = vi.fn()
+      const { container } = render(
+        <PaneTreeView tree={twoPaneTree()} dispatch={dispatch} renderPane={renderPane} resizeLabel="Resize" generatePaneId={() => 'p3'} />,
+      )
+      const dataTransfer = {
+        types: ['application/x-slatebase-tab'],
+        getData: () => JSON.stringify({ paneId: 'p1', tabId: 'v::a.md' }),
+        dropEffect: 'none',
+      }
+      await act(async () => {
+        fireEvent.dragStart(document.body, { dataTransfer })
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      // Only the other pane offers its middle.
+      expect(container.querySelector('[data-pane-id="p1"] .pane-drop-edge--center')).toBeNull()
+      fireEvent.drop(container.querySelector('[data-pane-id="p2"] .pane-drop-edge--center') as HTMLElement, { dataTransfer })
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'MOVE_TAB_TO_PANE',
+        payload: { fromPaneId: 'p1', toPaneId: 'p2', tabId: 'v::a.md' },
       })
     })
 
