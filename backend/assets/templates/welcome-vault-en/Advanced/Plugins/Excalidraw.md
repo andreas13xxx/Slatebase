@@ -150,7 +150,7 @@ Excalidraw saves drawings as `.excalidraw.md` files:
 
 The following file renders as an Excalidraw drawing when the plugin is activated:
 
-→ [[Advanced/Plugins/Example-Drawing.excalidraw]]
+→ [[Advanced/Plugins/Examples/Example-Drawing.excalidraw]]
 
 ---
 

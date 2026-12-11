@@ -104,7 +104,7 @@ Every map has drawing tools in the bottom right: line, area, rectangle, freehand
 
 The following note shows maps with markers and two routes when the plugin is enabled:
 
-→ [[Advanced/Plugins/Example-Map (Leaflet)]]
+→ [[Advanced/Plugins/Examples/Example-Map (Leaflet)]]
 
 ---
 

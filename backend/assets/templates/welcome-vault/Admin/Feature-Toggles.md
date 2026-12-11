@@ -83,13 +83,13 @@ Von den fünf aktuellen Toggles ist nur `chat` ein Hot-Toggle. `mcp`, `obsidian-
 
 - **Aktiviert:** Die Einstellungen zeigen unter „Integrationen“ den Abschnitt "Git-Synchronisation", Remotes können konfiguriert werden, der Hintergrund-Scheduler synchronisiert fällige Remotes
 - **Deaktiviert:** Nav-Eintrag bleibt sichtbar, aber deaktiviert; API-Endpunkte antworten mit 403; bestehende Remote-Konfigurationen und Credentials bleiben gespeichert
-- **Details:** [[Features/Git-Sync]]
+- **Details:** [[Fortgeschritten/Integrationen/Git-Sync]]
 
 ### Mail-Import (`mail-import`) — Cold, standardmäßig aktiv
 
 - **Aktiviert:** Die Einstellungen zeigen unter „Integrationen“ den Abschnitt "Mail-Import", Postfächer können konfiguriert werden, der Hintergrund-Scheduler pollt fällige Postfächer
 - **Deaktiviert:** Nav-Eintrag bleibt sichtbar, aber deaktiviert; API-Endpunkte antworten mit 403; bestehende Postfach-Konfigurationen und Passwörter bleiben gespeichert
-- **Details:** [[Features/Mail-Import]]
+- **Details:** [[Fortgeschritten/Integrationen/Mail-Import]]
 
 ---
 
@@ -149,5 +149,5 @@ Teste die Auswirkung eines Feature-Toggles:
 - [[Features/Einstellungen]] — Einstellungs-Panel-Übersicht
 - [[Fortgeschritten/MCP Context Server]] — MCP-Feature im Detail
 - [[Fortgeschritten/Obsidian Plugins]] — Plugin-Feature im Detail
-- [[Features/Git-Sync]] — Git-Sync-Feature im Detail
-- [[Features/Mail-Import]] — Mail-Import-Feature im Detail
+- [[Fortgeschritten/Integrationen/Git-Sync]] — Git-Sync-Feature im Detail
+- [[Fortgeschritten/Integrationen/Mail-Import]] — Mail-Import-Feature im Detail

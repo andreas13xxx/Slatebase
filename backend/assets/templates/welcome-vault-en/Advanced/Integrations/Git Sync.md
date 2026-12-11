@@ -105,5 +105,5 @@ Unlike a classic merge tool, Git Sync doesn't abort on a conflict: the affected 
 
 - [[Advanced/Plugins/Git]] — Browser-based alternative via the community plugin
 - [[Features/Trash and Versions]] — Built-in versioning without an external repository
-- [[Features/Mail Import]] — Another server-side feature with a similar structure
+- [[Advanced/Integrations/Mail Import]] — Another server-side feature with a similar structure
 - [[Admin/Feature Toggles]] — Enable/disable the feature server-wide

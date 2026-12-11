@@ -170,6 +170,6 @@ Slatebase automatically routes cross-origin requests through the backend proxy (
 
 ## Related Features
 
-- [[Features/Git Sync]] — Slatebase's own Git-based sync feature
+- [[Advanced/Integrations/Git Sync]] — Slatebase's own Git-based sync feature
 - [[Advanced/Obsidian Plugins]] — Plugin basics
 - [[Admin/Feature Toggles]] — Enable plugin feature

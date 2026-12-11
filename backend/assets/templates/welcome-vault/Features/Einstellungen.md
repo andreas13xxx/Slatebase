@@ -48,8 +48,8 @@ Diese Abschnitte brauchen einen geöffneten Vault; die schreibenden sind dem Bes
 | Plugins | Obsidian-Community-Plugins installieren, aktualisieren, verwalten (nur bei aktivem `obsidian-plugin-compat`-Toggle) |
 | Themes | Obsidian-Themes des Vaults auswählen, importieren und löschen — siehe [[Features/Themes]] |
 | CSS-Snippets | Eigenes CSS pro Vault hochladen oder im eingebauten Editor schreiben, einzeln ein-/ausschalten |
-| Git-Synchronisation | Git-Remotes pro Vault einrichten (nur bei aktivem `git-sync`-Toggle) — siehe [[Features/Git-Sync]] |
-| Mail-Import | IMAP-Postfächer als Markdown-Notizen importieren (nur bei aktivem `mail-import`-Toggle) — siehe [[Features/Mail-Import]] |
+| Git-Synchronisation | Git-Remotes pro Vault einrichten (nur bei aktivem `git-sync`-Toggle) — siehe [[Fortgeschritten/Integrationen/Git-Sync]] |
+| Mail-Import | IMAP-Postfächer als Markdown-Notizen importieren (nur bei aktivem `mail-import`-Toggle) — siehe [[Fortgeschritten/Integrationen/Mail-Import]] |
 
 ### Administration (nur Admins)
 

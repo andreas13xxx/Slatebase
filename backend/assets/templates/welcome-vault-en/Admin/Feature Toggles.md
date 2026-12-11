@@ -83,13 +83,13 @@ Of the five current toggles, only `chat` is hot. `mcp`, `obsidian-plugin-compat`
 
 - **Enabled:** Settings show the "Git Sync" section under “Integrations”, remotes can be configured, the background scheduler syncs due remotes
 - **Disabled:** Nav entry stays visible but disabled; API endpoints respond with 403; existing remote configs and credentials remain stored
-- **Details:** [[Features/Git Sync]]
+- **Details:** [[Advanced/Integrations/Git Sync]]
 
 ### Mail Import (`mail-import`) — cold, enabled by default
 
 - **Enabled:** Settings show the "Mail Import" section under “Integrations”, mailboxes can be configured, the background scheduler polls due mailboxes
 - **Disabled:** Nav entry stays visible but disabled; API endpoints respond with 403; existing mailbox configs and passwords remain stored
-- **Details:** [[Features/Mail Import]]
+- **Details:** [[Advanced/Integrations/Mail Import]]
 
 ---
 
@@ -149,5 +149,5 @@ Test the effect of a feature toggle:
 - [[Features/Settings]] — Settings panel overview
 - [[Advanced/MCP Context Server]] — MCP feature in detail
 - [[Advanced/Obsidian Plugins]] — Plugin feature in detail
-- [[Features/Git Sync]] — Git Sync feature in detail
-- [[Features/Mail Import]] — Mail Import feature in detail
+- [[Advanced/Integrations/Git Sync]] — Git Sync feature in detail
+- [[Advanced/Integrations/Mail Import]] — Mail Import feature in detail

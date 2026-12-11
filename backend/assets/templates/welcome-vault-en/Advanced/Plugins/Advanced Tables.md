@@ -128,7 +128,7 @@ Running **"Advanced Tables: Evaluate formulas"** computes and fills in the total
 
 > [!todo] Exercise
 > 1. Install and activate the Advanced Tables plugin
-> 2. Open [[Advanced/Plugins/Example-Table]] and watch the table snap into alignment as you leave it
+> 2. Open [[Advanced/Plugins/Examples/Example-Table]] and watch the table snap into alignment as you leave it
 > 3. Use `Tab` at the end of the last row to add a new row
 > 4. Sort the table by a column via the Command Palette
 > 5. Add a formula row and compute it with "Evaluate formulas"
@@ -140,7 +140,7 @@ Running **"Advanced Tables: Evaluate formulas"** computes and fills in the total
 
 The following table auto-aligns as soon as you edit it with the plugin active:
 
-→ [[Advanced/Plugins/Example-Table]]
+→ [[Advanced/Plugins/Examples/Example-Table]]
 
 ---
 

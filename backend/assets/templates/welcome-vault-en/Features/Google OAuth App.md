@@ -120,6 +120,6 @@ Sign in at Google and allow access. Google may warn that the app is not verified
 
 ## See also
 
-- [[Features/Calendar]] — the calendar view
-- [[Features/Mail Import]] — importing and reading mail
+- [[Advanced/Integrations/Calendar]] — the calendar view
+- [[Advanced/Integrations/Mail Import]] — importing and reading mail
 - [[Admin/Server Configuration]] — the public base address

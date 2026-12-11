@@ -168,7 +168,7 @@ Feature-Guard `timeline` auf allen. Zod auf Params/Query/Body. Fehlerformat `{ c
 
 Das Leaflet-Plugin zeichnet Marker aus `marker:`-Zeilen und Linien aus `geojson:`. Eine Polylinie ohne Datei gibt es
 im Block nicht. Darum die `.geojson`-Datei daneben (6.2). Format der `marker:`-Zeile siehe
-`backend/assets/templates/welcome-vault/Fortgeschritten/Plugins/Beispiel-Karte (Leaflet).md`.
+`backend/assets/templates/welcome-vault/Fortgeschritten/Plugins/Beispiele/Beispiel-Karte (Leaflet).md`.
 
 ## Offene Punkte
 

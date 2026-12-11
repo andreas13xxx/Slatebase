@@ -109,7 +109,7 @@ Diese Struktur eignet sich besonders gut für Mindmaps, weil sie klar hierarchis
 
 > [!todo] Übung
 > 1. Installiere und aktiviere das Mind-Map-Plugin
-> 2. Öffne [[Fortgeschritten/Plugins/Beispiel-Mindmap]]
+> 2. Öffne [[Fortgeschritten/Plugins/Beispiele/Beispiel-Mindmap]]
 > 3. Öffne sie über die Command Palette als Mindmap
 > 4. Klappe einen Ast ein und wieder aus
 > 5. Klicke auf einen Knoten und prüfe den Sprung zur Quellzeile
@@ -121,7 +121,7 @@ Diese Struktur eignet sich besonders gut für Mindmaps, weil sie klar hierarchis
 
 Die folgende Notiz ist bereits als Gliederung aufgebaut und lässt sich direkt als Mindmap öffnen, sobald das Plugin aktiviert ist:
 
-→ [[Fortgeschritten/Plugins/Beispiel-Mindmap]]
+→ [[Fortgeschritten/Plugins/Beispiele/Beispiel-Mindmap]]
 
 ---
 

@@ -84,7 +84,7 @@ Obsidian plugins use `requestUrl()` for CORS-free requests. Slatebase forwards t
 
 ### Public base address for sign-in with Google or Microsoft
 
-Calendar and Mail Import can sign in with **Google** or **Microsoft** (see [[Features/Calendar]], [[Features/Mail Import]]). The OAuth app is **not** configured on the server: every vault owner creates an app of their own and enters its client ID and secret in the vault's settings ([[Features/Google OAuth App]]). Your only task as administrator is the **link address** under **Administration → Server Configuration → Email**.
+Calendar and Mail Import can sign in with **Google** or **Microsoft** (see [[Advanced/Integrations/Calendar]], [[Advanced/Integrations/Mail Import]]). The OAuth app is **not** configured on the server: every vault owner creates an app of their own and enters its client ID and secret in the vault's settings ([[Features/Google OAuth App]]). Your only task as administrator is the **link address** under **Administration → Server Configuration → Email**.
 
 - The redirect address that each owner registers with the provider is built from this address (`<link address>/calendar-oauth/callback` and `<link address>/mail-oauth/callback`). It is never taken from a request.
 - It must be one of the allowed origins and use HTTPS. Without it Slatebase shows owners no redirect address and no sign-in is possible.
@@ -170,5 +170,5 @@ Review and optimize your server configuration:
 - [[Admin/Feature Toggles]] — Enable/disable features
 - [[Admin/Audit Log]] — Review security events
 - [[Features/Trash and Versions]] — Trash from the user perspective
-- [[Features/Git Sync]] — Sync a vault with a git remote
+- [[Advanced/Integrations/Git Sync]] — Sync a vault with a git remote
 - [[Advanced/Plugins/LiveSync]] — CouchDB sync via the Obsidian LiveSync plugin

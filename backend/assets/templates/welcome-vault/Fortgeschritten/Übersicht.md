@@ -18,6 +18,7 @@ Hier findest du Guides für Power-User. Diese Themen bauen auf den Grundlagen un
 | [[Fortgeschritten/MCP Context Server\|MCP Context Server]] | KI-Integration über das Model Context Protocol |
 | [[Fortgeschritten/Obsidian Plugins\|Obsidian Plugins]] | Obsidian-Plugins installieren und nutzen |
 | [[Fortgeschritten/Bases/Bases\|Bases]] | Metadaten als filterbare, editierbare Tabelle — mit Beispielen |
+| [[Fortgeschritten/Bases/Bases Plugins\|Bases Plugins]] | Karte, Graph, Diagramme, Zeitleiste und Aufgaben für Bases |
 
 ---
 
@@ -66,6 +67,21 @@ Diese Features können sich in zukünftigen Versionen ändern. Sie sind hinter F
 
 ---
 
+## Integrationen
+
+Anbindungen, die Slatebase serverseitig mit anderen Diensten verbinden. Sie werden vom Administrator über Feature-Toggles freigeschaltet und unter **Einstellungen → Integrationen** eingerichtet.
+
+| Integration | Beschreibung |
+|-------------|--------------|
+| [[Fortgeschritten/Integrationen/Git-Sync\|Git-Sync]] | Vault mit einem Git-Remote synchronisieren — HTTPS-Token oder SSH-Schlüssel |
+| [[Fortgeschritten/Integrationen/Mail-Import\|Mail-Import]] | E-Mails per IMAP als Markdown-Notizen importieren, mit Mail-Ansicht |
+| [[Fortgeschritten/Integrationen/Kalender\|Kalender]] | Google-Kalender im Vault ansehen (nur lesend) |
+| [[Fortgeschritten/Integrationen/Timeline-Import\|Timeline-Import]] | Google-Maps-Standortverlauf als Tagesnotizen importieren |
+
+Für Mail-Import und Kalender brauchst du eine eigene OAuth-App: [[Features/Google-OAuth-App]]
+
+---
+
 ## Plugin-Guides
 
 Detaillierte Anleitungen für einzelne Obsidian-Plugins:
@@ -93,6 +109,8 @@ Detaillierte Anleitungen für einzelne Obsidian-Plugins:
 | [[Fortgeschritten/Plugins/Style Settings\|Style Settings]] | Einstellungen von Themes und Snippets in einer Oberfläche |
 | [[Fortgeschritten/Plugins/Tasks\|Tasks]] | Checkbox-Zeilen als Aufgabenverwaltung mit Query-Blöcken |
 | [[Fortgeschritten/Plugins/Templater\|Templater]] | Dynamische Vorlagen |
+
+Beispieldateien zu den Plugins liegen im Unterordner `Fortgeschritten/Plugins/Beispiele`.
 
 Übungen: [[Praxis/Plugins/Übersicht|Plugin-Übungen]]
 

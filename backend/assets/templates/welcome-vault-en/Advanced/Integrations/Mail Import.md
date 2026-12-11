@@ -115,6 +115,6 @@ Select one or more mails and click **Import** or **Import selection**. They beco
 
 ## Related Features
 
-- [[Features/Git Sync]] — Another server-side feature with a similar structure
+- [[Advanced/Integrations/Git Sync]] — Another server-side feature with a similar structure
 - [[Features/Vault Management]] — Create, share, and manage vaults
 - [[Admin/Feature Toggles]] — Enable/disable the feature server-wide

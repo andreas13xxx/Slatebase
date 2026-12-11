@@ -148,16 +148,13 @@ These plugins have been tested and work with Slatebase:
 | Paste URL into Selection | Good | Pasting a URL over a selection wraps it as a Markdown link |
 | Better Word Count | Good | Extended status bar stats (sentences, reading time, page count), manually verified with a real plugin bundle |
 | Style Settings | Partial | Theme settings: variables take full effect, class toggles only where Slatebase has the element |
-| Maps | Good | Adds a map view (`type: map`) to Bases — notes with geo coordinates as pins. Slatebase has no built-in map; this view comes only from this plugin. Demo: [[Advanced/Bases/Example Places (Base)]] |
-| Base Graph | Good | Adds a graph view (`type: base-graph`) to Bases - notes as a force-directed graph. Demo: [[Advanced/Bases/Example Tasks (Base)]] |
-| Bases Charts | Good | Adds bar/line/scatter chart views (`type: chart-bar` etc.) to Bases. Demo: [[Advanced/Bases/Example Tasks (Base)]] |
-| Bases Timeline View | Good | Adds a timeline view (`type: timeline-view`) to Bases - notes with start/end dates as bars. Demo: [[Advanced/Bases/Example Projects (Base)]] |
 | QuickAdd | Good | Settings page (choices, packages, templates) renders fully; choices themselves were not run. Protocol and CLI handlers do not exist in a web app |
 | Remotely Save | Good | Settings page and consent dialog work; a sync against a real service was not checked |
 | Minimal Theme Settings | Good | Color schemes and features of the Minimal theme; toggles set their classes on `<body>` |
-| TaskNotes | Partial | Tasks as notes (status, priority and dates in the frontmatter) with Bases views for task list, Kanban, calendar and mini calendar (`type: tasknotesTaskList` etc.). Features that need a local server (HTTP API, calendar sync) do not run in the browser. Demo: [[Advanced/Bases/Example TaskNotes (Base)]] |
 
 See the individual [[Advanced/Plugins/Calendar|plugin guides]] for detailed compatibility information.
+
+Plugins that add new views to Bases (Maps, Base Graph, Bases Charts, Bases Timeline View, TaskNotes) are described on their own page: [[Advanced/Bases/Bases Plugins]].
 
 ---
 

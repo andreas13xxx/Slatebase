@@ -118,4 +118,4 @@ Import files into a vault:
 
 - [[Basics/File Explorer]] — Navigating within a vault
 - [[Features/Settings]] — Vault-specific configuration
-- [[Features/Git Sync]] — Synchronize a vault with an external Git remote
+- [[Advanced/Integrations/Git Sync]] — Synchronize a vault with an external Git remote

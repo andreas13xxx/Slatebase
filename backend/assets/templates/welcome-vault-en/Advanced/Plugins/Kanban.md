@@ -220,7 +220,7 @@ Current sprint status:
 
 The following board renders as a Kanban board when the plugin is activated:
 
-→ [[Advanced/Plugins/Example-Kanban-Board]]
+→ [[Advanced/Plugins/Examples/Example-Kanban-Board]]
 
 ---
 

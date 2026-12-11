@@ -170,6 +170,6 @@ Slatebase routet Cross-Origin-Requests automatisch über den Backend-Proxy (`/ap
 
 ## Verwandte Features
 
-- [[Features/Git-Sync]] — Slatebase-eigene, git-basierte Sync-Funktion
+- [[Fortgeschritten/Integrationen/Git-Sync]] — Slatebase-eigene, git-basierte Sync-Funktion
 - [[Fortgeschritten/Obsidian Plugins]] — Plugin-Grundlagen
 - [[Admin/Feature-Toggles]] — Plugin-Feature aktivieren

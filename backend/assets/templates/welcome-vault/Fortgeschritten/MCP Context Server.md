@@ -151,4 +151,4 @@ Claude kann dann selbstständig die Vault-Struktur erkunden, Dateien lesen und e
 
 - [[Features/Einstellungen]] — Token-Verwaltung in den Einstellungen
 - [[Features/Suche und Ersetzen]] — Die Suche, die auch MCP nutzt
-- [[Features/Git-Sync]] — Alternative für Datenzugriff auf anderen Geräten
+- [[Fortgeschritten/Integrationen/Git-Sync]] — Alternative für Datenzugriff auf anderen Geräten
