@@ -1,5 +1,6 @@
 import type { Paragraph, PhrasingContent } from 'mdast'
 import { createSafePipeline } from '../../plugins/markdown-pipeline'
+import { matchInlineHtmlPair, inlineHtmlToCssText } from '../../plugins/inline-html'
 import type { WikilinkNode, TagNode, HighlightNode } from '../../plugins'
 
 /**
@@ -60,7 +61,21 @@ function element(tag: string, parent: Node, className?: string): HTMLElement {
 }
 
 function appendPhrasing(parent: Node, nodes: PhrasingContent[], source: string): void {
-  for (const node of nodes) {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!
+    // An allowlisted inline HTML pair (`<font color>…</font>`) becomes a styled
+    // span, the same way inline-decorations.ts draws it outside tables. A tag
+    // that is not allowlisted or has no closing tag stays literal text.
+    const pair = node.type === 'html' ? matchInlineHtmlPair(nodes, i) : null
+    if (pair) {
+      const span = element('span', parent)
+      const css = inlineHtmlToCssText(pair.tagName, pair.attrs)
+      if (css) span.style.cssText = css
+      if (pair.tagName === 'abbr' && pair.attrs.title) span.title = pair.attrs.title
+      appendPhrasing(span, nodes.slice(i + 1, pair.closeIndex), source)
+      i = pair.closeIndex
+      continue
+    }
     switch (node.type) {
       case 'text':
         parent.appendChild(document.createTextNode(node.value))

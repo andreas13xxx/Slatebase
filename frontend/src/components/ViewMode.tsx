@@ -24,7 +24,7 @@ import { EmbeddedWebFrame } from './EmbeddedWebFrame'
 import { getFootnoteEntries, createAnchorTracker } from '../plugins'
 import { createSafePipeline } from '../plugins/markdown-pipeline'
 import type { WikilinkNode, EmbedNode, CalloutNode, TagNode, FootnoteEntry, NumberedFootnoteReference, HighlightNode } from '../plugins'
-import { INLINE_HTML_OPEN_TAG_RE, INLINE_HTML_CLOSE_TAG_RE, parseInlineHtmlAttrs, parseStyleString } from '../plugins/inline-html'
+import { matchInlineHtmlPair, parseStyleString } from '../plugins/inline-html'
 import { PdfViewer } from './BinaryViewer'
 import { MermaidRenderer } from './MermaidRenderer'
 import { MathRenderer } from './MathRenderer'
@@ -1186,41 +1186,6 @@ function renderTable(
 /**
  * Renders an array of phrasing (inline) MDAST nodes.
  */
-
-/**
- * Looks for a matching closing tag for an inline HTML opening tag at `openIndex`,
- * honoring same-tag nesting depth. Returns null if the tag isn't allowlisted or
- * has no matching close (in which case it falls back to literal text).
- */
-function matchInlineHtmlPair(
-  nodes: PhrasingContent[],
-  openIndex: number
-): { tagName: string; attrs: Record<string, string>; closeIndex: number } | null {
-  const openNode = nodes[openIndex] as unknown as { type: 'html'; value: string }
-  const openMatch = INLINE_HTML_OPEN_TAG_RE.exec(openNode.value.trim())
-  if (!openMatch) return null
-  const tagName = openMatch[1]!.toLowerCase()
-  const attrs = parseInlineHtmlAttrs(tagName, openMatch[2] ?? '')
-  if (attrs === null) return null
-
-  let depth = 1
-  for (let j = openIndex + 1; j < nodes.length; j++) {
-    const n = nodes[j]!
-    if (n.type !== 'html') continue
-    const value = (n as unknown as { value: string }).value.trim()
-    const openInner = INLINE_HTML_OPEN_TAG_RE.exec(value)
-    if (openInner && openInner[1]!.toLowerCase() === tagName) {
-      depth++
-      continue
-    }
-    const closeInner = INLINE_HTML_CLOSE_TAG_RE.exec(value)
-    if (closeInner && closeInner[1]!.toLowerCase() === tagName) {
-      depth--
-      if (depth === 0) return { tagName, attrs, closeIndex: j }
-    }
-  }
-  return null
-}
 
 function renderPhrasingNodes(
   nodes: PhrasingContent[],

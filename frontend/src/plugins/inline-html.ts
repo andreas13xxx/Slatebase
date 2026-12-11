@@ -77,6 +77,44 @@ export function parseInlineHtmlAttrs(tagName: string, attrString: string): Recor
   return result
 }
 
+/**
+ * Looks for the closing tag matching an inline HTML opening tag at `openIndex`
+ * in a list of MDAST phrasing nodes, honoring same-tag nesting depth. Returns
+ * null if the opening node isn't an allowlisted tag or has no matching close
+ * (callers then fall back to literal text). Shared by Reading view and the
+ * Live Preview table-cell renderer so both pair tags the same way.
+ */
+export function matchInlineHtmlPair(
+  nodes: ReadonlyArray<{ type: string }>,
+  openIndex: number
+): { tagName: string; attrs: Record<string, string>; closeIndex: number } | null {
+  const openNode = nodes[openIndex] as { type: string; value?: unknown } | undefined
+  if (openNode?.type !== 'html' || typeof openNode.value !== 'string') return null
+  const openMatch = INLINE_HTML_OPEN_TAG_RE.exec(openNode.value.trim())
+  if (!openMatch) return null
+  const tagName = openMatch[1]!.toLowerCase()
+  const attrs = parseInlineHtmlAttrs(tagName, openMatch[2] ?? '')
+  if (attrs === null) return null
+
+  let depth = 1
+  for (let j = openIndex + 1; j < nodes.length; j++) {
+    const n = nodes[j] as { type: string; value?: unknown }
+    if (n.type !== 'html' || typeof n.value !== 'string') continue
+    const value = n.value.trim()
+    const openInner = INLINE_HTML_OPEN_TAG_RE.exec(value)
+    if (openInner && openInner[1]!.toLowerCase() === tagName) {
+      depth++
+      continue
+    }
+    const closeInner = INLINE_HTML_CLOSE_TAG_RE.exec(value)
+    if (closeInner && closeInner[1]!.toLowerCase() === tagName) {
+      depth--
+      if (depth === 0) return { tagName, attrs, closeIndex: j }
+    }
+  }
+  return null
+}
+
 /** Legacy HTML `<font size="1-7">` values mapped to CSS font-size keywords. */
 const FONT_SIZE_MAP: Record<string, string> = {
   '1': 'x-small', '2': 'small', '3': 'medium', '4': 'large',

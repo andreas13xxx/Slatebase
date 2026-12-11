@@ -64,4 +64,31 @@ describe('renderCellMarkdown', () => {
   it('accepts an empty cell', () => {
     expect(render('').ok).toBe(true)
   })
+
+  it('renders an allowlisted <font color> pair as a coloured span without the tags', () => {
+    const { ok, el } = render('<font color="#2DC26B">Nein</font>')
+    expect(ok).toBe(true)
+    const span = el.querySelector('span')
+    expect(span?.textContent).toBe('Nein')
+    expect(span?.style.color).toBe('rgb(45, 194, 107)')
+    expect(el.textContent).toBe('Nein')
+  })
+
+  it('keeps inline Markdown inside an inline HTML pair', () => {
+    const { el } = render('vor <u>**fett**</u> nach')
+    expect(el.querySelector('span strong')?.textContent).toBe('fett')
+    expect(el.textContent).toBe('vor fett nach')
+  })
+
+  it('leaves a tag that is not allowlisted as literal text', () => {
+    const { el } = render('a <blink>x</blink> b')
+    expect(el.querySelector('blink, span')).toBeNull()
+    expect(el.textContent).toBe('a <blink>x</blink> b')
+  })
+
+  it('leaves an opening tag without a closing tag as literal text', () => {
+    const { el } = render('<font color="red">offen')
+    expect(el.querySelector('span')).toBeNull()
+    expect(el.textContent).toContain('<font color="red">')
+  })
 })
