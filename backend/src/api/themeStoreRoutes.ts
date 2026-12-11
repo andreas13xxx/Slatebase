@@ -29,6 +29,7 @@ import {
 } from '../theme-store/index.js'
 import type { IThemeStoreService } from '../theme-store/index.js'
 import type { IVaultRegistry } from '../vault/registry.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 const APPEARANCE_PATH = '.obsidian/appearance.json'
 
@@ -118,9 +119,8 @@ export function createVaultThemeStoreRoutes(deps: ThemeStoreRouteDependencies): 
       for (const path of paths) {
         eventBus.publish({
           type: 'vault:change',
-          payload: { vaultId, action: 'saved', path, userId: session.userId, username: session.username },
+          payload: { vaultId, action: 'saved', path, userId: session.userId, username: session.username, originId: clientOriginOf(c) },
           target: { kind: 'users', userIds },
-          excludeUserId: session.userId,
         })
       }
     } catch (error) {

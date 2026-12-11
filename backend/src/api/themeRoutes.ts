@@ -21,6 +21,7 @@ import {
 } from '../themes/index.js'
 import type { IThemeService } from '../themes/index.js'
 import type { IVaultRegistry } from '../vault/registry.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 const APPEARANCE_PATH = '.obsidian/appearance.json'
 
@@ -61,9 +62,8 @@ export function createThemeRoutes(deps: ThemeRouteDependencies): Hono {
     try {
       eventBus.publish({
         type: 'vault:change',
-        payload: { vaultId, action, path, userId: session.userId, username: session.username },
+        payload: { vaultId, action, path, userId: session.userId, username: session.username, originId: clientOriginOf(c) },
         target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-        excludeUserId: session.userId,
       })
     } catch (error) {
       // Live refresh is best-effort; the write itself already succeeded.

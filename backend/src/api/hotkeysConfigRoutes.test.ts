@@ -60,7 +60,6 @@ describe('hotkeys-config routes', () => {
     expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual(expected)
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       payload: expect.objectContaining({ path: '.obsidian/hotkeys.json', action: 'saved' }),
-      excludeUserId: 'u1',
     }))
   })
 

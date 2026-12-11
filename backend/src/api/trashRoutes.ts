@@ -10,6 +10,7 @@ import type { IVaultRegistry } from '../vault/registry.js'
 import type { IEventBus } from '../realtime/types.js'
 import type { ITrashService } from '../trash/index.js'
 import { TrashNotFoundError, TrashRestoreError } from '../trash/index.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -186,9 +187,9 @@ export function createTrashRoutes(deps: TrashRouteDependencies): Hono {
           path: result.restoredPath,
           userId: session.userId,
           username: session.username,
+          originId: clientOriginOf(c),
         },
         target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-        excludeUserId: session.userId,
       })
 
       logger.info('Trash entry restored', { vaultId, entryId, restoredPath: result.restoredPath })

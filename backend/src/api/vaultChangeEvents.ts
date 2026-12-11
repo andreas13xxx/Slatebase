@@ -14,9 +14,20 @@ export interface VaultChangePublisherDeps {
 }
 
 /**
+ * The browser window that made the write, from its `X-Client-Id` header. Carried in the
+ * `vault:change` payload as `originId` so that window can skip its own echo while every
+ * other window (including a second one of the same user) still hears about the change.
+ */
+export function clientOriginOf(c: Context): string | null {
+  const header = c.req.header('X-Client-Id')
+  return header !== undefined && header.length > 0 && header.length <= 128 ? header : null
+}
+
+/**
  * Tells the other clients of the vault that `path` (relative to the vault root) changed.
- * The writer's own user is excluded: the response already told them. Best-effort — the write
- * itself has succeeded, so a failure to notify is logged and swallowed.
+ * The writing window is named in `originId` and skips its own echo: the response already
+ * told it. Best-effort — the write itself has succeeded, so a failure to notify is logged
+ * and swallowed.
  */
 export async function publishVaultChange(
   deps: VaultChangePublisherDeps,
@@ -30,9 +41,8 @@ export async function publishVaultChange(
   try {
     deps.eventBus.publish({
       type: 'vault:change',
-      payload: { vaultId, action, path, userId: session.userId, username: session.username },
+      payload: { vaultId, action, path, userId: session.userId, username: session.username, originId: clientOriginOf(c) },
       target: { kind: 'users', userIds: await deps.accessControl.getUsersWithAccess(vaultId) },
-      excludeUserId: session.userId,
     })
   } catch (error) {
     deps.logger.warn('Failed to publish vault change event', {

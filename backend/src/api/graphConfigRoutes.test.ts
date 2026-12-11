@@ -62,7 +62,6 @@ describe('graph-config routes', () => {
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       type: 'vault:change',
       payload: expect.objectContaining({ vaultId: 'v1', path: '.obsidian/graph.json', action: 'saved' }),
-      excludeUserId: 'u1',
     }))
   })
 

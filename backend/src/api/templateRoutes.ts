@@ -10,6 +10,7 @@ import type { IVaultRegistry } from '../vault/registry.js'
 import type { IEventBus } from '../realtime/types.js'
 import type { ITemplateService } from '../template/index.js'
 import { TemplateNotFoundError, TemplateConflictError } from '../template/index.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -168,9 +169,9 @@ export function createTemplateRoutes(deps: TemplateRouteDependencies): Hono {
           path: result.path,
           userId: session.userId,
           username: session.username,
+          originId: clientOriginOf(c),
         },
         target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-        excludeUserId: session.userId,
       })
 
       logger.info('File created from template', { vaultId, templateName, path: result.path })

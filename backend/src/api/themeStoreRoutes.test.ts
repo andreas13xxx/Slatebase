@@ -161,7 +161,7 @@ describe('POST /vaults/:vaultId/theme-store/install', () => {
     expect(await res.json()).toMatchObject({ id: 'Things' })
     // one change event for the theme file, none for appearance.json (not activated)
     expect(published.map((p) => (p.payload as { path: string }).path)).toEqual(['.obsidian/themes/Things/theme.css'])
-    expect(published[0]?.excludeUserId).toBe('owner-1')
+    expect(published[0]?.excludeUserId).toBeUndefined()
   })
 
   it('publishes the appearance.json change as well when the theme is activated', async () => {

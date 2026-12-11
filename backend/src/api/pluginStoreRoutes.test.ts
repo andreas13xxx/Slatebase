@@ -213,7 +213,7 @@ describe('Plugin Store Routes', () => {
       await post(app, 'store-install', { pluginId: 'calendar', repo: 'liamcain/obsidian-calendar-plugin' })
 
       expect(paths(published)).toEqual([['.obsidian/plugins/calendar/manifest.json', 'saved']])
-      expect(published[0]?.excludeUserId).toBe(defaultSession.userId)
+      expect(published[0]?.excludeUserId).toBeUndefined()
     })
 
     it('announces an update, and a bulk update with a single event', async () => {
