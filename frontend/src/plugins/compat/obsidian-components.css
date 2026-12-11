@@ -180,6 +180,23 @@
   box-shadow: var(--shadow-l);
 }
 
+/* Key-hint footer of a prompt (Omnisearch, Quick Switcher style plugins). */
+.prompt-instructions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: var(--size-2-3, 6px) var(--size-4-4, 16px);
+  padding: var(--size-4-2, 8px) var(--size-4-4, 16px);
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.prompt-instruction-command {
+  margin-right: var(--size-2-3, 6px);
+  font-weight: var(--font-semibold, 600);
+}
+
 .prompt-input-container {
   position: relative;
   display: flex;
