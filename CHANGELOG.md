@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.108.0](https://github.com/andreas13xxx/Slatebase/compare/v0.107.0...v0.108.0) (2026-12-11)
+
+
+### Features
+
+* **menus:** bring Obsidian context-menu entries to editor, tab, pane and explorer ([#568](https://github.com/andreas13xxx/Slatebase/issues/568)) ([f36d806](https://github.com/andreas13xxx/Slatebase/commit/f36d80602b3db4bf48a0d9c524d32f6d3305dfe7))
+
+
+### Bugfixes
+
+* **editor:** formatting, inline HTML and media in table cells ([#566](https://github.com/andreas13xxx/Slatebase/issues/566)) ([a512555](https://github.com/andreas13xxx/Slatebase/commit/a5125552f7829e84dc17fc38c17095bfcecaa3e0))
+* **panes:** allow dragging tabs between panes ([#571](https://github.com/andreas13xxx/Slatebase/issues/571)) ([f67013f](https://github.com/andreas13xxx/Slatebase/commit/f67013f16aff7dc78207a609fc00293d675690e8))
+* **plugins:** stop plugin views from recreating deleted files ([#570](https://github.com/andreas13xxx/Slatebase/issues/570)) ([e3adecb](https://github.com/andreas13xxx/Slatebase/commit/e3adecb00afbbde757b5070d20f2682e2ac144f1))
+
+
+### Sonstige Änderungen
+
+* **backend:** allow install scripts for re2, argon2 and esbuild ([#569](https://github.com/andreas13xxx/Slatebase/issues/569)) ([0d6de52](https://github.com/andreas13xxx/Slatebase/commit/0d6de525a83f52a05fdfee36209a7bb4bd65f454))
+
 ## [0.107.0](https://github.com/andreas13xxx/Slatebase/compare/v0.106.0...v0.107.0) (2026-12-10)
 
 
