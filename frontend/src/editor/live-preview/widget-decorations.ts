@@ -672,23 +672,59 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
     originalHTML = el.innerHTML
   }
 
+  // The user's text selection inside the cell, as offsets into its raw text.
+  // The cell is a contentEditable island, so CodeMirror never sees it; without
+  // mirroring it into the view, a formatting command (bold, italic, ...) run
+  // from the context menu would act on an empty cursor at the cell's end.
+  let lastSelection: { start: number; end: number } | null = null
+
+  const readSelection = () => {
+    const selection = window.getSelection()
+    if (!selection || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return
+    const before = document.createRange()
+    before.selectNodeContents(el)
+    before.setEnd(range.startContainer, range.startOffset)
+    const start = before.toString().length
+    lastSelection = { start, end: start + range.toString().length }
+  }
+
+  /** Mirrors the remembered cell selection into the view as a document range. */
+  const mirrorSelection = (raw: string) => {
+    if (!lastSelection) return
+    const trimmed = raw.trim()
+    const lead = raw.length - raw.trimStart().length
+    const toDoc = (offset: number) => {
+      const clamped = Math.min(Math.max(offset - lead, 0), trimmed.length)
+      return cell.from + escapeTableCellText(trimmed.slice(0, clamped)).length
+    }
+    view.dispatch({ selection: EditorSelection.range(toDoc(lastSelection.start), toDoc(lastSelection.end)) })
+  }
+
+  const stopTracking = () => document.removeEventListener('selectionchange', readSelection)
+
   const commit = (): boolean => {
     const raw = el.textContent ?? ''
     const newText = escapeTableCellText(raw.trim())
     el.contentEditable = 'false'
+    stopTracking()
     if (newText !== cell.text) {
       view.dispatch({ changes: { from: cell.from, to: cell.to, insert: newText } })
+      mirrorSelection(raw)
       // The dispatch triggers a full decoration rebuild (fresh TableWidget),
       // but render eagerly too so there's no flicker back to raw text first.
       renderStatic(newText)
       return true
     }
+    mirrorSelection(raw)
     renderStatic(cell.text)
     return false
   }
 
   const cancel = () => {
     el.contentEditable = 'false'
+    stopTracking()
     el.innerHTML = originalHTML
   }
 
@@ -704,6 +740,8 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
     const selection = window.getSelection()
     selection?.removeAllRanges()
     selection?.addRange(range)
+    lastSelection = null
+    document.addEventListener('selectionchange', readSelection)
     // The cell is a contentEditable island outside CodeMirror's own editable
     // DOM, so the view's actual selection never moves here on its own. Sync
     // it to the cell's document position so `editor.getCursor()` (and any
@@ -746,6 +784,8 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
       // of swallowing it here and leaving the browser's own binding (e.g.
       // print) fire because nothing else ever got a chance to preventDefault
       // it.
+      readSelection()
+      if ((el.textContent ?? '') === cell.text) mirrorSelection(cell.text)
     } else {
       // Everything else (plain typing, arrows, Ctrl+A/Z/etc.) stays scoped to
       // this cell so it can't reach CodeMirror's own keymap, which would

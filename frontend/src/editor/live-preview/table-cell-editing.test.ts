@@ -124,4 +124,23 @@ describe('Live Preview table cell editing', () => {
     expect(onInternalLinkClick).toHaveBeenCalledWith('Features/Wikilinks.md')
     expect(cell.contentEditable).not.toBe('true')
   })
+
+  it('mirrors a text selection made inside a cell into the editor selection when the cell loses focus', () => {
+    const { view, parent } = mount(TABLE_DOC)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const cell = view.dom.querySelectorAll('tbody td')[1] as HTMLElement
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const range = document.createRange()
+    range.setStart(cell.firstChild as Text, 1)
+    range.setEnd(cell.firstChild as Text, 4)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    document.dispatchEvent(new Event('selectionchange'))
+    cell.dispatchEvent(new FocusEvent('blur'))
+
+    const { from, to } = view.state.selection.main
+    expect(view.state.doc.sliceString(from, to)).toBe('oti')
+  })
 })
