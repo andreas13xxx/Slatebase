@@ -1,4 +1,5 @@
 import { deferUntilOnloadReturns } from '../layout-ready-queue';
+import { getLinkSuggestManager } from '../link-suggest-manager'
 import { EventSystem } from '../event-system';
 import { debugOnce, warnOnce } from '../log';
 import { goToLine } from '../../../hooks/useCursorPosition';
@@ -1255,7 +1256,9 @@ export class WorkspaceShim implements IWorkspaceShim {
    * registerEditorSuggest(), and the EditorSuggestManager drives the lifecycle.
    */
   private readonly _editorSuggest = {
-    suggests: [] as unknown[],
+    // Obsidian's built-in link suggest; plugins (Advanced Canvas) look up its `suggestManager`
+    // here to patch `getHeadingSuggestions`. Never removed by plugin cleanup.
+    suggests: [{ suggestManager: getLinkSuggestManager() }] as unknown[],
     removeSuggest: (suggest: unknown) => {
       const idx = this._editorSuggest.suggests.indexOf(suggest)
       if (idx !== -1) {

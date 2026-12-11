@@ -21,6 +21,7 @@ import type { EditorView } from '@codemirror/view'
 import type { DirectoryTree } from '../../types'
 import { getAliasMapSnapshot, getAliasEntriesSnapshot } from '../../state/aliasStore'
 import { collectFilesSorted, resolveWikilinkTarget } from '../../plugins/link-resolver'
+import { getPluginHeadingSuggestions } from '../../plugins/compat/link-suggest-manager'
 import { foldForSearch, foldQuery } from '../../utils/searchFold'
 
 /** Where the completion source gets its candidates from. */
@@ -35,6 +36,8 @@ export interface LinkSuggestSource {
   readFile(path: string): Promise<string | null>
   /** Every heading of the vault (for `[[##`). */
   vaultHeadings(): Promise<Array<{ path: string; heading: string }>>
+  /** Extra heading-like targets of a file contributed by plugins (e.g. canvas nodes). */
+  extraHeadings?(targetPath: string, subpath: string): Promise<string[]>
 }
 
 /** Labels shown next to the suggestions. */
@@ -145,12 +148,17 @@ async function suggest(
     const blockMode = hash >= 0 ? typed.startsWith('^', hash + 1) : true
     // The text of the note the link points to: this document for `[[#` / `[[^`.
     let text: string | null
+    let targetPath: string | null = null
     if (note === '') text = context.state.doc.toString()
     else {
-      const path = source.resolve(note)
-      text = path ? await source.readFile(path) : null
+      targetPath = source.resolve(note)
+      text = targetPath ? await source.readFile(targetPath) : null
     }
-    if (text === null) return null
+    const extra = !blockMode && (note === '' || targetPath) && source.extraHeadings
+      ? await source.extraHeadings(targetPath ?? '', typed.slice(typed.lastIndexOf('#')))
+      : []
+    if (text === null && extra.length === 0) return null
+    if (text === null) text = ''
     if (blockMode) {
       const filter = typed.slice(typed.indexOf('^') + 1)
       const prefix = `${note}#^`
@@ -158,7 +166,8 @@ async function suggest(
         .map((b) => option(`^${b.id}`, `${prefix}${b.id}`, b.text || labels.block, 'text')))
     }
     const prefix = typed.slice(0, lastHash + 1)
-    return done(rank(parseHeadings(text), (h) => h, typed.slice(lastHash + 1))
+    const headings = [...new Set([...parseHeadings(text), ...extra])]
+    return done(rank(headings, (h) => h, typed.slice(lastHash + 1))
       .map((h) => option(h, `${prefix}${linkSafeHeading(h)}`, labels.heading, 'heading')))
   }
 
@@ -254,6 +263,11 @@ export function createLinkSource(getDeps: () => LinkSourceDeps): LinkSuggestSour
       })()
       files.set(key, { at: Date.now(), value })
       return value
+    },
+    // An empty target means the note being edited (`[[#`).
+    extraHeadings: (targetPath, subpath) => {
+      const { sourcePath } = getDeps()
+      return getPluginHeadingSuggestions(sourcePath, targetPath === '' ? sourcePath : targetPath, subpath)
     },
     vaultHeadings: () => {
       const d = getDeps()
