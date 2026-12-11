@@ -664,6 +664,12 @@ describe('WorkspaceShim', () => {
         expect(leaf.view?.getViewType()).toBe('empty');
       });
 
+      it('gives the stubbed view a back-reference to its leaf and the leaf a history (Homepage reads view.leaf.history)', () => {
+        const leaf = workspace.getLeaf(true);
+        expect((leaf.view as unknown as { leaf: unknown }).leaf).toBe(leaf);
+        expect(leaf.history).toEqual({ backHistory: [], forwardHistory: [] });
+      });
+
       it('should return the existing empty leaf when newLeaf is falsy', () => {
         const firstLeaf = workspace.getLeaf(true);
 
