@@ -1316,6 +1316,23 @@ describe('WorkspaceShim', () => {
     });
   });
 
+  describe('recentFileTracker', () => {
+    afterEach(() => { setFoldVault(null); localStorage.clear(); reloadRecentFiles(); });
+
+    it('lists recent notes newest first, filtered and capped', () => {
+      localStorage.clear();
+      reloadRecentFiles();
+      addRecentFile('v1', 'a.md');
+      addRecentFile('v1', 'c.canvas');
+      addRecentFile('v1', 'b.md');
+      setFoldVault('v1');
+      const t = workspace.recentFileTracker;
+      expect(t.getRecentFiles({ showMarkdown: true, showCanvas: false, maxCount: 1 })).toEqual(['b.md']);
+      expect(t.getRecentFiles({ showMarkdown: true, showCanvas: true })).toEqual(['b.md', 'c.canvas', 'a.md']);
+      expect(t.getLastOpenFiles()).toEqual(['b.md', 'c.canvas', 'a.md']);
+    });
+  });
+
   describe('getLastOpenFiles', () => {
     afterEach(() => { setFoldVault(null); localStorage.clear(); reloadRecentFiles(); });
 
