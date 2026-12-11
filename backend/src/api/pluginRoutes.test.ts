@@ -71,7 +71,7 @@ describe('pluginRoutes vault:change events', () => {
 
     expect(res.status).toBe(201)
     expect(events(published)).toEqual([['.obsidian/plugins/scrybble.ink/manifest.json', 'saved']])
-    expect(published[0]?.excludeUserId).toBe('owner-1')
+    expect(published[0]?.excludeUserId).toBeUndefined()
     expect(published[0]?.target).toEqual({ kind: 'users', userIds: ['owner-1', 'user-2'] })
   })
 

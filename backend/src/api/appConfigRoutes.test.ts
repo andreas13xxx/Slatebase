@@ -61,7 +61,6 @@ describe('app-config routes', () => {
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       type: 'vault:change',
       payload: expect.objectContaining({ vaultId: 'v1', path: '.obsidian/app.json', action: 'saved' }),
-      excludeUserId: 'u1',
     }))
   })
 

@@ -4,7 +4,7 @@
  * based on connection status.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { translateNow } from '../i18n'
 import React from 'react'
 import { RealtimeProvider as RealtimeStateProvider, useRealtimeContext } from '../state/realtimeContext'
@@ -15,6 +15,7 @@ import { showToast } from './ToastNotification'
 import type { ConnectionStatus } from '../state/realtimeState'
 import { warnOnce } from '../plugins/compat/log'
 import { CLIENT_ID } from '../api'
+import { AuthContext } from '../state/authContext'
 
 /** Callback props for communicating with other providers. */
 export interface RealtimeEventHandlers {
@@ -77,6 +78,8 @@ function RealtimeInner({
   const handlersRef = useRef(handlers)
   const knownMessageIdsRef = useRef(knownMessageIds)
   const currentConversationIdRef = useRef(currentConversationId)
+  // Optional context: tests render this component without an AuthProvider.
+  const currentUserIdRef = useRef<string | undefined>(useContext(AuthContext)?.authState.user?.userId)
 
   // Keep refs up to date without causing re-renders
   useEffect(() => {
@@ -90,6 +93,11 @@ function RealtimeInner({
   useEffect(() => {
     currentConversationIdRef.current = currentConversationId
   }, [currentConversationId])
+
+  const authUserId = useContext(AuthContext)?.authState.user?.userId
+  useEffect(() => {
+    currentUserIdRef.current = authUserId
+  }, [authUserId])
 
   // Local presence map state
   const [, setPresenceMap] = useState<Map<string, { username: string; status: string }>>(new Map())
@@ -180,14 +188,18 @@ function RealtimeInner({
       }
 
       case 'vault:change': {
+        // The window that made the write already holds the result (and patched its own tree);
+        // every other window, also one of the same user, reacts.
+        if (payload.originId === CLIENT_ID) break
         const vaultId = payload.vaultId as string | undefined
         if (vaultId) {
           handlersRef.current?.onVaultChange?.(vaultId, payload)
         }
-        // Show toast notification for vault changes by other users
+        // Show toast notification for vault changes by other users (not for the user's own other window:
+        // every autosave there would raise one)
         const vaultUsername = payload.username as string | undefined
         const vaultPath = payload.path as string | undefined
-        if (vaultUsername && vaultPath) {
+        if (vaultUsername && vaultPath && payload.userId !== currentUserIdRef.current) {
           const fileName = vaultPath.length > 50
             ? vaultPath.slice(0, 50) + '\u2026'
             : vaultPath

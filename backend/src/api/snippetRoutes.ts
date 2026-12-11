@@ -21,6 +21,7 @@ import {
 import type { IVaultAccessControl } from '../business/index.js'
 import type { IVaultRegistry } from '../vault/registry.js'
 import type { ILogger } from '../logger/index.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -116,9 +117,8 @@ export function createSnippetRoutes(deps: SnippetRouteDependencies): Hono {
     try {
       eventBus.publish({
         type: 'vault:change',
-        payload: { vaultId, action, path, userId: session.userId, username: session.username },
+        payload: { vaultId, action, path, userId: session.userId, username: session.username, originId: clientOriginOf(c) },
         target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-        excludeUserId: session.userId,
       })
     } catch (error) {
       // Live refresh is best-effort; the write itself already succeeded.

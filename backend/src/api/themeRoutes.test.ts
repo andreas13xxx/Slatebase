@@ -133,7 +133,6 @@ describe('themeRoutes', () => {
       type: 'vault:change',
       payload: { vaultId: 'vault-1', action: 'saved', path: '.obsidian/appearance.json' },
       target: { kind: 'users', userIds: ['owner-1', 'user-2'] },
-      excludeUserId: 'owner-1',
     })
 
     expect((await app.request(`${base}/active`, json({ themeId: null }))).status).toBe(200)

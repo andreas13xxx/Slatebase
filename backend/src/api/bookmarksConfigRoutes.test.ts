@@ -59,7 +59,6 @@ describe('bookmarks-config routes', () => {
     expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual({ items, other: 1 })
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       payload: expect.objectContaining({ path: '.obsidian/bookmarks.json', action: 'saved' }),
-      excludeUserId: 'u1',
     }))
   })
 

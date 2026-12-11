@@ -15,6 +15,7 @@ import type { IEventBus } from '../realtime/types.js'
 import type { UploadConfig } from '../config/index.js'
 import { UploadTooLargeError, UploadLimitExceededError } from '../upload/errors.js'
 import { generateUniqueFilename } from '../business/unique-filename.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -306,9 +307,9 @@ export function createUploadRoutes(deps: UploadRouteDependencies): Hono {
         path: uploaded.length === 1 ? uploaded[0]!.path : targetDir || '/',
         userId: session.userId,
         username: session.username,
+        originId: clientOriginOf(c),
       },
       target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-      excludeUserId: session.userId,
     })
 
     logger.info('Files uploaded', { vaultId, count: uploaded.length, isPaste })

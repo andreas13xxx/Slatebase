@@ -57,7 +57,6 @@ describe('page-preview-config routes', () => {
     expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual(expected)
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       payload: expect.objectContaining({ path: '.obsidian/page-preview.json', action: 'saved' }),
-      excludeUserId: 'u1',
     }))
   })
 

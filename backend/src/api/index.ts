@@ -40,6 +40,7 @@ import {
   FileCountExceededError,
 } from '../import/index.js'
 import { isNodeError } from '../shared/fs-utils.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // --- ApiError Response Format ---
 
@@ -333,9 +334,9 @@ export class VaultController implements IVaultController {
         this.linkIndexHook.onFileSaved(vaultId, filePath, content)
       }
 
-      // Publish vault:change event (exclude triggering user)
+      // Publish vault:change event (the writing window skips its own echo)
       const session = c.get('session') as SessionContext
-      await this.publishVaultChange(vaultId, 'saved', filePath, session.userId, session.username)
+      await this.publishVaultChange(vaultId, 'saved', filePath, session.userId, session.username, clientOriginOf(c))
 
       // Record activity (fire-and-forget; never fails the save)
       void this.activityService?.record(vaultId, {
@@ -469,8 +470,8 @@ export class VaultController implements IVaultController {
 
       await this.importService.importFile(vaultId, uploadedFile)
 
-      // Publish vault:change event (exclude triggering user)
-      await this.publishVaultChange(vaultId, 'saved', file.name, session.userId, session.username)
+      // Publish vault:change event (the writing window skips its own echo)
+      await this.publishVaultChange(vaultId, 'saved', file.name, session.userId, session.username, clientOriginOf(c))
 
       return c.json({ path: file.name, name: file.name, size: file.size }, 201)
     } catch (error) {
@@ -543,9 +544,9 @@ export class VaultController implements IVaultController {
 
       await this.importService.importFolder(vaultId, uploadedFiles)
 
-      // Publish vault:change event (exclude triggering user)
+      // Publish vault:change event (the writing window skips its own echo)
       const changedPath = uploadedFiles.length === 1 ? uploadedFiles[0]!.relativePath : '/'
-      await this.publishVaultChange(vaultId, 'saved', changedPath, session.userId, session.username)
+      await this.publishVaultChange(vaultId, 'saved', changedPath, session.userId, session.username, clientOriginOf(c))
 
       return c.json({ importedFiles: uploadedFiles.length, importedFolders: dirCount }, 201)
     } catch (error) {
@@ -579,9 +580,9 @@ export class VaultController implements IVaultController {
         await this.linkIndexHook.onFileDeleted(vaultId, decodedPath)
       }
 
-      // Publish vault:change event (exclude triggering user)
+      // Publish vault:change event (the writing window skips its own echo)
       const session = c.get('session') as SessionContext
-      await this.publishVaultChange(vaultId, 'deleted', decodedPath, session.userId, session.username)
+      await this.publishVaultChange(vaultId, 'deleted', decodedPath, session.userId, session.username, clientOriginOf(c))
 
       // Record activity (fire-and-forget)
       void this.activityService?.record(vaultId, {
@@ -640,11 +641,11 @@ export class VaultController implements IVaultController {
       // Link-Migration: rewrite wikilinks in other files pointing at the old
       // path(s), synchronously — awaited before the response is returned.
       const linkMigrationWarnings = this.linkIndexHook && oldTree
-        ? await this.runLinkMigration(this.linkIndexHook, vaultId, oldTree, sourcePath, result.newPath, session)
+        ? await this.runLinkMigration(this.linkIndexHook, vaultId, oldTree, sourcePath, result.newPath, session, clientOriginOf(c))
         : undefined
 
-      // Publish vault:change event (exclude triggering user)
-      await this.publishVaultChange(vaultId, 'renamed', result.newPath, session.userId, session.username)
+      // Publish vault:change event (the writing window skips its own echo)
+      await this.publishVaultChange(vaultId, 'renamed', result.newPath, session.userId, session.username, clientOriginOf(c))
 
       // Record activity: a move is one note.moved carrying old + new path (D3)
       void this.activityService?.record(vaultId, {
@@ -701,11 +702,11 @@ export class VaultController implements IVaultController {
       // Link-Migration: rewrite wikilinks in other files pointing at the old
       // path(s), synchronously — awaited before the response is returned.
       const linkMigrationWarnings = this.linkIndexHook && oldTree
-        ? await this.runLinkMigration(this.linkIndexHook, vaultId, oldTree, filePath, result.newPath, session)
+        ? await this.runLinkMigration(this.linkIndexHook, vaultId, oldTree, filePath, result.newPath, session, clientOriginOf(c))
         : undefined
 
-      // Publish vault:change event (exclude triggering user)
-      await this.publishVaultChange(vaultId, 'renamed', result.newPath, session.userId, session.username)
+      // Publish vault:change event (the writing window skips its own echo)
+      await this.publishVaultChange(vaultId, 'renamed', result.newPath, session.userId, session.username, clientOriginOf(c))
 
       // Record activity: a rename is one note.moved carrying old + new path (D3)
       void this.activityService?.record(vaultId, {
@@ -737,6 +738,7 @@ export class VaultController implements IVaultController {
     sourcePath: string,
     newPath: string,
     session: SessionContext,
+    originId: string | null,
   ): Promise<{ path: string; reason: string }[] | undefined> {
     const pairs = computeAffectedFilePairs(oldTree, sourcePath, newPath)
     const failures: { path: string; reason: string }[] = []
@@ -744,7 +746,7 @@ export class VaultController implements IVaultController {
     for (const pair of pairs) {
       const migrationResult = await hook.migrateLinks(vaultId, pair.oldPath, pair.newPath, oldTree)
       for (const migrated of migrationResult.migratedFiles) {
-        await this.publishVaultChange(vaultId, 'saved', migrated.path, session.userId, session.username)
+        await this.publishVaultChange(vaultId, 'saved', migrated.path, session.userId, session.username, originId)
       }
       failures.push(...migrationResult.failedFiles)
     }
@@ -762,6 +764,7 @@ export class VaultController implements IVaultController {
     filePath: string,
     userId: string,
     username: string,
+    originId: string | null,
   ): Promise<void> {
     if (!this.eventBus) return
 
@@ -769,9 +772,8 @@ export class VaultController implements IVaultController {
 
     this.eventBus.publish({
       type: 'vault:change',
-      payload: { vaultId, action, path: filePath, userId, username },
+      payload: { vaultId, action, path: filePath, userId, username, originId },
       target,
-      excludeUserId: userId,
     })
   }
 

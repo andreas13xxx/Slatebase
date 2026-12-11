@@ -319,7 +319,7 @@ describe('Snippet Routes', () => {
         ['.obsidian/snippets/dark.css', 'deleted'],
         ['.obsidian/appearance.json', 'saved'],
       ])
-      expect(published.every((e) => e.excludeUserId === 'owner-1')).toBe(true)
+      expect(published.every((e) => e.excludeUserId === undefined)).toBe(true)
     })
 
     it('maps an invalid appearance.json to 409', async () => {

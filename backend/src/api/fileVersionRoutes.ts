@@ -11,6 +11,7 @@ import type { ILogger } from '../logger/index.js'
 import type { SessionContext } from '../auth/index.js'
 import type { IEventBus } from '../realtime/types.js'
 import { VersionNotFoundError } from '../version/errors.js'
+import { clientOriginOf } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -291,9 +292,9 @@ export function createFileVersionRoutes(deps: FileVersionRouteDependencies): Hon
           path: filePath,
           userId: session.userId,
           username: session.username,
+          originId: clientOriginOf(c),
         },
         target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-        excludeUserId: session.userId,
       })
 
       logger.info('Version restored via API', { vaultId, filePath, timestamp, userId: session.userId })
