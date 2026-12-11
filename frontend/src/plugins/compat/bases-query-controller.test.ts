@@ -60,6 +60,33 @@ describe('BasesQueryController', () => {
     ctrl.stop()
   })
 
+  it('retries an async onDataUpdated() that fails while the map style is still loading', async () => {
+    vi.useFakeTimers()
+    try {
+      target.onDataUpdated
+        .mockRejectedValueOnce(new Error('Style is not done loading'))
+        .mockResolvedValue(undefined)
+      const ctrl = new BasesQueryController({ apiClient: makeApiClient(result), vaultId: 'v1', doc, view, target })
+      await ctrl.start()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(target.onDataUpdated.mock.calls.length).toBeGreaterThanOrEqual(2)
+      ctrl.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports a rejected onDataUpdated() on the console instead of leaving it unhandled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    target.onDataUpdated.mockRejectedValue(new Error('boom'))
+    const ctrl = new BasesQueryController({ apiClient: makeApiClient(result), vaultId: 'v1', doc, view, target })
+    await ctrl.start()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(warn).toHaveBeenCalled()
+    ctrl.stop()
+    warn.mockRestore()
+  })
+
   it('re-queries and re-fires onDataUpdated() on a matching vault:change', async () => {
     const api = makeApiClient(result)
     const ctrl = new BasesQueryController({ apiClient: api, vaultId: 'v1', doc, view, target })

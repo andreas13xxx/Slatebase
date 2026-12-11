@@ -36,6 +36,9 @@ import type { DirectoryTree } from '../../types'
 /** Rows whose note content is read ahead for the metadata cache, and how many reads run at once. */
 const PREFETCH_MAX_ROWS = 100
 const PREFETCH_CONCURRENCY = 5
+/** Retries of `onDataUpdated()` while a plugin's map style is still loading. */
+const DATA_UPDATE_MAX_RETRIES = 5
+const DATA_UPDATE_RETRY_MS = 300
 
 /** The subset of a BasesView instance this controller drives. */
 export interface DrivableBasesView {
@@ -43,7 +46,7 @@ export interface DrivableBasesView {
   config?: unknown
   allProperties?: string[]
   data?: unknown
-  onDataUpdated?(): void
+  onDataUpdated?(): void | Promise<unknown>
 }
 
 /**
@@ -207,11 +210,7 @@ export class BasesQueryController {
       const QueryResult = window.obsidian?.['BasesQueryResult'] as unknown as (new (e: unknown[], g?: unknown[], p?: string[]) => unknown) | undefined
       const groups = this.buildGroups(rows, entries)
       this.target.data = QueryResult ? new QueryResult(entries, groups, columns) : entries
-      try {
-        this.target.onDataUpdated?.()
-      } catch (err) {
-        warnOnce('BasesQueryController.onDataUpdated', '[BasesQueryController] plugin onDataUpdated() threw:', err)
-      }
+      this.notifyDataUpdated()
       void this.prefetchContent(rows)
     } catch (err) {
       if (!this.stopped) this.onError(extractErrorMessage(err, 'Die Base-Abfrage ist fehlgeschlagen'))
@@ -255,10 +254,32 @@ export class BasesQueryController {
     }
     await Promise.all(Array.from({ length: PREFETCH_CONCURRENCY }, worker))
     if (this.stopped || learned === 0) return
-    try {
-      this.target.onDataUpdated?.()
-    } catch (err) {
+    this.notifyDataUpdated()
+  }
+
+  /**
+   * Calls the plugin's `onDataUpdated()` and reports failures, sync or async
+   * (plugins often declare it `async`, so a throw arrives as a rejected promise).
+   * A map view that touches its style before MapLibre finished loading it fails
+   * with "Style is not done loading"; that is retried a few times.
+   */
+  private notifyDataUpdated(attempt = 0): void {
+    const fail = (err: unknown): void => {
+      if (this.stopped) return
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/not done loading/i.test(msg) && attempt < DATA_UPDATE_MAX_RETRIES) {
+        setTimeout(() => this.notifyDataUpdated(attempt + 1), DATA_UPDATE_RETRY_MS)
+        return
+      }
       warnOnce('BasesQueryController.onDataUpdated', '[BasesQueryController] plugin onDataUpdated() threw:', err)
+    }
+    try {
+      const result: unknown = this.target.onDataUpdated?.()
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        ;(result as Promise<unknown>).then(undefined, fail)
+      }
+    } catch (err) {
+      fail(err)
     }
   }
 

@@ -45,8 +45,9 @@ interface MountedPluginView extends DrivableBasesView {
   config?: unknown
   load?(): void
   unload?(): void
-  onload?(): void
+  onload?(): void | Promise<unknown>
   onunload?(): void
+  __markLoadedByHost?(): void
 }
 
 /**
@@ -73,6 +74,7 @@ export function BasesPluginViewHost({
       return
     }
     const { registration, pluginId } = owned
+    let disposed = false
     container.setAttribute('data-plugin-id', pluginId)
     container.textContent = ''
 
@@ -157,18 +159,31 @@ export function BasesPluginViewHost({
       if (!mounted) { onError('Die Plugin-View konnte nicht erzeugt werden.'); return }
       mounted.config = config
 
-      // Drive the Component lifecycle: load() → onload().
+      // Drive the Component lifecycle. A plugin's `onload()` is often async (the
+      // Maps view creates its map after an await), and its `onDataUpdated()` needs
+      // that work done, so the first query waits for the returned promise.
+      let loaded: Promise<unknown> = Promise.resolve()
       withPluginContext(pluginId, () => {
-        if (typeof mounted?.load === 'function') mounted.load()
+        if (typeof mounted?.__markLoadedByHost === 'function' && typeof mounted.onload === 'function') {
+          mounted.__markLoadedByHost()
+          const result = mounted.onload()
+          if (result && typeof (result as Promise<unknown>).then === 'function') loaded = result as Promise<unknown>
+        } else if (typeof mounted?.load === 'function') mounted.load()
         else mounted?.onload?.()
       })
 
       // Attach the data controller; its first query drives onDataUpdated().
-      controller = new BasesQueryController({
-        apiClient, vaultId, doc, view, hostPath, target: mounted,
-        onError,
+      const target = mounted
+      void loaded.then(undefined, (err: unknown) => {
+        errorOnce(`bases-plugin-view-onload:${view.type}`, `Bases plugin view "${view.type}" onload() rejected:`, err)
+      }).then(() => {
+        if (disposed) return
+        controller = new BasesQueryController({
+          apiClient, vaultId, doc, view, hostPath, target,
+          onError,
+        })
+        void controller.start()
       })
-      void controller.start()
     } catch (err) {
       // The banner carries only the message; the stack is what tells which plugin line threw.
       errorOnce(`bases-plugin-view:${view.type}`, `Bases plugin view "${view.type}" failed to start:`, err)
@@ -176,6 +191,7 @@ export function BasesPluginViewHost({
     }
 
     return () => {
+      disposed = true
       controller?.stop()
       try {
         withPluginContext(pluginId, () => {
