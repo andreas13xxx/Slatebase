@@ -26,12 +26,14 @@ import {
   RemoveFormatting, Plus, Table, List, ListOrdered, ListChecks, FileCode,
   Asterisk, Minus, Brackets, Image, TableProperties, Columns3, Rows3,
   AlignLeft, AlignCenter, AlignRight, GripVertical, ArrowUp, ArrowDown,
-  Trash2, FileOutput, StretchHorizontal, SpellCheck, BookPlus, Ban, Languages, ListTree,
+  Trash2, FileOutput, TextSelect, ClipboardType, StretchHorizontal, SpellCheck, BookPlus, Ban, Languages, ListTree,
 } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import type { ContextMenuItem } from '../components/ContextMenu'
 import { applyFormatting } from './formatting'
+import { selectAll } from '@codemirror/commands'
 import { editorInfoField } from './editor-state-fields'
+import { findHeadingSectionAtCursor } from '../state/noteComposer'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { showToast } from '../components/ToastNotification'
 import { getAppConfigValue } from '../state/vaultAppConfigStore'
@@ -294,6 +296,23 @@ export function buildEditorContextMenuItems(
         }).catch(() => { /* clipboard permission denied — nothing else to do */ })
       },
     },
+    {
+      id: 'paste-plain',
+      label: translateNow('commonUi.c_ec_pastePlain'),
+      icon: createElement(ClipboardType, { size: ICON_SIZE }),
+      run: () => {
+        navigator.clipboard.readText().then((text) => {
+          view.dispatch(view.state.replaceSelection(text))
+          view.focus()
+        }).catch(() => { /* clipboard permission denied — nothing else to do */ })
+      },
+    },
+    {
+      id: 'select-all',
+      label: translateNow('commonUi.c_ec_selectAll'),
+      icon: createElement(TextSelect, { size: ICON_SIZE }),
+      run: () => { selectAll(view); view.focus() },
+    },
     { id: 'sep-clipboard', label: '', separator: true },
     {
       id: 'link',
@@ -448,6 +467,13 @@ export function buildEditorContextMenuItems(
       icon: createElement(FileOutput, { size: ICON_SIZE }),
       disabled: !hasSelection,
       run: () => { void extractSelectionToNewNote(view) },
+    },
+    {
+      id: 'extract-heading',
+      label: translateNow('commonUi.c_ec_extractHeading'),
+      icon: createElement(FileOutput, { size: ICON_SIZE }),
+      disabled: findHeadingSectionAtCursor(view) === null,
+      run: () => { getApp()?.commands?.executeCommandById?.('note-composer:extract-heading') },
     },
     { id: 'sep-copy-md', label: '', separator: true },
     {

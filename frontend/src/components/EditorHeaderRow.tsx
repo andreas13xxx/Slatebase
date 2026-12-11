@@ -7,6 +7,7 @@ import { findPane, getActivePaneTabState, listPanes, type PaneNode } from '../st
 import { splitActivePane, focusPaneInDirection } from './panes/pane-commands'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { NavigationControls } from './NavigationControls'
+import { buildFileCommandItems, executeCoreCommand } from './file-command-menu'
 import { copyNoteAsMarkdown, isMarkdownNotePath } from '../utils/copyNoteAsMarkdown'
 
 const ICON_SIZE = 14
@@ -71,12 +72,21 @@ export function EditorHeaderRow({ children, showPaneMenu = true, paneId }: Edito
     const canClosePane = multi && activePane !== null && !hasUnsavedTabs(activePane)
     const canCloseOthers = multi && !others.some(hasUnsavedTabs)
     const icon = (Icon: typeof X) => <Icon size={ICON_SIZE} />
+    // The core commands act on the active pane's tab, so focus this pane first.
+    const runForPane = (commandId: string): void => {
+      paneTreeDispatch({ type: 'FOCUS_PANE', payload: { paneId: editorPaneId } })
+      window.setTimeout(() => executeCoreCommand(commandId), 50)
+    }
+    const fileItems = editorTab && editorTab.filePath !== '__graph__' && !editorTab.filePath.startsWith('__view::') && !editorTab.filePath.startsWith('__webview::')
+      ? buildFileCommandItems({ run: runForPane, markdown: isMarkdownNotePath(editorTab.filePath) })
+      : []
     return [
       { id: 'copy-markdown', label: t('copyMarkdown.menuLabel'), icon: icon(ClipboardCopy), disabled: !editorTab || !isMarkdownNotePath(editorTab.filePath), run: () => { void copyNoteAsMarkdown(editorTab) } },
       { id: 'sep-copy', label: '', separator: true },
       { id: 'split-right', label: t('splitPanes.splitRight'), icon: icon(Columns2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'horizontal') },
       { id: 'split-down', label: t('splitPanes.splitDown'), icon: icon(Rows2), disabled: !activeTabId, run: () => splitActivePane(paneTree, paneTreeDispatch, 'vertical') },
       { id: 'stacked-tabs', label: t('splitPanes.stackedTabs'), icon: icon(Layers), checked: findPane(paneTree, editorPaneId)?.stacked === true, disabled: !activeTabId, run: () => paneTreeDispatch({ type: 'TOGGLE_PANE_STACKED', payload: { paneId: editorPaneId } }) },
+      ...fileItems,
       { id: 'sep-focus', label: '', separator: true },
       { id: 'focus-left', label: t('splitPanes.focusLeft'), icon: icon(ArrowLeft), disabled: !multi, run: () => focusPaneInDirection(paneTree, paneTreeDispatch, 'left') },
       { id: 'focus-right', label: t('splitPanes.focusRight'), icon: icon(ArrowRight), disabled: !multi, run: () => focusPaneInDirection(paneTree, paneTreeDispatch, 'right') },

@@ -5,7 +5,7 @@ import { useTranslation, translateNow } from '../i18n'
 import { openTab } from '../state/tabActions'
 import type { DirectoryTree, VaultInfo } from '../types'
 import { extractErrorMessage } from '../utils/error'
-import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table, ListFilter } from 'lucide-react'
+import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table, ListFilter, Search } from 'lucide-react'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
@@ -20,6 +20,7 @@ import { sortExplorerEntries } from '@slatebase/shared-contracts'
 import { useExplorerSortOrder } from '../state/explorerSortStore'
 import { buildExplorerSortMenuItems, changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
 import { favoritesStore } from '../state/favoritesStore'
+import { SearchContext } from '../state/searchContext'
 import { TemplateSelector } from './TemplateSelector'
 import { getCachedStatistics, fetchVaultStatistics, invalidateStatisticsCache, formatStatisticsTooltip } from '../state/vaultStatisticsCache'
 import { onRealtimeVaultChange } from '../state/realtimeVaultBridge'
@@ -77,6 +78,8 @@ export interface FileExplorerProps {
 export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onRegisterCreateVault, onRegisterCreateCanvas, onOpenVersions }: FileExplorerProps = {}) {
   // Optional context (not the throwing hook): the explorer also renders without a FeatureProvider.
   const featureContext = useContext(FeatureContext)
+  // Optional too: tests and standalone renders have no SearchProvider.
+  const searchContext = useContext(SearchContext)
   const publicSharesEnabled = featureContext?.isEnabled('public-shares') ?? false
   const basesEnabled = featureContext?.isEnabled('bases') ?? false
   const vaultLongPress = useLongPress()
@@ -162,6 +165,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   // Template selector state
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false)
   const [templateSelectorVaultId, setTemplateSelectorVaultId] = useState<string | null>(null)
+  const [templateTargetDir, setTemplateTargetDir] = useState('')
 
   // Vault statistics tooltip state
   const [vaultTooltips, setVaultTooltips] = useState<Record<string, string>>({})
@@ -891,9 +895,32 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
     void exportVault(dispatch, apiClient, vaultId, vault?.name)
   }
 
-  function handleNewFromTemplate() {
+  /** Opens the search panel with the query scoped to a folder (`path:"folder/"`); the user types the words. */
+  function handleSearchInFolder(folderPath: string) {
+    if (!searchContext) return
+    searchContext.dispatch({ type: 'SET_QUERY', payload: `path:"${folderPath.replace(/"/g, '')}/" ` })
+    window.dispatchEvent(new CustomEvent('slatebase:open-search'))
+  }
+
+  /** "Copy path" submenu: vault-relative path or the path with the vault name in front. */
+  function buildCopyPathItem(node: DirectoryTree, vaultId: string | null): ContextMenuItem {
+    const vaultName = state.vaults.find((v) => v.id === vaultId)?.name ?? ''
+    const copy = (text: string) => { void navigator.clipboard.writeText(text).then(() => showToast('success', text)).catch(() => { /* clipboard denied */ }) }
+    return {
+      id: 'copyPath',
+      label: t('commonUi.c_fm_copyPath'),
+      icon: <Copy size={14} />,
+      submenu: [
+        { id: 'copyPathVault', label: t('commonUi.c_fm_pathVault'), run: () => copy(node.path) },
+        { id: 'copyPathFull', label: t('commonUi.c_fm_pathFull'), run: () => copy(`${vaultName}/${node.path}`) },
+      ],
+    }
+  }
+
+  function handleNewFromTemplate(targetDir = '') {
     const vaultId = contextMenuState.vaultId
     if (!vaultId) return
+    setTemplateTargetDir(targetDir)
     setTemplateSelectorVaultId(vaultId)
     setTemplateSelectorOpen(true)
   }
@@ -1038,7 +1065,10 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         handleExportVault()
         break
       case 'newFromTemplate':
-        handleNewFromTemplate()
+        handleNewFromTemplate(node.type === 'directory' ? node.path : '')
+        break
+      case 'searchInFolder':
+        handleSearchInFolder(node.path)
         break
       case 'toggleFavorite':
         if (contextMenuState.vaultId) {
@@ -1696,6 +1726,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
             { id: 'move', label: t('contextMenu.move'), icon: <Move size={14} /> },
             { id: 'separator-2', label: '', separator: true },
             { id: 'copyLink', label: t('contextMenu.copyLink'), icon: <Link size={14} /> },
+            buildCopyPathItem(node, contextMenuState.vaultId),
             { id: 'versions', label: 'Versionen', icon: <History size={14} /> },
             // Public links are for notes only, and only while the admin has enabled the feature.
             ...(publicSharesEnabled && node.name.toLowerCase().endsWith('.md')
@@ -1710,10 +1741,14 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
             { id: 'newFile', label: t('contextMenu.newFile'), icon: <FilePlus size={14} /> },
             { id: 'newCanvas', label: 'Neues Canvas', icon: <LayoutDashboard size={14} /> },
             ...(basesEnabled ? [{ id: 'newBase', label: 'Neue Base', icon: <Database size={14} /> }] : []),
+            { id: 'newFromTemplate', label: 'Neue Notiz aus Vorlage', icon: <FileText size={14} /> },
             { id: 'separator-1', label: '', separator: true },
             { id: 'rename', label: t('contextMenu.rename'), icon: <Pencil size={14} /> },
             { id: 'move', label: t('contextMenu.move'), icon: <Move size={14} /> },
             { id: 'delete', label: t('contextMenu.delete'), icon: <Trash2 size={14} /> },
+            { id: 'separator-2', label: '', separator: true },
+            { id: 'searchInFolder', label: t('commonUi.c_fm_searchInFolder'), icon: <Search size={14} /> },
+            buildCopyPathItem(node, contextMenuState.vaultId),
           ]
           menuItems = [...menuItems, ...buildFileMenuItems(node)]
         } else {
@@ -1823,7 +1858,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
           onClose={() => setTemplateSelectorOpen(false)}
           apiClient={apiClient}
           vaultId={templateSelectorVaultId}
-          targetDir=""
+          targetDir={templateTargetDir}
           onFileCreated={handleTemplateFileCreated}
         />
       )}
