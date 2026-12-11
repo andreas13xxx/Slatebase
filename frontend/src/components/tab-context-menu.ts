@@ -17,6 +17,7 @@ import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { copyNoteAsMarkdown, isMarkdownNotePath } from '../utils/copyNoteAsMarkdown'
+import { buildFileCommandItems, executeCoreCommand } from './file-command-menu'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
 
 const VIEW_PATH_PREFIX = '__view::'
@@ -99,6 +100,14 @@ export function buildTabContextMenuItems(
     { id: 'rename', label: translateNow('commonUi.c_tm_rename'), icon: createElement(Pencil, { size: ICON_SIZE }), run: () => renameInExplorer(tab.filePath) },
     { id: 'delete', label: translateNow('commonUi.c_tm_delete'), icon: createElement(Trash2, { size: ICON_SIZE }), run: () => deleteInExplorer(tab.filePath) },
   )
+
+  // The core commands act on the active tab, so activate this one first and
+  // give React a tick to hand the new tab to the command handlers.
+  const runForTab = (commandId: string): void => {
+    tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId: tab.id } })
+    window.setTimeout(() => executeCoreCommand(commandId), 50)
+  }
+  items.push(...buildFileCommandItems({ run: runForTab, markdown: isMarkdownNotePath(tab.filePath) }))
 
   const file = buildTFileFromPath(tab.filePath)
   items.push(...buildPluginMenuItems('file-menu', [file, 'tab-header'], 'tab-header-plugin-menu'))
