@@ -10,6 +10,7 @@
  */
 
 import type { WorkspaceLeaf, ItemView } from './view-registry'
+import { onContentDelete } from '../../state/contentDeleteBridge'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -229,6 +230,33 @@ export async function removeActiveFileViewsForPlugin(pluginId: string): Promise<
     }
   }
 }
+
+// ─── Deleted Files ───────────────────────────────────────────────────────────
+
+/**
+ * File objects held by views whose file was deleted. Keyed by object, not path:
+ * a file restored or recreated later gets a new object and saves normally.
+ */
+const deletedFiles = new WeakSet<object>()
+
+/** True if `file` belongs to an open view whose file has been deleted. */
+export function isDeletedViewFile(file: object): boolean {
+  return deletedFiles.has(file)
+}
+
+onContentDelete((vaultId, path) => {
+  const exact = `${vaultId}::${path}`
+  const marked: object[] = []
+  for (const [key, active] of activeFileViews) {
+    if (key !== exact && !key.startsWith(`${exact}/`)) continue
+    const file = (active.view as { file?: object | null } | undefined)?.file
+    if (file) {
+      deletedFiles.add(file)
+      marked.push(file)
+    }
+  }
+  return () => { for (const file of marked) deletedFiles.delete(file) }
+})
 
 // ─── Extension-Based Registration (Obsidian registerExtensions API) ──────────
 

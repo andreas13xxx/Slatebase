@@ -1,4 +1,5 @@
 import type { VaultInfo, DirectoryTree, FileContent, FileSaveResult, AppError, Conversation, PaginatedConversations, PaginatedMessages, Message, GraphData, GraphMeta, GraphQueryOptions, BacklinksResponse, ActivityPage, ActivityQueryParams } from '../types'
+import { announceContentDelete } from '../state/contentDeleteBridge'
 import type { PublicUserInfo, AvatarType } from '../state/authState'
 import type { PropertyType, PropertyTypeRegistry } from '../state/propertyTypes'
 import type { BaseQuerySpecWire, BaseQueryResultWire } from '@slatebase/shared-contracts'
@@ -1484,7 +1485,14 @@ export class ApiClient implements IApiClient {
 
   async deleteContent(vaultId: string, path: string): Promise<void> {
     const encodedPath = encodeURIComponent(path)
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/content?path=${encodedPath}`)
+    // Before the request: closing views must already know when they try to save.
+    const undo = announceContentDelete(vaultId, path)
+    try {
+      await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/content?path=${encodedPath}`)
+    } catch (err) {
+      undo()
+      throw err
+    }
   }
 
   async saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string): Promise<FileSaveResult> {

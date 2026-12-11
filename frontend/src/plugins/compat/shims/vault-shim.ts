@@ -15,11 +15,19 @@ import { EventSystem } from '../event-system';
 import { dispatchRealtimeVaultChange } from '../../../state/realtimeVaultBridge';
 import { getCsrfToken } from '../../../state/authContext';
 import { markPluginWrite } from '../plugin-event-bridge';
-import { warnNoOp } from '../log';
+import { warnLog, warnNoOp } from '../log';
+import { isDeletedViewFile } from '../file-view-registry';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import { VaultAdapterShim } from './vault-adapter-shim';
 import type { IVaultAdapter } from './vault-adapter-shim';
 import { resolveAttachmentTargetDir } from '../../../utils/internalLink';
+
+/** Drops (and reports) a view's save to its deleted file, which would recreate it. */
+function skipWriteToDeletedFile(file: TFile): boolean {
+  if (!isDeletedViewFile(file)) return false;
+  warnLog(`[PluginCompat] Discarded a save to "${file.path}": the file was deleted.`);
+  return true;
+}
 
 // ─── Module-Level Active Vault Reference ─────────────────────────────────────
 
@@ -430,6 +438,7 @@ export class VaultShim implements IVaultShim {
    */
   async modify(file: TFile, content: string, options?: DataWriteOptions): Promise<void> {
     validatePath(file.path);
+    if (skipWriteToDeletedFile(file)) return;
     if (options?.mtime !== undefined || options?.ctime !== undefined) {
       warnNoOp('Vault', 'modify(..., options)', 'Custom mtime/ctime are not persisted; the write is timestamped normally.')
     }
@@ -1046,6 +1055,7 @@ export class VaultShim implements IVaultShim {
    */
   async modifyBinary(file: TFile, data: ArrayBuffer): Promise<void> {
     validatePath(file.path);
+    if (skipWriteToDeletedFile(file)) return;
     try {
       const name = file.name;
       const targetDir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
