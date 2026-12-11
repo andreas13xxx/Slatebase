@@ -104,7 +104,7 @@ Rechts unten in jeder Karte gibt es Zeichen-Werkzeuge: Linie, Fläche, Rechteck,
 
 Die folgende Notiz zeigt Karten mit Markern und zwei Routen, wenn das Plugin aktiviert ist:
 
-→ [[Fortgeschritten/Plugins/Beispiel-Karte (Leaflet)]]
+→ [[Fortgeschritten/Plugins/Beispiele/Beispiel-Karte (Leaflet)]]
 
 ---
 

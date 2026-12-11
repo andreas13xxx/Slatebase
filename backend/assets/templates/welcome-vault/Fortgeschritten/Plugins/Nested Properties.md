@@ -8,9 +8,9 @@ Nested Properties (von mnaoumov) zeigt verschachtelte Frontmatter-Werte im Eigen
 
 > [!example] Live-Beispiele in diesem Vault
 > Drei Notizen mit echtem verschachteltem Frontmatter zum direkten Ausprobieren:
-> - [[Fortgeschritten/Plugins/Beispiel-Adresse (Nested Properties)]] — Adresse mit Unterobjekt `geo` (`latitude`/`longitude`)
-> - [[Fortgeschritten/Plugins/Beispiel-Projekt (Nested Properties)]] — Projekt mit mehreren Ebenen von Unterobjekten
-> - [[Fortgeschritten/Plugins/Beispiel-Gemischte-Liste (Nested Properties)]] — Liste mit Text, Zahl, Wahrheitswert und Objekten
+> - [[Fortgeschritten/Plugins/Beispiele/Beispiel-Adresse (Nested Properties)]] — Adresse mit Unterobjekt `geo` (`latitude`/`longitude`)
+> - [[Fortgeschritten/Plugins/Beispiele/Beispiel-Projekt (Nested Properties)]] — Projekt mit mehreren Ebenen von Unterobjekten
+> - [[Fortgeschritten/Plugins/Beispiele/Beispiel-Gemischte-Liste (Nested Properties)]] — Liste mit Text, Zahl, Wahrheitswert und Objekten
 
 > [!warning] Experimentell
 > Die Plugin-Kompatibilität in Slatebase ist experimentell. Der Admin muss das Feature `obsidian-plugin-compat` aktivieren (Admin → Feature-Toggles, siehe [[Admin/Feature-Toggles]]), sonst gibt es keine Plugin-Verwaltung.
@@ -58,10 +58,10 @@ Die Lese-Ansicht zeichnet die Werte mit demselben Plugin-Widget wie der Editor, 
 
 > [!todo] Übung
 > 1. Installiere und aktiviere das Nested-Properties-Plugin
-> 2. Öffne [[Fortgeschritten/Plugins/Beispiel-Adresse (Nested Properties)]] und klappe die Gruppe `adresse` und darin `geo` auf
+> 2. Öffne [[Fortgeschritten/Plugins/Beispiele/Beispiel-Adresse (Nested Properties)]] und klappe die Gruppe `adresse` und darin `geo` auf
 > 3. Ändere die `latitude` und verlasse das Feld — prüfe im Quelltext-Modus, dass nur diese Zeile im Frontmatter geändert wurde
 > 4. Wechsle in die Lese-Ansicht und prüfe, dass sich die Werte nicht mehr ändern lassen
-> 5. Öffne [[Fortgeschritten/Plugins/Beispiel-Gemischte-Liste (Nested Properties)]] und sieh dir die Liste mit gemischten Einträgen an
+> 5. Öffne [[Fortgeschritten/Plugins/Beispiele/Beispiel-Gemischte-Liste (Nested Properties)]] und sieh dir die Liste mit gemischten Einträgen an
 
 ---
 

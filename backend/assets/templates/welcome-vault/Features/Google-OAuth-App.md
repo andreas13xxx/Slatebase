@@ -120,6 +120,6 @@ Melde dich bei Google an und erlaube den Zugriff. Google warnt im Testmodus wom�
 
 ## Siehe auch
 
-- [[Features/Kalender]] — die Kalender-Ansicht
-- [[Features/Mail-Import]] — Mails importieren und lesen
+- [[Fortgeschritten/Integrationen/Kalender]] — die Kalender-Ansicht
+- [[Fortgeschritten/Integrationen/Mail-Import]] — Mails importieren und lesen
 - [[Admin/Server-Konfiguration]] — die öffentliche Basis-Adresse

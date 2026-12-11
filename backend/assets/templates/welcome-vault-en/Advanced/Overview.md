@@ -18,6 +18,7 @@ Here you'll find guides for power users. These topics build on the basics and fe
 | [[Advanced/MCP Context Server\|MCP Context Server]] | AI integration via the Model Context Protocol |
 | [[Advanced/Obsidian Plugins\|Obsidian Plugins]] | Install and use Obsidian plugins |
 | [[Advanced/Bases/Bases\|Bases]] | Metadata as a filterable, editable table — with examples |
+| [[Advanced/Bases/Bases Plugins\|Bases Plugins]] | Map, graph, charts, timeline and tasks for Bases |
 
 ---
 
@@ -66,6 +67,21 @@ These features may change in future versions. They're protected behind feature t
 
 ---
 
+## Integrations
+
+Connections that link Slatebase to other services on the server side. The administrator enables them with feature toggles, and you set them up under **Settings → Integrations**.
+
+| Integration | Description |
+|-------------|-------------|
+| [[Advanced/Integrations/Git Sync\|Git Sync]] | Sync a vault with a Git remote — HTTPS token or SSH key |
+| [[Advanced/Integrations/Mail Import\|Mail Import]] | Import email via IMAP as Markdown notes, with a mail view |
+| [[Advanced/Integrations/Calendar\|Calendar]] | View Google calendars in the vault (read-only) |
+| [[Advanced/Integrations/Timeline Import\|Timeline Import]] | Import the Google Maps location history as daily notes |
+
+Mail Import and Calendar need an OAuth app of your own: [[Features/Google OAuth App]]
+
+---
+
 ## Plugin Guides
 
 Detailed guides for individual Obsidian plugins:
@@ -93,6 +109,8 @@ Detailed guides for individual Obsidian plugins:
 | [[Advanced/Plugins/Style Settings\|Style Settings]] | Theme and snippet settings in one UI |
 | [[Advanced/Plugins/Tasks\|Tasks]] | Checkbox lines as task management with query blocks |
 | [[Advanced/Plugins/Templater\|Templater]] | Dynamic templates |
+
+Example files for the plugins are in the subfolder `Advanced/Plugins/Examples`.
 
 Exercises: [[Practice/Plugins/Overview|Plugin Exercises]]
 

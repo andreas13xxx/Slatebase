@@ -84,7 +84,7 @@ Obsidian-Plugins nutzen `requestUrl()` für CORS-freie Anfragen. Slatebase leite
 
 ### Öffentliche Basis-Adresse für die Anmeldung mit Google oder Microsoft
 
-Kalender und Mail-Import können sich mit **Google** oder **Microsoft** anmelden (siehe [[Features/Kalender]], [[Features/Mail-Import]]). Die OAuth-App wird **nicht** am Server eingerichtet: Jede Vault-Besitzerin und jeder Vault-Besitzer legt eine eigene App an und trägt Client-ID und Secret in den Einstellungen des Vaults ein ([[Features/Google-OAuth-App]]). Deine einzige Aufgabe als Administrator ist die **Adresse für Links** unter **Administration → Server-Konfiguration → E-Mail**.
+Kalender und Mail-Import können sich mit **Google** oder **Microsoft** anmelden (siehe [[Fortgeschritten/Integrationen/Kalender]], [[Fortgeschritten/Integrationen/Mail-Import]]). Die OAuth-App wird **nicht** am Server eingerichtet: Jede Vault-Besitzerin und jeder Vault-Besitzer legt eine eigene App an und trägt Client-ID und Secret in den Einstellungen des Vaults ein ([[Features/Google-OAuth-App]]). Deine einzige Aufgabe als Administrator ist die **Adresse für Links** unter **Administration → Server-Konfiguration → E-Mail**.
 
 - Aus dieser Adresse entsteht die Weiterleitungs-Adresse, die jeder Besitzer beim Anbieter einträgt (`<Adresse für Links>/calendar-oauth/callback` und `<Adresse für Links>/mail-oauth/callback`). Sie wird nie aus einer Anfrage übernommen.
 - Sie muss einer der erlaubten Origins sein und HTTPS nutzen. Ohne sie zeigt Slatebase den Besitzern keine Weiterleitungs-Adresse, und eine Anmeldung ist nicht möglich.
@@ -170,5 +170,5 @@ Prüfe und optimiere deine Server-Konfiguration:
 - [[Admin/Feature-Toggles]] — Features ein-/ausschalten
 - [[Admin/Audit-Log]] — Sicherheitsereignisse prüfen
 - [[Features/Papierkorb und Versionen]] — Papierkorb aus Nutzersicht
-- [[Features/Git-Sync]] — Vault mit einem Git-Remote synchronisieren
+- [[Fortgeschritten/Integrationen/Git-Sync]] — Vault mit einem Git-Remote synchronisieren
 - [[Fortgeschritten/Plugins/LiveSync]] — Sync über CouchDB via Obsidian-LiveSync-Plugin

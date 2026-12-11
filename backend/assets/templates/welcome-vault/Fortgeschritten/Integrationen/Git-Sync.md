@@ -105,5 +105,5 @@ Anders als ein klassisches Merge-Tool bricht Git-Sync bei einem Konflikt nichts 
 
 - [[Fortgeschritten/Plugins/Git]] — Browserbasierte Alternative über das Community-Plugin
 - [[Features/Papierkorb und Versionen]] — Eingebaute Versionierung ohne externes Repository
-- [[Features/Mail-Import]] — Ein weiteres serverseitiges Feature mit ähnlichem Aufbau
+- [[Fortgeschritten/Integrationen/Mail-Import]] — Ein weiteres serverseitiges Feature mit ähnlichem Aufbau
 - [[Admin/Feature-Toggles]] — Feature serverweit aktivieren/deaktivieren

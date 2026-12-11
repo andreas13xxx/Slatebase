@@ -22,7 +22,7 @@ Mein Vault/
             └── manifest.json
 ```
 
-Weil Themes im Vault liegen, reisen sie mit Backups und mit der [[Features/Git-Sync|Git-Synchronisation]] — und ein Vault, den du aus Obsidian übernimmst, zeigt seine Themes sofort.
+Weil Themes im Vault liegen, reisen sie mit Backups und mit der [[Fortgeschritten/Integrationen/Git-Sync|Git-Synchronisation]] — und ein Vault, den du aus Obsidian übernimmst, zeigt seine Themes sofort.
 
 > [!info] Gilt für alle Nutzer des Vaults
 > Das aktive Theme wird im Vault gespeichert, nicht im Konto. Wer den Vault öffnet, sieht dasselbe Theme. Ob die Oberfläche hell oder dunkel ist, entscheidet weiterhin jeder selbst.
@@ -105,4 +105,4 @@ Beides lässt sich kombinieren. Das Theme wird zuerst angewendet, deine [[Featur
 
 - [[Features/Einstellungen|Einstellungen]] — Wo du Themes findest
 - [[Features/CSS-Snippets|CSS-Snippets]] — Eigenes CSS zusätzlich zum Theme
-- [[Features/Git-Sync|Git-Sync]] — Themes mit dem Vault synchronisieren
+- [[Fortgeschritten/Integrationen/Git-Sync|Git-Sync]] — Themes mit dem Vault synchronisieren

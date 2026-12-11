@@ -128,7 +128,7 @@ Mit `Tab`/`Shift+Tab` lassen sich neue Zeilen anhängen, ohne die Ausrichtung vo
 
 > [!todo] Übung
 > 1. Installiere und aktiviere das Advanced-Tables-Plugin
-> 2. Öffne [[Fortgeschritten/Plugins/Beispiel-Tabelle]] und beobachte, wie sich die Tabelle beim Verlassen automatisch ausrichtet
+> 2. Öffne [[Fortgeschritten/Plugins/Beispiele/Beispiel-Tabelle]] und beobachte, wie sich die Tabelle beim Verlassen automatisch ausrichtet
 > 3. Füge über `Tab` am Ende der letzten Zeile eine neue Zeile hinzu
 > 4. Sortiere die Tabelle über die Command Palette nach einer Spalte
 > 5. Füge eine Formel-Zeile hinzu und berechne sie mit "Evaluate formulas"
@@ -140,7 +140,7 @@ Mit `Tab`/`Shift+Tab` lassen sich neue Zeilen anhängen, ohne die Ausrichtung vo
 
 Die folgende Tabelle richtet sich automatisch aus, sobald du sie im Editor bearbeitest und das Plugin aktiviert ist:
 
-→ [[Fortgeschritten/Plugins/Beispiel-Tabelle]]
+→ [[Fortgeschritten/Plugins/Beispiele/Beispiel-Tabelle]]
 
 ---
 

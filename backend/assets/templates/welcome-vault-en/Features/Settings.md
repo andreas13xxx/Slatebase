@@ -47,8 +47,8 @@ These need an open vault; the writable ones are owner-only:
 - **Plugins** — Install, update and manage Obsidian community plugins (only while the `obsidian-plugin-compat` toggle is on)
 - **Themes** — Choose, import and delete the vault's Obsidian themes — see [[Features/Themes]]
 - **CSS Snippets** — Per-vault custom CSS, uploaded or written in the embedded editor, enabled and disabled individually
-- **Git Sync** — Configure git remotes per vault (only while the `git-sync` toggle is on) — see [[Features/Git Sync]]
-- **Mail Import** — Import IMAP mailboxes as Markdown notes (only while the `mail-import` toggle is on) — see [[Features/Mail Import]]
+- **Git Sync** — Configure git remotes per vault (only while the `git-sync` toggle is on) — see [[Advanced/Integrations/Git Sync]]
+- **Mail Import** — Import IMAP mailboxes as Markdown notes (only while the `mail-import` toggle is on) — see [[Advanced/Integrations/Mail Import]]
 
 ### Administration (admins only)
 

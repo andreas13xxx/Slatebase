@@ -36,7 +36,7 @@ marker: default, 52.5096, 13.3759, , Potsdamer Platz
 id: example-frontmatter
 height: 300px
 defaultZoom: 14
-markerFile: [[Advanced/Plugins/Example-Map (Leaflet)]]
+markerFile: [[Advanced/Plugins/Examples/Example-Map (Leaflet)]]
 ```
 
 ## Route from GeoJSON
@@ -47,7 +47,7 @@ lat: 52.5185
 long: 13.3935
 height: 400px
 defaultZoom: 14
-geojson: [[Advanced/Plugins/Example-Route.geojson]]
+geojson: [[Advanced/Plugins/Examples/Example-Route.geojson]]
 geojsonColor: #e63946
 ```
 
@@ -59,6 +59,6 @@ lat: 52.5125
 long: 13.3630
 height: 400px
 defaultZoom: 15
-gpx: [[Advanced/Plugins/Example-Route.gpx]]
+gpx: [[Advanced/Plugins/Examples/Example-Route.gpx]]
 gpxColor: #2a9d8f
 ```

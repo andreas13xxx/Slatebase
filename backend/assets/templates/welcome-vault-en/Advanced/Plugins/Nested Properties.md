@@ -8,9 +8,9 @@ Nested Properties (by mnaoumov) shows nested frontmatter values in the propertie
 
 > [!example] Live examples in this vault
 > Three notes with real nested frontmatter to try right away:
-> - [[Advanced/Plugins/Example-Address (Nested Properties)]] — address with a `geo` sub-object (`latitude`/`longitude`)
-> - [[Advanced/Plugins/Example-Project (Nested Properties)]] — project with several levels of sub-objects
-> - [[Advanced/Plugins/Example-Mixed-List (Nested Properties)]] — list with text, number, boolean and objects
+> - [[Advanced/Plugins/Examples/Example-Address (Nested Properties)]] — address with a `geo` sub-object (`latitude`/`longitude`)
+> - [[Advanced/Plugins/Examples/Example-Project (Nested Properties)]] — project with several levels of sub-objects
+> - [[Advanced/Plugins/Examples/Example-Mixed-List (Nested Properties)]] — list with text, number, boolean and objects
 
 > [!warning] Experimental
 > Plugin compatibility in Slatebase is experimental. An admin must enable the `obsidian-plugin-compat` feature (Admin → Feature Toggles, see [[Admin/Feature Toggles]]), otherwise there is no plugin management.
@@ -58,10 +58,10 @@ The reading view draws the values with the same plugin widget as the editor, jus
 
 > [!todo] Exercise
 > 1. Install and activate the Nested Properties plugin
-> 2. Open [[Advanced/Plugins/Example-Address (Nested Properties)]] and expand the `address` group and `geo` inside it
+> 2. Open [[Advanced/Plugins/Examples/Example-Address (Nested Properties)]] and expand the `address` group and `geo` inside it
 > 3. Change the `latitude` and leave the field — check in source mode that only this line of the frontmatter changed
 > 4. Switch to reading view and check that the values can no longer be changed
-> 5. Open [[Advanced/Plugins/Example-Mixed-List (Nested Properties)]] and look at the list with mixed entries
+> 5. Open [[Advanced/Plugins/Examples/Example-Mixed-List (Nested Properties)]] and look at the list with mixed entries
 
 ---
 

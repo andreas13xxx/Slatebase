@@ -170,7 +170,7 @@ Excalidraw speichert Zeichnungen als `.excalidraw.md`-Dateien:
 
 Die folgende Datei wird als Excalidraw-Zeichnung gerendert wenn das Plugin aktiviert ist:
 
-→ [[Fortgeschritten/Plugins/Beispiel-Zeichnung.excalidraw]]
+→ [[Fortgeschritten/Plugins/Beispiele/Beispiel-Zeichnung.excalidraw]]
 
 ---
 

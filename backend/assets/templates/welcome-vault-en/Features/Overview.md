@@ -72,11 +72,11 @@ Beyond the core features listed above, you'll find these additional capabilities
 - [[Features/Slash Commands]] — `/` menu in the editor
 - [[Features/Live Preview Editor]] — Source mode and inline-rendered Live Preview
 - [[Features/Split Panes]] — Several notes side by side in split panes
-- [[Features/Git Sync]] — Synchronize a vault server-side with one or more Git remotes
-- [[Features/Mail Import]] — Import emails from an IMAP mailbox as notes with attachments
-- [[Features/Calendar]] — Read your Google calendars: day, week, month, year with a quick navigator
+- [[Advanced/Integrations/Git Sync]] — Synchronize a vault server-side with one or more Git remotes
+- [[Advanced/Integrations/Mail Import]] — Import emails from an IMAP mailbox as notes with attachments
+- [[Advanced/Integrations/Calendar]] — Read your Google calendars: day, week, month, year with a quick navigator
 - [[Features/Google OAuth App]] — Create your own Google OAuth app for calendar and mail sign-in
-- [[Features/Timeline Import]] — Import the Google Maps location history as one markdown file per day, name places, edit days
+- [[Advanced/Integrations/Timeline Import]] — Import the Google Maps location history as one markdown file per day, name places, edit days
 - [[Features/Dictation]] — Turn speech into text via Whisper (self-hosted, off by default)
 - [[Features/Presentation]] — Show a note as full-screen slides (`---` separates slides)
 

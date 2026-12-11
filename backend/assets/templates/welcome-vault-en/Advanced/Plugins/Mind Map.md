@@ -109,7 +109,7 @@ This kind of structure works especially well for mind maps because it's clearly 
 
 > [!todo] Exercise
 > 1. Install and activate the Mind Map plugin
-> 2. Open [[Advanced/Plugins/Example-Mind-Map]]
+> 2. Open [[Advanced/Plugins/Examples/Example-Mind-Map]]
 > 3. Open it as a mind map via the Command Palette
 > 4. Collapse a branch and expand it again
 > 5. Click a node and verify the jump to the source line
@@ -121,7 +121,7 @@ This kind of structure works especially well for mind maps because it's clearly 
 
 The following note is already structured as an outline and can be opened directly as a mind map once the plugin is activated:
 
-→ [[Advanced/Plugins/Example-Mind-Map]]
+→ [[Advanced/Plugins/Examples/Example-Mind-Map]]
 
 ---
 

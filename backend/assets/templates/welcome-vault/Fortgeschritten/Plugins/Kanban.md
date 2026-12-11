@@ -220,7 +220,7 @@ Aktueller Sprint-Status:
 
 Das folgende Board wird als Kanban-Board gerendert wenn das Plugin aktiviert ist:
 
-→ [[Fortgeschritten/Plugins/Beispiel-Kanban-Board]]
+→ [[Fortgeschritten/Plugins/Beispiele/Beispiel-Kanban-Board]]
 
 ---
 
