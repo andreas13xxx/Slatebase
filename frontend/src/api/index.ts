@@ -932,6 +932,12 @@ export interface MarkdownContentsResult {
  * Interface for the Slatebase API client.
  * All methods throw an AppError on non-2xx responses.
  */
+/** Options of {@link IApiClient.saveFile}. */
+export interface SaveFileOptions {
+  /** `'base64'`: `content` is the base64 form of a binary file's bytes. */
+  encoding?: 'base64'
+}
+
 export interface IApiClient {
   /** Set the CSRF token for state-changing requests. */
   setCsrfToken(csrfToken: string | null): void
@@ -966,8 +972,11 @@ export interface IApiClient {
    * Saves file content. Pass `ifMatch` (an {@link FileContent.etag} from a
    * prior read) to opt into optimistic concurrency: the backend rejects the
    * write with a `CONFLICT` error if the file changed since that read.
+   *
+   * `options.encoding: 'base64'` marks `content` as the base64 bytes of a binary file, which replace the
+   * file (the upload endpoint cannot overwrite).
    */
-  saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string): Promise<FileSaveResult>
+  saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string, options?: SaveFileOptions): Promise<FileSaveResult>
 
   /** Moves a file or folder within a vault. */
   moveContent(vaultId: string, sourcePath: string, destinationPath: string): Promise<{ newPath: string }>
@@ -1495,9 +1504,10 @@ export class ApiClient implements IApiClient {
     }
   }
 
-  async saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string): Promise<FileSaveResult> {
+  async saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string, options?: SaveFileOptions): Promise<FileSaveResult> {
     const extraHeaders = ifMatch ? { 'If-Match': ifMatch } : undefined
-    return this.request<FileSaveResult>('PUT', `/api/v1/vaults/${vaultId}/files`, { path: filePath, content }, extraHeaders)
+    const body = options?.encoding ? { path: filePath, content, encoding: options.encoding } : { path: filePath, content }
+    return this.request<FileSaveResult>('PUT', `/api/v1/vaults/${vaultId}/files`, body, extraHeaders)
   }
 
   /** Moves a file or folder within a vault. */

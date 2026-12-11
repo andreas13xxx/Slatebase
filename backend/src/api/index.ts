@@ -307,6 +307,10 @@ export class VaultController implements IVaultController {
    * Parses JSON body { path, content }, validates required fields,
    * extracts optional If-Match header for ETag-based conflict detection,
    * calls vaultService.saveFile(vaultId, path, content, ifMatch), returns 200 with { path, name, size, etag }.
+   *
+   * With `encoding: 'base64'` in the body, `content` holds the bytes of a binary file. They replace the file
+   * through the same atomic write (the upload endpoint cannot: it never overwrites, it adds " (1)"). The server-wide
+   * `maxFileSize` applies to the decoded bytes.
    */
   async saveFile(c: Context): Promise<Response> {
     const vaultId = c.req.param('vaultId') as string
@@ -324,13 +328,29 @@ export class VaultController implements IVaultController {
 
       const { path: filePath, content } = parsed.data
 
+      const encoding = (body as { encoding?: unknown }).encoding
+      if (encoding !== undefined && encoding !== 'base64') {
+        const apiError = createApiError('VALIDATION_ERROR', "Unsupported encoding: only 'base64' is allowed")
+        return c.json(apiError, 400)
+      }
+      const isBinary = encoding === 'base64'
+      if (isBinary && !/^[A-Za-z0-9+/]*={0,2}$/.test(content)) {
+        const apiError = createApiError('VALIDATION_ERROR', 'content is not valid base64')
+        return c.json(apiError, 400)
+      }
+
       // Extract optional If-Match header for ETag conflict detection
       const ifMatch = c.req.header('If-Match')
 
-      const result = await this.vaultService.saveFile(vaultId, filePath, content, ifMatch)
+      const result = await this.vaultService.saveFile(
+        vaultId,
+        filePath,
+        isBinary ? Buffer.from(content, 'base64') : content,
+        ifMatch,
+      )
 
       // Notify link index hook for markdown files (fire-and-forget)
-      if (this.linkIndexHook && filePath.endsWith('.md')) {
+      if (this.linkIndexHook && !isBinary && filePath.endsWith('.md')) {
         this.linkIndexHook.onFileSaved(vaultId, filePath, content)
       }
 

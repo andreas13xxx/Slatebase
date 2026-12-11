@@ -118,13 +118,15 @@ function getWindowApp(): { internalPlugins?: unknown; plugins?: unknown; embedRe
  * unloaded, so disabling them must be followed by a full page reload rather
  * than the normal in-session unload path.
  *
- * Currently just LiveSync: its PouchDB/IndexedDB replication state gets left
+ * LiveSync: its PouchDB/IndexedDB replication state gets left
  * in a way its own startup code can't recover from without a fresh page load
- * (see docs/PLUGIN-COMPAT.md's obsidian-livesync entry). Add an ID here only once
+ * (see docs/PLUGIN-COMPAT.md's obsidian-livesync entry).
+ * Smart Connections: its SmartEnv locks `window.smart_env` with a non-configurable
+ * property once loaded; a second load in the same page throws ("env.plugin is undefined"). Add an ID here only once
  * a plugin is confirmed to need it — an unnecessary reload is a UX cost paid
  * by everyone toggling plugins, not just the one plugin that needs it.
  */
-const PLUGINS_REQUIRING_RELOAD_ON_DISABLE = new Set(['obsidian-livesync'])
+const PLUGINS_REQUIRING_RELOAD_ON_DISABLE = new Set(['obsidian-livesync', 'smart-connections'])
 
 // ─── Context Value ───────────────────────────────────────────────────────────
 

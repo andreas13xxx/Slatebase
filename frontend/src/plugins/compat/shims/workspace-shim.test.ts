@@ -1361,3 +1361,16 @@ describe('WorkspaceShim', () => {
     });
   });
 });
+
+describe('WorkspaceShim.onLayoutReady during plugin onload', () => {
+  it('runs the callback after onload returns, not inside it', async () => {
+    const { beginPluginOnload, endPluginOnload } = await import('../layout-ready-queue')
+    const ws = new WorkspaceShim()
+    const order: string[] = []
+    beginPluginOnload()
+    ws.onLayoutReady(() => order.push('layout'))
+    order.push('onload-rest')
+    endPluginOnload()
+    expect(order).toEqual(['onload-rest', 'layout'])
+  })
+})

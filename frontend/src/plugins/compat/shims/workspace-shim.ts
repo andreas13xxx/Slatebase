@@ -1,3 +1,4 @@
+import { deferUntilOnloadReturns } from '../layout-ready-queue';
 import { EventSystem } from '../event-system';
 import { debugOnce, warnOnce } from '../log';
 import { goToLine } from '../../../hooks/useCursorPosition';
@@ -492,6 +493,8 @@ export class WorkspaceShim implements IWorkspaceShim {
    * calling it.
    */
   onLayoutReady(callback: () => void): void {
+    // Called from inside a plugin's onload(): the plugin may still be setting up what the callback needs.
+    if (deferUntilOnloadReturns(() => this.onLayoutReady(callback))) return;
     try {
       const result: unknown = callback();
       // If the callback returns a Promise (async function), catch its rejection too

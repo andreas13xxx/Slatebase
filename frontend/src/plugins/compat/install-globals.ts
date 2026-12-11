@@ -18,6 +18,7 @@
  * @module install-globals
  */
 
+import { installDelegatedEvents } from './delegated-events'
 import { getCsrfToken } from '../../state/authContext'
 import { addRibbonIcon as registerRibbonIcon } from './ribbon-icon-registry'
 import { addStatusBarItem as registerStatusBarItem } from './status-bar-registry'
@@ -582,8 +583,19 @@ export function installObsidianGlobals(): void {
   if (!(Document.prototype.createElement as unknown as { __pluginContextWrapped?: boolean }).__pluginContextWrapped) {
     const nativeCreateElement = Document.prototype.createElement
     const patchedCreateElement = function (this: Document, tagName: string, options?: ElementCreationOptions): HTMLElement {
-      const el = nativeCreateElement.call(this, tagName, options)
       const pluginId = getCurrentPluginId()
+      // `<webview>` is an Electron-only element: a browser creates it but never draws it (Smart Connections' getting
+      // started modal stayed empty). Plugins get a sandboxed iframe instead, like the Web Viewer tab. It has no
+      // `did-navigate`-style events; the sandbox has no `allow-same-origin`, so the framed page cannot reach Slatebase.
+      // Not tied to the plugin context: modals open from timers, where that context is already gone, and
+      // Slatebase itself never creates a <webview>.
+      const useIframe = String(tagName).toLowerCase() === 'webview'
+      const el = nativeCreateElement.call(this, useIframe ? 'iframe' : tagName, options)
+      if (useIframe) {
+        el.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups')
+        el.setAttribute('referrerpolicy', 'no-referrer')
+        debugOnce(`webview-iframe:${pluginId ?? 'unknown'}`, `[compat] "${pluginId ?? 'a plugin'}" created <webview> (Electron only); using a sandboxed <iframe>. Webview events and APIs are not available.`)
+      }
       if (pluginId) el.setAttribute('data-plugin-id', pluginId)
       return el
     }
@@ -1611,40 +1623,7 @@ export function installObsidianGlobals(): void {
       configurable: true,
     })
   }
-  if (!Object.hasOwn(HTMLElement.prototype, 'on')) {
-    Object.defineProperty(HTMLElement.prototype, 'on', {
-      value: function (this: HTMLElement, event: string, selectorOrHandler: unknown, handler?: unknown) {
-        // Obsidian overload: on(event, selector, handler) or on(event, handler)
-        const actualHandler = typeof selectorOrHandler === 'function'
-          ? selectorOrHandler as EventListener
-          : handler as EventListener
-        const selector = typeof selectorOrHandler === 'string' ? selectorOrHandler : null
-        if (selector) {
-          // Event delegation: listen on parent, filter by selector
-          const delegated = (evt: Event) => {
-            const target = (evt.target as HTMLElement)?.closest?.(selector)
-            if (target && this.contains(target)) {
-              actualHandler.call(target, evt)
-            }
-          }
-          this.addEventListener(event, delegated)
-        } else {
-          this.addEventListener(event, actualHandler)
-        }
-      },
-      writable: true,
-      configurable: true,
-    })
-  }
-  if (!Object.hasOwn(HTMLElement.prototype, 'off')) {
-    Object.defineProperty(HTMLElement.prototype, 'off', {
-      value: function (this: HTMLElement, event: string, handler: EventListener) {
-        this.removeEventListener(event, handler)
-      },
-      writable: true,
-      configurable: true,
-    })
-  }
+  installDelegatedEvents()
 
   // ─── Global standalone DOM helper functions (Obsidian exposes these on window) ───
   // Unlike the HTMLElement.prototype methods (which append to `this`), these create
@@ -2122,6 +2101,8 @@ export function installObsidianGlobals(): void {
     window.obsidian.ItemView = makeExtendable(class ItemView extends ViewClass {
       containerEl: HTMLElement
       contentEl: HTMLElement
+      titleEl: HTMLElement
+      titleParentEl: HTMLElement
       app: unknown
       leaf: unknown
       constructor(leaf: unknown) {
@@ -2150,6 +2131,13 @@ export function installObsidianGlobals(): void {
         // undefined, throwing before the view could render.
         const headerEl = document.createElement('div')
         headerEl.className = 'view-header'
+        // `titleParentEl`/`titleEl` (Obsidian 1.1+): plugins write the view title with `this.titleEl.setText(...)`.
+        this.titleParentEl = document.createElement('div')
+        this.titleParentEl.className = 'view-header-title-parent'
+        this.titleEl = document.createElement('div')
+        this.titleEl.className = 'view-header-title'
+        this.titleParentEl.appendChild(this.titleEl)
+        headerEl.appendChild(this.titleParentEl)
         this.containerEl.appendChild(headerEl)
         this.contentEl = document.createElement('div')
         this.contentEl.className = 'plugin-view-content view-content'
