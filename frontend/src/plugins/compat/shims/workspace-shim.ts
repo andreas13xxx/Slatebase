@@ -260,6 +260,8 @@ function createFileExplorerView(): FileExplorerLeafView {
 
 interface SyntheticFileLeafView {
   view: {
+    /** Back-reference to the owning leaf (real `View.leaf`; Homepage reads `view.leaf.history`). */
+    leaf: unknown;
     file: TFile | null;
     getViewType: () => string;
     getMode: () => string;
@@ -276,6 +278,7 @@ interface SyntheticFileLeafView {
 /** Duck-typed shape of the built-in "empty state" view `getLeaf()` stubs onto an unassigned leaf. */
 interface EmptyLeafView {
   view: {
+    leaf: unknown;
     file: null;
     getViewType: () => string;
     getDisplayText: () => string;
@@ -527,6 +530,7 @@ export class WorkspaceShim implements IWorkspaceShim {
         // (React effect ordering isn't guaranteed relative to this call) —
         // it must always reflect whatever editor is currently live.
         (this.fileLeaf as unknown as SyntheticFileLeafView).view = {
+          leaf: this.fileLeaf,
           file,
           getViewType: () => 'markdown',
           getMode: () => 'source',
@@ -582,6 +586,7 @@ export class WorkspaceShim implements IWorkspaceShim {
     }
     let emptyContainerElFallback: HTMLElement | null = null;
     (this.fileLeaf as unknown as SyntheticFileLeafView).view = {
+      leaf: this.fileLeaf,
       file: null,
       getViewType: () => 'empty',
       getMode: () => 'source',
@@ -665,6 +670,7 @@ export class WorkspaceShim implements IWorkspaceShim {
   private withEmptyView(leaf: WorkspaceLeaf): WorkspaceLeaf {
     if (leaf.view !== null) return leaf;
     (leaf as unknown as EmptyLeafView).view = {
+      leaf,
       file: null,
       getViewType: () => 'empty',
       getDisplayText: () => 'New tab',

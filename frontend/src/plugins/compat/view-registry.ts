@@ -648,6 +648,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
    */
   hoverPopover: unknown = null
   /**
+   * Navigation history of the leaf (undocumented `leaf.history`). Slatebase keeps
+   * its own back/forward history, so this stays empty — present so plugins that
+   * save and restore it around `setViewState()` (Homepage) don't fail.
+   */
+  history: { backHistory: unknown[]; forwardHistory: unknown[] } = { backHistory: [], forwardHistory: [] }
+  /**
    * Linked-view group id (`setGroup()`/`setGroupMember()`), `null` when the
    * leaf is in no group. `workspace.getGroupLeaves(group)` reads it.
    */
