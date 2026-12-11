@@ -59,6 +59,31 @@ describe('embed mdast-util', () => {
     })
   })
 
+  describe('escaped separator `\\|` (embed inside a table cell)', () => {
+    it('reads `\\|` as the size separator, keeping the backslash out of the target', () => {
+      const node = parseEmbed('![[photo.png\\|200]]')
+      expect(node!.target).toBe('photo.png')
+      expect(node!.embedType).toBe('image')
+      expect(node!.display).toBe('200')
+    })
+
+    it('keeps the backslash out of a heading and a block ref', () => {
+      expect(parseEmbed('![[Note#Teil\\|Text]]')!.heading).toBe('Teil')
+      expect(parseEmbed('![[Note#^abc\\|Text]]')!.blockRef).toBe('abc')
+    })
+
+    it('writes `\\|` again when serialising inside a table cell, `|` elsewhere', () => {
+      const handler = embedToMarkdown().handlers!.embed as (
+        node: EmbedNode,
+        parent: undefined,
+        state: { stack: string[] }
+      ) => string
+      const embed: EmbedNode = { type: 'embed', target: 'photo.png', heading: null, blockRef: null, display: '200', embedType: 'image', value: '' }
+      expect(handler(embed, undefined, { stack: ['table', 'tableRow', 'tableCell'] })).toBe('![[photo.png\\|200]]')
+      expect(handler(embed, undefined, { stack: [] })).toBe('![[photo.png|200]]')
+    })
+  })
+
   describe('embedToMarkdown', () => {
     it('serializes embed without heading', () => {
       const tree = fromMarkdown('![[image.png]]', {

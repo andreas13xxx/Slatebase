@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { HideableRange } from './inline-decorations'
 import { hasCodeBlockProcessor, getCodeBlockHandler, createCodeBlockContainer, MarkdownRenderChild } from '../../plugins/compat/code-block-processor-registry'
 import type { MarkdownPostProcessorContext } from '../../plugins/compat/code-block-processor-registry'
-import { renderCellMarkdown } from './cell-markdown'
+import { renderCellMarkdown, type CellRenderContext } from './cell-markdown'
+import { applyEmbedImageSize, createInlineMathElement, markdownImageSrc, vaultRawFileUrl } from './inline-media'
 import { createWikilinkRegex, resolveWikilinkMatchTarget } from './link-decorations'
 import { DEFAULT_KEYBINDINGS, matchesShortcut } from '../../state/keybindingsStore'
 import { resolveWikilinkTarget } from '../../plugins/link-resolver'
@@ -225,7 +226,7 @@ class EmbedWidget extends WidgetType {
   }
 
   private buildRawSrc(path: string = this.resolveFilePath()): string {
-    return `/api/v1/vaults/${this.vaultId}/files?path=${encodeURIComponent(path)}&raw=true`
+    return vaultRawFileUrl(this.vaultId, path)
   }
 
   toDOM(): HTMLElement {
@@ -574,11 +575,17 @@ class CheckboxWidget extends WidgetType {
 class TableWidget extends WidgetType {
   private readonly rows: TableCellSpan[][]
   private readonly alignments: Array<'left' | 'center' | 'right' | null>
+  private readonly context: CellRenderContext | undefined
 
-  constructor(rows: TableCellSpan[][], alignments: Array<'left' | 'center' | 'right' | null>) {
+  constructor(
+    rows: TableCellSpan[][],
+    alignments: Array<'left' | 'center' | 'right' | null>,
+    context?: CellRenderContext
+  ) {
     super()
     this.rows = rows
     this.alignments = alignments
+    this.context = context
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -587,10 +594,10 @@ class TableWidget extends WidgetType {
 
     const buildCell = (tag: 'th' | 'td', cell: TableCellSpan, align: 'left' | 'center' | 'right' | null) => {
       const el = document.createElement(tag)
-      renderCellContent(el, cell.text)
+      renderCellContent(el, cell.text, this.context)
       if (align) el.style.textAlign = align
       el.tabIndex = 0
-      wireCellEditing(el, cell, view)
+      wireCellEditing(el, cell, view, this.context)
       return el
     }
 
@@ -627,6 +634,7 @@ class TableWidget extends WidgetType {
   }
 
   eq(other: TableWidget): boolean {
+    if (!sameCellContext(this.context, other.context)) return false
     if (this.rows.length !== other.rows.length) return false
     for (let i = 0; i < this.rows.length; i++) {
       const a = this.rows[i]!
@@ -663,32 +671,69 @@ function escapeTableCellText(text: string): string {
  * mousedown-capture handler (`createLivePreviewClickHandler`) navigates it,
  * matching link behavior everywhere else in Live Preview.
  */
-function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView): void {
+function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView, context?: CellRenderContext): void {
   let originalHTML = el.innerHTML
 
   const renderStatic = (text: string) => {
     el.innerHTML = ''
-    renderCellContent(el, text)
+    renderCellContent(el, text, context)
     originalHTML = el.innerHTML
   }
 
+  // The user's text selection inside the cell, as offsets into its raw text.
+  // The cell is a contentEditable island, so CodeMirror never sees it; without
+  // mirroring it into the view, a formatting command (bold, italic, ...) run
+  // from the context menu would act on an empty cursor at the cell's end.
+  let lastSelection: { start: number; end: number } | null = null
+
+  const readSelection = () => {
+    const selection = window.getSelection()
+    if (!selection || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return
+    const before = document.createRange()
+    before.selectNodeContents(el)
+    before.setEnd(range.startContainer, range.startOffset)
+    const start = before.toString().length
+    lastSelection = { start, end: start + range.toString().length }
+  }
+
+  /** Mirrors the remembered cell selection into the view as a document range. */
+  const mirrorSelection = (raw: string) => {
+    if (!lastSelection) return
+    const trimmed = raw.trim()
+    const lead = raw.length - raw.trimStart().length
+    const toDoc = (offset: number) => {
+      const clamped = Math.min(Math.max(offset - lead, 0), trimmed.length)
+      return cell.from + escapeTableCellText(trimmed.slice(0, clamped)).length
+    }
+    view.dispatch({ selection: EditorSelection.range(toDoc(lastSelection.start), toDoc(lastSelection.end)) })
+  }
+
+  const stopTracking = () => document.removeEventListener('selectionchange', readSelection)
+
   const commit = (): boolean => {
+    readSelection()
     const raw = el.textContent ?? ''
     const newText = escapeTableCellText(raw.trim())
     el.contentEditable = 'false'
+    stopTracking()
     if (newText !== cell.text) {
       view.dispatch({ changes: { from: cell.from, to: cell.to, insert: newText } })
+      mirrorSelection(raw)
       // The dispatch triggers a full decoration rebuild (fresh TableWidget),
       // but render eagerly too so there's no flicker back to raw text first.
       renderStatic(newText)
       return true
     }
+    mirrorSelection(raw)
     renderStatic(cell.text)
     return false
   }
 
   const cancel = () => {
     el.contentEditable = 'false'
+    stopTracking()
     el.innerHTML = originalHTML
   }
 
@@ -704,6 +749,8 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
     const selection = window.getSelection()
     selection?.removeAllRanges()
     selection?.addRange(range)
+    lastSelection = null
+    document.addEventListener('selectionchange', readSelection)
     // The cell is a contentEditable island outside CodeMirror's own editable
     // DOM, so the view's actual selection never moves here on its own. Sync
     // it to the cell's document position so `editor.getCursor()` (and any
@@ -746,6 +793,8 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
       // of swallowing it here and leaving the browser's own binding (e.g.
       // print) fire because nothing else ever got a chance to preventDefault
       // it.
+      readSelection()
+      if ((el.textContent ?? '') === cell.text) mirrorSelection(cell.text)
     } else {
       // Everything else (plain typing, arrows, Ctrl+A/Z/etc.) stays scoped to
       // this cell so it can't reach CodeMirror's own keymap, which would
@@ -756,6 +805,18 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
 
   el.addEventListener('blur', () => {
     if (el.contentEditable === 'true') commit()
+  })
+
+  // A right-click opens the editor's context menu, whose commands (bold,
+  // italic, ...) act on the view's selection. The menu takes no focus, so the
+  // cell would stay in edit mode and the view would still hold only a cursor
+  // at the cell's end. Commit first, so the cell's selection is mirrored into
+  // the view before the menu reads it. The event keeps bubbling to the menu.
+  el.addEventListener('contextmenu', () => {
+    if (el.contentEditable !== 'true') return
+    readSelection()
+    commit()
+    el.blur()
   })
 }
 
@@ -860,8 +921,35 @@ export function parseTableRowWithPositions(line: string, lineFrom: number): Tabl
  * pipeline (`renderCellMarkdown`) when the text is inline content, else through
  * the regex fallback `renderCellInline`.
  */
-export function renderCellContent(container: HTMLElement, text: string): void {
-  if (!renderCellMarkdown(container, text)) renderCellInline(container, text)
+export function renderCellContent(container: HTMLElement, text: string, context?: CellRenderContext): void {
+  if (!renderCellMarkdown(container, text, context)) renderCellInline(container, text)
+}
+
+/** Whether two tables render their cells against the same vault and footnote definitions. */
+function sameCellContext(a: CellRenderContext | undefined, b: CellRenderContext | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  // The directory tree is left out on purpose: it is replaced on every vault
+  // change, and rebuilding the table then would drop a cell that is being edited.
+  // It only resolves image embeds, which fall back to the literal path anyway.
+  if (a.vaultId !== b.vaultId) return false
+  if (a.footnoteLabels.size !== b.footnoteLabels.size) return false
+  for (const label of a.footnoteLabels) if (!b.footnoteLabels.has(label)) return false
+  return true
+}
+
+/**
+ * Labels of the footnote definitions (`[^label]:` at a line start) in the
+ * document. A `[^label]` in a table cell is a footnote reference only when its
+ * definition exists, as in GFM and as inline-decorations.ts treats it outside
+ * tables; the cell parser sees one cell at a time and cannot know on its own.
+ */
+function collectFootnoteLabels(docText: string): Set<string> {
+  const labels = new Set<string>()
+  const defRegex = /^ {0,3}\[\^([^\]\s]+)\]:/gm
+  let match: RegExpExecArray | null
+  while ((match = defRegex.exec(docText)) !== null) labels.add(match[1]!)
+  return labels
 }
 
 /**
@@ -1236,15 +1324,7 @@ class ImageWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const img = document.createElement('img')
-
-    // Determine if this is an external URL or a vault-relative path
-    if (this.src.startsWith('http://') || this.src.startsWith('https://') || this.src.startsWith('data:')) {
-      img.src = this.src
-    } else {
-      // Vault-relative path — use the files API (cookie authenticates automatically)
-      img.src = `/api/v1/vaults/${this.vaultId}/files?path=${encodeURIComponent(this.src)}&raw=true`
-    }
-
+    img.src = markdownImageSrc(this.vaultId, this.src)
     img.alt = this.alt
     img.className = 'cm-lp-image'
     img.loading = 'lazy'
@@ -1757,27 +1837,7 @@ class InlineMathWidget extends WidgetType {
   }
 
   toDOM(): HTMLElement {
-    const span = document.createElement('span')
-    span.className = 'cm-lp-math-inline'
-    span.textContent = `$${this.source}$`
-
-    import('../../components/katex-loader').then(({ loadKaTeX, renderMathToString }) => {
-      loadKaTeX().then((katex) => {
-        if (!katex) {
-          span.classList.add('cm-lp-math-load-failed')
-          return
-        }
-        try {
-          span.innerHTML = renderMathToString(katex, this.source, false)
-          span.classList.remove('cm-lp-math-inline')
-          span.classList.add('cm-lp-math-inline', 'cm-lp-math-rendered')
-        } catch {
-          span.classList.add('cm-lp-math-error')
-        }
-      })
-    })
-
-    return span
+    return createInlineMathElement(this.source)
   }
 
   eq(other: InlineMathWidget): boolean {
@@ -1895,6 +1955,8 @@ export function buildWidgetDecorations(
 
   // Track processed ranges to avoid duplicate processing
   const processedBlocks = new Set<string>()
+  // Footnote definitions, collected on the first table only (most notes have none)
+  let footnoteLabels: Set<string> | undefined
 
   // --- Frontmatter: ---\nyaml\n--- at document start ---
   let frontmatterEndPos = 0
@@ -2413,7 +2475,12 @@ export function buildWidgetDecorations(
           // Row index 1 is the delimiter row (---|:---:|---:)
           const alignments = parseTableAlignments(rows[1]!.map(c => c.text))
 
-          const widget = new TableWidget(rows, alignments)
+          footnoteLabels ??= collectFootnoteLabels(doc.sliceString(0, doc.length))
+          const widget = new TableWidget(rows, alignments, {
+            vaultId: options.vaultId,
+            directoryTree: options.directoryTree ?? null,
+            footnoteLabels,
+          })
           decorations.push(
             Decoration.replace({ widget }).range(node.from, node.to)
           )
@@ -2565,47 +2632,8 @@ function parseEmbedPdfHeight(display: string | null): number {
 }
 
 /**
- * Applies a width/height style to an embed `<img>` from its `|display` text,
- * mirroring the size formats supported in Viewer mode (ViewMode.tsx's
- * parseEmbedImageStyle): `300` (width px), `300x200` (widthxheight px),
- * `x200` (height px), `100%` (percent width). Non-numeric display text is
- * alt text, not a size, so it's left alone.
- */
-function applyEmbedImageSize(img: HTMLImageElement, display: string | null): void {
-  if (!display) return
-  const trimmed = display.trim()
-
-  const dimensionMatch = trimmed.match(/^(\d+)\s*x\s*(\d+)$/)
-  if (dimensionMatch) {
-    img.style.width = `${dimensionMatch[1]!}px`
-    img.style.height = `${dimensionMatch[2]!}px`
-    return
-  }
-
-  const heightOnlyMatch = trimmed.match(/^x\s*(\d+)$/)
-  if (heightOnlyMatch) {
-    img.style.height = `${heightOnlyMatch[1]!}px`
-    img.style.width = 'auto'
-    return
-  }
-
-  const percentMatch = trimmed.match(/^(\d+)%$/)
-  if (percentMatch) {
-    img.style.width = `${percentMatch[1]!}%`
-    img.style.height = 'auto'
-    return
-  }
-
-  const widthMatch = trimmed.match(/^(\d+)$/)
-  if (widthMatch) {
-    img.style.width = `${widthMatch[1]!}px`
-    img.style.height = 'auto'
-  }
-}
-
-/**
  * Applies width/height style to a media element (video) from its `|display` text.
- * Same logic as applyEmbedImageSize but accepts any HTMLElement.
+ * Same logic as applyEmbedImageSize (inline-media.ts) but accepts any HTMLElement.
  */
 function applyEmbedMediaSize(el: HTMLElement, display: string | null): void {
   if (!display) return

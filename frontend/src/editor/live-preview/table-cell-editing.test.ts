@@ -5,6 +5,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { GFM } from '@lezer/markdown'
 import { createLivePreviewField, createLivePreviewClickHandler } from './live-preview-extension'
 import type { LivePreviewOptions } from './live-preview-extension'
+import { EditorShim, setEditorViewAccessor } from '../../plugins/compat/editor-shim'
 
 /**
  * End-to-end check (real EditorView + real DOM events, no app/auth needed)
@@ -123,5 +124,64 @@ describe('Live Preview table cell editing', () => {
 
     expect(onInternalLinkClick).toHaveBeenCalledWith('Features/Wikilinks.md')
     expect(cell.contentEditable).not.toBe('true')
+  })
+
+  it('renders cells against the note: vault images and footnotes defined below the table', () => {
+    const doc =
+      '| Bild | Notiz |\n' +
+      '| --- | --- |\n' +
+      '| ![[pic.png\\|80]] | Siehe[^1]<br>zweite Zeile |\n' +
+      '\n' +
+      '[^1]: Die Fußnote.\n'
+    const { view, parent } = mount(doc)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const [imageCell, noteCell] = Array.from(view.dom.querySelectorAll('tbody td')) as HTMLElement[]
+    expect(imageCell?.querySelector('img.cm-lp-embed-img')?.getAttribute('src'))
+      .toBe('/api/v1/vaults/v1/files?path=pic.png&raw=true')
+    expect(noteCell?.querySelector('.cm-lp-footnote-ref')?.textContent).toBe('1')
+    expect(noteCell?.querySelector('br')).not.toBeNull()
+  })
+
+  it('mirrors a text selection made inside a cell into the editor selection when the cell loses focus', () => {
+    const { view, parent } = mount(TABLE_DOC)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const cell = view.dom.querySelectorAll('tbody td')[1] as HTMLElement
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const range = document.createRange()
+    range.setStart(cell.firstChild as Text, 1)
+    range.setEnd(cell.firstChild as Text, 4)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    document.dispatchEvent(new Event('selectionchange'))
+    cell.dispatchEvent(new FocusEvent('blur'))
+
+    const { from, to } = view.state.selection.main
+    expect(view.state.doc.sliceString(from, to)).toBe('oti')
+  })
+
+  it('a right-click in an edited cell mirrors its selection so a menu command wraps the selected text', () => {
+    const { view, parent } = mount(TABLE_DOC)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const cell = view.dom.querySelectorAll('tbody td')[1] as HTMLElement
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const range = document.createRange()
+    range.setStart(cell.firstChild as Text, 0)
+    range.setEnd(cell.firstChild as Text, 7)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+
+    expect(cell.contentEditable).toBe('false')
+    const { from, to } = view.state.selection.main
+    expect(view.state.doc.sliceString(from, to)).toBe('Notizen')
+    setEditorViewAccessor(() => view)
+    EditorShim.create().toggleMarkdownFormatting('bold')
+    setEditorViewAccessor(() => null)
+    expect(view.state.doc.line(3).text).toBe('| [[Features/Wikilinks]] | **Notizen** |')
   })
 })
