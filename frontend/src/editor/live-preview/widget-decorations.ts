@@ -705,6 +705,7 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
   const stopTracking = () => document.removeEventListener('selectionchange', readSelection)
 
   const commit = (): boolean => {
+    readSelection()
     const raw = el.textContent ?? ''
     const newText = escapeTableCellText(raw.trim())
     el.contentEditable = 'false'
@@ -796,6 +797,18 @@ function wireCellEditing(el: HTMLElement, cell: TableCellSpan, view: EditorView)
 
   el.addEventListener('blur', () => {
     if (el.contentEditable === 'true') commit()
+  })
+
+  // A right-click opens the editor's context menu, whose commands (bold,
+  // italic, ...) act on the view's selection. The menu takes no focus, so the
+  // cell would stay in edit mode and the view would still hold only a cursor
+  // at the cell's end. Commit first, so the cell's selection is mirrored into
+  // the view before the menu reads it. The event keeps bubbling to the menu.
+  el.addEventListener('contextmenu', () => {
+    if (el.contentEditable !== 'true') return
+    readSelection()
+    commit()
+    el.blur()
   })
 }
 

@@ -5,6 +5,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { GFM } from '@lezer/markdown'
 import { createLivePreviewField, createLivePreviewClickHandler } from './live-preview-extension'
 import type { LivePreviewOptions } from './live-preview-extension'
+import { EditorShim, setEditorViewAccessor } from '../../plugins/compat/editor-shim'
 
 /**
  * End-to-end check (real EditorView + real DOM events, no app/auth needed)
@@ -142,5 +143,28 @@ describe('Live Preview table cell editing', () => {
 
     const { from, to } = view.state.selection.main
     expect(view.state.doc.sliceString(from, to)).toBe('oti')
+  })
+
+  it('a right-click in an edited cell mirrors its selection so a menu command wraps the selected text', () => {
+    const { view, parent } = mount(TABLE_DOC)
+    cleanup = () => { view.destroy(); parent.remove() }
+
+    const cell = view.dom.querySelectorAll('tbody td')[1] as HTMLElement
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const range = document.createRange()
+    range.setStart(cell.firstChild as Text, 0)
+    range.setEnd(cell.firstChild as Text, 7)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+
+    expect(cell.contentEditable).toBe('false')
+    const { from, to } = view.state.selection.main
+    expect(view.state.doc.sliceString(from, to)).toBe('Notizen')
+    setEditorViewAccessor(() => view)
+    EditorShim.create().toggleMarkdownFormatting('bold')
+    setEditorViewAccessor(() => null)
+    expect(view.state.doc.line(3).text).toBe('| [[Features/Wikilinks]] | **Notizen** |')
   })
 })
