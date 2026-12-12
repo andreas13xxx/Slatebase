@@ -214,3 +214,20 @@
 .context-panel-link-resolved .context-panel-link-button:hover {
   text-decoration-thickness: 2px;
 }
+
+.context-panel-links-filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+}
+
+.context-panel-links-filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -400,4 +400,18 @@ describe('FavoritesView', () => {
     fireEvent.click(within(screen.getByRole('menuitem', { name: 'Nach oben' })).getByRole('button'))
     expect(getForVault('vault1').map((e) => e.path)).toEqual(['notes/a.md', 'notes/b.md'])
   })
+
+  it('filters bookmarks accent- and case-insensitively, flat across groups', () => {
+    add('vault1', 'notes/Café.md')
+    add('vault1', 'notes/b.md')
+    renderView()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Lesezeichen filtern …' }), { target: { value: 'CAFE' } })
+
+    expect(screen.getByText('Café')).toBeInTheDocument()
+    expect(screen.queryByText('b')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Keine passenden Lesezeichen.')).toBeInTheDocument()
+  })
 })

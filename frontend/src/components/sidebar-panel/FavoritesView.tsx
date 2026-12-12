@@ -29,6 +29,7 @@ import type { Dispatch } from 'react'
 import { useLongPress } from '../../hooks/useLongPress'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 import { useTranslation } from '../../i18n'
+import { foldForSearch, foldQuery } from '../../utils/searchFold'
 import './FavoritesView.css'
 
 export interface FavoritesViewProps {
@@ -177,6 +178,7 @@ export function FavoritesView({ vaultId, onOpenFile, onOpenSearch, refreshKey: _
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [query, setQuery] = useState('')
   const [groupToDelete, setGroupToDelete] = useState<FavoriteEntry | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
 
@@ -186,7 +188,14 @@ export function FavoritesView({ vaultId, onOpenFile, onOpenSearch, refreshKey: _
     [vaultId, _refreshKey, internalRefreshTick]
   )
   const byParent = useMemo(() => groupByParent(favorites), [favorites])
-  const rows = useMemo(() => buildRows(byParent, collapsed), [byParent, collapsed])
+  const needle = foldQuery(query.trim())
+  /** While filtering: a flat list of the matching entries (groups only organise, so they drop out). */
+  const rows = useMemo(() => {
+    if (needle === '') return buildRows(byParent, collapsed)
+    return favorites
+      .filter((entry) => !isGroup(entry) && [getEntryDisplayText(entry, groupName), entry.path].some((text) => foldForSearch(text).text.includes(needle)))
+      .map((entry): Row => ({ entry, depth: 0, parent: locateAmongSiblings(byParent, entry).parent }))
+  }, [needle, favorites, byParent, collapsed, groupName])
 
   const refresh = useCallback(() => setInternalRefreshTick((n) => n + 1), [])
 
@@ -411,6 +420,16 @@ export function FavoritesView({ vaultId, onOpenFile, onOpenSearch, refreshKey: _
 
   const toolbar = (
     <div className="favorites-view__toolbar">
+      {favorites.length > 0 && (
+        <input
+          type="search"
+          className="favorites-view__filter"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('bookmarkGroups.filter')}
+          aria-label={t('bookmarkGroups.filter')}
+        />
+      )}
       <button
         type="button"
         className="favorites-view__toolbar-button"
@@ -464,6 +483,7 @@ export function FavoritesView({ vaultId, onOpenFile, onOpenSearch, refreshKey: _
   return (
     <div className="favorites-view" role="region" aria-label={t('commonUi.c_fv_favorites')}>
       {toolbar}
+      {rows.length === 0 && <p className="favorites-view__no-matches">{t('bookmarkGroups.filterNoMatches')}</p>}
       <ul
         className="favorites-view__list"
         role="list"

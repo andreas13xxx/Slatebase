@@ -21,6 +21,7 @@ import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { buildTFileFromPath } from '../../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../../plugins/compat/plugin-menu-bridge'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../../state/fileNavigation'
+import { foldForSearch, foldQuery } from '../../utils/searchFold'
 import './LinksView.css'
 
 /** Builds the shared 'open/reveal/rename/delete + plugin file-menu items' menu for a resolved file path. */
@@ -113,6 +114,7 @@ export function LinksView({
   hasDocument = true,
 }: LinksViewProps) {
   const { t } = useTranslation()
+  const [query, setQuery] = useState('')
 
   // No document open
   if (!hasDocument) {
@@ -125,17 +127,35 @@ export function LinksView({
     )
   }
 
+  // Accent- and case-insensitive, same folding as the outline filter.
+  const needle = foldQuery(query.trim())
+  const matches = (...texts: string[]): boolean =>
+    needle === '' || texts.some((text) => foldForSearch(text).text.includes(needle))
+  const linkMatches = (link: LinkEntry): boolean => matches(link.displayName, link.path ?? link.target)
+  const shownForward = forwardLinks.filter(linkMatches)
+  const shownBacklinks = backlinks.filter(linkMatches)
+  const shownMentions = unlinkedMentions.filter((m) => matches(m.filePath, m.snippet))
+  const noMatches = t('contextPanel.links.filterNoMatches')
+
   return (
     <div className="context-panel-links-view">
+      <input
+        type="search"
+        className="context-panel-links-filter"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t('contextPanel.links.filter')}
+        aria-label={t('contextPanel.links.filter')}
+      />
       {/* Forward Links Section */}
-      <CollapsibleSection title={t('contextPanel.links.forward')} count={forwardLinks.length}>
-        {forwardLinks.length === 0 ? (
+      <CollapsibleSection title={t('contextPanel.links.forward')} count={shownForward.length}>
+        {shownForward.length === 0 ? (
           <p className="context-panel-links-placeholder">
-            {t('contextPanel.links.emptyForward')}
+            {forwardLinks.length === 0 ? t('contextPanel.links.emptyForward') : noMatches}
           </p>
         ) : (
           <ul className="context-panel-links-list">
-            {forwardLinks.map((link, index) => (
+            {shownForward.map((link, index) => (
               <LinkItem
                 key={`forward-${link.target}-${index}`}
                 link={link}
@@ -147,7 +167,7 @@ export function LinksView({
       </CollapsibleSection>
 
       {/* Backlinks Section */}
-      <CollapsibleSection title={t('contextPanel.links.backlinks')} count={backlinks.length}>
+      <CollapsibleSection title={t('contextPanel.links.backlinks')} count={shownBacklinks.length}>
         {backlinksLoading ? (
           <p className="context-panel-links-loading">
             {t('contextPanel.links.backlinksLoading')}
@@ -156,13 +176,13 @@ export function LinksView({
           <p className="context-panel-links-error">
             {t('contextPanel.links.backlinksError')}
           </p>
-        ) : backlinks.length === 0 ? (
+        ) : shownBacklinks.length === 0 ? (
           <p className="context-panel-links-placeholder">
-            {t('contextPanel.links.emptyBacklinks')}
+            {backlinks.length === 0 ? t('contextPanel.links.emptyBacklinks') : noMatches}
           </p>
         ) : (
           <ul className="context-panel-links-list">
-            {backlinks.map((link, index) => (
+            {shownBacklinks.map((link, index) => (
               <LinkItem
                 key={`backlink-${link.target}-${index}`}
                 link={link}
@@ -174,7 +194,7 @@ export function LinksView({
       </CollapsibleSection>
 
       {/* Unlinked Mentions Section */}
-      <CollapsibleSection title={t('contextPanel.links.unlinkedMentions')} count={unlinkedMentions.length}>
+      <CollapsibleSection title={t('contextPanel.links.unlinkedMentions')} count={shownMentions.length}>
         {unlinkedMentionsLoading ? (
           <p className="context-panel-links-loading">
             {t('contextPanel.links.unlinkedMentionsLoading')}
@@ -183,13 +203,13 @@ export function LinksView({
           <p className="context-panel-links-error">
             {t('contextPanel.links.unlinkedMentionsError')}
           </p>
-        ) : unlinkedMentions.length === 0 ? (
+        ) : shownMentions.length === 0 ? (
           <p className="context-panel-links-placeholder">
-            {t('contextPanel.links.emptyUnlinkedMentions')}
+            {unlinkedMentions.length === 0 ? t('contextPanel.links.emptyUnlinkedMentions') : noMatches}
           </p>
         ) : (
           <ul className="context-panel-links-list">
-            {unlinkedMentions.map((entry) => (
+            {shownMentions.map((entry) => (
               <UnlinkedMentionItem
                 key={entry.filePath}
                 entry={entry}
