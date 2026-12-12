@@ -595,6 +595,38 @@ export class MetadataCacheShim implements IMetadataCacheShim {
   }
 
   /**
+   * Obsidian's `metadataCache.initialized`: the cache is usable once the shim exists.
+   * Plugins use it to decide whether to wait for the `resolved` event.
+   */
+  get initialized(): boolean {
+    return true;
+  }
+
+  /**
+   * Link suggestions as Obsidian's internal `getLinkSuggestions()` returns them:
+   * one entry per Markdown file, plus one per frontmatter alias (with `alias` set).
+   * Aliases are only known for files whose content has been read so far.
+   */
+  getLinkSuggestions(): Array<{ file: TFile; path: string; alias?: string }> {
+    if (!this.tree) return [];
+    const result: Array<{ file: TFile; path: string; alias?: string }> = [];
+    for (const entry of collectFilesSorted(this.tree)) {
+      if (!entry.path.toLowerCase().endsWith('.md')) continue;
+      const file = this.buildTFileFromPath(entry.path);
+      if (!file) continue;
+      result.push({ file, path: file.path });
+      const aliases = this.getFileCache(file)?.frontmatter?.['aliases'];
+      const list: unknown[] = Array.isArray(aliases) ? aliases : typeof aliases === 'string' ? [aliases] : [];
+      for (const alias of list) {
+        if (typeof alias === 'string' && alias.trim()) {
+          result.push({ file, path: file.path, alias: alias.trim() });
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
    * Get all file paths that have cached metadata.
    * Used by Excalidraw and other plugins for file lookups.
    */
@@ -664,6 +696,8 @@ export class MetadataCacheShim implements IMetadataCacheShim {
       'updateTree',
       'getTags',
       'getCachedFiles',
+      'getLinkSuggestions',
+      'initialized',
       'fileToLinktext',
       'resolvedLinks',
       'unresolvedLinks',
