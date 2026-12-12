@@ -339,4 +339,21 @@ describe('MetadataCacheShim', () => {
       expect(result?.path).toBe('notes/hello.md');
     });
   });
+
+  describe('getLinkSuggestions()', () => {
+    it('lists markdown files and their aliases, skips other files', () => {
+      const shim = new MetadataCacheShim(makeTree());
+      shim.populateFromContent('notes/hello.md', '---\naliases:\n  - Hi\n---\nText');
+      const result = shim.getLinkSuggestions();
+      expect(result.map((r) => r.path)).toEqual(['notes/hello.md', 'notes/hello.md', 'notes/world.md', 'readme.md']);
+      expect(result.find((r) => r.alias)?.alias).toBe('Hi');
+      expect(result.every((r) => r.file.extension === 'md')).toBe(true);
+    });
+
+    it('returns an empty list without a tree and reports initialized', () => {
+      const shim = new MetadataCacheShim(null);
+      expect(shim.getLinkSuggestions()).toEqual([]);
+      expect(shim.initialized).toBe(true);
+    });
+  });
 });
