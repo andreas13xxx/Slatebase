@@ -64,6 +64,19 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     expect(mod.exec('/x')).toBeUndefined()
   })
 
+  it('gives electron a clipboard whose methods exist, and warns that reads cannot work', () => {
+    const req = loadRequireShim({})
+    const electron = req('electron') as {
+      clipboard: { readText: () => string; writeText: (t: string) => void }
+      shell: { openExternal: (u: string) => unknown }
+    }
+
+    expect(electron.clipboard.readText()).toBe('')
+    expect(() => electron.clipboard.writeText('x')).not.toThrow()
+    expect(() => electron.shell.openExternal('https://example.com')).not.toThrow()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('clipboard.readText'))
+  })
+
   it('makes fs reads fail like a missing file, so plugin ENOENT fallbacks run', async () => {
     const req = loadRequireShim({})
     for (const id of ['fs', 'node:fs']) {

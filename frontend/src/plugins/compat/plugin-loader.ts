@@ -860,6 +860,50 @@ function __netStub(id) {
     METHODS: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
   };
 }
+function __electronStub(id) {
+  // Electron's clipboard is synchronous; navigator.clipboard is async. Writes go through
+  // the async API, reads cannot be served and return an empty string (with a warning).
+  function warnOnce(what, msg) {
+    var key = id + '::' + what;
+    if (__requireWarnedModules.has(key)) return;
+    __requireWarnedModules.add(key);
+    console.warn('[PluginLoader] A plugin calls "' + id + '.' + what + '" — ' + msg);
+  }
+  function write(name) {
+    return function(text) {
+      var c = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (!c || typeof c.writeText !== 'function') { warnOnce('clipboard.' + name, 'the browser clipboard is not available here. Nothing was copied.'); return; }
+      c.writeText(String(text)).catch(function(err) { console.warn('[PluginLoader] Writing to the clipboard failed: ' + (err && err.message ? err.message : err)); });
+    };
+  }
+  function read(name) {
+    return function() {
+      warnOnce('clipboard.' + name, 'browsers cannot read the clipboard synchronously. It returns an empty string, so pasting from the clipboard in this plugin will NOT work.');
+      return '';
+    };
+  }
+  var clipboard = { readText: read('readText'), readHTML: read('readHTML'), writeText: write('writeText'), writeHTML: write('writeHTML') };
+  // Everything else (shell, ipcRenderer, remote, ...) is a callable no-op at ANY depth, so
+  // electron.shell.openExternal(url) does not crash on the second level.
+  function deepNoop(path) {
+    return new Proxy(function() {}, {
+      get: function(target, prop) {
+        if (typeof prop === 'symbol' || prop === 'then') return target[prop];
+        warnOnce(path + '.' + String(prop), 'Electron APIs are not available in the browser. Plugin features depending on them will not work.');
+        return deepNoop(path + '.' + String(prop));
+      },
+      apply: function() { return undefined; }
+    });
+  }
+  return new Proxy({ clipboard: clipboard }, {
+    get: function(target, prop) {
+      if (prop in target) return target[prop];
+      if (typeof prop === 'symbol' || prop === 'then') return undefined;
+      warnOnce(String(prop), 'Electron APIs are not available in the browser. Plugin features depending on them will not work.');
+      return deepNoop(String(prop));
+    }
+  });
+}
 function __zlibStub(id) {
   function unsupported(name) {
     return function() {
@@ -956,6 +1000,7 @@ function require(id) {
   if (id === 'path' || id === 'node:path') return window.__slatebasePath || {};
   if (id === 'buffer' || id === 'node:buffer') return { Buffer: window.Buffer };
   if (id === 'zlib' || id === 'node:zlib') return __zlibStub(id);
+  if (id === 'electron') return __electronStub(id);
   if (id === 'os' || id === 'node:os') return __osStub();
   if (id === 'url' || id === 'node:url') return __urlStub();
   if (id === 'fs' || id === 'node:fs' || id === 'fs/promises' || id === 'node:fs/promises') return id.endsWith('promises') ? __fsStub(id).promises : __fsStub(id);
