@@ -138,6 +138,8 @@ interface FileExplorerLeafView {
   readonly fileItems: Record<string, FileExplorerFileItem | undefined>;
   readonly sortOrder: string;
   setSortOrder: (order: string) => void;
+  onOpen: () => Promise<void>;
+  onClose: () => Promise<void>;
   sort: () => void;
   requestSort: () => void;
 }
@@ -162,7 +164,7 @@ function getFileExplorerContainerEl(): HTMLElement {
 const fileExplorerEmulatedProperties = new Set<string | symbol>([
   'getViewType', 'getDisplayText', 'getIcon', 'getState', 'setState',
   'getEphemeralState', 'setEphemeralState', 'containerEl', 'fileItems',
-  'sortOrder', 'setSortOrder', 'sort', 'requestSort',
+  'sortOrder', 'setSortOrder', 'sort', 'requestSort', 'onOpen', 'onClose',
 ]);
 
 function wrapFileExplorerView(view: FileExplorerLeafView): FileExplorerLeafView {
@@ -240,6 +242,14 @@ function setFileExplorerSortOrder(order: string): void {
   });
 }
 
+/** `onOpen`/`onClose` on the explorer: the app owns its lifecycle, so a plugin calling them changes nothing. */
+async function syntheticExplorerLifecycle(name: 'onOpen' | 'onClose'): Promise<void> {
+  debugOnce(
+    `FileExplorerView.${name}`,
+    `[FileExplorerView] ${name}() has no effect: the file explorer is owned by Slatebase, not by the view.`,
+  );
+}
+
 /** Builds the (Proxy-wrapped) synthetic file-explorer view. */
 function createFileExplorerView(): FileExplorerLeafView {
   return wrapFileExplorerView({
@@ -257,6 +267,8 @@ function createFileExplorerView(): FileExplorerLeafView {
     // The explorer sorts while it renders, so asking for a sort just renders it again.
     sort: resortExplorer,
     requestSort: resortExplorer,
+    onOpen: () => syntheticExplorerLifecycle('onOpen'),
+    onClose: () => syntheticExplorerLifecycle('onClose'),
   });
 }
 
