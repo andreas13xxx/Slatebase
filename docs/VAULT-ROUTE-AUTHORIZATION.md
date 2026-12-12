@@ -110,6 +110,7 @@ there.
 | `bases` (on) | `/vaults/:vaultId/bases/*` |
 | `public-shares` (on) | `/vaults/:vaultId/public-shares[/*]`, `/public-shares[/*]`; the anonymous reader `/public/s/*` answers **404** instead of 403 |
 | `activity-timeline` (on) | `/vaults/:vaultId/activity` |
+| `error-reporting` (**off**) | `/error-reports` |
 | `passkeys` (on) | `/auth/passkey/*`, `/users/me/passkeys/*`, `/admin/users/:userId/passkeys` |
 | `mail-recovery` (on) | `/auth/password-reset/*`, `/auth/email/*`, `/users/me/email` |
 
@@ -367,6 +368,7 @@ content, except where the table says how access is restricted.
 | GET, PUT, DELETE | `/api/v1/users/me`, `/users/me/password`, `/users/search` | `userRoutes.ts` | session (own account; search by user) |
 | GET, PUT, PATCH | `/api/v1/users/me/recent-files`, `/users/me/favorites`, `/users/me/ui-settings` | `preferencesRoutes.ts` | session (own preferences) |
 | GET, PATCH | `/api/v1/users/me/vault-settings/:vaultId` | `preferencesRoutes.ts` | session only — see F4 |
+| POST | `/api/v1/error-reports` | `errorReportRoutes.ts` | session + CSRF + feature `error-reporting`; 64 KB body limit, Zod, 30 batches/min/user (own limiter, exempt from the central write limit); answers 204 |
 | POST | `/api/v1/welcome-vault` | `welcomeVaultRoutes.ts` | session + per-user rate limit; creates a brand-new vault for the caller |
 | GET | `/api/v1/releases` | `releaseRoutes.ts` | session (GitHub release list, cached by `release-info/`) |
 | GET | `/api/v1/features`; admin routes under `/api/v1/admin/features` | `featureRoutes.ts` | session; the admin routes need an admin (via the admin sub-app guard, see the admin row below) |

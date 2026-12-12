@@ -131,6 +131,8 @@ import { useBreakpoint } from './hooks/useMediaQuery'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useStatusBar } from './hooks/useStatusBar'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
+import { useErrorReporting } from './hooks/useErrorReporting'
+import type { SendBatch } from './error-reporting/transport'
 import { useWorkspaceRestore, LAST_VAULT_KEY, getInitialPaneTree } from './hooks/useWorkspaceRestore'
 import { captureDeepLinkFromLocation } from './deep-link/captureDeepLink'
 import { captureConnectFromLocation, readPendingConnect } from './oauth/pendingConnect'
@@ -155,6 +157,9 @@ import './App.css'
 
 /** Singleton ApiClient instance shared across the app. */
 const apiClient = new ApiClient()
+
+/** Sends error report batches (feature `error-reporting`); a module constant so the hook's effect stays stable. */
+const sendErrorReports: SendBatch = (batch, keepalive) => apiClient.postErrorReports(batch, keepalive)
 
 /** Singleton DailyNoteService instance. */
 const dailyNoteService = createDailyNoteService(apiClient)
@@ -241,6 +246,7 @@ function AppContent() {
   const { tabState, tabDispatch } = useTabContext()
   const { paneTree, paneTreeDispatch } = usePaneTree()
   const { isEnabled } = useFeatureContext()
+  useErrorReporting(authState.isAuthenticated && isEnabled('error-reporting'), sendErrorReports)
   const { state: leftPanelState, dispatch: leftPanelDispatch } = useLeftPanelContext()
   const { state: rightPanelState, dispatch: rightPanelDispatch } = useRightPanelContext()
   const { goBack, goForward } = useNavigationHistory()

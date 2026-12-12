@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from '../i18n'
+import { AdminErrorReportsPanel } from './AdminErrorReportsPanel'
 
 /** Log levels matching the backend. */
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
@@ -282,6 +283,8 @@ export function AdminLogsPage() {
           </div>
         </>
       )}
+
+      <AdminErrorReportsPanel />
     </div>
   )
 }

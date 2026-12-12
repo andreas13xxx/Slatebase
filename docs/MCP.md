@@ -89,6 +89,8 @@ Manual API tokens keep working exactly as before.
 | `get_vault_structure` | Read | Get the directory tree of a vault as JSON |
 | `search_vault` | Read | Case-insensitive text search across the files of a vault (`query` 1–500 characters, `maxResults` 1–100, default 20) → `path`, `name`, `snippet` per hit |
 | `query_base` | Read | Evaluate a Bases (`.base`) file server-side: filters, formulas, sort and limit of one view → rows as JSON (`view`, `limit`, `thisPath` optional) |
+| `list_error_reports` | Read (admin only) | Error fingerprints collected from browsers and the server's own log (feature `error-reporting`): count, first/last seen, versions, one sample; most frequent first (`days`, `sinceVersion`, `includeResolved`, `limit` optional) |
+| `get_error_report` | Read (admin only) | Up to 5 stored lines with stack traces for one fingerprint (`fingerprint`; `days`, `limit` optional) |
 | `read_file` | Read | Read the content of a specific file — text, or binary base64-encoded (see below) |
 | `write_file` | Write | Create or overwrite a file — UTF-8 text, or binary passed base64-encoded (supports ETag conflict detection) |
 | `create_directory` | Write | Create a directory (with intermediate directories) |

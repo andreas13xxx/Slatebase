@@ -1,5 +1,6 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react'
 import { translateNow } from '../i18n'
+import { reportBoundaryError } from '../error-reporting'
 import './ErrorBoundary.css'
 
 /**
@@ -40,6 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    reportBoundaryError(error, errorInfo.componentStack)
     this.props.onError?.(error, errorInfo)
   }
 

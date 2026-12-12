@@ -3,6 +3,7 @@ import { announceContentDelete } from '../state/contentDeleteBridge'
 import type { PublicUserInfo, AvatarType } from '../state/authState'
 import type { PropertyType, PropertyTypeRegistry } from '../state/propertyTypes'
 import type { BaseQuerySpecWire, BaseQueryResultWire } from '@slatebase/shared-contracts'
+import type { ErrorReportBatch } from '../error-reporting/types'
 import type { CreatedPublicShare, EmbedPreviewEntry, PublicShareSummary } from '../public-share/types'
 
 /**
@@ -2775,6 +2776,26 @@ export class ApiClient implements IApiClient {
       body: formData,
     })
     await this.handleResponse<void>(await fetch(url, { method, headers, body: formData }), send)
+  }
+
+  /**
+   * Sends a batch of browser errors (`POST /api/v1/error-reports`). Raw `fetch` on purpose: no
+   * session handling and no logging, so a failing report can never produce another report.
+   * Resolves the HTTP status; rejects only on a network failure.
+   */
+  async postErrorReports(batch: ErrorReportBatch, keepalive: boolean): Promise<number> {
+    const response = await fetch('/api/v1/error-reports', {
+      method: 'POST',
+      headers: this.buildHeaders('POST', true),
+      body: JSON.stringify(batch),
+      keepalive,
+    })
+    if (response.status === 403) {
+      // Only "feature off" ends the reporting; a stale CSRF token is also a 403 and must not.
+      const body = await response.json().catch(() => null) as { code?: string } | null
+      return body?.code === 'FEATURE_DISABLED' ? 403 : 0
+    }
+    return response.status
   }
 
   /**

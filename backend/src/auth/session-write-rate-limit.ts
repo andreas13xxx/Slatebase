@@ -285,6 +285,8 @@ const EXEMPT_PATTERNS: readonly RegExp[] = [
   /^\/api\/v1\/proxy$/,
   /^\/api\/v1\/vaults\/[^/]+\/transcribe$/,
   /^\/api\/v1\/welcome-vault$/,
+  // Error reports from the browser: own per-user limit in `errorReportRoutes.ts`.
+  /^\/api\/v1\/error-reports$/,
 ]
 
 /**

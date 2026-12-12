@@ -83,6 +83,7 @@ For administrators — manage server and users:
 - [[Admin/User Management|User Management]]
 - [[Admin/Feature Toggles|Feature Toggles]]
 - [[Admin/Audit Log|Audit Log]]
+- [[Admin/Error Reports|Error Reports]]
 - [[Admin/Server Configuration|Server Configuration]]
 - [[Admin/Vault Overview|Vault Overview]]
 
