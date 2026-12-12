@@ -1331,6 +1331,18 @@ describe('WorkspaceShim', () => {
       expect(t.getRecentFiles({ showMarkdown: true, showCanvas: true })).toEqual(['b.md', 'c.canvas', 'a.md']);
       expect(t.getLastOpenFiles()).toEqual(['b.md', 'c.canvas', 'a.md']);
     });
+
+    it('lists images and attachments only when asked for', () => {
+      localStorage.clear();
+      reloadRecentFiles();
+      for (const f of ['a.md', 'b.png', 'c.pdf']) addRecentFile('v1', f);
+      setFoldVault('v1');
+      const t = workspace.recentFileTracker;
+      expect(t.getRecentFiles()).toEqual(['a.md']);
+      expect(t.getRecentFiles({ showImages: true })).toEqual(['b.png', 'a.md']);
+      expect(t.getRecentFiles({ showNonImageAttachments: true })).toEqual(['c.pdf', 'a.md']);
+      expect(t.getRecentFiles({ showAllFileTypes: true })).toEqual(['c.pdf', 'b.png', 'a.md']);
+    });
   });
 
   describe('getLastOpenFiles', () => {
