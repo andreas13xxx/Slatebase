@@ -15,6 +15,7 @@ import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-ga
 import type { Command, ICommandRegistry } from '../command-registry';
 import { scopeForPlugin } from '../plugin-execution-context';
 import { debugOnce, warnNoOp, warnOnce } from '../log';
+import { createGraphInternalPluginStub, createSwitcherInternalPluginStub } from '../internal-plugin-stubs';
 import { Keymap, Scope, SecretStorage, getVaultSecretStorage } from '../obsidian-api-extensions';
 import type { KeychainApiClient } from '../obsidian-api-extensions';
 import { createEmbedRegistryShim } from '../embed-registry';
@@ -536,6 +537,8 @@ export class AppShim implements IAppShim {
           // See installObsidianGlobals() in install-globals.ts for why this stub
           // exists — kept in sync here for the (test-only) path where AppShim
           // constructs its own internalPlugins instead of sharing window.app's.
+          'graph': createGraphInternalPluginStub(),
+          'switcher': createSwitcherInternalPluginStub(),
           'canvas': {
             enabled: false,
             _loaded: true,

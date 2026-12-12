@@ -128,6 +128,7 @@ import { changeObsidianTheme, createAppDomShim, createCustomCssShim, getAppPlugi
 import { getActiveWorkspaceShim } from './active-workspace-shim'
 import { installApiGapInspector } from './api-gap-registry'
 import { debugOnce, warnNoOp, warnOnce } from './log'
+import { createGraphInternalPluginStub, createSwitcherInternalPluginStub } from './internal-plugin-stubs'
 import { createEventSurface, isOwnedEventRef, offrefAtOwner } from './event-system'
 import type { EventRef } from './types'
 import { createEmbedRegistryShim } from './embed-registry'
@@ -1273,6 +1274,11 @@ export function installObsidianGlobals(): void {
           // `instance.constructor.prototype`, which for this plain-object stub
           // is Object.prototype. Slatebase's own hover preview is unaffected.
           'page-preview': { enabled: false, instance: { options: {} } },
+          // Hover Editor reads `plugins.graph.views.localgraph(leaf).engine.constructor` and
+          // `plugins.switcher.instance.QuickSwitcherModal` in onload() without null checks.
+          // See internal-plugin-stubs.ts.
+          'graph': createGraphInternalPluginStub(),
+          'switcher': createSwitcherInternalPluginStub(),
           // Obsidian's built-in Canvas core plugin — Slatebase's own native
           // `.canvas` view (components/canvas/CanvasView.tsx) isn't wired to
           // this plugin-facing internal API, so as far as a plugin is
