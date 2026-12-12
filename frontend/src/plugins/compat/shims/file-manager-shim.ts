@@ -17,6 +17,7 @@ import { renameInExplorer } from '../../../state/fileNavigation'
 import { computeLinkpath, toNewLinkFormat } from '../link-text'
 import { getAppConfigValue } from '../../../state/vaultAppConfigStore';
 import { resolveNewNoteFolderBy } from '../../../utils/newNoteLocation';
+import { getCanvasIndexObject } from '../canvas-link-index'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry'
 
 /** Options for {@link IFileManagerShim.createNewNote} (Obsidian 1.16). */
@@ -70,6 +71,15 @@ export interface IFileManagerShim {
  */
 export class FileManagerShim implements IFileManagerShim {
   private readonly vault: IVaultShim;
+
+  /**
+   * Obsidian's internal per-file-type link updaters. Only `canvas` is emulated,
+   * as the index of embedded files that Datacore reads
+   * (`linkUpdaters.canvas.canvas.index[path]`). Other entries are `undefined`.
+   */
+  readonly linkUpdaters: Record<string, unknown> = {
+    canvas: { canvas: { index: getCanvasIndexObject() } },
+  };
 
   constructor(vault: IVaultShim) {
     this.vault = vault;
@@ -425,6 +435,7 @@ export class FileManagerShim implements IFileManagerShim {
       'promptForDeletion',
       'promptForFileRename',
       'getAvailablePathForAttachment',
+      'linkUpdaters',
     ]);
 
     return new Proxy(instance, {
