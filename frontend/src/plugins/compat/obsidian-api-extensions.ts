@@ -312,15 +312,14 @@ function matchesModifiers(modifiers: string[] | null, evt: KeyboardEvent): boole
  * {@link dispatchKeydownToScopeStack}, which is what actually calls `handleKey()`.
  */
 export class Scope {
-  private handlers: Array<{ modifiers: string[] | null; key: string | null; func: (...args: unknown[]) => unknown }> = [];
-
   /**
-   * Compat shim for plugins (Kanban) that read/reset Obsidian's private `keys`
-   * array directly instead of going through `register()`/`unregister()`. Not
-   * part of the public API — kept as a plain array (not a method) because
-   * that's the shape actually exercised in production; see plugin-loader.ts.
+   * The registered handlers. Obsidian keeps them in the same private `keys`
+   * array that plugins (Kanban, Various Complements) read, filter and edit
+   * directly instead of going through `register()`/`unregister()`, so this is
+   * the single store: `register()`, `unregister()` and `handleKey()` all work on
+   * it. Kept as a plain, reassignable array; see plugin-loader.ts.
    */
-  keys: unknown[] = [];
+  keys: Array<{ modifiers: string[] | null; key: string | null; func: (...args: unknown[]) => unknown }> = [];
 
   /** Scope that gets a key no handler here consumed, as in Obsidian. Public like Obsidian's `Scope.parent`; the stack dispatcher walks this chain. */
   readonly parent: Scope | null;
@@ -331,13 +330,13 @@ export class Scope {
 
   register(modifiers: string[] | null, key: string | null, func: (...args: unknown[]) => unknown): { modifiers: string[] | null; key: string | null; func: (...args: unknown[]) => unknown } {
     const handler = { modifiers, key, func };
-    this.handlers.push(handler);
+    this.keys.push(handler);
     return handler;
   }
 
   unregister(handler: { modifiers: string[] | null; key: string | null; func: (...args: unknown[]) => unknown }): void {
-    const idx = this.handlers.indexOf(handler);
-    if (idx >= 0) this.handlers.splice(idx, 1);
+    const idx = this.keys.indexOf(handler);
+    if (idx >= 0) this.keys.splice(idx, 1);
   }
 
   /**
@@ -353,8 +352,8 @@ export class Scope {
    * for one keydown (see docs/PLUGIN-COMPAT.md).
    */
   handleKey(evt: KeyboardEvent): boolean {
-    for (let i = this.handlers.length - 1; i >= 0; i--) {
-      const h = this.handlers[i]!;
+    for (let i = this.keys.length - 1; i >= 0; i--) {
+      const h = this.keys[i]!;
       if (h.key !== null && h.key.toLowerCase() !== evt.key.toLowerCase()) continue;
       if (!matchesModifiers(h.modifiers, evt)) continue;
       const result = h.func(evt, this);

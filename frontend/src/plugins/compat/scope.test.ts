@@ -91,6 +91,20 @@ describe('Scope', () => {
     const scope = new Scope()
     expect(scope.keys).toEqual([])
   })
+
+  it('keeps keys as the real handler list: register, edit and reassign', () => {
+    const scope = new Scope()
+    const handler = scope.register([], 'Escape', () => false)
+    expect(scope.keys).toEqual([handler])
+
+    let called = false
+    scope.keys.find((k) => k.key === 'Escape')!.func = () => { called = true; return false }
+    scope.handleKey(keydown('Escape'))
+    expect(called).toBe(true)
+
+    scope.keys = []
+    expect(scope.handleKey(keydown('Escape'))).toBe(false)
+  })
 })
 
 describe('Keymap scope stack / dispatchKeydownToScopeStack', () => {

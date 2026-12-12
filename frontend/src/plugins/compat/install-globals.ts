@@ -1206,6 +1206,9 @@ export function installObsidianGlobals(): void {
         this.app = app
         this.suggestEl = document.createElement('div')
         this.suggestEl.className = 'suggestion-container'
+        // As in Obsidian, the popover's scope starts with an Escape handler that closes it.
+        // Plugins (Various Complements) look it up in `scope.keys` and replace its `func`.
+        this.scope.register([], 'Escape', () => { this.close(); return false })
       }
       open(): void {
         if (!this.suggestEl.parentElement) {
