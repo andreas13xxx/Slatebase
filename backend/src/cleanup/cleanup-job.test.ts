@@ -111,6 +111,25 @@ describe('CleanupJob', () => {
     vi.useRealTimers()
   })
 
+  describe('error report cleanup', () => {
+    it('runs the error report cleanup and survives its failure', async () => {
+      vaultManager = createMockVaultManager([])
+      configService = createMockConfigService()
+      const purge = vi.fn().mockResolvedValueOnce(3).mockRejectedValueOnce(new Error('disk'))
+      cleanupJob = new CleanupJob(
+        trashService, versionService, vaultManager, configService, logger,
+        undefined, undefined, undefined, purge,
+      )
+
+      await cleanupJob.runOnce()
+      expect(purge).toHaveBeenCalledTimes(1)
+      expect(logger.info).toHaveBeenCalledWith('Error report files purged', { removed: 3 })
+
+      await cleanupJob.runOnce()
+      expect(logger.error).toHaveBeenCalledWith('Error report cleanup failed', { error: 'Error: disk' })
+    })
+  })
+
   describe('start()', () => {
     it('should run immediately on start', async () => {
       const vault = createTestVault('abc123', '/tmp/vault1')

@@ -32,6 +32,8 @@ export class CleanupJob implements ICleanupJob {
     private readonly vaultConfigService?: IVaultConfigService,
     /** Optional — removes unused OAuth clients and long-dead grants; returns how many it dropped. */
     private readonly oauthCleanup?: () => Promise<{ clients: number; grants: number }>,
+    /** Optional — deletes expired error report files; returns how many files it removed. */
+    private readonly errorReportCleanup?: () => Promise<number>,
   ) {}
 
   /**
@@ -158,6 +160,16 @@ export class CleanupJob implements ICleanupJob {
           }
         } catch (err) {
           this.logger.error('OAuth cleanup failed', { error: String(err) })
+        }
+      }
+
+      // --- Error reports: files past their retention (not per vault) ---
+      if (this.errorReportCleanup) {
+        try {
+          const removed = await this.errorReportCleanup()
+          if (removed > 0) this.logger.info('Error report files purged', { removed })
+        } catch (err) {
+          this.logger.error('Error report cleanup failed', { error: String(err) })
         }
       }
 

@@ -95,6 +95,8 @@ import type { ActivityEventInput } from './activity/types.js'
 import { createActivityRoutes } from './api/activityRoutes.js'
 import { createTrashRoutes } from './api/trashRoutes.js'
 import { CleanupJob } from './cleanup/index.js'
+import { ErrorReportStore } from './error-report/index.js'
+import { createErrorReportRoutes } from './api/errorReportRoutes.js'
 import { PreferencesStore } from './preferences/index.js'
 import { createPreferencesRoutes } from './api/preferencesRoutes.js'
 import { VaultConfigStore } from './vault-config/index.js'
@@ -158,6 +160,13 @@ const config = new ConfigService()
 const logger = createLogger(config)
 const serverConfig = config.getServerConfig()
 
+// 1a. Error report store (browser errors for the bot/admin; files under data/error-reports)
+const errorReportRetentionDays = (() => {
+  const raw = Number(process.env['SLATEBASE_ERROR_REPORTS_RETENTION_DAYS'])
+  return Number.isInteger(raw) && raw >= 1 && raw <= 90 ? raw : 14
+})()
+const errorReportStore = new ErrorReportStore({ dir: path.join(serverConfig.dataDir, 'error-reports') })
+
 // 1b. Server Log Store (file persistence for admin log viewer)
 const serverLogStore = new ServerLogStore(serverConfig.dataDir)
 logger.setLogStore(serverLogStore)
@@ -171,6 +180,7 @@ featureRegistry.register({ name: 'chat-video', description: 'Video-Anrufe im Cha
 featureRegistry.register({ name: 'mcp', description: 'AI Context Server (MCP Integration)', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'mcp-oauth', description: 'OAuth-Anmeldung für MCP-Clients (z. B. claude.ai) statt manueller Tokens (benötigt MCP und eine Issuer-URL)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'git-sync', description: 'Git-Synchronisation von Vaults mit externen Remotes', defaultEnabled: true, type: 'cold' })
+featureRegistry.register({ name: 'error-reporting', description: 'Fehlerbericht — Fehler und Warnungen des Browsers (ohne Notizinhalte) in einer Logdatei auf dem Server sammeln, damit sie ausgewertet werden können', defaultEnabled: false, type: 'hot' })
 featureRegistry.register({ name: 'companion', description: 'Virtuelles Wesen (Companion) mit Erinnerungen', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-import', description: 'IMAP-Mail-Import als Markdown-Notizen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'calendar', description: 'Kalender-Ansicht mit Google Calendar (nur lesen, OAuth)', defaultEnabled: true, type: 'hot' })
@@ -1389,6 +1399,11 @@ app.route(
   }),
 )
 
+// Error reporting intake (feature-gated on `error-reporting`, default off)
+const errorReportRoutes = createErrorReportRoutes({ service: errorReportStore, logger })
+app.use('/api/v1/error-reports', createFeatureGuard('error-reporting', featureToggleService))
+app.route('/api/v1', errorReportRoutes)
+
 // Activity timeline read route (feature-gated on `activity-timeline`; vault auth via shared middleware)
 const activityRoutes = createActivityRoutes({
   activityService: activityStore,
@@ -1434,6 +1449,7 @@ const cleanupJob = new CleanupJob(
   activityEnabled ? activityStore : undefined,
   activityEnabled ? vaultConfigStore : undefined,
   oauthService === undefined ? undefined : () => oauthService!.cleanup(),
+  () => errorReportStore.purge(errorReportRetentionDays),
 )
 
 // SSE route registration (realtime events endpoint)
@@ -1752,6 +1768,9 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
 
   // Stop periodic cleanup job
   cleanupJob.stop()
+
+  // Write pending error-report summaries
+  await errorReportStore.flush().catch(() => undefined)
 
   // Stop git-sync and mail-import schedulers
   gitSyncScheduler.stop()
