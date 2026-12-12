@@ -56,15 +56,18 @@ const fileNames = () => [...document.querySelectorAll('.search-panel__file-name'
 describe('SearchPanel — result tools', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('sorts by file name, then by the chosen order', () => {
+  it('sorts by relevance first, then by the chosen order', () => {
     renderPanel(base)
+    expect(screen.getByLabelText('Sortierung')).toHaveProperty('value', 'relevance')
+    expect(fileNames()).toEqual(['b.md', 'a.md'])
+    fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: 'name-asc' } })
     expect(fileNames()).toEqual(['a.md', 'b.md'])
     fireEvent.change(screen.getByLabelText('Sortierung'), { target: { value: 'mtime-asc' } })
     expect(fileNames()).toEqual(['b.md', 'a.md'])
   })
 
   it('highlights every match range the server reported', () => {
-    renderPanel(base)
+    renderPanel({ ...base, sortOrder: 'name-asc' })
     const marks = [...document.querySelectorAll('.search-panel__highlight')].map((m) => m.textContent)
     expect(marks).toEqual(['work', 'work', 'monday'])
   })
@@ -110,7 +113,7 @@ describe('SearchPanel — result tools', () => {
   it('copies the results as Markdown links in the shown order', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
-    renderPanel(base)
+    renderPanel({ ...base, sortOrder: 'name-asc' })
     fireEvent.click(screen.getByLabelText('Suchergebnisse kopieren'))
     expect(writeText).toHaveBeenCalledWith('- [[Notes/a]]\n- [[Notes/b]]')
   })

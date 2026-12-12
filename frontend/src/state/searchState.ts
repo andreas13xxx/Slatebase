@@ -3,6 +3,8 @@
  * Manages search queries, options, results, replace operations, and UI state.
  */
 
+import { foldForSearch } from '../utils/searchFold'
+
 // ─── Data Models (mirror backend response types for the frontend) ────────────
 
 /** A single search hit within a file (one per matching line). */
@@ -46,7 +48,7 @@ export type SearchQueryNode =
   | { kind: 'scope'; op: SearchScopeOperator; child: SearchQueryNode }
 
 /** Result order, as in Obsidian's search sort menu. */
-export type SearchSortOrder = 'name-asc' | 'name-desc' | 'mtime-desc' | 'mtime-asc' | 'ctime-desc' | 'ctime-asc'
+export type SearchSortOrder = 'relevance' | 'name-asc' | 'name-desc' | 'mtime-desc' | 'mtime-asc' | 'ctime-desc' | 'ctime-asc'
 
 /** Display toggles of the results area. */
 export type SearchViewOption = 'collapsed' | 'showContext' | 'explain'
@@ -129,7 +131,7 @@ export const initialSearchState: SearchState = {
   lastReplaceResult: null,
   activeResultId: null,
   parsedQuery: null,
-  sortOrder: 'name-asc',
+  sortOrder: 'relevance',
   collapsed: false,
   showContext: false,
   explain: false,
@@ -269,10 +271,58 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
 
 // ─── Sorting ─────────────────────────────────────────────────────────────────
 
-/** Sorts file results by the chosen order; a missing timestamp sorts last, ties fall back to the path. */
-export function sortSearchResults(results: SearchFileResult[], order: SearchSortOrder): SearchFileResult[] {
+/** The positive search words of a parsed query (not under a `not`, no regex), folded for matching. */
+export function relevanceTerms(node: SearchQueryNode | null | undefined): string[] {
+  if (!node) return []
+  switch (node.kind) {
+    case 'text': return node.value.trim() ? [foldForSearch(node.value.trim()).text] : []
+    case 'and':
+    case 'or': return node.children.flatMap(relevanceTerms)
+    case 'field':
+    case 'scope': return relevanceTerms(node.child)
+    default: return []
+  }
+}
+
+/**
+ * How well a file matches the query words: a name match counts most (exact > prefix > contains),
+ * then each different word found, headings, and the number of hits (with diminishing returns).
+ * shortcut: scores only the hits the server returned (capped by maxResults), not the whole file; upgrade with a server-side ranking.
+ */
+export function relevanceScore(file: SearchFileResult, terms: string[]): number {
+  if (terms.length === 0) return file.hitCount
+  const stem = foldForSearch(file.fileName.replace(/\.[^.]+$/, '')).text
+  const folder = foldForSearch(file.filePath).text
+  const lines = file.hits.map((h) => foldForSearch(h.matchLine).text)
+  let score = Math.log2(1 + file.hitCount) * 5
+  for (const term of terms) {
+    if (stem === term) score += 100
+    else if (stem.startsWith(term)) score += 60
+    else if (stem.includes(term)) score += 40
+    else if (folder.includes(term)) score += 5
+    const inText = lines.some((l) => l.includes(term))
+    if (inText) score += 15
+    if (inText && file.hits.some((h, i) => /^\s{0,3}#{1,6}\s/.test(h.matchLine) && lines[i]!.includes(term))) score += 10
+  }
+  return score
+}
+
+/**
+ * Sorts file results by the chosen order; a missing timestamp sorts last, ties fall back to the path.
+ * `relevance` puts the best match for the query first (`parsedQuery` supplies the words).
+ */
+export function sortSearchResults(
+  results: SearchFileResult[],
+  order: SearchSortOrder,
+  parsedQuery?: SearchQueryNode | null,
+): SearchFileResult[] {
   const byName = (a: SearchFileResult, b: SearchFileResult) =>
     a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' }) || a.filePath.localeCompare(b.filePath)
+  if (order === 'relevance') {
+    const terms = relevanceTerms(parsedQuery)
+    const scored = new Map(results.map((f) => [f, relevanceScore(f, terms)]))
+    return [...results].sort((a, b) => scored.get(b)! - scored.get(a)! || byName(a, b))
+  }
   const byTime = (key: 'mtime' | 'ctime', dir: 1 | -1) => (a: SearchFileResult, b: SearchFileResult) => {
     const av = a[key]
     const bv = b[key]
@@ -282,6 +332,7 @@ export function sortSearchResults(results: SearchFileResult[], order: SearchSort
     return (av - bv) * dir || byName(a, b)
   }
   const compare = {
+    relevance: byName,
     'name-asc': byName,
     'name-desc': (a: SearchFileResult, b: SearchFileResult) => byName(b, a),
     'mtime-desc': byTime('mtime', -1),
