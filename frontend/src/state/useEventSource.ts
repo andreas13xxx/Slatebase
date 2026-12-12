@@ -8,6 +8,7 @@ import type { Dispatch } from 'react'
 import { computeReconnectDelay } from './realtimeActions'
 import type { RealtimeAction, ConnectionStatus } from './realtimeState'
 import { warnOnce } from '../plugins/compat/log'
+import { noteRealtimeStatus } from '../error-reporting/serverState'
 
 /** Shape of an incoming SSE event's parsed data field. */
 export interface SseEventData {
@@ -96,6 +97,7 @@ export function useEventSource(options: UseEventSourceOptions): void {
 
   /** Helper to update connection status via dispatch. */
   const setStatus = useCallback((status: ConnectionStatus) => {
+    noteRealtimeStatus(status)
     dispatchRef.current({ type: 'CONNECTION_STATUS_CHANGED', payload: status })
   }, [])
 

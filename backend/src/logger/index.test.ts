@@ -83,6 +83,20 @@ describe('AppLogger', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(logStore.append).toHaveBeenCalled()
   })
+
+  it('passes warn and error lines (not info/debug) to the issue sink and survives a throwing sink', () => {
+    const logger = new AppLogger(createMockConfigService('debug'))
+    const sink = vi.fn()
+    logger.setIssueSink(sink)
+    logger.debug('d')
+    logger.info('i')
+    logger.warn('w', { a: 1 })
+    logger.error('e')
+    expect(sink.mock.calls).toEqual([['warn', 'w', { a: 1 }], ['error', 'e', undefined]])
+
+    logger.setIssueSink(() => { throw new Error('sink broke') })
+    expect(() => logger.error('still logs')).not.toThrow()
+  })
 })
 
 describe('createLogger', () => {

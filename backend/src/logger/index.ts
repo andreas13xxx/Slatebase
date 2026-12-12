@@ -15,9 +15,13 @@ export interface ILogger {
 
 // --- Implementation ---
 
+/** Receives every `warn` and `error` line (see {@link AppLogger.setIssueSink}). */
+export type IssueSink = (level: 'warn' | 'error', message: string, meta?: object) => void
+
 export class AppLogger implements ILogger {
   private readonly logger: pino.Logger
   private logStore: IServerLogStore | undefined
+  private issueSink: IssueSink | undefined
 
   constructor(config: IConfigService) {
     const { logLevel } = config.getServerConfig()
@@ -30,6 +34,14 @@ export class AppLogger implements ILogger {
    */
   setLogStore(logStore: IServerLogStore): void {
     this.logStore = logStore
+  }
+
+  /**
+   * Attaches a sink that sees every `warn` and `error` line (error reports). A sink that throws
+   * is ignored: logging must never fail because of it.
+   */
+  setIssueSink(sink: IssueSink): void {
+    this.issueSink = sink
   }
 
   debug(message: string, meta?: object): void {
@@ -57,6 +69,7 @@ export class AppLogger implements ILogger {
       this.logger.warn(message)
     }
     this.persistEntry('warn', message, meta)
+    this.notifyIssue('warn', message, meta)
   }
 
   error(message: string, meta?: object): void {
@@ -66,6 +79,16 @@ export class AppLogger implements ILogger {
       this.logger.error(message)
     }
     this.persistEntry('error', message, meta)
+    this.notifyIssue('error', message, meta)
+  }
+
+  private notifyIssue(level: 'warn' | 'error', message: string, meta?: object): void {
+    if (!this.issueSink) return
+    try {
+      this.issueSink(level, message, meta)
+    } catch {
+      // Never let a sink break logging.
+    }
   }
 
   /**
