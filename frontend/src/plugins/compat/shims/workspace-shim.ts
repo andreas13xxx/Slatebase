@@ -319,6 +319,8 @@ function isReusableEmptyLeaf(leaf: WorkspaceLeaf): boolean {
   return leaf.view === null || leaf.view.getViewType() === 'empty';
 }
 
+const RECENT_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif']);
+
 export class WorkspaceShim implements IWorkspaceShim {
   private events: EventSystem;
   private activeFile: TFile | null = null;
@@ -1206,8 +1208,8 @@ export class WorkspaceShim implements IWorkspaceShim {
 
   /**
    * Obsidian's internal recent-file tracker (not in the public typings; PDF++ calls it).
-   * Backed by the same store as `getLastOpenFiles()`. Only `maxCount` and the markdown/canvas
-   * filters are honoured; other `show*` options are ignored with a warning.
+   * Backed by the same store as `getLastOpenFiles()`. All `show*` filters and `maxCount` are honoured;
+   * images and other attachments are listed only when asked for (default off).
    */
   readonly recentFileTracker = {
     getRecentFiles: (opts?: {
@@ -1218,20 +1220,26 @@ export class WorkspaceShim implements IWorkspaceShim {
       showAllFileTypes?: boolean;
       maxCount?: number;
     }): string[] => {
-      if (opts?.showNonImageAttachments || opts?.showImages || opts?.showAllFileTypes) {
-        warnOnce(
-          'recentFileTracker.getRecentFiles.filters',
-          '[WorkspaceShim] recentFileTracker.getRecentFiles(): attachment/image filters are not supported; only notes and canvases are listed.',
-        );
-      }
       const showMarkdown = opts?.showMarkdown ?? true;
       const showCanvas = opts?.showCanvas ?? true;
-      const files = this.getLastOpenFiles().filter((path) =>
-        path.endsWith('.canvas') ? showCanvas : path.endsWith('.md') ? showMarkdown : false,
-      );
+      const showImages = opts?.showImages ?? false;
+      const showNonImageAttachments = opts?.showNonImageAttachments ?? false;
+      const files = this.getLastOpenFiles().filter((path) => {
+        if (opts?.showAllFileTypes) return true;
+        const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+        if (ext === 'md') return showMarkdown;
+        if (ext === 'canvas') return showCanvas;
+        return RECENT_IMAGE_EXTENSIONS.has(ext) ? showImages : showNonImageAttachments;
+      });
       return opts?.maxCount !== undefined ? files.slice(0, opts.maxCount) : files;
     },
     getLastOpenFiles: (): string[] => this.getLastOpenFiles(),
+    onRename: (): void => {
+      warnOnce('recentFileTracker.onRename', '[WorkspaceShim] recentFileTracker.onRename() is not supported: the recent-files list follows renames on its own.');
+    },
+    onDelete: (): void => {
+      warnOnce('recentFileTracker.onDelete', '[WorkspaceShim] recentFileTracker.onDelete() is not supported: the recent-files list follows deletions on its own.');
+    },
   };
 
   /**
