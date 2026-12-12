@@ -13,7 +13,7 @@
  * - Math: clamp, square
  * - Object: isEmpty, each
  * - Element: find, findAll, findAllSelf, matchParent, getCssPropertyValue, isActiveElement
- * - HTMLElement: isShown, toggle, toggleVisibility, trigger
+ * - HTMLElement: isShown, show, hide, toggle, toggleVisibility, trigger
  * - Node, Event: instanceOf (Node also: insertAfter, indexOf, setChildrenInPlace)
  * - Global: createSvg, fish, fishAll
  *
@@ -256,6 +256,26 @@ if (!('toggle' in HTMLElement.prototype)) {
   Object.defineProperty(HTMLElement.prototype, 'toggle', {
     value: function (this: HTMLElement, show: boolean): void {
       this.style.display = show ? '' : 'none'
+    },
+    writable: true,
+    configurable: true,
+  })
+}
+
+if (!('show' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'show', {
+    value: function (this: HTMLElement): void {
+      this.style.display = ''
+    },
+    writable: true,
+    configurable: true,
+  })
+}
+
+if (!('hide' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'hide', {
+    value: function (this: HTMLElement): void {
+      this.style.display = 'none'
     },
     writable: true,
     configurable: true,

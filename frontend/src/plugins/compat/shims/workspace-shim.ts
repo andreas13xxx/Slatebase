@@ -275,6 +275,8 @@ interface SyntheticFileLeafView {
     getEphemeralState: () => Record<string, unknown>;
     setEphemeralState: () => void;
     readonly containerEl: HTMLElement;
+    onClose: () => Promise<void>;
+    onunload: () => void;
   };
 }
 
@@ -556,6 +558,8 @@ export class WorkspaceShim implements IWorkspaceShim {
           get containerEl() {
             return getActiveEditorContainerEl() ?? (containerElFallback ??= createMarkdownSourceViewPlaceholder());
           },
+          onClose: async () => {},
+          onunload: () => {},
         };
         this.markActive(this.fileLeaf);
       }
@@ -606,6 +610,8 @@ export class WorkspaceShim implements IWorkspaceShim {
       get containerEl() {
         return getActiveEditorContainerEl() ?? (emptyContainerElFallback ??= createMarkdownSourceViewPlaceholder());
       },
+      onClose: async () => {},
+      onunload: () => {},
     };
     return this.fileLeaf;
   }

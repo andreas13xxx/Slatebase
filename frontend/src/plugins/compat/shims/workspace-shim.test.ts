@@ -480,6 +480,16 @@ describe('WorkspaceShim', () => {
       expect(leaf.view.getViewType()).toBe('empty');
     });
 
+    it('gives the empty view onClose/onunload so setViewState can close it', async () => {
+      workspace.setActiveFile(createMockTFile('notes/hello.md'));
+      const callback = vi.fn();
+      workspace.on('active-leaf-change', callback);
+      workspace.setActiveFile(null);
+      const view = callback.mock.calls[0]![0].view;
+      await expect(view.onClose()).resolves.toBeUndefined();
+      expect(() => view.onunload()).not.toThrow();
+    });
+
     it('should emit active-leaf-change with null when no leaf has ever been created', () => {
       const callback = vi.fn();
       workspace.on('active-leaf-change', callback);
