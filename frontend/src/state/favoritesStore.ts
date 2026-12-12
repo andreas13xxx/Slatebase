@@ -138,7 +138,7 @@ const RETRY_AFTER_FAILURE_MS = 30_000
 const loadedFiles = new Map<string, LoadedBookmarks>()
 const changeListeners = new Set<() => void>()
 
-/** Calls `cb` after the cache of any vault was replaced by the file's content. Returns the function that stops it. */
+/** Calls `cb` after any change of a vault's cache (a local edit, or the file's content replacing it). Returns the function that stops it. */
 export function onFavoritesChange(cb: () => void): () => void {
   changeListeners.add(cb)
   return () => { changeListeners.delete(cb) }
@@ -324,6 +324,7 @@ function saveFavorites(vaultId: string, entries: FavoriteEntry[]): void {
   saveFavoritesLocal(vaultId, entries)
   dirtyVaults.set(vaultId, (dirtyVaults.get(vaultId) ?? 0) + 1)
   scheduleSyncToServer()
+  for (const cb of changeListeners) cb()
 }
 
 // ─── Vault file sync ─────────────────────────────────────────────────────────

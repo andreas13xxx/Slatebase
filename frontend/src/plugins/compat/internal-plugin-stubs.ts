@@ -7,7 +7,11 @@
  * Anything that would do real work logs through `warnNoOp` (never a silent no-op).
  * One definition, shared by `install-globals.ts` and `shims/app-shim.ts`.
  */
-import { warnNoOp } from './log'
+import { warnNoOp, warnOnce } from './log'
+import { getActiveVaultShimRef } from './shims/vault-shim'
+import { entriesToItems } from '../../state/bookmarksFile'
+import { favoritesStore, onFavoritesChange, type FavoriteEntry } from '../../state/favoritesStore'
+import { createEventSurface } from './event-system'
 
 /**
  * Engine class of Obsidian's graph view. Hover Editor patches
@@ -61,4 +65,146 @@ export function createSwitcherInternalPluginStub(): Record<string, unknown> {
     enabled: false,
     instance: { QuickSwitcherModal: QuickSwitcherModalStub, options: {} },
   }
+}
+
+/** The id of the vault the plugins currently run against, or null before one has loaded. */
+function activeVaultId(): string | null {
+  const vault = getActiveVaultShimRef() as { getRenderContext?: () => { vaultId: string } } | null
+  return vault?.getRenderContext?.().vaultId ?? null
+}
+
+/** An item as `bookmarks.instance.items` holds it (the `.obsidian/bookmarks.json` shape). */
+interface BookmarkItemShape {
+  type: string
+  path?: string
+  subpath?: string
+  query?: string
+  title?: string
+  items?: BookmarkItemShape[]
+}
+
+function currentEntries(): FavoriteEntry[] {
+  const vaultId = activeVaultId()
+  return vaultId === null ? [] : favoritesStore.getForVault(vaultId)
+}
+
+function currentItems(): BookmarkItemShape[] {
+  const none = { entries: [], items: [], rawById: new Map() }
+  return entriesToItems(currentEntries(), none).items as unknown as BookmarkItemShape[]
+}
+
+function flatten(items: BookmarkItemShape[]): BookmarkItemShape[] {
+  return items.flatMap((item) => (item.type === 'group' ? flatten(item.items ?? []) : [item]))
+}
+
+/** The store entry an item stands for (same type, target and subpath), or undefined. */
+function findEntry(item: BookmarkItemShape): FavoriteEntry | undefined {
+  return currentEntries().find((entry) => {
+    const type = entry.type ?? 'file'
+    if (item.type === 'search') return type === 'search' && entry.searchQuery === item.query
+    if (item.type === 'group') return type === 'group' && (entry.label ?? '') === (item.title ?? '')
+    if (item.type !== 'file' || entry.path !== item.path) return false
+    const subpath = item.subpath ?? ''
+    if (subpath === '') return type === 'file'
+    return subpath.startsWith('#^')
+      ? type === 'block' && entry.blockId === subpath.slice(2)
+      : type === 'heading' && entry.heading === subpath.slice(1)
+  })
+}
+
+/**
+ * `internalPlugins.plugins.bookmarks`: Obsidian's Bookmarks core plugin, backed by Slatebase's
+ * bookmark store (the same data as `.obsidian/bookmarks.json` and the sidebar). `instance.items`
+ * has the file's shape (groups nest in `items`), `getBookmarks()` lists the non-group items, and
+ * `addItem`/`removeItem`/`bookmarkFile` write through the store. The `changed` event fires on
+ * every change of the store. `addItem(item, parent)` cannot target a group: the item lands on
+ * the top level, with a warning.
+ */
+export function createBookmarksInternalPluginStub(): Record<string, unknown> {
+  const events = createEventSurface()
+  let unsubscribe: (() => void) | null = null
+  const notify = (): void => events.trigger('changed')
+  const withVault = (action: string, run: (vaultId: string) => void): void => {
+    const vaultId = activeVaultId()
+    if (vaultId === null) {
+      warnOnce('bookmarks.' + action + '.novault', `[bookmarks] ${action}() ignored: no vault is open.`)
+      return
+    }
+    run(vaultId)
+  }
+  const instance = {
+    options: {},
+    get items(): BookmarkItemShape[] { return currentItems() },
+    ...events,
+    // Subscribe to the store only once somebody listens
+    on(event: string, callback: (...args: unknown[]) => void, context?: unknown) {
+      if (unsubscribe === null) unsubscribe = onFavoritesChange(notify)
+      return events.on(event, callback, context)
+    },
+    getBookmarks: (): BookmarkItemShape[] => flatten(currentItems()),
+    getItemTitle(item: BookmarkItemShape): string {
+      if (item.title !== undefined && item.title !== '') return item.title
+      if (item.type === 'search') return item.query ?? ''
+      const name = (item.path ?? '').split('/').pop() ?? ''
+      return name.replace(/\.md$/, '') + (item.subpath ?? '')
+    },
+    addItem(item: BookmarkItemShape, parent?: unknown): void {
+      if (parent !== undefined && parent !== null) {
+        warnOnce('bookmarks.addItem.parent', '[bookmarks] addItem(item, parent): groups are not supported as a target; the item is added on the top level.')
+      }
+      withVault('addItem', (vaultId) => {
+        const subpath = item.subpath ?? ''
+        if (item.type === 'search') favoritesStore.addSearchBookmark(vaultId, item.query ?? '', false, false)
+        else if (item.type === 'group') favoritesStore.addGroup(vaultId, item.title ?? '')
+        else if (item.type === 'file' && item.path !== undefined) {
+          if (subpath.startsWith('#^')) favoritesStore.addBlockBookmark(vaultId, item.path, subpath.slice(2))
+          else if (subpath.startsWith('#')) favoritesStore.addHeadingBookmark(vaultId, item.path, subpath.slice(1))
+          else favoritesStore.add(vaultId, item.path)
+        } else {
+          warnOnce('bookmarks.addItem.' + item.type, `[bookmarks] addItem(): type "${item.type}" is not supported by Slatebase; nothing was added.`)
+        }
+      })
+    },
+    removeItem(item: BookmarkItemShape): void {
+      withVault('removeItem', (vaultId) => {
+        const entry = findEntry(item)
+        if (entry !== undefined) favoritesStore.removeById(vaultId, entry.id)
+      })
+    },
+    bookmarkFile(file: { path: string }): void {
+      withVault('bookmarkFile', (vaultId) => favoritesStore.add(vaultId, file.path))
+    },
+    onItemsChanged(_saveData?: boolean): void { notify() },
+  }
+  return { enabled: true, _loaded: true, load: () => {}, instance }
+}
+
+const INSTANCE_EVENT_METHODS = ['on', 'off', 'offref', 'trigger'] as const
+
+/**
+ * Obsidian's core plugin instances are `Events` objects, and plugins subscribe to them
+ * (`getPluginById(id).instance.on('changed', …)`). Adds a working event surface to an instance
+ * that lacks one, as non-enumerable properties. The events never fire on their own (Slatebase
+ * has no matching source), so the first subscription per plugin id logs a warning.
+ */
+export function ensureInstanceEvents<T extends { instance?: unknown }>(id: string, plugin: T): T {
+  const instance = plugin.instance
+  if (instance === null || typeof instance !== 'object') return plugin
+  const target = instance as Record<string, unknown>
+  if (typeof target['on'] === 'function') return plugin
+  const surface = createEventSurface()
+  for (const name of INSTANCE_EVENT_METHODS) {
+    Object.defineProperty(target, name, {
+      configurable: true,
+      writable: true,
+      enumerable: false,
+      value: name === 'on'
+        ? (...args: Parameters<typeof surface.on>) => {
+            warnNoOp('internalPlugins.' + id, 'instance.on', 'Slatebase never emits events for this core plugin; the listener will not be called.')
+            return surface.on(...args)
+          }
+        : surface[name],
+    })
+  }
+  return plugin
 }
