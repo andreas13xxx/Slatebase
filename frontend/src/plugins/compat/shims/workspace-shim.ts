@@ -1205,6 +1205,36 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
+   * Obsidian's internal recent-file tracker (not in the public typings; PDF++ calls it).
+   * Backed by the same store as `getLastOpenFiles()`. Only `maxCount` and the markdown/canvas
+   * filters are honoured; other `show*` options are ignored with a warning.
+   */
+  readonly recentFileTracker = {
+    getRecentFiles: (opts?: {
+      showMarkdown?: boolean;
+      showCanvas?: boolean;
+      showNonImageAttachments?: boolean;
+      showImages?: boolean;
+      showAllFileTypes?: boolean;
+      maxCount?: number;
+    }): string[] => {
+      if (opts?.showNonImageAttachments || opts?.showImages || opts?.showAllFileTypes) {
+        warnOnce(
+          'recentFileTracker.getRecentFiles.filters',
+          '[WorkspaceShim] recentFileTracker.getRecentFiles(): attachment/image filters are not supported; only notes and canvases are listed.',
+        );
+      }
+      const showMarkdown = opts?.showMarkdown ?? true;
+      const showCanvas = opts?.showCanvas ?? true;
+      const files = this.getLastOpenFiles().filter((path) =>
+        path.endsWith('.canvas') ? showCanvas : path.endsWith('.md') ? showMarkdown : false,
+      );
+      return opts?.maxCount !== undefined ? files.slice(0, opts.maxCount) : files;
+    },
+    getLastOpenFiles: (): string[] => this.getLastOpenFiles(),
+  };
+
+  /**
    * Request saving the workspace layout. Slatebase persists the layout (tabs, panes, panel sizes)
    * in `workspaceStore` on every change, debounced; this writes any pending change out now.
    * Kanban calls this when view settings change.
@@ -1515,6 +1545,7 @@ export class WorkspaceShim implements IWorkspaceShim {
       'getMostRecentLeaf',
       'updateOptions',
       'getLastOpenFiles',
+      'recentFileTracker',
       'offref',
       'rootSplit',
       'leftSplit',
