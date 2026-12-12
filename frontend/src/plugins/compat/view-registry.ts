@@ -710,10 +710,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return this.pinnedState
   }
 
-  private readonly registry: ViewRegistry
+  /** Absent for a detached leaf: plugins call `new WorkspaceLeaf(app)` (Hover Editor). */
+  private readonly registry: ViewRegistry | undefined
   private readonly leafEvents = new EventSystem()
 
-  constructor(app: unknown, registry: ViewRegistry, location: LeafLocation) {
+  constructor(app: unknown, registry?: ViewRegistry, location: LeafLocation = 'main') {
     super()
     this.app = app
     this.registry = registry
@@ -876,6 +877,10 @@ export class WorkspaceLeaf extends WorkspaceItem {
    */
   async setViewState(state: { type: string; active?: boolean; state?: Record<string, unknown>; popstate?: boolean }): Promise<void> {
     const viewType = state.type
+    if (!this.registry) {
+      warnOnce('workspace-leaf::detached-setViewState', '[WorkspaceLeaf] setViewState() on a leaf created with `new WorkspaceLeaf(app)`: it belongs to no workspace, so no view is opened.')
+      return
+    }
     const creator = this.registry.getViewCreator(viewType)
     if (!creator) {
       if (viewType === 'markdown') {
@@ -942,7 +947,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     // Plugin styles are scoped by CssInjector to the owning plugin's
     // data attribute. Put that attribute on the view root so the styles apply
     // consistently to main, sidebar, and file-backed plugin views.
-    const pluginId = this.registry.getPluginIdForView(viewType)
+    const pluginId = this.registry?.getPluginIdForView(viewType)
     if (pluginId) {
       view.containerEl.dataset.pluginId = pluginId
     }
@@ -1002,7 +1007,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     }
 
     // Notify the registry that a view was activated
-    this.registry.notifyViewActivated(viewType, view)
+    this.registry?.notifyViewActivated(viewType, view)
   }
 
   /**
@@ -1028,7 +1033,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
     this.view = view
     const viewType = view.getViewType()
-    const pluginId = this.registry.getPluginIdForView(viewType)
+    const pluginId = this.registry?.getPluginIdForView(viewType)
     if (pluginId) {
       view.containerEl.dataset.pluginId = pluginId
     }
@@ -1043,7 +1048,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       console.error(`[WorkspaceLeaf] Error in onOpen for view "${viewType}":`, err)
     }
 
-    this.registry.notifyViewActivated(viewType, view)
+    this.registry?.notifyViewActivated(viewType, view)
     return view
   }
 
@@ -1125,7 +1130,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
       // Remove containerEl from DOM
       view.containerEl.remove()
     }
-    this.registry.removeLeaf(this)
+    // A detached leaf (`new WorkspaceLeaf(app)`) was never registered.
+    this.registry?.removeLeaf(this)
   }
 
   /**
