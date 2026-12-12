@@ -32,7 +32,7 @@ describe('Error report route', () => {
     } as unknown as IErrorReportService
     app = new Hono()
     app.use('/api/v1/*', async (c, next) => {
-      c.set('session' as never, { userId: c.req.header('x-test-user') ?? 'u1', username: 'a', role: 'user' } as never)
+      c.set('session' as never, { userId: c.req.header('x-test-user') ?? 'u1', username: 'a', role: c.req.header('x-test-role') ?? 'user' } as never)
       await next()
     })
     app.use('/api/v1/error-reports', createFeatureGuard('error-reporting', { isEnabled: () => enabled } as never))
@@ -104,5 +104,57 @@ describe('Error report route', () => {
     const res = await post(validBatch)
     expect(res.status).toBe(500)
     expect(await res.text()).not.toContain('/secret/path')
+  })
+
+  describe('admin reading', () => {
+    const admin = { 'x-test-role': 'admin' }
+    const req = (url: string, init: RequestInit = {}, headers: Record<string, string> = admin): Promise<Response> =>
+      Promise.resolve(app.request(url, { ...init, headers: { 'content-type': 'application/json', ...headers } }))
+
+    it.each([
+      ['GET', '/api/v1/admin/error-reports/summary'],
+      ['GET', '/api/v1/admin/error-reports/aaaaaaaaaaaa'],
+      ['PATCH', '/api/v1/admin/error-reports/aaaaaaaaaaaa'],
+    ])('refuses %s %s for a normal user', async (method, url) => {
+      const res = await req(url, { method, ...(method === 'PATCH' ? { body: JSON.stringify({ resolvedIn: '1.0.0' }) } : {}) }, {})
+      expect(res.status).toBe(403)
+      expect(service.summarize).not.toHaveBeenCalled()
+      expect(service.setResolved).not.toHaveBeenCalled()
+    })
+
+    it('returns the summary with defaults and reads it even while the feature is off', async () => {
+      enabled = false
+      ;(service.summarize as ReturnType<typeof vi.fn>).mockResolvedValue([{ fp: 'aaaaaaaaaaaa' }])
+      const res = await req('/api/v1/admin/error-reports/summary')
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ items: [{ fp: 'aaaaaaaaaaaa' }] })
+      expect(service.summarize).toHaveBeenCalledWith({ days: 7, sinceVersion: undefined, includeResolved: false, limit: 50 })
+    })
+
+    it('passes the query on and rejects bad values', async () => {
+      ;(service.summarize as ReturnType<typeof vi.fn>).mockResolvedValue([])
+      await req('/api/v1/admin/error-reports/summary?days=30&sinceVersion=1.2.0&includeResolved=true&limit=5')
+      expect(service.summarize).toHaveBeenCalledWith({ days: 30, sinceVersion: '1.2.0', includeResolved: true, limit: 5 })
+      expect((await req('/api/v1/admin/error-reports/summary?days=0')).status).toBe(400)
+      expect((await req('/api/v1/admin/error-reports/summary?limit=999')).status).toBe(400)
+    })
+
+    it('returns samples of one fingerprint and rejects a malformed one', async () => {
+      ;(service.samples as ReturnType<typeof vi.fn>).mockResolvedValue([{ message: 'm' }])
+      const res = await req('/api/v1/admin/error-reports/aaaaaaaaaaaa?limit=2')
+      expect(res.status).toBe(200)
+      expect(service.samples).toHaveBeenCalledWith('aaaaaaaaaaaa', 14, 2)
+      expect((await req('/api/v1/admin/error-reports/not-a-fingerprint')).status).toBe(400)
+    })
+
+    it('marks an error as fixed and reopens it', async () => {
+      const mark = await req('/api/v1/admin/error-reports/aaaaaaaaaaaa', { method: 'PATCH', body: JSON.stringify({ resolvedIn: '1.3.0' }) })
+      expect(mark.status).toBe(204)
+      expect(service.setResolved).toHaveBeenCalledWith('aaaaaaaaaaaa', '1.3.0')
+      await req('/api/v1/admin/error-reports/aaaaaaaaaaaa', { method: 'PATCH', body: JSON.stringify({ resolvedIn: null }) })
+      expect(service.setResolved).toHaveBeenLastCalledWith('aaaaaaaaaaaa', null)
+      const bad = await req('/api/v1/admin/error-reports/aaaaaaaaaaaa', { method: 'PATCH', body: JSON.stringify({ resolvedIn: '' }) })
+      expect(bad.status).toBe(400)
+    })
   })
 })

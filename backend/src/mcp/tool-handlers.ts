@@ -26,6 +26,7 @@ import type { ILinkIndex } from '../link-index/index.js'
 import type { McpConfig } from './config.js'
 import { mcpToolError, mcpToolSuccess } from './tool-results.js'
 import { registerQueryBase } from './query-base-tool.js'
+import { registerErrorReportTools, type ErrorReportToolDeps } from './error-report-tools.js'
 import { resolveContainedPath } from './real-path.js'
 import {
   MCP_ERROR_ACCESS_DENIED,
@@ -169,6 +170,11 @@ export interface ToolHandlerDeps {
    */
   linkIndexResolver?: (vaultId: string) => Promise<ILinkIndex | undefined>
   /**
+   * Optional — when set, the admin-only `list_error_reports` / `get_error_report` tools are
+   * registered (read only; the feature `error-reporting` decides whether new reports arrive).
+   */
+  errorReports?: ErrorReportToolDeps
+  /**
    * Optional — when set, write/delete/move/rename keep the link index in sync,
    * the same way the REST API does. Without it an MCP client can delete a note
    * whose tags and properties then linger in the Graph and in the context
@@ -211,6 +217,8 @@ export function registerToolHandlers(server: McpServer, deps: ToolHandlerDeps): 
   registerReadFile(server, deps)
   // Bases (needs the link index; omitted when no resolver is wired)
   if (deps.linkIndexResolver) registerQueryBase(server, deps, deps.linkIndexResolver)
+  // Error reports (admin only; omitted when no service is wired)
+  if (deps.errorReports) registerErrorReportTools(server, deps, deps.errorReports)
   // Write tools
   registerWriteFile(server, deps)
   registerCreateDirectory(server, deps)

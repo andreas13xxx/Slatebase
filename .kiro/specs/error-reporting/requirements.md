@@ -115,7 +115,7 @@ Ziel ist wenig, aber brauchbares Material. Lieber 20 verschiedene Fehler mit Zä
 1. THE Backend SHALL Berichte nach `data/error-reports/YYYY-MM-DD.jsonl` schreiben (Zeile = ein Eintrag), über `JsonFileStore`-Muster mit `AsyncMutex` und Append, nicht über Eigenbau
 2. THE Eintrag SHALL `source: "frontend"` tragen; fehlerhafte Backend-Einträge (`level` `error`, optional `warn`) SHALL zusätzlich mit `source: "backend"` in dieselbe Datei gespiegelt werden, ohne Erwartbares (Zod-400er, 401/403/404 aus Routen)
 3. THE Backend SHALL Einträge mit gleichem Fingerabdruck am selben Tag in der **Tagesdatei zusammenfassen**: der Zähler einer schon vorhandenen Zeile wird nicht umgeschrieben (Append-only), stattdessen schreibt ein täglicher Zusammenzug `YYYY-MM-DD.summary.json` (Fingerabdruck → Zähler, erste/letzte Zeit, Beispiel, betroffene Versionen)
-4. THE Backend SHALL die Dateien nach `errorReports.retentionDays` (Standard 14, 1–90) im bestehenden `CleanupJob` löschen
+4. THE Backend SHALL die Dateien nach `SLATEBASE_ERROR_REPORTS_RETENTION_DAYS` (Standard 14, 1–90) im bestehenden `CleanupJob` löschen
 5. THE Backend SHALL eine Obergrenze je Tag setzen (Standard 5 MB); danach wird nur gezählt, und `summary.json` markiert `truncated: true`
 6. THE Dateien SHALL nicht in Git-Sync oder Vault-Export gelangen (liegen unter `data/`, nicht im Vault)
 

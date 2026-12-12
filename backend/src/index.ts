@@ -417,6 +417,10 @@ if (featureToggleService.isEnabled('mcp')) {
       mcpConfig,
       // Closure: linkIndexCache is declared further down, like linkMigrationService below.
       linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
+      errorReports: {
+        service: errorReportStore,
+        isAdmin: async (userId: string) => (await userRepository.findById(userId))?.role === 'admin',
+      },
       // Closure, not a direct reference: linkMigrationService is a `const`
       // declared further down (4g2) — this MCP block (4c) runs first, but the
       // arrow function body itself isn't evaluated until a move_file/

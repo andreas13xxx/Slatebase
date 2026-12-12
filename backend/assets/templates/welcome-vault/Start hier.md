@@ -84,6 +84,7 @@ Für Administratoren — Server und Nutzer verwalten:
 - [[Admin/Benutzerverwaltung|Benutzerverwaltung]]
 - [[Admin/Feature-Toggles|Feature-Toggles]]
 - [[Admin/Audit-Log|Audit-Log]]
+- [[Admin/Fehlerberichte|Fehlerberichte]]
 - [[Admin/Server-Konfiguration|Server-Konfiguration]]
 - [[Admin/Vault-Übersicht|Vault-Übersicht]]
 

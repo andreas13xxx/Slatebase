@@ -46,7 +46,7 @@ export function createBackendTap(
 ): (level: 'warn' | 'error', message: string, meta?: object) => void {
   return (level, message, meta) => {
     // The feature service may not exist yet while the server is still starting.
-    let on = false
+    let on: boolean
     try {
       on = isEnabled()
     } catch {
