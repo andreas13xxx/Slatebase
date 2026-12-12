@@ -20,6 +20,8 @@ import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom
 import type { EventRef } from './types'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from './api-gap-registry'
 import { debugOnce, warnOnce } from './log'
+import { addRibbonIcon } from './ribbon-icon-registry'
+import { getCurrentPluginId } from './plugin-execution-context'
 import { getSidedockController, type SidedockSide } from './sidedock-bridge'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -1278,6 +1280,24 @@ export class WorkspaceRibbon {
 
   /** Re-render hook plugins call after mutating `items`; the toolbar needs no refresh. */
   onChange(_changed?: boolean): void {}
+
+  /**
+   * Obsidian's internal ribbon API (`workspace.leftRibbon.addRibbonItemButton`),
+   * used by plugins that bypass `Plugin.addRibbonIcon`. Routed to the same
+   * toolbar registry, so the icon appears like any other plugin ribbon icon.
+   * The `id` is ignored: Slatebase keeps no per-item ids.
+   */
+  addRibbonItemButton(id: string, icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement {
+    const pluginId = getCurrentPluginId();
+    if (!pluginId) {
+      warnOnce(
+        `ribbon-item-no-plugin:${id}`,
+        `WorkspaceRibbon.addRibbonItemButton("${id}") called outside a plugin context; the icon is not shown.`,
+      );
+      return document.createElement('div');
+    }
+    return addRibbonIcon(pluginId, icon, title, (evt) => { callback(evt); });
+  }
 }
 
 // ─── View Registry ─────────────────────────────────────────────────────────────
