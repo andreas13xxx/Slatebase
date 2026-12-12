@@ -93,6 +93,20 @@ describe('WorkspaceShim', () => {
       expect(() => workspace.rightRibbon.toggle()).not.toThrow();
     });
 
+    it('ribbonItemsEl is the mounted toolbar of that side, else a detached element', () => {
+      const bar = document.createElement('div');
+      bar.className = 'app-toolbar app-toolbar--left';
+      document.body.appendChild(bar);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(workspace.leftRibbon.ribbonItemsEl).toBe(bar);
+      const detached = workspace.rightRibbon.ribbonItemsEl;
+      expect(detached).toBeInstanceOf(HTMLElement);
+      expect(detached.isConnected).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('rightRibbon.ribbonItemsEl'));
+      warn.mockRestore();
+      bar.remove();
+    });
+
     it('is a real instance of WorkspaceRibbon, not a plain object literal', () => {
       expect(workspace.leftRibbon).toBeInstanceOf(WorkspaceRibbon);
       expect(workspace.rightRibbon).toBeInstanceOf(WorkspaceRibbon);

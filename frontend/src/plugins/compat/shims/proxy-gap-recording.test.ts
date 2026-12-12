@@ -118,11 +118,11 @@ describe('proxy gap recording', () => {
     it('returns a safe no-op instead of throwing when the gap is called', () => {
       const adapter = createProxiedAdapter()
 
-      const copy = adapter['copy'] as () => unknown
+      const trash = adapter['trashSystem'] as () => unknown
 
-      expect(copy).toBeTypeOf('function')
-      expect(() => copy()).not.toThrow()
-      expect(copy()).toBeUndefined()
+      expect(trash).toBeTypeOf('function')
+      expect(() => trash()).not.toThrow()
+      expect(trash()).toBeUndefined()
     })
 
     it('does not record emulated members', () => {

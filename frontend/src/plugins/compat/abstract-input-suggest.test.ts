@@ -63,6 +63,19 @@ describe('AbstractInputSuggest', () => {
     return { input, suggest }
   }
 
+  it('calls showSuggestions() with the results after rendering, so plugins can wrap it', async () => {
+    const { input, suggest } = makeSuggest(['apple', 'banana'])
+    expect(AbstractInputSuggest.prototype).toHaveProperty('showSuggestions')
+    const seen: unknown[][] = []
+    ;(suggest as unknown as { showSuggestions(items: unknown[]): void }).showSuggestions = (items) => {
+      seen.push([...items], [suggest.suggestEl.isConnected])
+    }
+    dispatchInput(input, 'a')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(seen).toEqual([['apple', 'banana'], [true]])
+  })
+
   it('shows no dropdown until the user types', () => {
     const { suggest } = makeSuggest(['apple', 'banana'])
     expect(document.querySelectorAll('.suggestion-container').length).toBe(0)

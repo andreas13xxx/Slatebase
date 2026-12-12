@@ -53,6 +53,7 @@ function obsidianToPaneDirection(direction: 'horizontal' | 'vertical'): SplitDir
 function createRibbonHandle(side: ToolbarPosition) {
   const ownsToolbar = () => getToolbarPrefs().position === side;
   const handle = Object.assign(new WorkspaceRibbon(), {
+    side: side as string,
     hide: () => { if (ownsToolbar()) setToolbarVisible(false); },
     show: () => { if (ownsToolbar()) setToolbarVisible(true); },
     toggle: () => { if (ownsToolbar()) toggleToolbarVisible(); },

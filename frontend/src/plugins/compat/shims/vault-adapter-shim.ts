@@ -434,9 +434,32 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
+   * Copy a file to a new path. Like Obsidian's `DataAdapter.copy()`, it refuses to overwrite an
+   * existing destination. Binary-safe (goes through readBinary/writeBinary). Folders are not
+   * supported: the call fails with a visible error instead of copying nothing.
+   */
+  async copy(src: string, dest: string): Promise<void> {
+    src = toVaultPath(src)
+    dest = toVaultPath(dest)
+    try {
+      const known = this.findInSnapshot(src)
+      if (known?.type === 'directory') {
+        throw new Error('copying a folder is not supported')
+      }
+      if (await this.exists(dest)) {
+        throw new Error('Destination file already exists!')
+      }
+      await this.writeBinary(dest, await this.readBinary(src))
+    } catch (err: unknown) {
+      const appErr = err as { message?: string }
+      throw new Error(`adapter.copy failed "${src}" → "${dest}": ${appErr.message ?? 'unknown error'}`, { cause: err })
+    }
+  }
+
+  /**
    * Wraps a VaultAdapterShim instance with a Proxy for non-emulated API
    * interception. Real Obsidian's DataAdapter has methods this class doesn't
-   * implement (`copy`, `trashSystem`, `trashLocal`,
+   * implement (`trashSystem`, `trashLocal`,
    * `process`, `getFullPath`, ...) — without this, reading one of
    * those off the raw instance is `undefined`, and calling `undefined()` is
    * an uncaught TypeError. Mirrors VaultShim/WorkspaceShim's pattern: a
@@ -459,6 +482,7 @@ export class VaultAdapterShim implements IVaultAdapter {
       'mkdir',
       'remove',
       'rename',
+      'copy',
     ])
 
     return new Proxy(instance, {
