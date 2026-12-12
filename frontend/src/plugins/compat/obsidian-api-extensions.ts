@@ -352,8 +352,13 @@ export class Scope {
    * for one keydown (see docs/PLUGIN-COMPAT.md).
    */
   handleKey(evt: KeyboardEvent): boolean {
-    for (let i = this.keys.length - 1; i >= 0; i--) {
-      const h = this.keys[i]!;
+    // Plugins edit `keys` directly, so tolerate a non-array and entries without a callable `func`,
+    // and iterate a copy so a handler that unregisters itself cannot shift the indices.
+    if (!Array.isArray(this.keys)) return false;
+    const snapshot = [...this.keys];
+    for (let i = snapshot.length - 1; i >= 0; i--) {
+      const h = snapshot[i];
+      if (!h || typeof h.func !== 'function') continue;
       if (h.key !== null && h.key.toLowerCase() !== evt.key.toLowerCase()) continue;
       if (!matchesModifiers(h.modifiers, evt)) continue;
       const result = h.func(evt, this);

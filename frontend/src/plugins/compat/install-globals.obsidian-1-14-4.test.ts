@@ -45,6 +45,11 @@ describe('obsidian.d.ts 1.14.4 gaps', () => {
     expect(close).toHaveBeenCalled()
   })
 
+  it('PopoverSuggest default Escape handler consumes the key', () => {
+    const p = new (g('PopoverSuggest'))({}) as { scope: { handleKey(e: KeyboardEvent): boolean } }
+    expect(p.scope.handleKey(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true)
+  })
+
   describe('ensureSideLeaf side mapping', () => {
     function setup(existing: unknown[] = []) {
       const ws = new WorkspaceShim()
