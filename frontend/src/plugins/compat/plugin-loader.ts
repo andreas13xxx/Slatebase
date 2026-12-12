@@ -915,7 +915,9 @@ function __osStub() {
     cpus: function() { return []; },
     totalmem: function() { return 0; },
     freemem: function() { return 0; },
-    endianness: function() { return 'LE'; }
+    endianness: function() { return 'LE'; },
+    // Plugins index os.constants.errno / .signals at module load (terminal); empty maps are a clean miss.
+    constants: { errno: {}, signals: {}, priority: {} }
   };
 }
 function __cryptoStub(id) {
