@@ -529,7 +529,7 @@ export class AppShim implements IAppShim {
       this.internalPlugins = {
         ...createEventSurface(),
         plugins: {
-          'daily-notes': { enabled: true, instance: { options: { format: 'YYYY-MM-DD', folder: '', template: '' } } },
+          'daily-notes': { enabled: true, instance: { options: {} } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
           // See installObsidianGlobals() in install-globals.ts — must stay disabled.
           'page-preview': { enabled: false, instance: { options: {} } },

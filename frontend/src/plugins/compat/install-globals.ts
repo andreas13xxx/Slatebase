@@ -1264,7 +1264,7 @@ export function installObsidianGlobals(): void {
           return map
         },
         plugins: {
-          'daily-notes': { enabled: true, instance: { options: { format: 'YYYY-MM-DD', folder: '', template: '' } } },
+          'daily-notes': { enabled: true, instance: { options: {} } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
           // Obsidian's built-in Page Preview core plugin. Hover Editor's
           // patchLinkHover() reads `plugins['page-preview'].enabled` with no null
