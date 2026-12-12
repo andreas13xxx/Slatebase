@@ -102,7 +102,7 @@ import {
   clearAllStatusBarItems,
 } from './status-bar-registry'
 import type { RibbonIconEntry } from './ribbon-icon-registry'
-import { usableDailyNoteFormat } from '../../state/dailyNoteFormat'
+import { applyDailyNotesOptions } from './daily-notes-options'
 // Static: ToastNotification imports only React, icons and CSS, so there is no
 // cycle to break here, and the module is already statically bundled via App.tsx.
 // Importing it dynamically only delayed every Notice() by a microtask.
@@ -815,9 +815,7 @@ export function PluginProvider({
       const app = (window as unknown as { app?: { internalPlugins?: { plugins?: Record<string, { instance?: { options?: Record<string, string> } }> } } }).app
       const dailyNotesPlugin = app?.internalPlugins?.plugins?.['daily-notes']
       if (dailyNotesPlugin?.instance?.options) {
-        dailyNotesPlugin.instance.options.folder = config.dailyNotesDirectory || ''
-        dailyNotesPlugin.instance.options.template = config.dailyNoteTemplate
-        dailyNotesPlugin.instance.options.format = usableDailyNoteFormat(config.dailyNoteFormat)
+        applyDailyNotesOptions(dailyNotesPlugin.instance.options, config)
       }
     }).catch(() => { /* vault config unavailable — keep defaults */ })
 
@@ -1197,12 +1195,7 @@ export function PluginProvider({
           const app = (window as unknown as { app?: { internalPlugins?: { plugins?: Record<string, { instance?: { options?: Record<string, string> } }> } } }).app
           const dailyNotesPlugin = app?.internalPlugins?.plugins?.['daily-notes']
           if (dailyNotesPlugin?.instance?.options) {
-            // eslint-disable-next-line react-hooks/immutability
-            dailyNotesPlugin.instance.options.folder = config.dailyNotesDirectory || ''
-            // eslint-disable-next-line react-hooks/immutability
-            dailyNotesPlugin.instance.options.template = config.dailyNoteTemplate
-            // eslint-disable-next-line react-hooks/immutability
-            dailyNotesPlugin.instance.options.format = usableDailyNoteFormat(config.dailyNoteFormat)
+            applyDailyNotesOptions(dailyNotesPlugin.instance.options, config)
           }
         } catch {
           // Vault config unavailable — keep defaults (folder='')
