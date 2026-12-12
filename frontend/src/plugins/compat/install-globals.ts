@@ -1986,16 +1986,19 @@ export function installObsidianGlobals(): void {
     ): T & { cancel: () => void; run: () => ReturnType<T> | void } => {
       let timerId: ReturnType<typeof setTimeout> | null = null
       let lastArgs: unknown[] | null = null
-      const debounced = (...args: unknown[]) => {
+      const last: { self: unknown } = { self: undefined }
+      // A plain function (not an arrow) so `this.debounced()` forwards its receiver, like
+      // Obsidian: plugins pass an unbound method (`debounce(this.save, 50)`) and rely on it.
+      const debounced = function (this: unknown, ...args: unknown[]) {
         lastArgs = args
+        last.self = this
+        const fire = () => { timerId = null; fn.apply(last.self, args) }
         if (resetTimer) {
           if (timerId !== null) clearTimeout(timerId)
-          timerId = setTimeout(() => { timerId = null; fn(...args) }, delay)
-        } else {
+          timerId = setTimeout(fire, delay)
+        } else if (timerId === null) {
           // Only schedule if not already waiting
-          if (timerId === null) {
-            timerId = setTimeout(() => { timerId = null; fn(...args) }, delay)
-          }
+          timerId = setTimeout(fire, delay)
         }
       }
       debounced.cancel = () => {
@@ -2006,7 +2009,7 @@ export function installObsidianGlobals(): void {
         if (timerId === null || lastArgs === null) return
         clearTimeout(timerId)
         timerId = null
-        return fn(...lastArgs) as ReturnType<T>
+        return fn.apply(last.self, lastArgs) as ReturnType<T>
       }
       return debounced as unknown as T & { cancel: () => void; run: () => ReturnType<T> | void }
     }
