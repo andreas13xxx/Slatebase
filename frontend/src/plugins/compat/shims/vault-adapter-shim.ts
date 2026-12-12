@@ -100,6 +100,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * because the proxy's no-op stub returned `undefined`.
    */
   getResourcePath(path: string): string {
+    path = toVaultPath(path)
     return `/api/v1/vaults/${this.vaultId}/files?path=${encodeURIComponent(path)}&raw=true`
   }
 
@@ -107,6 +108,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Check if a file or folder exists at the given path.
    */
   async exists(path: string): Promise<boolean> {
+    path = toVaultPath(path)
     if (!path || path === '/' || path === '') return true
     const own = this.overlayEntry(path)
     if (own) return own.present
@@ -212,6 +214,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * @throws Error if the file doesn't exist
    */
   async read(path: string): Promise<string> {
+    path = toVaultPath(path)
     try {
       const result = await this.apiClient.fetchFileContent(this.vaultId, path)
       return result.content
@@ -225,6 +228,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Write string content to a file (creates if not exists, overwrites if exists).
    */
   async write(path: string, data: string): Promise<void> {
+    path = toVaultPath(path)
     try {
       await this.apiClient.saveFile(this.vaultId, path, data)
       this.markOverlay(path, true, 'file', new TextEncoder().encode(data).byteLength)
@@ -244,6 +248,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * @throws Error if the existing content cannot be read although the file exists
    */
   append(path: string, data: string): Promise<void> {
+    path = toVaultPath(path)
     return this.serialized(path, async () => {
       let existing = ''
       try {
@@ -265,6 +270,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * @throws Error if the existing content cannot be read although the file exists
    */
   appendBinary(path: string, data: ArrayBuffer): Promise<void> {
+    path = toVaultPath(path)
     return this.serialized(path, async () => {
       let existing = new ArrayBuffer(0)
       if (await this.exists(path)) {
@@ -294,6 +300,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Returns { files: string[], folders: string[] } with full paths.
    */
   async list(path: string): Promise<ListResult> {
+    path = toVaultPath(path)
     const tree = this.getTree()
     const targetNode = path === '' || path === '/' || path === '.' ? tree : findNodeByPath(tree, path)
 
@@ -322,6 +329,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Returns null if the path doesn't exist.
    */
   async stat(path: string): Promise<DataAdapterStat | null> {
+    path = toVaultPath(path)
     if (!path || path === '/' || path === '') {
       return { type: 'folder', size: 0, mtime: Date.now(), ctime: Date.now() }
     }
@@ -351,6 +359,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * LiveSync calls mkdir as a preparation step before writing files into it.
    */
   async mkdir(path: string): Promise<void> {
+    path = toVaultPath(path)
     // The backend creates directories on file write; only remember the folder so `exists` agrees.
     this.markOverlay(path, true, 'folder')
   }
@@ -359,6 +368,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Remove a file at the given path.
    */
   async remove(path: string): Promise<void> {
+    path = toVaultPath(path)
     try {
       await this.apiClient.deleteContent(this.vaultId, path)
       this.markOverlay(path, false)
@@ -373,6 +383,8 @@ export class VaultAdapterShim implements IVaultAdapter {
    * Rename/move a file or folder.
    */
   async rename(oldPath: string, newPath: string): Promise<void> {
+    oldPath = toVaultPath(oldPath)
+    newPath = toVaultPath(newPath)
     try {
       await this.apiClient.moveContent(this.vaultId, oldPath, newPath)
       const known = this.findInSnapshot(oldPath)
@@ -391,6 +403,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * @throws Error if the file doesn't exist
    */
   async readBinary(path: string): Promise<ArrayBuffer> {
+    path = toVaultPath(path)
     try {
       const response = await fetch(`/api/v1/vaults/${this.vaultId}/files?path=${encodeURIComponent(path)}&raw=true`)
       if (!response.ok) {
@@ -409,6 +422,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    * it stores a copy as "name-1" and the plugin's own file would never change.
    */
   async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
+    path = toVaultPath(path)
     try {
       await this.apiClient.saveFile(this.vaultId, path, arrayBufferToBase64(data), undefined, { encoding: 'base64' })
       this.markOverlay(path, true, 'file', data.byteLength)
@@ -498,6 +512,14 @@ const OVERLAY_TTL_MS = 30_000
 const HIDDEN_STAT_TTL_MS = 3_000
 
 /** True when any path segment starts with a dot (hidden from the directory tree). */
+/**
+ * Obsidian's adapter accepts vault-absolute paths such as "/data.json" (and "./data.json"); the server rejects
+ * a leading slash as path traversal. Strips them so the path is relative to the vault root.
+ */
+export function toVaultPath(path: string): string {
+  return path.replace(/^(?:\.?\/+)+/, '')
+}
+
 function isHiddenPath(path: string): boolean {
   return path.split('/').some((segment) => segment.startsWith('.') && segment !== '.' && segment !== '..')
 }
