@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.109.0](https://github.com/andreas13xxx/Slatebase/compare/v0.108.0...v0.109.0) (2026-12-12)
+
+
+### Features
+
+* **compat:** emulate fileManager.linkUpdaters.canvas index for Datacore ([#596](https://github.com/andreas13xxx/Slatebase/issues/596)) ([cca092d](https://github.com/andreas13xxx/Slatebase/commit/cca092dcb9fb6db36c0d29861a7178dde0871fd6))
+* **frontend:** filter field in backlinks and bookmarks views ([#581](https://github.com/andreas13xxx/Slatebase/issues/581)) ([2a4a65e](https://github.com/andreas13xxx/Slatebase/commit/2a4a65e16c121428cf2b2340d9125385861b0e4f))
+* **search:** add Relevance sort, default order (Obsidian 1.15.1/1.16) ([#582](https://github.com/andreas13xxx/Slatebase/issues/582)) ([1de7913](https://github.com/andreas13xxx/Slatebase/commit/1de7913bf4e08495cdd0bea4ef6860c17399c619))
+
+
+### Bugfixes
+
+* accept vault-absolute paths in the plugin adapter ([#594](https://github.com/andreas13xxx/Slatebase/issues/594)) ([7c5e3b6](https://github.com/andreas13xxx/Slatebase/commit/7c5e3b663e1a72180b78c949f157c25332345255))
+* add WorkspaceRibbon.addRibbonItemButton for plugins ([#589](https://github.com/andreas13xxx/Slatebase/issues/589)) ([1ac919a](https://github.com/andreas13xxx/Slatebase/commit/1ac919a6f1f2ce7aac76861e765b62e25b390c43))
+* **bases:** wait for async plugin onload before first data update ([#572](https://github.com/andreas13xxx/Slatebase/issues/572)) ([bd83d6e](https://github.com/andreas13xxx/Slatebase/commit/bd83d6eed79ca55a3064b6cfba79963ab7f8fe18))
+* **compat:** add metadataCache.getLinkSuggestions and initialized ([#593](https://github.com/andreas13xxx/Slatebase/issues/593)) ([1d2cb8e](https://github.com/andreas13xxx/Slatebase/commit/1d2cb8ecd6b5c4ee16312be55d2e7a352102e0d6))
+* event surface for internal plugin instances, bookmarks stub ([#595](https://github.com/andreas13xxx/Slatebase/issues/595)) ([cffbb41](https://github.com/andreas13xxx/Slatebase/commit/cffbb41f9772d4ce5ba2c7e2d4f8b97c195f2bcc))
+* **plugin-compat:** add os.constants to the os stub ([#588](https://github.com/andreas13xxx/Slatebase/issues/588)) ([4588ea6](https://github.com/andreas13xxx/Slatebase/commit/4588ea6368271b9abdd4ffa29a1c163220fa228b))
+* **plugin-compat:** allow detached WorkspaceLeaf without a registry ([#590](https://github.com/andreas13xxx/Slatebase/issues/590)) ([290b12f](https://github.com/andreas13xxx/Slatebase/commit/290b12fb7643515d8b973152f27d3f4579173056))
+* **plugin-compat:** give require('electron') a working clipboard stub ([#592](https://github.com/andreas13xxx/Slatebase/issues/592)) ([d80c787](https://github.com/andreas13xxx/Slatebase/commit/d80c7879819908d049fadd641726d9aa2fed819b))
+* **plugins:** give stubbed leaf views a leaf back-reference and history ([#577](https://github.com/andreas13xxx/Slatebase/issues/577)) ([5fe4023](https://github.com/andreas13xxx/Slatebase/commit/5fe40234049b381da6481c5f00330dc4f432b2dc))
+* **plugins:** honour image/attachment filters in recentFileTracker ([#583](https://github.com/andreas13xxx/Slatebase/issues/583)) ([f52bd18](https://github.com/andreas13xxx/Slatebase/commit/f52bd18616fcb457fcb65f61375780a06084920b))
+* **plugins:** keep plugin prompt modals above the blurred backdrop ([#576](https://github.com/andreas13xxx/Slatebase/issues/576)) ([6bd404e](https://github.com/andreas13xxx/Slatebase/commit/6bd404ec93fdaa346ed7339a398fa1c8fc0bc084))
+* **plugins:** leave daily-notes options empty unless the vault sets them ([#587](https://github.com/andreas13xxx/Slatebase/issues/587)) ([ec32817](https://github.com/andreas13xxx/Slatebase/commit/ec32817a7ce1dd3c5674a0acc10a06bee29884d3))
+* **plugins:** make Scope.keys the real handler list ([#586](https://github.com/andreas13xxx/Slatebase/issues/586)) ([2fceb7d](https://github.com/andreas13xxx/Slatebase/commit/2fceb7db3e8258f8850daa8f0400242f5d67c6d6))
+* **plugins:** make Smart Connections start and render ([#578](https://github.com/andreas13xxx/Slatebase/issues/578)) ([116b4d4](https://github.com/andreas13xxx/Slatebase/commit/116b4d4de100b29acb37fdcb8e2ca35fbf626c17))
+* **plugins:** provide the link suggestManager so Advanced Canvas can patch it ([#579](https://github.com/andreas13xxx/Slatebase/issues/579)) ([6735052](https://github.com/andreas13xxx/Slatebase/commit/67350525a54f2ce5e2189ac0ecfcb7adda2c9253))
+* **plugins:** provide window.i18next so Latex Suite can start ([#585](https://github.com/andreas13xxx/Slatebase/issues/585)) ([a497b14](https://github.com/andreas13xxx/Slatebase/commit/a497b14289514231d876f7675cc1876e8795d04a))
+* **plugins:** provide workspace.recentFileTracker for PDF++ ([#580](https://github.com/andreas13xxx/Slatebase/issues/580)) ([d16ad99](https://github.com/andreas13xxx/Slatebase/commit/d16ad99924a2ef01ab87d8101a91f58b13ffa2b0))
+* **plugins:** stub graph and switcher core plugins for Hover Editor ([#584](https://github.com/andreas13xxx/Slatebase/issues/584)) ([e0418ce](https://github.com/andreas13xxx/Slatebase/commit/e0418cef22baeff9d064cd0bca2ba7ce1453ae68))
+* sync vault changes to other windows of the same user ([#575](https://github.com/andreas13xxx/Slatebase/issues/575)) ([0ff5a95](https://github.com/andreas13xxx/Slatebase/commit/0ff5a95b9f6f8b9a45d09f20c335886cd94a7f77))
+
+
+### Sonstige Änderungen
+
+* group welcome vault integrations, add Bases Plugins page ([#573](https://github.com/andreas13xxx/Slatebase/issues/573)) ([55f8a3e](https://github.com/andreas13xxx/Slatebase/commit/55f8a3ee3ff0d9de0d0573377e21ce68fabbbe18))
+
 ## [0.108.0](https://github.com/andreas13xxx/Slatebase/compare/v0.107.0...v0.108.0) (2026-12-11)
 
 
