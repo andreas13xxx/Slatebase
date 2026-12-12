@@ -1219,6 +1219,7 @@ export const en: TranslationShape = {
     toolbarAriaLabel: 'Adjust search results',
     sortLabel: 'Sort order',
     sort: {
+      relevance: 'Relevance',
       nameAsc: 'File name (A to Z)',
       nameDesc: 'File name (Z to A)',
       mtimeDesc: 'Modified time (new to old)',

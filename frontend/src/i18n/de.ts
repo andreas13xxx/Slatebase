@@ -1213,6 +1213,7 @@ export const de = {
     toolbarAriaLabel: 'Suchergebnisse anpassen',
     sortLabel: 'Sortierung',
     sort: {
+      relevance: 'Relevanz',
       nameAsc: 'Dateiname (A bis Z)',
       nameDesc: 'Dateiname (Z bis A)',
       mtimeDesc: 'Änderungsdatum (neu bis alt)',

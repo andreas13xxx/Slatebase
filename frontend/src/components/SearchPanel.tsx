@@ -14,7 +14,7 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
-import { sortSearchResults, resultsAsMarkdown, type SearchFileResult, type SearchHit, type SearchSortOrder, type SearchViewOption } from '../state/searchState'
+import { sortSearchResults, resultsAsMarkdown, type SearchFileResult, type SearchHit, type SearchSortOrder, type SearchViewOption, type SearchQueryNode } from '../state/searchState'
 import type { VaultInfo } from '../types'
 import type { ISearchApiClient } from '../state/searchActions'
 import { useLongPress } from '../hooks/useLongPress'
@@ -433,8 +433,8 @@ export function SearchPanel({
   }, [])
 
   const sortedResults = useMemo(
-    () => (state.results ? sortSearchResults(state.results, state.sortOrder) : []),
-    [state.results, state.sortOrder],
+    () => (state.results ? sortSearchResults(state.results, state.sortOrder, state.parsedQuery) : []),
+    [state.results, state.sortOrder, state.parsedQuery],
   )
   const display = useMemo(
     () => ({ collapsed: state.collapsed, showContext: state.showContext }),
@@ -444,14 +444,14 @@ export function SearchPanel({
   /** Copies the result files as a Markdown list of links (Obsidian's "Copy search results"). */
   const handleCopyResults = useCallback(() => {
     const files = state.scope === 'all' && state.vaultResults
-      ? Object.values(state.vaultResults).flatMap((r) => sortSearchResults(r, state.sortOrder))
+      ? Object.values(state.vaultResults).flatMap((r) => sortSearchResults(r, state.sortOrder, state.parsedQuery))
       : sortedResults
     if (files.length === 0) return
     navigator.clipboard.writeText(resultsAsMarkdown(files)).then(
       () => showToast('success', t('search.copied', { count: files.length })),
       () => showToast('error', t('search.copyFailed')),
     )
-  }, [state.scope, state.vaultResults, state.sortOrder, sortedResults, t])
+  }, [state.scope, state.vaultResults, state.sortOrder, state.parsedQuery, sortedResults, t])
 
   return (
     <div className="search-panel">
@@ -666,6 +666,7 @@ export function SearchPanel({
               <SearchResultsMultiVault
                 vaultResults={state.vaultResults}
                 sortOrder={state.sortOrder}
+                parsedQuery={state.parsedQuery}
                 display={display}
                 vaults={vaults}
                 activeResultId={state.activeResultId}
@@ -725,6 +726,7 @@ interface ResultDisplay {
 }
 
 const SORT_OPTIONS: Array<{ value: SearchSortOrder; labelKey: TranslationKey }> = [
+  { value: 'relevance', labelKey: 'search.sort.relevance' },
   { value: 'name-asc', labelKey: 'search.sort.nameAsc' },
   { value: 'name-desc', labelKey: 'search.sort.nameDesc' },
   { value: 'mtime-desc', labelKey: 'search.sort.mtimeDesc' },
@@ -788,6 +790,7 @@ function SearchResultsFileGroups({
 interface SearchResultsMultiVaultProps {
   vaultResults: Record<string, SearchFileResult[]>
   sortOrder: SearchSortOrder
+  parsedQuery: SearchQueryNode | null
   display: ResultDisplay
   vaults: VaultInfo[]
   activeResultId: string | null
@@ -806,6 +809,7 @@ interface SearchResultsMultiVaultProps {
 function SearchResultsMultiVault({
   vaultResults,
   sortOrder,
+  parsedQuery,
   display,
   vaults,
   activeResultId,
@@ -820,7 +824,7 @@ function SearchResultsMultiVault({
   const sortedVaultEntries = Object.entries(vaultResults)
     .map(([vaultId, results]) => {
       const vault = vaults.find(v => v.id === vaultId)
-      return { vaultId, vaultName: vault?.name ?? vaultId, results: sortSearchResults(results, sortOrder) }
+      return { vaultId, vaultName: vault?.name ?? vaultId, results: sortSearchResults(results, sortOrder, parsedQuery) }
     })
     .sort((a, b) => a.vaultName.localeCompare(b.vaultName))
 
