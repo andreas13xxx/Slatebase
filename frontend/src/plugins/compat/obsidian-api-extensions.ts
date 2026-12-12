@@ -1291,6 +1291,13 @@ function createAbstractInputSuggestClass(PopoverSuggest: PopoverSuggestBase) {
 
     getSuggestions(_query: string): unknown[] | Promise<unknown[]> { return []; }
 
+    /**
+     * Hook called with the results right after the dropdown is rendered. Obsidian's own method of
+     * this name is internal, but plugins (Iconic) wrap `prototype.showSuggestions` to decorate the
+     * rendered rows, so it has to exist as a real method. The rendering itself happens before.
+     */
+    showSuggestions(_items: unknown[]): void {}
+
     open(): void {
       if (this._items.length > 0) this._popover.render(this._items, this, this.textInputEl);
     }
@@ -1329,6 +1336,11 @@ function createAbstractInputSuggestClass(PopoverSuggest: PopoverSuggestBase) {
       }
       this._popover.render(this._items, this, this.textInputEl);
       this._popover.setSelectedIndex(0);
+      try {
+        this.showSuggestions(this._items);
+      } catch (err) {
+        console.error('[AbstractInputSuggest] Error in showSuggestions:', err);
+      }
     }
 
     private _handleKeydown(evt: KeyboardEvent): void {

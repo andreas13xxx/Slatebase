@@ -113,4 +113,39 @@ describe('VaultAdapterShim hidden paths', () => {
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
   })
+
+  describe('copy', () => {
+    function createCopyAdapter(overrides: Record<string, unknown> = {}) {
+      const saveFile = vi.fn().mockResolvedValue({})
+      const apiClient = { saveFile, ...overrides } as unknown as IApiClient
+      const adapter = VaultAdapterShim.wrapWithProxy(
+        new VaultAdapterShim('v1', apiClient, () => ({ name: '', path: '', type: 'directory', children: [] })),
+      )
+      return { adapter, saveFile }
+    }
+
+    it('copies a file to a free destination', async () => {
+      const { adapter, saveFile } = createCopyAdapter()
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new TextEncoder().encode('hi').buffer }))
+      await adapter.write('a.md', 'hi')
+      await adapter.copy('a.md', 'b.md')
+      expect(saveFile).toHaveBeenLastCalledWith('v1', 'b.md', 'aGk=', undefined, { encoding: 'base64' })
+      expect(await adapter.exists('b.md')).toBe(true)
+      vi.unstubAllGlobals()
+    })
+
+    it('refuses to overwrite an existing destination', async () => {
+      const { adapter } = createCopyAdapter()
+      await adapter.write('a.md', 'x')
+      await adapter.write('b.md', 'y')
+      await expect(adapter.copy('a.md', 'b.md')).rejects.toThrow(/Destination file already exists/)
+    })
+
+    it('fails visibly when the source cannot be read', async () => {
+      const { adapter } = createCopyAdapter()
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found' }))
+      await expect(adapter.copy('missing.md', 'c.md')).rejects.toThrow(/adapter\.copy failed/)
+      vi.unstubAllGlobals()
+    })
+  })
 })

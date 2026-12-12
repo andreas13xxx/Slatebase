@@ -18,6 +18,7 @@
  * @module install-globals
  */
 
+import { installElectronWindowStub } from './electron-window-stub'
 import i18next from 'i18next'
 import { installDelegatedEvents } from './delegated-events'
 import { getCsrfToken } from '../../state/authContext'
@@ -843,6 +844,8 @@ export function installObsidianGlobals(): void {
   if (!(window as unknown as { activeWindow?: unknown }).activeWindow) {
     (window as unknown as { activeWindow: Window }).activeWindow = window
   }
+  // Plugins read `activeWindow.electron.remote` (Iconic's title-bar icons); see electron-window-stub.ts.
+  installElectronWindowStub()
   if (!(window as unknown as { activeDocument?: unknown }).activeDocument) {
     (window as unknown as { activeDocument: Document }).activeDocument = document
   }
@@ -1245,6 +1248,12 @@ export function installObsidianGlobals(): void {
       }
       getSuggestions(_context: unknown): T[] { return [] }
       onTrigger(_cursor: unknown, _editor: unknown, _file: unknown): unknown { return null }
+      /**
+       * Hook called with the results right after the popover is rendered. Obsidian's own method of
+       * this name is internal, but plugins (Iconic) wrap `prototype.showSuggestions` to decorate
+       * the rendered rows, so it has to exist as a real method. Rendering happens before the call.
+       */
+      showSuggestions(_items: unknown[]): void {}
       /** Cosmetic no-op, like SuggestModal.setInstructions() — no popover renders here to attach instructions to. */
       setInstructions(_instructions: unknown[]): void {}
     } as unknown as Record<string, unknown>

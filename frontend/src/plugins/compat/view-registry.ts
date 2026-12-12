@@ -1284,6 +1284,24 @@ export class WorkspaceRibbon {
    */
   items: Array<{ id: string; hidden: boolean }> = [];
 
+  /** Which side's toolbar this handle stands for; set where the handle is created. */
+  side: string = '';
+
+  /**
+   * Obsidian's `ribbonItemsEl`: the element that holds the ribbon buttons. Iconic listens on it and
+   * observes it for new buttons. It resolves to the mounted toolbar of this side. When no toolbar
+   * is docked there (or not mounted yet) it is a detached element and a warning says so.
+   */
+  get ribbonItemsEl(): HTMLElement {
+    const mounted = document.querySelector<HTMLElement>(`.app-toolbar--${this.side}`);
+    if (mounted) return mounted;
+    warnOnce(
+      `ribbon-items-el:${this.side}`,
+      `workspace.${this.side}Ribbon.ribbonItemsEl: no toolbar is mounted on this side, so the plugin gets an empty detached element and sees no ribbon buttons.`,
+    );
+    return document.createElement('div');
+  }
+
   /** Re-render hook plugins call after mutating `items`; the toolbar needs no refresh. */
   onChange(_changed?: boolean): void {}
 

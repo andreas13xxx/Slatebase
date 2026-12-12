@@ -93,6 +93,20 @@ describe('WorkspaceShim', () => {
       expect(() => workspace.rightRibbon.toggle()).not.toThrow();
     });
 
+    it('ribbonItemsEl is the mounted toolbar of that side, else a detached element', () => {
+      const bar = document.createElement('div');
+      bar.className = 'app-toolbar app-toolbar--left';
+      document.body.appendChild(bar);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(workspace.leftRibbon.ribbonItemsEl).toBe(bar);
+      const detached = workspace.rightRibbon.ribbonItemsEl;
+      expect(detached).toBeInstanceOf(HTMLElement);
+      expect(detached.isConnected).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('rightRibbon.ribbonItemsEl'));
+      warn.mockRestore();
+      bar.remove();
+    });
+
     it('is a real instance of WorkspaceRibbon, not a plain object literal', () => {
       expect(workspace.leftRibbon).toBeInstanceOf(WorkspaceRibbon);
       expect(workspace.rightRibbon).toBeInstanceOf(WorkspaceRibbon);
@@ -464,6 +478,16 @@ describe('WorkspaceShim', () => {
       const leaf = callback.mock.calls[0]![0];
       expect(leaf).not.toBeNull();
       expect(leaf.view.getViewType()).toBe('empty');
+    });
+
+    it('gives the empty view onClose/onunload so setViewState can close it', async () => {
+      workspace.setActiveFile(createMockTFile('notes/hello.md'));
+      const callback = vi.fn();
+      workspace.on('active-leaf-change', callback);
+      workspace.setActiveFile(null);
+      const view = callback.mock.calls[0]![0].view;
+      await expect(view.onClose()).resolves.toBeUndefined();
+      expect(() => view.onunload()).not.toThrow();
     });
 
     it('should emit active-leaf-change with null when no leaf has ever been created', () => {

@@ -50,6 +50,8 @@ export interface EditorSuggestInstance {
   onTrigger(cursor: EditorPosition, editor: IEditor, file: TFile | null): EditorSuggestTriggerInfo | null
   getSuggestions(context: EditorSuggestContext): unknown[] | Promise<unknown[]>
   renderSuggestion(value: unknown, el: HTMLElement): void
+  /** Hook called after the popover rendered the items (plugins wrap it to decorate rows). */
+  showSuggestions?(items: unknown[]): void
   selectSuggestion(value: unknown, evt: MouseEvent | KeyboardEvent): void
   close(): void
   open(): void
@@ -358,6 +360,7 @@ export class EditorSuggestManager {
       // Render and show
       this.popover.render(this.items, suggest, view, context.start)
       this.popover.setSelectedIndex(0)
+      suggest.showSuggestions?.(this.items)
     } catch (err) {
       console.error('[EditorSuggestManager] Error in getSuggestions:', err)
       if (gen === this.generation) {
