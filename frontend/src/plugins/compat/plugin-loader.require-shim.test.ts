@@ -155,4 +155,11 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     const wrapped = renderWrappedBundle('')
     expect(wrapped).toContain("execPath: '/usr/bin/node'")
   })
+
+  it('gives the os shim empty constants maps so os.constants.errno does not throw', () => {
+    const req = loadRequireShim({})
+    const os = req('node:os') as { constants: { errno: object; signals: object } }
+    expect(os.constants.errno).toEqual({})
+    expect(os.constants.signals).toEqual({})
+  })
 })
