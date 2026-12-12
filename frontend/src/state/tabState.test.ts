@@ -379,11 +379,36 @@ describe('tabReducer', () => {
 
       // a reload of a note that is already open keeps the reading view
       const reloaded = tabReducer(
-        { tabs: [createTab('v1', 'a.md', 'a.md', { loading: true, content: 'old' })], activeTabId: 'v1::a.md' },
+        { tabs: [createTab('v1', 'a.md', 'a.md', { loading: true, content: 'old', mode: 'reading' })], activeTabId: 'v1::a.md' },
         { type: 'TAB_CONTENT_LOADED', payload: { tabId: 'v1::a.md', content: 'new', isBinary: false } },
       )
       expect(reloaded.tabs[0]!.mode).toBe('reading')
       resetAppConfig()
+    })
+
+    it.each(['live-preview', 'source'] as const)(
+      'keeps the %s mode when an open note is reloaded after an external change',
+      (mode) => {
+        const reload = (content: string) => (s: TabState) =>
+          tabReducer(s, { type: 'TAB_CONTENT_LOADED', payload: { tabId: 'v1::a.md', content, isBinary: false } })
+        const start: TabState = {
+          tabs: [createTab('v1', 'a.md', 'a.md', { loading: false, content: 'old', mode, lastEditMode: mode })],
+          activeTabId: 'v1::a.md',
+        }
+        // App.tsx reloads in two steps: first with empty content, then with the fetched content
+        const done = reload('new')(reload('')(start))
+        expect(done.tabs[0]!.mode).toBe(mode)
+        expect(done.tabs[0]!.lastEditMode).toBe(mode)
+        expect(done.tabs[0]!.content).toBe('new')
+      },
+    )
+
+    it('forces the reading view when a reloaded tab turns into a binary file', () => {
+      const { tabs } = tabReducer(
+        { tabs: [createTab('v1', 'a.md', 'a.md', { loading: false, content: 'old', mode: 'source' })], activeTabId: 'v1::a.md' },
+        { type: 'TAB_CONTENT_LOADED', payload: { tabId: 'v1::a.md', content: '', isBinary: true } },
+      )
+      expect(tabs[0]!.mode).toBe('reading')
     })
 
     it('opens a note in source mode when app.json says livePreview false', async () => {

@@ -266,16 +266,21 @@ export function tabReducer(state: TabState, action: TabAction): TabState {
         ...state,
         tabs: state.tabs.map((tab) => {
           if (tab.id !== tabId) return tab
+          const firstLoad = tab.loading && tab.content === ''
+          // Initial mode: a note opened for the first time follows the vault's `defaultViewMode`
+          // (`preview` → reading view; anything else, an absent key included, → the editor in the
+          // vault's default editing mode, `livePreview`). Every other kind of tab (graph, plugin
+          // views, non-Markdown files) opens in the reading view. A reload of an already open tab
+          // (e.g. after an external change via MCP) keeps the mode the user chose; only a file
+          // that turned binary is forced to the reading view.
+          const initialMode = isNoteTab(tab.filePath, isBinary) && getAppConfigFileValue('defaultViewMode') !== 'preview' ? defaultEditMode() : 'reading'
+          const mode = firstLoad ? initialMode : isBinary ? 'reading' : tab.mode
           return {
             ...tab,
             content,
             isBinary,
-            // Initial mode: a note opened for the first time follows the vault's `defaultViewMode`
-            // (`preview` → reading view; anything else, an absent key included, → the editor in the
-            // vault's default editing mode, `livePreview`), but only when it is the note's first load. A reload, and every other
-            // kind of tab (graph, plugin views, non-Markdown files), keeps the reading view.
-            mode: tab.loading && tab.content === '' && isNoteTab(tab.filePath, isBinary) && getAppConfigFileValue('defaultViewMode') !== 'preview' ? defaultEditMode() : 'reading',
-            lastEditMode: tab.loading && tab.content === '' ? defaultEditMode() : tab.lastEditMode,
+            mode,
+            lastEditMode: firstLoad ? defaultEditMode() : tab.lastEditMode,
             loading: false,
             error: null,
           }
