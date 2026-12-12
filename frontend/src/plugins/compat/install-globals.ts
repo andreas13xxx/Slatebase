@@ -18,6 +18,7 @@
  * @module install-globals
  */
 
+import i18next from 'i18next'
 import { installDelegatedEvents } from './delegated-events'
 import { getCsrfToken } from '../../state/authContext'
 import { addRibbonIcon as registerRibbonIcon } from './ribbon-icon-registry'
@@ -2543,6 +2544,17 @@ export function installObsidianGlobals(): void {
 
   // Also expose on the obsidian module shim
   window.obsidian.moment = moment
+
+  // Obsidian exposes its i18next as `window.i18next`; plugins such as Latex Suite
+  // call `window.i18next.createInstance()` at bundle top level. The default
+  // instance carries the app locale as `language` (no resources of its own).
+  const i18nGlobal = window as unknown as { i18next?: typeof i18next }
+  if (!i18nGlobal.i18next) {
+    i18nGlobal.i18next = i18next
+    if (!i18next.isInitialized) {
+      void i18next.init({ lng: desiredLocale, initAsync: false, resources: {} })
+    }
+  }
 
   // Common Obsidian API stubs that plugins may reference
   if (!window.obsidian.Notice) {

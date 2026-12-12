@@ -143,6 +143,7 @@ Threshold rules live in `quality.md`.
 | @lezer/lr | Lezer LR parser runtime |
 | @react-symbols/icons | File type icons (file explorer) |
 | moment | Date/time formatting (Calendar plugin compat) |
+| i18next | Exposed as `window.i18next` for plugin bundles (Latex Suite calls `createInstance()` at top level); the app's own i18n does not use it (MIT, pinned) |
 | buffer | Node `Buffer` polyfill for plugin bundles (obsidian-git/isomorphic-git reference it at module top level) |
 | dompurify | Sanitizes raw HTML blocks before they are rendered as real DOM (reading view) |
 | zod | Schema validation (canvas parser, frontend-side; v4, exact pin — same major as backend and `shared-contracts`) |
