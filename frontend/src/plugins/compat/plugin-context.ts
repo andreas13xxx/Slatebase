@@ -103,6 +103,7 @@ import {
 } from './status-bar-registry'
 import type { RibbonIconEntry } from './ribbon-icon-registry'
 import { applyDailyNotesOptions } from './daily-notes-options'
+import { clearCanvasIndex, removeCanvasIndex, renameCanvasIndex, updateCanvasIndex } from './canvas-link-index'
 // Static: ToastNotification imports only React, icons and CSS, so there is no
 // cycle to break here, and the module is already statically bundled via App.tsx.
 // Importing it dynamically only delayed every Notice() by a microtask.
@@ -633,8 +634,10 @@ export function PluginProvider({
     // Wire VaultShim to populate MetadataCache when files are read.
     // Dataview's worker relies on metadataCache.getFileCache() returning frontmatter/tags
     // which are parsed from the file content on demand.
+    clearCanvasIndex()
     newVaultShim.onFileRead = (path: string, content: string) => {
       newMetadataCacheShim.populateFromContent(path, content)
+      updateCanvasIndex(path, content)
     }
     // Same reasoning, the write side: a plugin that calls vault.modify()/create()
     // (append()/process()/fileManager.processFrontMatter() all funnel through
@@ -642,13 +645,19 @@ export function PluginProvider({
     // what it just wrote, not a stale or empty cache entry.
     newVaultShim.onFileWrite = (file, content: string) => {
       newMetadataCacheShim.refreshFileCache(file, content)
+      updateCanvasIndex(file.path, content)
     }
+    newVaultShim.on('delete', (...args: unknown[]) => {
+      const [file] = args as [{ path: string }]
+      removeCanvasIndex(file.path)
+    })
     // Notify any open plugin view whose file was renamed — see
     // ViewRegistry.notifyFileRenamed()'s doc comment for why this can't just
     // compare object identity. Independent of the vault's own 'rename' event,
     // which plugins listening via `vault.on('rename', ...)` already receive.
     newVaultShim.on('rename', (...args: unknown[]) => {
       const [file, oldPath] = args as [{ path: string }, string]
+      renameCanvasIndex(oldPath, file.path)
       newViewRegistry.notifyFileRenamed(file, oldPath)
     })
     // Includes fileManager/commands/hotkeyManager, not just vault/workspace/metadataCache:
