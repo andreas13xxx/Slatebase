@@ -120,12 +120,12 @@
 }
 
 /* --- Embed Images --- */
+/* Like Obsidian, an image embed is part of the line, not a block of its own. */
 .cm-lp-embed-img {
   max-width: 100%;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  display: block;
-  margin: 4px 0;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0;
 }
 
 /* --- Embed PDFs --- */

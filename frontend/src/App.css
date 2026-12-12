@@ -4385,9 +4385,16 @@
   margin: 12px 0;
 }
 
+/* Like Obsidian, an image embed is part of the line, not a block of its own. */
 .view-mode-embed--image {
-  padding: 8px;
-  text-align: center;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  vertical-align: middle;
 }
 
 .view-mode-embed--image img {
