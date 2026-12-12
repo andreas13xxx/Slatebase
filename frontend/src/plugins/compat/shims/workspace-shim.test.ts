@@ -1038,6 +1038,18 @@ describe('WorkspaceShim', () => {
         expect(second).toBe(first);
       });
 
+      it('answers onOpen/onClose without reporting an API gap', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const view = workspace.getLeavesOfType('file-explorer')[0]?.view as unknown as {
+          onOpen: () => Promise<void>;
+          onClose: () => Promise<void>;
+        };
+        await expect(view.onOpen()).resolves.toBeUndefined();
+        await expect(view.onClose()).resolves.toBeUndefined();
+        expect(warn.mock.calls.some((c) => String(c[0]).includes('non-emulated file-explorer'))).toBe(false);
+        warn.mockRestore();
+      });
+
       it('exposes fileItems backed by the live file-explorer DOM registry', () => {
         const el = document.createElement('button');
         registerFileExplorerRow('notes/hello.md', 'hello.md', 'file', el);
