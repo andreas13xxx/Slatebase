@@ -95,7 +95,7 @@ import type { ActivityEventInput } from './activity/types.js'
 import { createActivityRoutes } from './api/activityRoutes.js'
 import { createTrashRoutes } from './api/trashRoutes.js'
 import { CleanupJob } from './cleanup/index.js'
-import { ErrorReportStore } from './error-report/index.js'
+import { ErrorReportStore, createBackendTap } from './error-report/index.js'
 import { createErrorReportRoutes } from './api/errorReportRoutes.js'
 import { PreferencesStore } from './preferences/index.js'
 import { createPreferencesRoutes } from './api/preferencesRoutes.js'
@@ -196,6 +196,7 @@ const featureToggleStore = new FeatureToggleStore(serverConfig.dataDir, logger)
 const persistedFeatureState = await featureToggleStore.load()
 
 const featureToggleService = new FeatureToggleService(featureRegistry, config.getFeaturesConfig(), persistedFeatureState)
+logger.setIssueSink(createBackendTap(errorReportStore, () => featureToggleService.isEnabled('error-reporting')))
 featureToggleService.setPersistCallback(async (toggles) => {
   await featureToggleStore.save(toggles)
 })
