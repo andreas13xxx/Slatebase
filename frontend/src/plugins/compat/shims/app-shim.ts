@@ -15,7 +15,7 @@ import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-ga
 import type { Command, ICommandRegistry } from '../command-registry';
 import { scopeForPlugin } from '../plugin-execution-context';
 import { debugOnce, warnNoOp, warnOnce } from '../log';
-import { createGraphInternalPluginStub, createSwitcherInternalPluginStub } from '../internal-plugin-stubs';
+import { createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from '../internal-plugin-stubs';
 import { Keymap, Scope, SecretStorage, getVaultSecretStorage } from '../obsidian-api-extensions';
 import type { KeychainApiClient } from '../obsidian-api-extensions';
 import { createEmbedRegistryShim } from '../embed-registry';
@@ -539,6 +539,7 @@ export class AppShim implements IAppShim {
           // constructs its own internalPlugins instead of sharing window.app's.
           'graph': createGraphInternalPluginStub(),
           'switcher': createSwitcherInternalPluginStub(),
+          'bookmarks': createBookmarksInternalPluginStub(),
           'canvas': {
             enabled: false,
             _loaded: true,
@@ -561,7 +562,7 @@ export class AppShim implements IAppShim {
         },
         getPluginById: (id: string) => {
           const p = this.internalPlugins.plugins[id] as { enabled: boolean; instance: unknown } | undefined;
-          return p ?? { enabled: false, instance: { options: {} } };
+          return ensureInstanceEvents(id, p ?? { enabled: false, instance: { options: {} } });
         },
         getEnabledPluginById: (id: string) => {
           const p = this.internalPlugins.plugins[id] as { enabled: boolean; instance: unknown } | undefined;

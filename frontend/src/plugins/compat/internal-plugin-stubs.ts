@@ -8,6 +8,7 @@
  * One definition, shared by `install-globals.ts` and `shims/app-shim.ts`.
  */
 import { warnNoOp } from './log'
+import { createEventSurface } from './event-system'
 
 /**
  * Engine class of Obsidian's graph view. Hover Editor patches
@@ -61,4 +62,54 @@ export function createSwitcherInternalPluginStub(): Record<string, unknown> {
     enabled: false,
     instance: { QuickSwitcherModal: QuickSwitcherModalStub, options: {} },
   }
+}
+
+/**
+ * `internalPlugins.plugins.bookmarks`: Obsidian's Bookmarks core plugin. Metadata Menu calls
+ * `getPluginById('bookmarks').instance.on('changed', …)` in onload(). Slatebase keeps bookmarks
+ * in its own store and does not expose them through this API, so the instance is empty and
+ * its events never fire.
+ */
+export function createBookmarksInternalPluginStub(): Record<string, unknown> {
+  return ensureInstanceEvents('bookmarks', {
+    enabled: false,
+    instance: {
+      options: {},
+      items: [] as unknown[],
+      getItemsByType: (_type: string): unknown[] => {
+        warnNoOp('bookmarks', 'getItemsByType', 'Slatebase does not expose its bookmarks to plugins; the list is empty.')
+        return []
+      },
+    },
+  })
+}
+
+const INSTANCE_EVENT_METHODS = ['on', 'off', 'offref', 'trigger'] as const
+
+/**
+ * Obsidian's core plugin instances are `Events` objects, and plugins subscribe to them
+ * (`getPluginById(id).instance.on('changed', …)`). Adds a working event surface to an instance
+ * that lacks one, as non-enumerable properties. The events never fire on their own (Slatebase
+ * has no matching source), so the first subscription per plugin id logs a warning.
+ */
+export function ensureInstanceEvents<T extends { instance?: unknown }>(id: string, plugin: T): T {
+  const instance = plugin.instance
+  if (instance === null || typeof instance !== 'object') return plugin
+  const target = instance as Record<string, unknown>
+  if (typeof target['on'] === 'function') return plugin
+  const surface = createEventSurface()
+  for (const name of INSTANCE_EVENT_METHODS) {
+    Object.defineProperty(target, name, {
+      configurable: true,
+      writable: true,
+      enumerable: false,
+      value: name === 'on'
+        ? (...args: Parameters<typeof surface.on>) => {
+            warnNoOp('internalPlugins.' + id, 'instance.on', 'Slatebase never emits events for this core plugin; the listener will not be called.')
+            return surface.on(...args)
+          }
+        : surface[name],
+    })
+  }
+  return plugin
 }

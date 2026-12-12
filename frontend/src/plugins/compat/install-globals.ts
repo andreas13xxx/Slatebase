@@ -129,7 +129,7 @@ import { changeObsidianTheme, createAppDomShim, createCustomCssShim, getAppPlugi
 import { getActiveWorkspaceShim } from './active-workspace-shim'
 import { installApiGapInspector } from './api-gap-registry'
 import { debugOnce, warnNoOp, warnOnce } from './log'
-import { createGraphInternalPluginStub, createSwitcherInternalPluginStub } from './internal-plugin-stubs'
+import { createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from './internal-plugin-stubs'
 import { createEventSurface, isOwnedEventRef, offrefAtOwner } from './event-system'
 import type { EventRef } from './types'
 import { createEmbedRegistryShim } from './embed-registry'
@@ -1283,6 +1283,8 @@ export function installObsidianGlobals(): void {
           // See internal-plugin-stubs.ts.
           'graph': createGraphInternalPluginStub(),
           'switcher': createSwitcherInternalPluginStub(),
+          // Metadata Menu subscribes to `bookmarks.instance.on('changed')` in onload().
+          'bookmarks': createBookmarksInternalPluginStub(),
           // Obsidian's built-in Canvas core plugin — Slatebase's own native
           // `.canvas` view (components/canvas/CanvasView.tsx) isn't wired to
           // this plugin-facing internal API, so as far as a plugin is
@@ -1321,7 +1323,7 @@ export function installObsidianGlobals(): void {
         },
         getPluginById: (id: string) => {
           const plugins = ((window as unknown as { app: { internalPlugins: { plugins: Record<string, unknown> } } }).app.internalPlugins.plugins)
-          return plugins[id] ?? { enabled: false, instance: { options: {} } }
+          return ensureInstanceEvents(id, plugins[id] ?? { enabled: false, instance: { options: {} } })
         },
         // Real Obsidian returns the plugin's instance directly when enabled,
         // or null otherwise — unlike getPluginById, which always returns the
