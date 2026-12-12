@@ -199,4 +199,25 @@ describe('LinksView', () => {
     // Does not also navigate/open the file.
     expect(mockOnUnlinkedMentionClick).not.toHaveBeenCalled()
   })
+
+  describe('filter', () => {
+    const cafe: LinkEntry = { target: 'notes/Café Plan.md', displayName: 'Café Plan', resolved: true, path: 'notes/Café Plan.md' }
+
+    it('filters all sections accent- and case-insensitively', () => {
+      renderLinksView({ forwardLinks: [cafe, resolvedLink], backlinks: [cafe, resolvedLink] })
+
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Links filtern …' }), { target: { value: 'CAFE' } })
+
+      expect(screen.getAllByText('Café Plan')).toHaveLength(2)
+      expect(screen.queryByText('hello')).not.toBeInTheDocument()
+    })
+
+    it('shows a no-match hint instead of the empty text', () => {
+      renderLinksView({ backlinks: [resolvedLink] })
+
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } })
+
+      expect(screen.getAllByText('Keine passenden Links.').length).toBeGreaterThan(0)
+    })
+  })
 })
