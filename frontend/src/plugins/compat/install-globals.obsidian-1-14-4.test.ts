@@ -36,6 +36,20 @@ describe('obsidian.d.ts 1.14.4 gaps', () => {
     expect(close).toHaveBeenCalled()
   })
 
+  it('PopoverSuggest scope starts with an Escape handler in scope.keys that plugins can replace', () => {
+    const p = new (g('PopoverSuggest'))({}) as { close(): void; scope: { keys: Array<{ key: string | null; func: () => unknown }> } }
+    const escape = p.scope.keys.find((k) => k.key === 'Escape')
+    expect(escape).toBeDefined()
+    const close = vi.spyOn(p, 'close')
+    escape!.func()
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('PopoverSuggest default Escape handler consumes the key', () => {
+    const p = new (g('PopoverSuggest'))({}) as { scope: { handleKey(e: KeyboardEvent): boolean } }
+    expect(p.scope.handleKey(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true)
+  })
+
   describe('ensureSideLeaf side mapping', () => {
     function setup(existing: unknown[] = []) {
       const ws = new WorkspaceShim()

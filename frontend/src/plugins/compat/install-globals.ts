@@ -1208,6 +1208,9 @@ export function installObsidianGlobals(): void {
         this.app = app
         this.suggestEl = document.createElement('div')
         this.suggestEl.className = 'suggestion-container'
+        // As in Obsidian, the popover's scope starts with an Escape handler that closes it.
+        // Plugins (Various Complements) look it up in `scope.keys` and replace its `func`.
+        this.scope.register([], 'Escape', () => { this.close() })
       }
       open(): void {
         if (!this.suggestEl.parentElement) {
@@ -1722,11 +1725,7 @@ export function installObsidianGlobals(): void {
       __slatebaseLoadData?: () => Promise<unknown>
       __slatebaseSaveData?: (data: unknown) => Promise<void>
       /** Scope — Obsidian's keymap manager for plugin hotkeys */
-      scope = {
-        keys: function(..._args: unknown[]) { return { scope: this } },
-        register: (_modifiers: string[], _key: string | null, _callback: () => boolean | void) => ({ scope: null }),
-        unregister: (_handler: unknown) => {},
-      }
+      scope = new Scope()
       // Obsidian's signature is `constructor(app, manifest)`. The manifest must
       // be in place before the subclass body runs: esbuild lowers class fields
       // into the constructor, so `foo = this.manifest.version` in a plugin's

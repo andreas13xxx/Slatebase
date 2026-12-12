@@ -91,6 +91,45 @@ describe('Scope', () => {
     const scope = new Scope()
     expect(scope.keys).toEqual([])
   })
+
+  it('keeps keys as the real handler list: register, edit and reassign', () => {
+    const scope = new Scope()
+    const handler = scope.register([], 'Escape', () => false)
+    expect(scope.keys).toEqual([handler])
+
+    let called = false
+    scope.keys.find((k) => k.key === 'Escape')!.func = () => { called = true; return false }
+    scope.handleKey(keydown('Escape'))
+    expect(called).toBe(true)
+
+    scope.keys = []
+    expect(scope.handleKey(keydown('Escape'))).toBe(false)
+  })
+
+  it('survives a plugin setting keys to a non-array or adding entries without func', () => {
+    const scope = new Scope()
+    scope.keys = undefined as never
+    expect(scope.handleKey(keydown('Escape'))).toBe(false)
+    scope.keys = [{ modifiers: [], key: 'Escape' } as never]
+    expect(scope.handleKey(keydown('Escape'))).toBe(false)
+  })
+
+  it('runs every handler registered at keypress time even if one unregisters itself', () => {
+    const scope = new Scope()
+    const calls: string[] = []
+    scope.register([], 'a', () => { calls.push('first'); return false })
+    const self = scope.register([], 'a', () => { scope.unregister(self); calls.push('second'); return false })
+    scope.handleKey(keydown('a'))
+    expect(calls).toEqual(['second', 'first'])
+  })
+
+  it('unregister still works after keys was reassigned', () => {
+    const scope = new Scope()
+    const h = scope.register([], 'x', () => {})
+    scope.keys = [h]
+    scope.unregister(h)
+    expect(scope.keys).toEqual([])
+  })
 })
 
 describe('Keymap scope stack / dispatchKeydownToScopeStack', () => {
