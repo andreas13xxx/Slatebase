@@ -62,6 +62,21 @@ Umgesetzt ist der Rest (siehe `product.md`; Specs `bases/`, `bases-plugin-api/`,
 - **Absicht, kein Gap:** Objekt-Literale (`{...}`) — Obsidians Doku kennt nur `file.properties` als Quelle
   (siehe `bases-object-type/`).
 
+## Obsidian 1.16 — zurückgestellte Feature-Lücken
+
+Stand 2026-12-13, gegen den Code geprüft. Alles übrige aus dem 1.16-Inventar ist umgesetzt oder entfällt.
+
+| Lücke | Was fehlt | Aufwand | Nutzen | Wann |
+|-------|-----------|---------|--------|------|
+| Vim, Rest | `.obsidian.vimrc` laden; Einstellung für `nopcre`. Engine (`@replit/codemirror-vim`), Schalter und Plugin-Adapter (`plugins/compat/vim-adapter.ts`) sind da | klein–mittel | gering | auf Nutzerwunsch |
+| Slides, Rest | Übergänge, Sprechernotizen, Fragmente, PDF-Export. Obsidians eigenes Slides-Plugin kann das auch nicht, also kein Gap zu Obsidian | – | gering | nicht geplant |
+| Plugin „Advanced Slides" | Nicht unterstützt, nur Desktop (`docs/PLUGIN-COMPAT.md`) | groß | gering | nicht geplant |
+| Scannen, Zeichnen, Foto einfügen | Fehlt ganz. Der Browser könnte Kamera oder Datei-Upload nutzen | groß | gering–mittel | auf klaren Wunsch |
+| Mobile-Funktionen der App | Einzelne Funktionen der Obsidian-Mobile-App | je Punkt | gering | auf klaren Wunsch |
+
+**Bekannte kleine Fehler:** Summe über eine Regex hat einen Randfall; eine sehr schlechte Regex kann den
+Browser-Tab einfrieren (das Backend nutzt RE2, das Frontend nicht).
+
 ## Bewusst nicht implementiert
 
 | Idee | Grund |
