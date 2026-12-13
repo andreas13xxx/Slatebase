@@ -27,11 +27,15 @@ export interface ParseOptions {
  * marks, no line breaks. Longer than {@link MAX_TEXT} is cut.
  */
 export function cleanText(text: string, max: number = MAX_TEXT): string {
-  return text
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+  // Control characters become spaces; `<` and `>` are dropped, so no HTML comment mark can be formed.
+  const spaced = Array.from(text, (ch) => {
+    const code = ch.charCodeAt(0)
+    return code <= 0x1f || code === 0x7f ? ' ' : ch
+  }).join('')
+  return spaced
     .replace(/\|/g, '/')
-    .replace(/<!--|-->/g, '')
     .replace(/[<>`[\]]/g, '')
+    .replace(/!?-{2,}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max)
