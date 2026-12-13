@@ -26,5 +26,5 @@ Jede Phase endet grün (tsc, Lint, betroffene Tests), dann Commit und Code-Revie
 - [x] 4.3 Tests (Komponente, axe)
 
 ## Phase 5 — Doku
-- [ ] 5.1 `docs/OWNTRACKS.md` (Einrichtung in der App, Felder), `product.md`, `structure.md`, `docs/VAULT-ROUTE-AUTHORIZATION.md`
-- [ ] 5.2 Abschluss: Build, Lint, alle betroffenen Tests, Diff gegen master lesen, PR, CI beobachten
+- [x] 5.1 `docs/OWNTRACKS.md` (Einrichtung in der App, Felder), `product.md`, `structure.md`, `docs/VAULT-ROUTE-AUTHORIZATION.md`
+- [x] 5.2 Abschluss: Build, Lint, alle betroffenen Tests, Diff gegen master lesen, PR, CI beobachten

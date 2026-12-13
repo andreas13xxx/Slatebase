@@ -1,0 +1,43 @@
+# OwnTracks
+
+Slatebase kann Standorte der Handy-App [OwnTracks](https://owntracks.org) annehmen und daraus pro Tag eine Markdown-Datei mit den Orten schreiben. Auf Wunsch kommt derselbe Überblick als Block in die Daily Note des Tages.
+
+Das Feature heißt `owntracks`, ist **standardmäßig an** (hot) und ein eigenes Modul. Es ist unabhängig vom Timeline-Import (Google Maps); beide teilen keinen Code und keine Dateien.
+
+## Einrichtung
+
+1. In Slatebase: Einstellungen → Integrationen → **OwnTracks** (nur der Besitzer des Vaults).
+2. **Token erzeugen.** Es wird nur einmal angezeigt. Ein neues Token macht das alte ungültig.
+3. In der OwnTracks-App: Modus **HTTP**, URL = die Adresse aus dem Abschnitt (`https://<server>/api/v1/owntracks/<vaultId>`), Benutzer = ein Gerätename, Passwort = das Token. Bearer funktioniert auch.
+4. Der Server muss über HTTPS erreichbar sein (sonst läuft das Token offen durchs Netz).
+
+## Einstellungen
+
+| Feld | Bedeutung | Bereich |
+|---|---|---|
+| Zielordner | Ort der Tagesdateien: `<Ordner>/JJJJ/MM/JJJJ-MM-TT.md` | kein Teil mit Punkt am Anfang |
+| Orte in die Daily Note | schreibt einen Block in die Daily Note | Standard: an |
+| Kürzester Aufenthalt | ab wann ein Halt als Ort zählt | 5–120 Minuten |
+| Schlechteste Genauigkeit | Punkte mit schlechterer Genauigkeit werden abgelehnt | 10–1000 m |
+| Zeitzone | bestimmt, zu welchem Tag ein Punkt gehört | IANA-Name, z. B. `Europe/Berlin` |
+
+## Was geschrieben wird
+
+- **Rohpunkte** liegen unter `.slatebase/owntracks/<Datum>.jsonl` (Rechte 0600, höchstens 5000 pro Tag, doppelte Punkte werden verworfen). Sie sind die Wahrheit; Markdown wird daraus abgeleitet. `.slatebase/*` wird von Git-Sync nicht übertragen.
+- **Tagesdatei:** Tabelle der Orte und Wege, eine `leaflet`-Karte und Summen im Frontmatter (`owntracks: true`). Nur der Bereich zwischen `<!--ot:start-->` und `<!--ot:end-->` wird neu geschrieben; Text darum bleibt erhalten. Eine Datei, die nicht von OwnTracks stammt, wird nicht angefasst.
+- **Daily Note:** nur der Block zwischen `<!--owntracks:start-->` und `<!--owntracks:end-->`. Die Daily Note wird **nie angelegt**; fehlt sie, bleibt sie fehlend. Der Pfad folgt `.obsidian/daily-notes.json`.
+- Geschrieben wird gebündelt: 60 Sekunden nach dem ersten neuen Punkt, beim Herunterfahren sofort. Unveränderter Inhalt wird nicht neu geschrieben.
+- Mehrere Geräte am selben Tag: Es zählt das Gerät mit den meisten Punkten. Ein einzelner GPS-Ausreißer trennt keinen Aufenthalt.
+
+## Fehler und Zustand
+
+Im Abschnitt „Zustand" stehen der letzte Punkt, die Punkte heute, die Zahl abgelehnter Punkte und der letzte Fehler mit Grund. Eine Datei, die sich nicht lesen lässt, wird nie überschrieben („Lesefehler ≠ Datei fehlt"); der Grund steht im Zustand.
+
+## Sicherheit
+
+- Das Token wird nur als SHA-256-Hash im verschlüsselten Modul-Secret-Store gehalten (`data/module-secrets/<vaultId>/owntracks/`), nicht im Vault.
+- `POST /api/v1/owntracks/:vaultId` hat keine Sitzung und kein CSRF; das Token ist der Nachweis. Falsche Tokens sperren die IP (20 je 10 Minuten), je Vault höchstens 120 Anfragen pro Minute, Body höchstens 64 KB. Unbekannte Vaults und falsche Tokens bekommen dieselbe 401-Antwort.
+- Antwort an die App ist immer `[]` (HTTP 200); nur ein Speicherfehler gibt 500, damit die App es später erneut sendet.
+- Einstellungen, Token und Zustand sind Owner-only (siehe `VAULT-ROUTE-AUTHORIZATION.md`).
+
+Spec: `.kiro/specs/owntracks/`
