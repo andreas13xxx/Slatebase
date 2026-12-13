@@ -21,9 +21,9 @@ Jede Phase endet grün (tsc, Lint, betroffene Tests), dann Commit und Code-Revie
 - [x] 3.4 Git-Sync-Ausnahme für `.slatebase/owntracks/` prüfen, Routen-Tests
 
 ## Phase 4 — Frontend
-- [ ] 4.1 `IApiClient` + `ApiClient` (5 Methoden), Typen
-- [ ] 4.2 `OwnTracksSection.tsx`, Registry-Eintrag, i18n de/en, CSS mit Tokens
-- [ ] 4.3 Tests (Komponente, axe)
+- [x] 4.1 `IApiClient` + `ApiClient` (5 Methoden), Typen
+- [x] 4.2 `OwnTracksSection.tsx`, Registry-Eintrag, i18n de/en, CSS mit Tokens
+- [x] 4.3 Tests (Komponente, axe)
 
 ## Phase 5 — Doku
 - [ ] 5.1 `docs/OWNTRACKS.md` (Einrichtung in der App, Felder), `product.md`, `structure.md`, `docs/VAULT-ROUTE-AUTHORIZATION.md`
