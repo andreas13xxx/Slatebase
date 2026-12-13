@@ -82,3 +82,32 @@ describe('analyzeDay', () => {
     expect(result.segments[result.segments.length - 1]?.type).toBe('stay')
   })
 })
+
+describe('analyzeDay — review cases', () => {
+  const p = (tst: number, lat: number, lon: number, device = 'ph') => ({ tst, lat, lon, device })
+  const MIN = 10 * 60_000
+
+  it('uses only the device with the most points', () => {
+    const pts = [0, 1, 2, 3, 4].map((i) => p(i * 600, 52.5, 13.4)).concat([p(300, 48.1, 11.5, 'tab')])
+    const r = analyzeDay(pts, MIN)
+    expect(r.places).toBe(1)
+  })
+
+  it('does not split a stay at a single GPS outlier', () => {
+    const pts = [0, 1, 2, 3, 4].map((i) => p(i * 600, 52.5, 13.4))
+    pts[2] = p(1200, 52.5025, 13.4)
+    expect(analyzeDay(pts, MIN).places).toBe(1)
+  })
+
+  it('counts a single long hop between two stays', () => {
+    const a = [0, 1].map((i) => p(i * 600, 52.52, 13.4))
+    const b = [0, 1].map((i) => p(10_000 + i * 600, 48.14, 11.58))
+    const r = analyzeDay([...a, ...b], MIN)
+    expect(r.km).toBeGreaterThan(400)
+  })
+
+  it('writes no leg for a lone stray point', () => {
+    const r = analyzeDay([p(0, 1, 1), p(100, 52.5, 13.4), p(1000, 52.5, 13.4)], MIN)
+    expect(r.segments.filter((s) => s.type === 'leg' && s.distanceM === 0)).toHaveLength(0)
+  })
+})

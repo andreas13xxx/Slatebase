@@ -9,10 +9,10 @@ Jede Phase endet grün (tsc, Lint, betroffene Tests), dann Commit und Code-Revie
 - [ ] 1.4 `render.ts`: Tagesdatei, Marker-Ersatz, Daily-Note-Block, Säuberung von Namen; Tests (Handtext bleibt erhalten)
 
 ## Phase 2 — Speicher und Dienst
-- [ ] 2.1 `token.ts`, `validation.ts`, `config-store.ts`
-- [ ] 2.2 `point-store.ts` (JSONL, Duplikate, Tageslimit)
-- [ ] 2.3 `service.ts`: ingest, Zusammenfassen (60 s), Tagesdatei, Daily Note, Status, flush
-- [ ] 2.4 Dienst-Tests (Lesefehler, fremde Datei, gleiche Inhalte, fehlende Daily Note)
+- [x] 2.1 `token.ts`, `validation.ts`, `config-store.ts`
+- [x] 2.2 `point-store.ts` (JSONL, Duplikate, Tageslimit)
+- [x] 2.3 `service.ts`: ingest, Zusammenfassen (60 s), Tagesdatei, Daily Note, Status, flush
+- [x] 2.4 Dienst-Tests (Lesefehler, fremde Datei, gleiche Inhalte, fehlende Daily Note)
 
 ## Phase 3 — HTTP und Verdrahtung
 - [ ] 3.1 `owntracksRoutes.ts`: Empfang (Basic/Bearer), Verwaltung, Zod, Fehlerformat

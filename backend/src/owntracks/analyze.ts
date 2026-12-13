@@ -55,6 +55,11 @@ function nameOf(points: OwnTracksPoint[]): string | undefined {
 /** Length of a path in meters; a jump faster than {@link MAX_SPEED_MS} counts for nothing. */
 function pathLengthM(path: OwnTracksPoint[]): number {
   let total = 0
+  // A single hop (two stays side by side, no points in between) can be a train or a plane: take it as is.
+  if (path.length === 2) {
+    const [a, b] = path
+    return a && b ? haversineM(a.lat, a.lon, b.lat, b.lon) : 0
+  }
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]
     const b = path[i]
@@ -82,13 +87,35 @@ export interface DayAnalysis {
  * @param minStayMs - Shortest stay that counts.
  */
 export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnalysis {
-  const sorted = [...points].sort((a, b) => a.tst - b.tst)
-  const unique: OwnTracksPoint[] = []
-  for (const point of sorted) {
-    const last = unique[unique.length - 1]
-    if (last && last.tst === point.tst && last.device === point.device) continue
-    unique.push(point)
+  // One track per day: with several devices the one with most points counts, so two phones at
+  // different places do not interleave into a jagged line.
+  const perDevice = new Map<string, OwnTracksPoint[]>()
+  for (const point of points) {
+    const list = perDevice.get(point.device)
+    if (list) list.push(point)
+    else perDevice.set(point.device, [point])
   }
+  let main: OwnTracksPoint[] = []
+  for (const list of perDevice.values()) if (list.length > main.length) main = list
+
+  const sorted = [...main].sort((a, b) => a.tst - b.tst)
+  const deduped: OwnTracksPoint[] = []
+  for (const point of sorted) {
+    const last = deduped[deduped.length - 1]
+    if (last && last.tst === point.tst) continue
+    deduped.push(point)
+  }
+  // A single reading far from both neighbors, while those two are close together, is a GPS outlier.
+  const unique = deduped.filter((point, i) => {
+    const prev = deduped[i - 1]
+    const next = deduped[i + 1]
+    if (!prev || !next) return true
+    return !(
+      haversineM(prev.lat, prev.lon, next.lat, next.lon) <= STAY_RADIUS_M &&
+      haversineM(prev.lat, prev.lon, point.lat, point.lon) > STAY_RADIUS_M &&
+      haversineM(point.lat, point.lon, next.lat, next.lon) > STAY_RADIUS_M
+    )
+  })
 
   // 1. Cut the day into runs of points that stay close together.
   const clusters: Cluster[] = []
@@ -169,7 +196,10 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
     if (!first || !last) continue
     const start = before && 'stay' in before ? before.stay.end : first.tst * 1000
     const end = after && 'stay' in after ? after.stay.start : last.tst * 1000
-    const leg = makeLeg(start, end, pathLengthM(path))
+    const meters = pathLengthM(path)
+    // A stray point between nothing and nothing is noise, not a way.
+    if (!(before && 'stay' in before) && !(after && 'stay' in after) && meters < 100) continue
+    const leg = makeLeg(start, end, meters)
     segments.push(leg)
     km += leg.distanceM / 1000
   }

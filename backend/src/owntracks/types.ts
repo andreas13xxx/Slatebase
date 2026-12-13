@@ -66,6 +66,69 @@ export const DEFAULT_OWNTRACKS_CONFIG: OwnTracksConfig = {
   timezone: 'Europe/Berlin',
 }
 
+/** The settings with what a client needs to know about the token (never the token). */
+export interface OwnTracksConfigView extends OwnTracksConfig {
+  tokenSet: boolean
+}
+
+/** Why a point was not stored, as counted in the status. */
+export type DropReason = RejectReason | 'duplicate' | 'limit'
+
+/** What {@link IOwnTracksService.ingest} did with a request body. */
+export type IngestResult = 'stored' | 'ignored' | DropReason
+
+/** Persistence of the settings. */
+export interface IOwnTracksConfigStore {
+  get(vaultId: string): Promise<OwnTracksConfig>
+  patch(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfig>
+}
+
+/** The raw points of a vault, one file per day. */
+export interface IPointStore {
+  /** Appends a point. `duplicate` when device and time are already there, `limit` when the day is full. */
+  append(vaultId: string, date: string, point: OwnTracksPoint): Promise<'stored' | 'duplicate' | 'limit'>
+  /** All points of a day and the number of lines that could not be read. A day without a file is empty. */
+  read(vaultId: string, date: string): Promise<{ points: OwnTracksPoint[]; unreadable: number }>
+  /** Number of stored points of a day. */
+  count(vaultId: string, date: string): Promise<number>
+}
+
+/** The token hash of a vault, kept encrypted and apart from the vault's own keychain. */
+export interface IOwnTracksSecrets {
+  getTokenHash(vaultId: string): Promise<string | null>
+  setTokenHash(vaultId: string, hash: string): Promise<void>
+  deleteTokenHash(vaultId: string): Promise<void>
+}
+
+/** What the service needs from the vault. Failures other than "does not exist" throw. */
+export interface IOwnTracksVaultAccess {
+  /** Text of a file, or `null` when it does not exist. */
+  readText(vaultId: string, filePath: string): Promise<string | null>
+  /** Writes a file (versions, atomic write). */
+  writeText(vaultId: string, filePath: string, content: string): Promise<void>
+}
+
+/** Side effects the composition root wires in. All optional, all best-effort. */
+export interface OwnTracksHooks {
+  /** A markdown file was written (link index). */
+  fileWritten?: (vaultId: string, filePath: string, content: string) => void
+  /** Files of the vault changed without a user (`vault:change`). */
+  changed?: (vaultId: string, filePaths: string[]) => void
+}
+
+export interface IOwnTracksService {
+  getConfig(vaultId: string): Promise<OwnTracksConfigView>
+  setConfig(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView>
+  /** Makes a new token (the old one stops working) and returns it. This is the only time it is readable. */
+  createToken(vaultId: string): Promise<string>
+  removeToken(vaultId: string): Promise<void>
+  /** True when the token is the vault's current one. */
+  verifyToken(vaultId: string, token: string): Promise<boolean>
+  /** Reads one request body, stores the point, plans the file write. Never throws for bad input. */
+  ingest(vaultId: string, body: unknown, device: string | undefined): Promise<IngestResult>
+  getStatus(vaultId: string): Promise<OwnTracksStatus>
+}
+
 /** Counters and the last problem of one vault. Memory only. */
 export interface OwnTracksStatus {
   lastPointAt: number | null

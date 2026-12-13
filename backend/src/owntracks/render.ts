@@ -114,7 +114,7 @@ function renderMap(date: string, segments: DaySegment[], zone: string): string[]
     `long: ${first.lon.toFixed(5)}`,
     'height: 350px',
     'defaultZoom: 12',
-    ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${cleanText(s.name ?? 'Ort', 40).replace(/,/g, ' ')}`),
+    ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '', 40) || 'Ort').replace(/,/g, ' ')}`),
     '```',
   ]
 }
@@ -153,7 +153,7 @@ export function isOwnTracksDayFile(text: string): boolean {
 /** Replaces the part between two markers, or appends the block when there are none. */
 function replaceBetween(text: string, start: string, end: string, block: string): RenderSuccess | RenderFailure {
   const from = text.indexOf(start)
-  const to = text.indexOf(end)
+  const to = from === -1 ? text.indexOf(end) : text.indexOf(end, from + start.length)
   if (from === -1 && to === -1) {
     return { ok: true, text: `${text.replace(/\s+$/, '')}\n\n${block}\n` }
   }
