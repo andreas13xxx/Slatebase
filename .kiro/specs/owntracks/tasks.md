@@ -15,10 +15,10 @@ Jede Phase endet grün (tsc, Lint, betroffene Tests), dann Commit und Code-Revie
 - [x] 2.4 Dienst-Tests (Lesefehler, fremde Datei, gleiche Inhalte, fehlende Daily Note)
 
 ## Phase 3 — HTTP und Verdrahtung
-- [ ] 3.1 `owntracksRoutes.ts`: Empfang (Basic/Bearer), Verwaltung, Zod, Fehlerformat
-- [ ] 3.2 `auth/middleware.ts`: `isPublicOwnTracksPath` (+ Tests), Rate-Limit-Tabelle/Ausnahmeliste
-- [ ] 3.3 `index.ts`: Feature `owntracks` (Standard an, heiß), Dienst, Hooks (Link-Index, `vault:change`), Shutdown-Flush
-- [ ] 3.4 Git-Sync-Ausnahme für `.slatebase/owntracks/` prüfen, Routen-Tests
+- [x] 3.1 `owntracksRoutes.ts`: Empfang (Basic/Bearer), Verwaltung, Zod, Fehlerformat
+- [x] 3.2 `auth/middleware.ts`: `isPublicOwnTracksPath` (+ Tests), Rate-Limit-Tabelle/Ausnahmeliste
+- [x] 3.3 `index.ts`: Feature `owntracks` (Standard an, heiß), Dienst, Hooks (Link-Index, `vault:change`), Shutdown-Flush
+- [x] 3.4 Git-Sync-Ausnahme für `.slatebase/owntracks/` prüfen, Routen-Tests
 
 ## Phase 4 — Frontend
 - [ ] 4.1 `IApiClient` + `ApiClient` (5 Methoden), Typen

@@ -6,3 +6,4 @@ export { createOwnTracksSecrets, OWNTRACKS_SECRET_MODULE_ID } from './secrets.js
 export { OwnTracksConfigError } from './errors.js'
 export { updateOwnTracksConfigSchema, vaultIdParamSchema } from './validation.js'
 export * from './types.js'
+export { createOwnTracksVaultAccess, createDailyNotePathResolver } from './vault-access.js'
