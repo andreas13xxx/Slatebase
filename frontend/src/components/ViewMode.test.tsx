@@ -9,6 +9,7 @@ import { initialFeatureState } from '../state/featureState'
 import type { DirectoryTree, AppState } from '../types'
 import type { IApiClient } from '../api'
 import { registerExtension, resetEmbedRegistry } from '../plugins/compat/embed-registry'
+import { onFollowedDeepLink, onFollowedProtocolAction } from '../deep-link/obsidianLinkBridge'
 import { _reset as resetAppConfig, initialize as initializeAppConfig, setActiveVault } from '../state/vaultAppConfigStore'
 
 describe('ViewMode', () => {
@@ -443,6 +444,26 @@ describe('ViewMode', () => {
       expect(link?.getAttribute('target')).toBe('_blank')
       expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
       expect(link?.textContent).toBe('Google')
+    })
+
+    it('keeps an obsidian:// link in the app instead of letting the browser follow it', () => {
+      const deepLink = vi.fn()
+      const action = vi.fn()
+      const offDeep = onFollowedDeepLink(deepLink)
+      const offAction = onFollowedProtocolAction(action)
+      const { container } = render(
+        <ViewMode {...defaultProps} content={"[Open](obsidian://open?vault=V&file=a) [Graph](obsidian://adv-uri?vault=V&commandid=graph%3Aopen)"} />
+      )
+      const links = container.querySelectorAll('a.view-mode-link--obsidian')
+      expect(links).toHaveLength(2)
+      const first = new MouseEvent('click', { bubbles: true, cancelable: true })
+      links[0]?.dispatchEvent(first)
+      expect(first.defaultPrevented).toBe(true)
+      expect(deepLink).toHaveBeenCalledWith({ vault: 'V', path: 'a.md', anchor: null })
+      links[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      expect(action).toHaveBeenCalledWith({ action: 'adv-uri', params: { vault: 'V', commandid: 'graph:open' } })
+      offDeep()
+      offAction()
     })
 
     it('renders internal links that call onInternalLinkClick', () => {

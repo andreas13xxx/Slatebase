@@ -1539,6 +1539,13 @@ export const de = {
     newHeadingMissing: 'Die Überschrift fehlt in der Notiz, es wurde nichts geschrieben',
     newConflict: 'Die Notiz hat sich inzwischen geändert, es wurde nichts geschrieben',
     newFailed: 'Die Notiz konnte nicht geschrieben werden',
+    dailyTitle: 'Tagesnotiz öffnen oder ändern?',
+    dailyMessage: 'Ein Link will die Tagesnotiz öffnen oder ändern.\nVault: {vault}\nAktion: {mode}{heading}\nText ({size}): {content}\n\nNur fortfahren, wenn du dem Absender des Links vertraust.',
+    dailyModeOpen: 'öffnen (wird angelegt, falls sie fehlt)',
+    dailyRun: 'Fortfahren',
+    uniqueTitle: 'Eindeutige Notiz anlegen?',
+    uniqueMessage: 'Ein Link will eine eindeutige Notiz anlegen.\nVault: {vault}\nText ({size}): {content}\n\nNur fortfahren, wenn du dem Absender des Links vertraust.',
+    uniqueRun: 'Anlegen',
   },
   quickSwitcher: {
     dialogLabel: 'Schnellwechsler',

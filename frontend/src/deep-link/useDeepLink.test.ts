@@ -4,6 +4,8 @@ import { useDeepLink, DEEP_LINK_VAULTS_WAIT_MS } from './useDeepLink'
 import { storePendingDeepLink } from './pendingDeepLink'
 import { consumeInvalidDeepLink } from './captureDeepLink'
 import { clearAnchorJumps, peekAnchorJump } from '../state/anchorJumpBridge'
+import { onOpenInSplit } from '../state/openInSplitBridge'
+import { followObsidianUri } from './obsidianLinkBridge'
 import * as Toast from '../components/ToastNotification'
 import type { IApiClient } from '../api'
 
@@ -48,6 +50,30 @@ describe('useDeepLink', () => {
       payload: { tabId: 'v1::Ordner/Notiz.md', content: '# Titel', isBinary: false },
     })
     expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('paneType=split opens the note in a new pane instead of a plain tab', async () => {
+    const splits = vi.fn()
+    const off = onOpenInSplit(splits)
+    storePendingDeepLink({ vault: 'v1', path: 'n.md', anchor: { kind: 'heading', text: 'Titel' }, pane: 'split' })
+    const { tabDispatch } = setup()
+    await waitFor(() => expect(splits).toHaveBeenCalledWith({ vaultId: 'v1', filePath: 'n.md', fileName: 'n.md' }))
+    expect(tabDispatch).not.toHaveBeenCalled()
+    expect(peekAnchorJump('v1::n.md')).toEqual({ kind: 'heading', text: 'Titel' })
+    off()
+  })
+
+  it('paneType=split falls back to a plain tab when no pane handler is there', async () => {
+    storePendingDeepLink({ vault: 'v1', path: 'n.md', anchor: null, pane: 'split' })
+    const { tabDispatch } = setup()
+    await waitFor(() => expect(tabDispatch).toHaveBeenCalledTimes(2))
+  })
+
+  it('opens a link that was clicked inside the app', async () => {
+    const { tabDispatch, fetchFileContent } = setup()
+    act(() => { followObsidianUri('obsidian://open?vault=Privat&file=Ordner%2FNotiz') })
+    await waitFor(() => expect(tabDispatch).toHaveBeenCalledTimes(2))
+    expect(fetchFileContent).toHaveBeenCalledWith('v1', 'Ordner/Notiz.md')
   })
 
   it('parks the anchor for the tab', async () => {

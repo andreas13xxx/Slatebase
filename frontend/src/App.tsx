@@ -144,7 +144,9 @@ import { ConnectPage } from './oauth/ConnectPage'
 import { useDeepLink } from './deep-link/useDeepLink'
 import { captureProtocolActionFromLocation } from './deep-link/protocolAction'
 import { useProtocolAction } from './deep-link/useProtocolAction'
-import { describeNewRequest } from './deep-link/uriNew'
+import { protocolPromptTexts as buildProtocolPromptTexts } from './deep-link/protocolPromptText'
+import { getSearchDispatch } from './state/searchDispatchBridge'
+import { performSearch } from './state/searchActions'
 import { ConfirmModal } from './components/ConfirmModal'
 import { initialize as initializeWorkspace, getState as getWorkspaceState, clear as clearWorkspace } from './state/workspaceStore'
 import { requestReveal } from './state/revealFileBridge'
@@ -671,7 +673,31 @@ function AppContent() {
   // Must stay AFTER the vault-switch effect above (it clears/restores tabs on a vault change; the
   // link's tab has to be opened after that so it wins).
   useDeepLink({ vaults: state.vaults, selectedVaultId: state.selectedVaultId, dispatch, tabDispatch, apiClient })
-  const protocolAction = useProtocolAction({ vaults: state.vaults, selectedVaultId: state.selectedVaultId, apiClient, tabDispatch })
+  // `obsidian://search`: select the vault, fill the panel (plain text, so a regex toggled earlier does not apply) and search.
+  const handleProtocolSearch = (vaultId: string, query: string) => {
+    const searchDispatch = getSearchDispatch()
+    if (!searchDispatch) {
+      showToast('error', translateNow('deepLink.invalid'))
+      return
+    }
+    if (vaultId !== state.selectedVaultId) dispatch({ type: 'VAULT_SELECTED', payload: vaultId })
+    searchDispatch({ type: 'SET_QUERY', payload: query })
+    searchDispatch({ type: 'SET_OPTION', payload: { key: 'caseSensitive', value: false } })
+    searchDispatch({ type: 'SET_OPTION', payload: { key: 'regex', value: false } })
+    window.dispatchEvent(new CustomEvent('slatebase:open-search'))
+    if (query !== '') void performSearch(searchDispatch, apiClient, vaultId, { query, caseSensitive: false, regex: false })
+  }
+  const protocolAction = useProtocolAction({
+    vaults: state.vaults,
+    selectedVaultId: state.selectedVaultId,
+    apiClient,
+    tabDispatch,
+    dispatch,
+    openSearch: handleProtocolSearch,
+    // `obsidian://choose-vault`: the vault list is the closest thing to Obsidian's vault manager.
+    chooseVault: () => handleNavigate('my-vaults'),
+  })
+  const protocolPromptTexts = protocolAction.prompt === null ? null : buildProtocolPromptTexts(protocolAction.prompt, t)
 
   const handleLogout = useCallback(async () => {
     try { await apiClient.logout() } catch { /* ignore */ }
@@ -1284,13 +1310,9 @@ function AppContent() {
     <div className="app app-container">
       <ConfirmModal
         open={protocolAction.prompt !== null}
-        title={t(protocolAction.prompt?.newRequest ? 'deepLink.newTitle' : 'deepLink.protocolTitle')}
-        message={protocolAction.prompt === null ? '' : protocolAction.prompt.newRequest ? describeNewRequest(protocolAction.prompt.newRequest, t) : t('deepLink.protocolMessage', {
-          plugin: protocolAction.prompt.pluginId ?? '',
-          action: protocolAction.prompt.request.action,
-          params: Object.entries(protocolAction.prompt.request.params).map(([k, v]) => `${k} = ${v.length > 200 ? `${v.slice(0, 200)}…` : v}`).join('\n') || '–',
-        })}
-        confirmLabel={t(protocolAction.prompt?.newRequest ? 'deepLink.newRun' : 'deepLink.protocolRun')}
+        title={protocolPromptTexts?.title ?? ''}
+        message={protocolPromptTexts?.message ?? ''}
+        confirmLabel={protocolPromptTexts?.confirmLabel ?? ''}
         variant="primary"
         onConfirm={protocolAction.confirm}
         onCancel={protocolAction.cancel}

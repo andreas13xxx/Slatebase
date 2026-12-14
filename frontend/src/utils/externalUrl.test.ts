@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { isHttpUrl, openExternalUrl } from './externalUrl'
+import * as Toast from '../components/ToastNotification'
 
 describe('externalUrl', () => {
   afterEach(() => {
@@ -32,6 +33,13 @@ describe('externalUrl', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     expect(isHttpUrl(url)).toBe(false)
     expect(openExternalUrl(url)).toBe(false)
+    expect(openSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps an obsidian:// link in the app: window.open is never called', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    vi.spyOn(Toast, 'showToast').mockReturnValue('t')
+    expect(openExternalUrl('obsidian://open?vault=V&file=a.md')).toBe(true)
     expect(openSpy).not.toHaveBeenCalled()
   })
 })

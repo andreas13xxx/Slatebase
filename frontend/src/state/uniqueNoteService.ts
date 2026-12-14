@@ -39,8 +39,10 @@ export function buildUniqueNotePath(directory: string, stamp: string): string {
  * falls back to the vault root. The timestamp resolution is one second, so a
  * (very unlikely) same-second second invocation would collide — the caller
  * surfaces the backend error rather than silently overwriting.
+ *
+ * @param content - Text the note starts with (the `content` of an `obsidian://unique` link).
  */
-export async function createUniqueNote(apiClient: IApiClient, vaultId: string): Promise<string> {
+export async function createUniqueNote(apiClient: IApiClient, vaultId: string, content = ''): Promise<string> {
   let directory = ''
   try {
     const config = await apiClient.getVaultConfig(vaultId)
@@ -51,6 +53,6 @@ export async function createUniqueNote(apiClient: IApiClient, vaultId: string): 
 
   const stamp = formatUniqueNoteStamp(new Date())
   const path = buildUniqueNotePath(directory, stamp)
-  await apiClient.saveFile(vaultId, path, '')
+  await apiClient.saveFile(vaultId, path, content)
   return path
 }

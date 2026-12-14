@@ -41,6 +41,7 @@ import { useAppConfigValue } from '../state/vaultAppConfigStore'
 import { applyPropertiesInDocument } from './viewModeProperties'
 import { HoverPreviewProperties } from './HoverPreviewProperties'
 import type { IApiClient } from '../api'
+import { followObsidianUri, isObsidianUri } from '../deep-link/obsidianLinkBridge'
 
 /**
  * Mapping of callout types to their Lucide icon component and CSS color token.
@@ -2107,6 +2108,22 @@ function renderLink(
   // On a public share, only in-page anchors and external links are links (see renderWikilinkNode).
   if (parsePublicVaultId(vaultId) !== null && !url.startsWith('#')) {
     return createElement('span', { key, className: 'view-mode-link--plain' }, ...children)
+  }
+
+  // `obsidian://` link: the app follows it (open the note, or ask before an action runs); the
+  // browser must not hand it to a desktop Obsidian.
+  if (isObsidianUri(url)) {
+    return createElement('a', {
+      key,
+      href: url,
+      className: 'view-mode-link view-mode-link--obsidian',
+      onClick: (e: { preventDefault: () => void }) => {
+        e.preventDefault()
+        followObsidianUri(url)
+      },
+      // A middle click would hand the link to the browser (and so to a desktop Obsidian).
+      onAuxClick: (e: { preventDefault: () => void }) => e.preventDefault(),
+    }, ...children)
   }
 
   return createElement(MarkdownInternalLink, { key, url, directoryTree, onInternalLinkClick }, ...children)
