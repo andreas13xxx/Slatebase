@@ -317,6 +317,10 @@
   cursor: not-allowed;
 }
 
+.st-input--full {
+  max-width: none;
+}
+
 .st-input--short {
   max-width: 120px;
 }

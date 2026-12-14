@@ -218,14 +218,15 @@ export function OwnTracksSection() {
       </SettingSection>
 
       <SettingSection title={t('owntracks.tokenTitle')} description={t('owntracks.tokenDesc')}>
-        <SettingRow label={t('owntracks.urlLabel')} htmlFor="owntracks-url">
-          <input id="owntracks-url" type="text" className="st-input" readOnly value={receiveUrl(vaultId)} />
-        </SettingRow>
+        <div className="setting-row">
+          <label className="setting-row__label" htmlFor="owntracks-url">{t('owntracks.urlLabel')}</label>
+          <input id="owntracks-url" type="text" className="st-input st-input--full" readOnly value={receiveUrl(vaultId)} onFocus={(e) => e.currentTarget.select()} />
+        </div>
         {tokenError && <p className="st-message st-message--error" role="alert">{tokenError}</p>}
         {token !== null && (
           <div role="status" aria-live="polite">
             <p>{t('owntracks.tokenShown')}</p>
-            <input aria-label={t('owntracks.tokenShown')} type="text" className="st-input" readOnly value={token} onFocus={(e) => e.currentTarget.select()} />
+            <input aria-label={t('owntracks.tokenShown')} type="text" className="st-input st-input--full" readOnly value={token} onFocus={(e) => e.currentTarget.select()} />
             <p className="setting-row__hint">{t('owntracks.tokenOld')}</p>
             <div className="st-actions">
               <Button variant="secondary" onClick={() => void handleCopy()}>{t('owntracks.tokenCopy')}</Button>
