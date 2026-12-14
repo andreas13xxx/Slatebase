@@ -46,6 +46,17 @@ export function isPublicSharePath(method: string, path: string): boolean {
 }
 
 /**
+ * The OwnTracks phone endpoint: `POST /api/v1/owntracks/<12 hex vault id>`. The phone app has no
+ * session; the route checks the vault's token itself (Basic or Bearer), locks out an IP after
+ * repeated failures and limits each vault. Matched strictly, so the bypass cannot be widened.
+ */
+const PUBLIC_OWNTRACKS_PATH = /^\/api\/v1\/owntracks\/[0-9a-f]{12}$/
+
+export function isPublicOwnTracksPath(method: string, path: string): boolean {
+  return method === 'POST' && PUBLIC_OWNTRACKS_PATH.test(path)
+}
+
+/**
  * Unauthenticated account endpoints: the login-page capability probe, passkey login,
  * mailed-link flows (password reset, address confirmation). They carry no session and
  * therefore no CSRF token; each protects itself (single-use tokens, `Origin` check for
@@ -150,6 +161,11 @@ export function createAuthMiddleware(
       return next()
     }
 
+    // Skip auth for the OwnTracks phone endpoint (the vault token is the credential; see isPublicOwnTracksPath)
+    if (isPublicOwnTracksPath(c.req.method, c.req.path)) {
+      return next()
+    }
+
     // Skip auth for the unauthenticated account endpoints (see isPublicAuthPath)
     if (isPublicAuthPath(c.req.method, c.req.path)) {
       return next()
@@ -203,6 +219,11 @@ export function createCsrfMiddleware(
 
     // Skip CSRF for the public share unlock (no session; see isPublicSharePath)
     if (isPublicSharePath(c.req.method, c.req.path)) {
+      return next()
+    }
+
+    // Skip CSRF for the OwnTracks phone endpoint (no session; see isPublicOwnTracksPath)
+    if (isPublicOwnTracksPath(c.req.method, c.req.path)) {
       return next()
     }
 

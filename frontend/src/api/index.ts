@@ -391,6 +391,25 @@ export interface TimelineEntryPatchInfo {
   mode?: TimelineModeId
 }
 
+/** OwnTracks settings of a vault. The token itself never comes back. */
+export interface OwnTracksConfigInfo {
+  folder: string
+  dailyNote: boolean
+  minStayMinutes: number
+  maxAccuracyM: number
+  timezone: string
+  tokenSet: boolean
+}
+
+/** What the OwnTracks feed did lately. Times in epoch ms. */
+export interface OwnTracksStatusInfo {
+  lastPointAt: number | null
+  lastDevice: string | null
+  pointsToday: number
+  rejected: Record<'invalid' | 'future' | 'accuracy' | 'duplicate' | 'limit', number>
+  lastError: string | null
+}
+
 /** Timeline settings of a vault. */
 export interface TimelineConfigInfo {
   targetFolder: string
@@ -1335,6 +1354,18 @@ export interface IApiClient {
   /** Merge a partial change into the current user's settings for one vault. */
   saveVaultSettings(vaultId: string, patch: UserVaultSettingsPatch): Promise<{ settings: UserVaultSettings }>
 
+  // --- OwnTracks methods ---
+  /** OwnTracks settings of a vault (owner). */
+  getOwnTracksConfig(vaultId: string): Promise<OwnTracksConfigInfo>
+  /** Change OwnTracks settings (owner); returns the new settings. */
+  saveOwnTracksConfig(vaultId: string, patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet'>>): Promise<OwnTracksConfigInfo>
+  /** Make a new token; the old one stops working. The token is readable only in this answer. */
+  createOwnTracksToken(vaultId: string): Promise<string>
+  /** Remove the token; receiving stops. */
+  removeOwnTracksToken(vaultId: string): Promise<void>
+  /** Status of the OwnTracks feed. */
+  getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo>
+
   // --- Timeline methods ---
   /** Timeline settings of a vault. */
   getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo>
@@ -1735,6 +1766,29 @@ export class ApiClient implements IApiClient {
   /** Run a Bases query (filter/sort/columns) against a vault's metadata index. */
   async queryBase(vaultId: string, spec: BaseQuerySpecWire): Promise<BaseQueryResultWire> {
     return this.request<BaseQueryResultWire>('POST', `/api/v1/vaults/${vaultId}/bases/query`, spec)
+  }
+
+  // --- OwnTracks methods ---
+
+  async getOwnTracksConfig(vaultId: string): Promise<OwnTracksConfigInfo> {
+    return this.request<OwnTracksConfigInfo>('GET', `/api/v1/vaults/${vaultId}/owntracks/config`)
+  }
+
+  async saveOwnTracksConfig(vaultId: string, patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet'>>): Promise<OwnTracksConfigInfo> {
+    return this.request<OwnTracksConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/owntracks/config`, patch)
+  }
+
+  async createOwnTracksToken(vaultId: string): Promise<string> {
+    const result = await this.request<{ token: string }>('POST', `/api/v1/vaults/${vaultId}/owntracks/token`)
+    return result.token
+  }
+
+  async removeOwnTracksToken(vaultId: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/token`)
+  }
+
+  async getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo> {
+    return this.request<OwnTracksStatusInfo>('GET', `/api/v1/vaults/${vaultId}/owntracks/status`)
   }
 
   // --- Timeline methods ---

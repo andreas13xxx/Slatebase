@@ -125,8 +125,10 @@ import { KeychainService } from './keychain/index.js'
 import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
+import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver } from './owntracks/index.js'
+import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
-import { AppConfigService, DeviationReporter, NoteConfigService } from './obsidian-config/index.js'
+import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT } from './obsidian-config/index.js'
 import { createAppConfigRoutes } from './api/appConfigRoutes.js'
 import { createAppearanceConfigRoutes } from './api/appearanceConfigRoutes.js'
 import { AppearanceConfigService } from './obsidian-config/appearance-config.js'
@@ -188,6 +190,7 @@ featureRegistry.register({ name: 'voice-transcription', description: 'Diktieren 
 featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, editierbare Tabellen über die Vault-Metadaten', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: true, type: 'cold' })
+featureRegistry.register({ name: 'owntracks', description: 'OwnTracks — Standortdaten vom Handy empfangen und als Orte pro Tag in Markdown-Dateien und die Daily Note schreiben', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })
@@ -841,6 +844,8 @@ app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featu
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/timeline/*', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/timeline', createFeatureGuard('timeline', featureToggleService))
+app.use('/api/v1/vaults/:vaultId/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
+app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
@@ -1374,6 +1379,36 @@ const timelineEditor = new TimelineEditor({
 })
 app.route('/api/v1', createTimelineRoutes({ service: timelineService, editor: timelineEditor, logger }))
 
+// OwnTracks: the phone posts locations, the module writes places per day (feature-gated on `owntracks`).
+// Separate from the Timeline module on purpose: own store, own files, own token.
+const ownTracksRoot = (vaultId: string): string | null => vaultRegistry.findById(vaultId)?.storagePath ?? null
+const ownTracksVault = createOwnTracksVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger })
+const ownTracksService = new OwnTracksService({
+  config: new OwnTracksConfigStore(ownTracksRoot, logger),
+  points: new OwnTracksPointStore(ownTracksRoot, logger),
+  secrets: createOwnTracksSecrets(moduleSecretStore),
+  vault: ownTracksVault,
+  dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),
+  hooks: {
+    fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+    changed: (vaultId, filePaths) => {
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        for (const filePath of filePaths) {
+          eventBus.publish({
+            type: 'vault:change',
+            payload: { vaultId, action: 'saved', path: filePath, userId: 'owntracks', username: 'OwnTracks' },
+            target: { kind: 'users', userIds },
+          })
+        }
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish OwnTracks vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+  onError: (vaultId, error) => { logger.error('OwnTracks day write failed', { vaultId, error: String(error) }) },
+})
+app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }))
+
 // Property metadata route registration (auth middleware applies via /api/v1/* pattern)
 const propertyRoutes = createPropertyRoutes({
   linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
@@ -1773,6 +1808,9 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
 
   // Stop periodic cleanup job
   cleanupJob.stop()
+
+  // Write the OwnTracks days that are still waiting for their timer
+  await ownTracksService.flush().catch(() => undefined)
 
   // Write pending error-report summaries
   await errorReportStore.flush().catch(() => undefined)

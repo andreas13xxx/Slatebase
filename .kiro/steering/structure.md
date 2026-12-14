@@ -62,6 +62,7 @@ root (manual DI, server startup, scheduler/cleanup lifecycle).
 | `git-sync/` | Per-vault git sync (toggle `git-sync`): `GitCli` (argument arrays only, never a shell string), sync engine, scheduler, `sync-side-effects.ts` (trash/version/activity/link-index effects after a merge) |
 | `mail-import/`, `calendar/` | IMAP import into Markdown notes and read-only calendar (toggles `mail-import`, `calendar`); OAuth apps are per vault (client id in `data/.../oauth-apps/<vaultId>.json`, secret encrypted) |
 | `timeline/` | Google Maps timeline import → one markdown file per day (toggle `timeline`); pure logic in `shared-contracts/src/timeline/`; geocoders via `guarded-fetch` |
+| `owntracks/` | OwnTracks phone feed -> one markdown file per day plus a daily-note block (toggle `owntracks`; docs `docs/OWNTRACKS.md`): `parse.ts` (message -> point), `analyze.ts` (stays/legs), `render.ts` (marker regions), `point-store.ts` (JSONL per day), `config-store.ts`, `service.ts` (debounced day writes, status), `token.ts`/`secrets.ts` (hash only), `vault-access.ts`. Routes in `api/owntracksRoutes.ts`; public path `isPublicOwnTracksPath` in `auth/middleware.ts`. No code shared with `timeline/` |
 | `error-report/` | Error reports from browsers and the server's own log (toggle `error-reporting`; spec `.kiro/specs/error-reporting/`): `ErrorReportStore` (daily JSONL + summary under `data/error-reports/`, size cap, retention via `CleanupJob`), second scrubbing layer, `backend-tap.ts` (mirrors logger `error` lines through `AppLogger.setIssueSink`). Intake `POST /error-reports` and admin read/resolve routes in `api/errorReportRoutes.ts`; admin-only MCP tools in `mcp/error-report-tools.ts` |
 | `account/` | Passkeys (WebAuthn; `Origin` header is the gate, never Host) and mail recovery/verification (toggles `passkeys`, `mail-recovery`); spec `.kiro/specs/passkeys/` |
 | `public-share/` | Public share links (toggle `public-shares`): token shown once, only hash stored; embeds resolved server-side; assets pass `assertRealPathInsideVault` |
@@ -251,6 +252,7 @@ data/vaults/<vaultId>/
 │   ├── property-types.json   — Per-vault property type OPTIONS only (allowedValues, dateFormat; no Obsidian equivalent). The types live in `.obsidian/types.json`
 │   ├── link-index.json       — Persistent link index (v2: forwardLinks, tags, properties)
 │   ├── spellcheck-words.json — Personal spellcheck words (sorted, max 5000)
+│   ├── owntracks.json, owntracks/YYYY-MM-DD.jsonl -- OwnTracks settings and raw points
 │   ├── timeline.json, timeline-places.json — Timeline settings and geocoder cache
 │   ├── activity/YYYY-MM-DD.jsonl — Activity events (per day)
 │   ├── trash/

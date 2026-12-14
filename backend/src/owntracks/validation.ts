@@ -1,0 +1,39 @@
+import { z } from 'zod'
+import { isKnownZone } from './render.js'
+
+const MAX_FOLDER_LENGTH = 200
+
+/** Allowed ranges of the numeric settings. */
+export const MIN_STAY_RANGE = { min: 5, max: 120 } as const
+export const ACCURACY_RANGE = { min: 10, max: 1000 } as const
+
+/**
+ * Checks and cleans a target folder. Returns the folder without surrounding slashes, or the reason
+ * it is not allowed. A folder with a dot-prefixed segment would vanish from the file tree, so it is refused.
+ */
+export function checkFolder(input: string): { ok: true; folder: string } | { ok: false; reason: string } {
+  const folder = input.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  if (folder === '') return { ok: false, reason: 'Der Ordner darf nicht leer sein' }
+  if (folder.length > MAX_FOLDER_LENGTH) return { ok: false, reason: `Der Ordner ist länger als ${MAX_FOLDER_LENGTH} Zeichen` }
+  if (/[\0<>:"|?*]/.test(folder)) return { ok: false, reason: 'Der Ordner enthält ein nicht erlaubtes Zeichen' }
+  for (const segment of folder.split('/')) {
+    if (segment === '' || segment === '.' || segment === '..') return { ok: false, reason: 'Der Ordner enthält einen ungültigen Teil' }
+    if (segment.startsWith('.')) return { ok: false, reason: 'Ein Teil des Ordners beginnt mit einem Punkt und wäre versteckt' }
+  }
+  return { ok: true, folder }
+}
+
+export const vaultIdParamSchema = z.object({
+  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
+})
+
+/** Partial settings update. Unknown keys are refused. */
+export const updateOwnTracksConfigSchema = z.strictObject({
+  folder: z.string().max(MAX_FOLDER_LENGTH + 20).optional(),
+  dailyNote: z.boolean().optional(),
+  minStayMinutes: z.number().int().min(MIN_STAY_RANGE.min).max(MIN_STAY_RANGE.max).optional(),
+  maxAccuracyM: z.number().int().min(ACCURACY_RANGE.min).max(ACCURACY_RANGE.max).optional(),
+  timezone: z.string().min(1).max(64).refine(isKnownZone, 'Diese Zeitzone ist nicht bekannt').optional(),
+})
+
+export type UpdateOwnTracksConfigInput = z.infer<typeof updateOwnTracksConfigSchema>

@@ -10,6 +10,7 @@ import {
   createRateLimitMiddleware,
   createMustChangePasswordMiddleware,
   isPublicSharePath,
+  isPublicOwnTracksPath,
 } from './middleware.js'
 
 // ─── Mock Factories ──────────────────────────────────────────────────────────
@@ -691,5 +692,33 @@ describe('isPublicSharePath', () => {
     expect((await app.request('/api/v1/public/s/abc', { method: 'POST' })).status).toBe(401)
     expect((await app.request('/api/v1/public/s/abc', { method: 'DELETE' })).status).toBe(401)
     expect((await app.request('/api/v1/public/other')).status).toBe(401)
+  })
+})
+
+describe('isPublicOwnTracksPath', () => {
+  it('allows only POST to a 12-hex vault id', () => {
+    expect(isPublicOwnTracksPath('POST', '/api/v1/owntracks/0123456789ab')).toBe(true)
+    for (const [method, path] of [
+      ['GET', '/api/v1/owntracks/0123456789ab'],
+      ['PUT', '/api/v1/owntracks/0123456789ab'],
+      ['POST', '/api/v1/owntracks/0123456789a'],
+      ['POST', '/api/v1/owntracks/0123456789ABC'],
+      ['POST', '/api/v1/owntracks/0123456789ab/x'],
+      ['POST', '/api/v1/owntracks/../vaults'],
+      ['POST', '/api/v1/owntracks/'],
+      ['POST', '/api/v1/vaults/0123456789ab/owntracks/token'],
+    ] as const) {
+      expect(isPublicOwnTracksPath(method, path)).toBe(false)
+    }
+  })
+
+  it('passes auth and CSRF without a session for the phone endpoint only', async () => {
+    const app = new Hono()
+    const authService = createMockAuthService()
+    app.use('/api/v1/*', createAuthMiddleware(authService))
+    app.use('/api/v1/*', createCsrfMiddleware(authService))
+    app.all('/api/v1/*', (c) => c.text('ok'))
+    expect((await app.request('/api/v1/owntracks/0123456789ab', { method: 'POST' })).status).toBe(200)
+    expect((await app.request('/api/v1/vaults/0123456789ab/owntracks/token', { method: 'POST' })).status).toBe(401)
   })
 })

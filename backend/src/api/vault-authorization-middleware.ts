@@ -98,6 +98,12 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'PUT', pathPattern: '/timeline/config', level: 'owner' },
   { method: 'PUT', pathPattern: '/timeline/google-key', level: 'owner' },
   { method: 'DELETE', pathPattern: '/timeline/google-key', level: 'owner' },
+  // owntracksRoutes.ts — the settings, the token and the status of the location feed are the owner's alone.
+  { method: 'GET', pathPattern: '/owntracks/config', level: 'owner' },
+  { method: 'PUT', pathPattern: '/owntracks/config', level: 'owner' },
+  { method: 'POST', pathPattern: '/owntracks/token', level: 'owner' },
+  { method: 'DELETE', pathPattern: '/owntracks/token', level: 'owner' },
+  { method: 'GET', pathPattern: '/owntracks/status', level: 'owner' },
   // The search near a point sends coordinates to a third party; reading rights are not enough for that.
   { method: 'GET', pathPattern: '/timeline/nearby', level: 'write' },
   // vaultConfigRoutes.ts — only the owner may change vault configuration.

@@ -104,6 +104,7 @@ there.
 | `mcp` (on) | `/mcp/tokens[/*]` (the routes are registered only if `mcp` is on at start-up, it is a cold toggle) |
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
 | `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
+| `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
 | `mail-import` (on) | `/vaults/:vaultId/mail-import[/*]`, `/vaults/:vaultId/mail-oauth/*`, `/mail-oauth/*` |
 | `calendar` (on) | `/vaults/:vaultId/calendar/*`, `/vaults/:vaultId/calendar-oauth/*`, `/calendar-oauth/*` |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
@@ -254,6 +255,17 @@ to a window of at most 400 days and at most 40 calendars (see the handler).
 | GET | `/nearby` | **write** — Exception |
 | POST | `/names`, `/import`, `/days/:date/entries` | write |
 | PATCH, DELETE | `/days/:date/entries/:key` | write |
+
+### OwnTracks — `owntracksRoutes.ts` (feature `owntracks`, default on)
+
+Own module, separate from Timeline. The handlers contain no access check; the levels come from the exception table.
+
+| Method | Path | Level |
+|---|---|---|
+| GET, PUT | `/vaults/:vaultId/owntracks/config` | **owner** — Exception |
+| POST, DELETE | `/vaults/:vaultId/owntracks/token` | **owner** — Exception |
+| GET | `/vaults/:vaultId/owntracks/status` | **owner** — Exception |
+| POST | `/api/v1/owntracks/:vaultId` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); the vault token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per vault and minute, body max 64 KB. |
 
 ### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)
 
