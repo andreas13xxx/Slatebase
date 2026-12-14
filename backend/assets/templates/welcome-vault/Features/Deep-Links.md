@@ -46,6 +46,29 @@ Das `#` wird in einer Adresse als `%23` geschrieben. Der Anker funktioniert in d
 
 ---
 
+## obsidian://-Links
+
+Links im Obsidian-Format funktionieren auch, in der Adresszeile und als Klick in einer Notiz. Ein Klick bleibt in Slatebase.
+
+| Link | Wirkung |
+|------|---------|
+| `obsidian://open?vault=Name&file=Notiz` | Öffnet die Notiz (`.md` darf fehlen) |
+| `obsidian://vault/Name/Ordner/Notiz` | Kurzform von `open` |
+| `...&paneType=split` | Öffnet die Notiz in einem geteilten Bereich |
+| `obsidian://search?vault=Name&query=Text` | Öffnet die Suche mit dem Text |
+| `obsidian://choose-vault` | Zeigt die Vault-Auswahl |
+| `obsidian://new?...` | Legt eine Notiz an |
+| `obsidian://daily?...` | Öffnet die Tagesnotiz oder ergänzt sie |
+| `obsidian://unique?...` | Legt eine Zettelkasten-Notiz an |
+
+`new`, `daily` und `unique` schreiben Dateien. Sie fragen dich vorher, was geschehen soll. `search` und `choose-vault` laufen sofort und schreiben nichts.
+
+Jede andere Aktion, etwa von **Advanced URI**, läuft nur, wenn ein aktives Plugin sie kennt. Auch dann fragt Slatebase zuerst nach.
+
+Nicht unterstützt: `path` (Dateipfade auf dem Rechner) und `x-success`/`x-error`.
+
+---
+
 ## Wenn etwas nicht klappt
 
 Unbekannter Vault, fehlende Datei und fehlender Zugriff zeigen **dieselbe** Meldung. So verrät ein Link nicht, was in fremden Vaults existiert.

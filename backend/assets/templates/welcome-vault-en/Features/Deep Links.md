@@ -46,6 +46,29 @@ A `#` is written `%23` in an address. Anchors work in reading view and in the ed
 
 ---
 
+## obsidian:// links
+
+Links in the Obsidian format work too, in the address bar and as a click inside a note. A click stays in Slatebase.
+
+| Link | Effect |
+|------|--------|
+| `obsidian://open?vault=Name&file=Note` | Opens the note (`.md` may be left out) |
+| `obsidian://vault/Name/Folder/Note` | Short form of `open` |
+| `...&paneType=split` | Opens the note in a split pane |
+| `obsidian://search?vault=Name&query=text` | Opens the search with the text |
+| `obsidian://choose-vault` | Shows the vault picker |
+| `obsidian://new?...` | Creates a note |
+| `obsidian://daily?...` | Opens or extends the daily note |
+| `obsidian://unique?...` | Creates a unique note |
+
+`new`, `daily` and `unique` write files. They ask you first what will happen. `search` and `choose-vault` run at once and write nothing.
+
+Any other action, for example from **Advanced URI**, runs only if an active plugin knows it. Even then Slatebase asks first.
+
+Not supported: `path` (file paths on the computer) and `x-success`/`x-error`.
+
+---
+
 ## If something fails
 
 Unknown vault, missing file and missing access show the **same** message. A link thus does not reveal what exists in other vaults.
