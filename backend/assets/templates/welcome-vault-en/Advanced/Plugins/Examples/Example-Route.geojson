@@ -3,7 +3,7 @@
   "features": [
     {
       "type": "Feature",
-      "properties": { "name": "Brandenburg Gate to TV Tower" },
+      "properties": { "name": "Brandenburg Gate to TV Tower" , "stroke": "#e63946", "stroke-width": 6, "stroke-opacity": 1 },
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -19,7 +19,7 @@
     },
     {
       "type": "Feature",
-      "properties": { "name": "Museum Island" },
+      "properties": { "name": "Museum Island" , "stroke": "#1d3557", "stroke-width": 4, "stroke-opacity": 1, "fill": "#457b9d", "fill-opacity": 0.35 },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[
