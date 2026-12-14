@@ -10,11 +10,16 @@ const vaults = [{ id: 'v1', name: 'Privat', permission: 'owner' as const }]
 
 function setup() {
   const tabDispatch = vi.fn()
+  const dispatch = vi.fn()
+  const openSearch = vi.fn()
+  const chooseVault = vi.fn()
   const saveFile = vi.fn().mockResolvedValue({})
   const fetchFileContent = vi.fn().mockRejectedValue({ code: 'FILE_NOT_FOUND' })
-  const apiClient = { saveFile, fetchFileContent } as unknown as IApiClient
-  const view = renderHook(() => useProtocolAction({ vaults, selectedVaultId: 'v1', apiClient, tabDispatch }))
-  return { tabDispatch, saveFile, fetchFileContent, ...view }
+  const getVaultConfig = vi.fn().mockResolvedValue({ uniqueNoteDirectory: '', dailyNoteTemplate: '', dailyNoteFormat: null, dailyNoteDirectory: '' })
+  const fetchVaultTree = vi.fn().mockResolvedValue({ name: '', path: '', type: 'directory', children: [] })
+  const apiClient = { saveFile, fetchFileContent, getVaultConfig, fetchVaultTree } as unknown as IApiClient
+  const view = renderHook(() => useProtocolAction({ vaults, selectedVaultId: 'v1', apiClient, tabDispatch, dispatch, openSearch, chooseVault }))
+  return { tabDispatch, dispatch, openSearch, chooseVault, saveFile, fetchFileContent, getVaultConfig, ...view }
 }
 
 describe('useProtocolAction: built-in new', () => {
@@ -105,5 +110,71 @@ describe('useProtocolAction: built-in new', () => {
     expect(result.current.prompt).toBeNull()
     setProtocolPluginsSettled(true)
     await waitFor(() => expect(result.current.prompt?.newRequest?.path).toBe('a.md'))
+  })
+})
+
+describe('useProtocolAction: built-in daily, unique, search, choose-vault', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear()
+    consumeInvalidProtocolAction()
+    vi.spyOn(Toast, 'showToast').mockReturnValue('t')
+    setProtocolPluginsSettled(true)
+  })
+  afterEach(() => {
+    clearProtocolHandlers()
+    vi.restoreAllMocks()
+  })
+
+  it('search runs at once, without a question', async () => {
+    storePendingProtocolAction({ action: 'search', params: { vault: 'Privat', query: 'foo' } })
+    const { result, openSearch } = setup()
+    await waitFor(() => expect(openSearch).toHaveBeenCalledWith('v1', 'foo'))
+    expect(result.current.prompt).toBeNull()
+  })
+
+  it('search in an unknown vault ends in a toast', async () => {
+    storePendingProtocolAction({ action: 'search', params: { vault: 'Nope', query: 'foo' } })
+    const { openSearch } = setup()
+    await waitFor(() => expect(Toast.showToast).toHaveBeenCalledWith('error', expect.any(String)))
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('choose-vault runs at once', async () => {
+    storePendingProtocolAction({ action: 'choose-vault', params: {} })
+    const { chooseVault } = setup()
+    await waitFor(() => expect(chooseVault).toHaveBeenCalledTimes(1))
+  })
+
+  it('unique asks first, then creates the note and opens it', async () => {
+    storePendingProtocolAction({ action: 'unique', params: { content: 'hi' } })
+    const { result, saveFile, tabDispatch, dispatch } = setup()
+    await waitFor(() => expect(result.current.prompt?.uniqueRequest).toBeDefined())
+    expect(saveFile).not.toHaveBeenCalled()
+    act(() => result.current.confirm())
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith('v1', expect.stringMatching(/^\d{14}\.md$/), 'hi'))
+    await waitFor(() => expect(tabDispatch).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(dispatch).toHaveBeenCalled()) // explorer refresh
+  })
+
+  it('daily asks first and writes nothing before the user confirms', async () => {
+    storePendingProtocolAction({ action: 'daily', params: { content: 'x' } })
+    const { result, saveFile } = setup()
+    await waitFor(() => expect(result.current.prompt?.dailyRequest?.mode).toBe('append'))
+    expect(saveFile).not.toHaveBeenCalled()
+  })
+
+  it('an invalid daily link ends in a toast, not in a dialog', async () => {
+    storePendingProtocolAction({ action: 'daily', params: { append: 'true', prepend: 'true' } })
+    const { result } = setup()
+    await waitFor(() => expect(Toast.showToast).toHaveBeenCalledWith('error', expect.any(String)))
+    expect(result.current.prompt).toBeNull()
+  })
+
+  it('a plugin handler keeps the action', async () => {
+    registerProtocolHandler('my-plugin', 'daily', vi.fn())
+    storePendingProtocolAction({ action: 'daily', params: {} })
+    const { result } = setup()
+    await waitFor(() => expect(result.current.prompt?.pluginId).toBe('my-plugin'))
+    expect(result.current.prompt?.dailyRequest).toBeUndefined()
   })
 })

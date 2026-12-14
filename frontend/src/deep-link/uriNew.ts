@@ -42,7 +42,7 @@ export interface NewRequest {
 }
 
 /** A flag is on when its parameter is present, unless it says `false`. */
-function flag(params: Record<string, string>, key: string): boolean {
+export function flag(params: Record<string, string>, key: string): boolean {
   return params[key] !== undefined && params[key]?.trim().toLowerCase() !== 'false'
 }
 
@@ -272,11 +272,11 @@ export interface NewDeps {
 
 const MAX_NAME_TRIES = 99
 
-function errorCode(e: unknown): string | undefined {
+export function errorCode(e: unknown): string | undefined {
   return typeof e === 'object' && e !== null ? (e as { code?: string }).code : undefined
 }
 
-function mapError(e: unknown): NewFailure {
+export function mapError(e: unknown): NewFailure {
   switch (errorCode(e)) {
     case 'FORBIDDEN':
     case 'PERMISSION_DENIED': return 'read-only'

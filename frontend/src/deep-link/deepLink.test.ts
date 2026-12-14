@@ -134,3 +134,12 @@ describe('resolveVaultRef', () => {
     expect(resolveVaultRef('bbb', [...vaults, { id: 'ddd', name: 'bbb' }])).toBe('bbb')
   })
 })
+
+describe('parseDeepLink: paneType', () => {
+  it('marks paneType=split and ignores every other value', () => {
+    expect(parseDeepLink('?vault=V&file=a.md&paneType=split')).toEqual({ vault: 'V', path: 'a.md', anchor: null, pane: 'split' })
+    expect(parseDeepLink('?vault=V&file=a.md&paneType=window')).toEqual({ vault: 'V', path: 'a.md', anchor: null })
+    expect(parseDeepLink('?vault=V&file=a.md%23Head&paneType=split')?.pane).toBe('split')
+  })
+})
+

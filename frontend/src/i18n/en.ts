@@ -1544,6 +1544,13 @@ export const en: TranslationShape = {
     newHeadingMissing: 'The heading was not found in the note, so nothing was written',
     newConflict: 'The note changed meanwhile, so nothing was written',
     newFailed: 'The note could not be written',
+    dailyTitle: 'Open or change the daily note?',
+    dailyMessage: 'A link wants to open or change the daily note.\nVault: {vault}\nAction: {mode}{heading}\nText ({size}): {content}\n\nOnly continue if you trust whoever sent the link.',
+    dailyModeOpen: 'open (created if it is missing)',
+    dailyRun: 'Continue',
+    uniqueTitle: 'Create a unique note?',
+    uniqueMessage: 'A link wants to create a unique note.\nVault: {vault}\nText ({size}): {content}\n\nOnly continue if you trust whoever sent the link.',
+    uniqueRun: 'Create',
   },
   quickSwitcher: {
     dialogLabel: 'Quick Switcher',

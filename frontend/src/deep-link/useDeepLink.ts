@@ -5,11 +5,13 @@ import type { TabAction } from '../state/tabState'
 import { generateTabId } from '../state/tabState'
 import { add as addRecentFile } from '../state/recentFilesStore'
 import { requestAnchorJump } from '../state/anchorJumpBridge'
+import { requestOpenInSplit } from '../state/openInSplitBridge'
 import { showToast } from '../components/ToastNotification'
 import { useTranslation } from '../i18n'
 import { resolveVaultRef, type DeepLinkTarget } from './deepLink'
 import { consumeInvalidDeepLink } from './captureDeepLink'
 import { consumePendingDeepLink } from './pendingDeepLink'
+import { onFollowedDeepLink } from './obsidianLinkBridge'
 
 /** How long a link waits for the vault list before it is dropped. */
 export const DEEP_LINK_VAULTS_WAIT_MS = 30_000
@@ -54,6 +56,9 @@ export function useDeepLink({ vaults, selectedVaultId, dispatch, tabDispatch, ap
     if (pending) setTarget(pending)
   }, [])
 
+  // A link clicked inside the app (note, canvas, context menu) arrives here instead of the address bar.
+  useEffect(() => onFollowedDeepLink(setTarget), [])
+
   // The vault list may never arrive (no vaults, failed request). Give up after a while instead of
   // keeping the link armed: a vault created later must not trigger a stale link.
   const waitingForVaults = target !== null && vaults.length === 0
@@ -97,9 +102,15 @@ export function useDeepLink({ vaults, selectedVaultId, dispatch, tabDispatch, ap
         if (cancelled) return
         const fileName = path.split('/').pop() ?? path
         const tabId = generateTabId(vaultId, path)
-        tabDispatchRef.current({ type: 'OPEN_TAB', payload: { vaultId, filePath: path, fileName } })
-        addRecentFile(vaultId, path)
-        tabDispatchRef.current({ type: 'TAB_CONTENT_LOADED', payload: { tabId, content: file.content, isBinary: file.isBinary } })
+        if (target.pane === 'split') {
+          // `paneType=split`: the split handler opens the note in the new pane itself.
+          requestOpenInSplit(vaultId, path, fileName)
+          addRecentFile(vaultId, path)
+        } else {
+          tabDispatchRef.current({ type: 'OPEN_TAB', payload: { vaultId, filePath: path, fileName } })
+          addRecentFile(vaultId, path)
+          tabDispatchRef.current({ type: 'TAB_CONTENT_LOADED', payload: { tabId, content: file.content, isBinary: file.isBinary } })
+        }
         if (target.anchor) requestAnchorJump(tabId, target.anchor)
         setTarget(null)
       } catch {

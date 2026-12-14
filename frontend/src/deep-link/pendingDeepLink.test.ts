@@ -22,6 +22,12 @@ describe('pendingDeepLink', () => {
     storage = createMemoryStorage()
   })
 
+  it('keeps the split pane of a stored target', () => {
+    const target = { vault: 'v', path: 'a.md', anchor: null, pane: 'split' as const }
+    storePendingDeepLink(target, 1000, storage)
+    expect(consumePendingDeepLink(2000, storage)).toEqual(target)
+  })
+
   it('returns a stored target exactly once', () => {
     const target = { vault: 'v', path: 'a.md', anchor: { kind: 'heading' as const, text: 'H' } }
     storePendingDeepLink(target, 1000, storage)

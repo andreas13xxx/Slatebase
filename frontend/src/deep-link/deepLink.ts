@@ -25,6 +25,12 @@ export interface DeepLinkTarget {
   path: string | null
   /** Heading/block inside the note; always `null` when `path` is `null`. */
   anchor: DeepLinkAnchor | null
+  /**
+   * `'split'` when the link asked for the note in a new pane (Obsidian's `paneType=split`); absent
+   * otherwise. `tab`, `window` and no value all open a tab: a browser has no pop-out window and
+   * every link opens its own tab here.
+   */
+  pane?: 'split'
 }
 
 /** Route of the landing path. */
@@ -71,6 +77,7 @@ export function parseDeepLink(search: string): DeepLinkTarget | null {
   const params = new URLSearchParams(search)
   const vault = params.get('vault')
   if (vault === null || vault.trim().length === 0 || vault.length > MAX_VAULT_REF_LENGTH) return null
+  const pane = params.get('paneType')?.trim().toLowerCase() === 'split' ? ({ pane: 'split' } as const) : {}
 
   const file = params.get('file')
   if (file === null || file.length === 0) return { vault, path: null, anchor: null }
@@ -79,12 +86,12 @@ export function parseDeepLink(search: string): DeepLinkTarget | null {
   const rawPath = split ? split[1] ?? '' : file
   if (!isSafeVaultPath(rawPath)) return null
 
-  if (!split) return { vault, path: rawPath, anchor: null }
+  if (!split) return { vault, path: rawPath, anchor: null, ...pane }
   const anchor = parseAnchor(split[2] ?? '')
   // An anchor was asked for but is not usable: refuse the whole link rather than silently
   // opening the note at the top.
   if (anchor === null) return null
-  return { vault, path: rawPath, anchor }
+  return { vault, path: rawPath, anchor, ...pane }
 }
 
 /**

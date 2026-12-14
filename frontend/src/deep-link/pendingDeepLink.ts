@@ -43,7 +43,7 @@ function parseStored(raw: string | null): StoredDeepLink | null {
   if (path === undefined) return null
   const anchor = t.anchor === null ? null : isAnchor(t.anchor) ? t.anchor : undefined
   if (anchor === undefined || (path === null && anchor !== null)) return null
-  return { target: { vault: t.vault, path, anchor }, savedAt }
+  return { target: { vault: t.vault, path, anchor, ...(t.pane === 'split' && path !== null ? { pane: 'split' as const } : {}) }, savedAt }
 }
 
 /** Stores a target, replacing one that is still waiting. Storage failures are swallowed (private mode). */
