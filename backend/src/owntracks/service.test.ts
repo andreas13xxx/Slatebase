@@ -105,6 +105,28 @@ describe('OwnTracksService', () => {
     expect(s.lastDevice).toBe('ph')
   })
 
+  it('keeps the latest requests with raw body and result, newest first', async () => {
+    const { service } = setup()
+    await service.ingest(V, loc(T0), 'ph')
+    await service.ingest(V, { _type: 'location', lat: 999 }, 'ph')
+    await service.ingest(V, 'not json', undefined)
+    const recent = service.getRecent(V)
+    expect(recent.map((m) => m.result)).toEqual(['invalid', 'invalid', 'stored'])
+    expect(recent[0]?.raw).toBe('not json')
+    expect(recent[0]?.device).toBeNull()
+    expect(recent[1]?.raw).toContain('999')
+    expect(service.getRecent('other')).toEqual([])
+  })
+
+  it('caps the recent list and cuts long bodies', async () => {
+    const { service } = setup()
+    for (let i = 0; i < 60; i++) await service.ingest(V, { _type: 'lwt', pad: 'x'.repeat(5000) }, 'ph')
+    const recent = service.getRecent(V)
+    expect(recent).toHaveLength(50)
+    expect(recent[0]?.truncated).toBe(true)
+    expect(recent[0]?.raw.length).toBe(4000)
+  })
+
   it('writes the day file on flush and not twice for the same content', async () => {
     const { service, files, writes, changed } = setup()
     for (let i = 0; i < 4; i++) await service.ingest(V, loc(T0 + i * 1800), 'ph')

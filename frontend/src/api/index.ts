@@ -410,6 +410,15 @@ export interface OwnTracksStatusInfo {
   lastError: string | null
 }
 
+/** One request the OwnTracks feed received lately, with its raw body and what became of it. */
+export interface OwnTracksRecentInfo {
+  receivedAt: number
+  device: string | null
+  result: 'stored' | 'ignored' | 'invalid' | 'future' | 'accuracy' | 'duplicate' | 'limit'
+  raw: string
+  truncated: boolean
+}
+
 /** Timeline settings of a vault. */
 export interface TimelineConfigInfo {
   targetFolder: string
@@ -1365,6 +1374,8 @@ export interface IApiClient {
   removeOwnTracksToken(vaultId: string): Promise<void>
   /** Status of the OwnTracks feed. */
   getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo>
+  /** The latest requests of the OwnTracks feed with raw body and result, newest first (owner). */
+  getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]>
 
   // --- Timeline methods ---
   /** Timeline settings of a vault. */
@@ -1785,6 +1796,10 @@ export class ApiClient implements IApiClient {
 
   async removeOwnTracksToken(vaultId: string): Promise<void> {
     await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/token`)
+  }
+
+  async getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]> {
+    return this.request<OwnTracksRecentInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/recent`)
   }
 
   async getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo> {

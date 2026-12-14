@@ -26,6 +26,7 @@ function createApi() {
     createOwnTracksToken: vi.fn(async () => 'secret-token-123'),
     removeOwnTracksToken: vi.fn(async () => {}),
     getOwnTracksStatus: vi.fn(async () => STATUS),
+    getOwnTracksRecent: vi.fn(async () => [] as object[]),
   }
 }
 
@@ -84,6 +85,16 @@ describe('OwnTracksSection', () => {
     expect(await screen.findByText(/phone/)).toBeTruthy()
     expect(screen.getByText(/7/)).toBeTruthy()
     expect(screen.getByText(/Datei gesperrt/)).toBeTruthy()
+  })
+
+  it('lists the latest requests with result and raw body', async () => {
+    const api = createApi()
+    api.getOwnTracksRecent.mockResolvedValue([
+      { receivedAt: 1_700_000_000_000, device: 'phone', result: 'accuracy', raw: '{"_type":"location","acc":900}', truncated: false },
+    ])
+    renderSection(api)
+    expect(await screen.findByText(/Genauigkeit schlechter|accuracy worse/)).toBeTruthy()
+    expect(screen.getByText('{"_type":"location","acc":900}')).toBeTruthy()
   })
 
   it('has no axe violations', async () => {

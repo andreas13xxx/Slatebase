@@ -8,10 +8,11 @@
 import { useTranslation, translateNow } from '../../i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { useAppContext } from '../../state'
-import type { OwnTracksConfigInfo, OwnTracksStatusInfo } from '../../api'
+import type { OwnTracksConfigInfo, OwnTracksRecentInfo, OwnTracksStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
 import { SettingSection, SettingRow, Button } from './ui'
+import './OwnTracksSection.css'
 
 /** Address the phone app posts to. */
 function receiveUrl(vaultId: string): string {
@@ -37,6 +38,8 @@ export function OwnTracksSection() {
   const [tokenError, setTokenError] = useState<string | null>(null)
   const [status, setStatus] = useState<OwnTracksStatusInfo | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [recent, setRecent] = useState<OwnTracksRecentInfo[] | null>(null)
+  const [recentError, setRecentError] = useState<string | null>(null)
 
   const apply = useCallback((loaded: OwnTracksConfigInfo) => {
     setConfig(loaded)
@@ -62,6 +65,9 @@ export function OwnTracksSection() {
     apiClient.getOwnTracksStatus(vaultId)
       .then((loaded) => { if (!cancelled) { setStatus(loaded); setStatusError(null) } })
       .catch((err: unknown) => { if (!cancelled) setStatusError(extractErrorMessage(err, translateNow('owntracks.statusFailed'))) })
+    apiClient.getOwnTracksRecent(vaultId)
+      .then((loaded) => { if (!cancelled) { setRecent(loaded); setRecentError(null) } })
+      .catch((err: unknown) => { if (!cancelled) setRecentError(extractErrorMessage(err, translateNow('owntracks.recentFailed'))) })
     return () => { cancelled = true }
   }, [vaultId, apiClient, isOwner])
 
@@ -262,6 +268,24 @@ export function OwnTracksSection() {
         <div className="st-actions">
           <Button variant="secondary" onClick={() => { loadStatus() }}>{t('owntracks.statusRefresh')}</Button>
         </div>
+      </SettingSection>
+
+      <SettingSection title={t('owntracks.recentTitle')} description={t('owntracks.recentDesc')}>
+        {recentError && <p className="st-message st-message--error" role="alert">{recentError}</p>}
+        {recent !== null && recent.length === 0 && <p className="setting-row__hint">{t('owntracks.recentNone')}</p>}
+        {recent !== null && recent.map((message, index) => (
+          <details key={`${message.receivedAt}-${index}`} className="owntracks-recent">
+            <summary>
+              <span>{new Date(message.receivedAt).toLocaleString()}</span>
+              {' · '}
+              <span className={message.result === 'stored' || message.result === 'ignored' ? '' : 'owntracks-recent__refused'}>
+                {t(`owntracks.result.${message.result}`)}
+              </span>
+            </summary>
+            {message.device !== null && <p className="setting-row__hint">{t('owntracks.recentDevice', { device: message.device })}</p>}
+            <pre className="owntracks-recent__raw">{message.raw}{message.truncated ? ` ${t('owntracks.recentTruncated')}` : ''}</pre>
+          </details>
+        ))}
       </SettingSection>
     </div>
   )

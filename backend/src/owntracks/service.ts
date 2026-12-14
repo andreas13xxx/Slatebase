@@ -25,8 +25,10 @@ import type {
   OwnTracksConfig,
   OwnTracksConfigView,
   OwnTracksHooks,
+  OwnTracksRecentMessage,
   OwnTracksStatus,
 } from './types.js'
+import { RECENT_MAX, RECENT_RAW_MAX_CHARS } from './types.js'
 import { ACCURACY_RANGE, MIN_STAY_RANGE, checkFolder } from './validation.js'
 
 /** Longest token accepted for comparison; a real one has 43 characters. */
@@ -72,6 +74,7 @@ export class OwnTracksService implements IOwnTracksService {
   private readonly locks = new KeyedMutex()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly status = new Map<string, StatusState>()
+  private readonly recent = new Map<string, OwnTracksRecentMessage[]>()
   private readonly now: () => number
   private readonly debounceMs: number
 
@@ -136,6 +139,37 @@ export class OwnTracksService implements IOwnTracksService {
   // ─── Receiving ─────────────────────────────────────────────────────────────
 
   async ingest(vaultId: string, body: unknown, device: string | undefined): Promise<IngestResult> {
+    const result = await this.process(vaultId, body, device)
+    this.remember(vaultId, body, device, result)
+    return result
+  }
+
+  getRecent(vaultId: string): OwnTracksRecentMessage[] {
+    return [...(this.recent.get(vaultId) ?? [])]
+  }
+
+  /** Keeps the request for the settings page, so a rejection can be explained from the raw body. */
+  private remember(vaultId: string, body: unknown, device: string | undefined, result: IngestResult): void {
+    let text: string
+    try {
+      text = typeof body === 'string' ? body : (JSON.stringify(body) ?? '')
+    } catch {
+      text = String(body)
+    }
+    const truncated = text.length > RECENT_RAW_MAX_CHARS
+    const list = this.recent.get(vaultId) ?? []
+    list.unshift({
+      receivedAt: this.now(),
+      device: device ?? null,
+      result,
+      raw: truncated ? text.slice(0, RECENT_RAW_MAX_CHARS) : text,
+      truncated,
+    })
+    if (list.length > RECENT_MAX) list.length = RECENT_MAX
+    this.recent.set(vaultId, list)
+  }
+
+  private async process(vaultId: string, body: unknown, device: string | undefined): Promise<IngestResult> {
     const config = await this.deps.config.get(vaultId)
     const parsed = parseMessage(body, device, { nowMs: this.now(), maxAccuracyM: config.maxAccuracyM })
     const state = this.statusOf(vaultId)
