@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.110.0](https://github.com/andreas13xxx/Slatebase/compare/v0.109.0...v0.110.0) (2026-12-14)
+
+
+### Features
+
+* obsidian:// daily, unique, search, choose-vault and in-app links ([#605](https://github.com/andreas13xxx/Slatebase/issues/605)) ([5393a65](https://github.com/andreas13xxx/Slatebase/commit/5393a65b0867445a8e486fc1b00e562ba4190aca))
+* **owntracks:** OwnTracks-Empfang mit Tagesdateien und Daily Note ([#604](https://github.com/andreas13xxx/Slatebase/issues/604)) ([575ec39](https://github.com/andreas13xxx/Slatebase/commit/575ec39ba5be47d6993360251807ec64099aac06))
+
+
+### Bugfixes
+
+* **compat:** make Leaflet maps, routes and markers work ([#606](https://github.com/andreas13xxx/Slatebase/issues/606)) ([ecaa966](https://github.com/andreas13xxx/Slatebase/commit/ecaa96609c1b36c01a5d97fb42895764aba4d777))
+
+
+### Sonstige Änderungen
+
+* add Obsidian 1.16 deferred gaps to the roadmap ([#602](https://github.com/andreas13xxx/Slatebase/issues/602)) ([5fea4a8](https://github.com/andreas13xxx/Slatebase/commit/5fea4a86183d7bdf5d5bc1259f9f79cdcf312fca))
+* **owntracks:** add welcome vault guides (DE/EN) ([#607](https://github.com/andreas13xxx/Slatebase/issues/607)) ([4b1e9fe](https://github.com/andreas13xxx/Slatebase/commit/4b1e9fe73de723d3552e422c50650f81fef638ac))
+* **welcome:** document obsidian:// links in the deep link guides ([#608](https://github.com/andreas13xxx/Slatebase/issues/608)) ([818eb0e](https://github.com/andreas13xxx/Slatebase/commit/818eb0ed44d02f19dcf35e9d3e4e7b89ff38e018))
+
 ## [0.109.0](https://github.com/andreas13xxx/Slatebase/compare/v0.108.0...v0.109.0) (2026-12-12)
 
 
