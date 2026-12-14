@@ -10,6 +10,7 @@
  *   POST   /vaults/:vaultId/owntracks/token  — make a new token (shown once)
  *   DELETE /vaults/:vaultId/owntracks/token  — remove the token (receiving stops)
  *   GET    /vaults/:vaultId/owntracks/status — last point, points today, refused counts, last error
+ *   GET    /vaults/:vaultId/owntracks/recent — the last requests with raw body and result (memory only)
  */
 
 import type { Context } from 'hono'
@@ -111,11 +112,13 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
         requests.recordRequest(vaultId)
 
         let body: unknown
+        const text = await c.req.text()
         try {
-          body = await c.req.json()
+          body = JSON.parse(text)
         } catch {
-          // Not JSON: nothing to keep, nothing to retry. The app wants an array either way.
-          return c.json([], 200)
+          // Not JSON: nothing to retry, the app wants an array either way. Kept as text, so it shows
+          // up in the recent messages as invalid.
+          body = text
         }
         const device = credentials.user ?? c.req.header('x-limit-d') ?? undefined
         await service.ingest(vaultId, body, device)
@@ -212,6 +215,16 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
       return c.json(await service.getStatus(id.vaultId), 200)
     } catch (error) {
       return handleError(c, error, 'read status of', id.vaultId)
+    }
+  })
+
+  app.get('/vaults/:vaultId/owntracks/recent', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      return c.json(service.getRecent(id.vaultId), 200)
+    } catch (error) {
+      return handleError(c, error, 'read recent messages of', id.vaultId)
     }
   })
 

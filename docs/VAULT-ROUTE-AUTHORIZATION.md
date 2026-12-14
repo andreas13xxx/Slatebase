@@ -265,6 +265,7 @@ Own module, separate from Timeline. The handlers contain no access check; the le
 | GET, PUT | `/vaults/:vaultId/owntracks/config` | **owner** — Exception |
 | POST, DELETE | `/vaults/:vaultId/owntracks/token` | **owner** — Exception |
 | GET | `/vaults/:vaultId/owntracks/status` | **owner** — Exception |
+| GET | `/vaults/:vaultId/owntracks/recent` | **owner** — Exception (last 50 requests with raw body and result, memory only) |
 | POST | `/api/v1/owntracks/:vaultId` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); the vault token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per vault and minute, body max 64 KB. |
 
 ### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)

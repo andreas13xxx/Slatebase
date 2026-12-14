@@ -116,6 +116,23 @@ export interface OwnTracksHooks {
   changed?: (vaultId: string, filePaths: string[]) => void
 }
 
+/** One request the feed received lately, with what became of it. Kept in memory only. */
+export interface OwnTracksRecentMessage {
+  /** Epoch ms of receipt. */
+  receivedAt: number
+  device: string | null
+  result: IngestResult
+  /** The request body as JSON text, cut at {@link RECENT_RAW_MAX_CHARS}. */
+  raw: string
+  /** True when `raw` was cut. */
+  truncated: boolean
+}
+
+/** Longest raw body text kept per recent message. */
+export const RECENT_RAW_MAX_CHARS = 4000
+/** How many recent messages are kept per vault. */
+export const RECENT_MAX = 50
+
 export interface IOwnTracksService {
   getConfig(vaultId: string): Promise<OwnTracksConfigView>
   setConfig(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView>
@@ -127,6 +144,8 @@ export interface IOwnTracksService {
   /** Reads one request body, stores the point, plans the file write. Never throws for bad input. */
   ingest(vaultId: string, body: unknown, device: string | undefined): Promise<IngestResult>
   getStatus(vaultId: string): Promise<OwnTracksStatus>
+  /** The latest received requests, newest first, with raw body and result. */
+  getRecent(vaultId: string): OwnTracksRecentMessage[]
 }
 
 /** Counters and the last problem of one vault. Memory only. */

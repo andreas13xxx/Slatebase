@@ -1,0 +1,31 @@
+/* Recent OwnTracks requests: one folded entry per request, the raw body in a scrollable block. */
+
+.owntracks-recent {
+  min-width: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px 0;
+}
+
+.owntracks-recent summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.owntracks-recent__refused {
+  color: var(--danger);
+}
+
+.owntracks-recent__raw {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}

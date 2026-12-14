@@ -104,6 +104,7 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'POST', pathPattern: '/owntracks/token', level: 'owner' },
   { method: 'DELETE', pathPattern: '/owntracks/token', level: 'owner' },
   { method: 'GET', pathPattern: '/owntracks/status', level: 'owner' },
+  { method: 'GET', pathPattern: '/owntracks/recent', level: 'owner' },
   // The search near a point sends coordinates to a third party; reading rights are not enough for that.
   { method: 'GET', pathPattern: '/timeline/nearby', level: 'write' },
   // vaultConfigRoutes.ts — only the owner may change vault configuration.

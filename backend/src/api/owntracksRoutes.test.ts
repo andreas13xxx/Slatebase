@@ -18,6 +18,7 @@ function setup(overrides: Partial<IOwnTracksService> = {}, limits: { failuresPer
     verifyToken: vi.fn(async (_v: string, t: string) => t === 'good'),
     ingest: vi.fn(async () => 'stored' as const),
     getStatus: vi.fn(async () => ({})),
+    getRecent: vi.fn(() => []),
     ...overrides,
   } as unknown as IOwnTracksService
   const app = new Hono<{ Variables: { clientIp: string } }>()
@@ -91,7 +92,7 @@ describe('POST /owntracks/:vaultId', () => {
     const { post, service } = setup()
     const res = await post(basic('p', 'good'), 'not json')
     expect(res.status).toBe(200)
-    expect(service.ingest).not.toHaveBeenCalled()
+    expect(service.ingest).toHaveBeenCalledWith(V, 'not json', 'p')
     expect((await post(basic('p', 'good'), 'x'.repeat(70 * 1024))).status).toBe(413)
   })
 
@@ -113,6 +114,7 @@ describe('management routes', () => {
     expect(tok.headers.get('cache-control')).toBe('no-store')
     expect((await app.request(`/api/v1/vaults/${V}/owntracks/token`, { method: 'DELETE' })).status).toBe(204)
     expect((await app.request(`/api/v1/vaults/${V}/owntracks/status`)).status).toBe(200)
+    expect((await app.request(`/api/v1/vaults/${V}/owntracks/recent`)).status).toBe(200)
   })
 
   it('refuses unknown keys, bad JSON and bad ids', async () => {
