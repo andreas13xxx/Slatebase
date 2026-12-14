@@ -3,7 +3,7 @@
   "features": [
     {
       "type": "Feature",
-      "properties": { "name": "Brandenburger Tor bis Fernsehturm" },
+      "properties": { "name": "Brandenburger Tor bis Fernsehturm" , "stroke": "#e63946", "stroke-width": 6, "stroke-opacity": 1 },
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -19,7 +19,7 @@
     },
     {
       "type": "Feature",
-      "properties": { "name": "Museumsinsel" },
+      "properties": { "name": "Museumsinsel" , "stroke": "#1d3557", "stroke-width": 4, "stroke-opacity": 1, "fill": "#457b9d", "fill-opacity": 0.35 },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[

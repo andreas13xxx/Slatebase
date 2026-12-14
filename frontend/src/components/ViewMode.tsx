@@ -1,4 +1,5 @@
 import { type ReactNode, type PointerEvent as ReactPointerEvent, Fragment, createContext, createElement, useMemo, useState, useEffect, useContext, useId } from 'react'
+import { onCodeBlockProcessorsChanged } from '../plugins/compat/code-block-processor-registry'
 import { translateNow } from '../i18n'
 import { isPropertiesCollapsed, setPropertiesCollapsed } from '../utils/propertiesCollapse'
 import { resolveMarkdownLinkTarget } from '../utils/internalLink'
@@ -186,6 +187,10 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
   // After DOM render, run registered code block processors (Dataview, Tasks, etc.)
   // Uses a unique data attribute to find the container after mount.
   const viewModeId = useId()
+  // A plugin that finishes loading after this note was drawn registers its processors late; the
+  // counter makes the effect below run again so those blocks are not left as plain code.
+  const [processorsVersion, setProcessorsVersion] = useState(0)
+  useEffect(() => onCodeBlockProcessorsChanged(() => setProcessorsVersion((v) => v + 1)), [])
   useEffect(() => {
     const el = document.querySelector(`[data-viewmode-id="${viewModeId}"]`) as HTMLElement | null
     if (!el) return
@@ -208,7 +213,7 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
     }
     // `content` changes in lockstep with `rendered`, so listing it adds no extra
     // runs; `viewModeId` is stable across renders.
-  }, [rendered, content, viewModeId])
+  }, [rendered, content, viewModeId, processorsVersion])
 
   // Hover previews for internal links. Delegated on the container rather than
   // bound per link, so the resolved path travels via a data attribute instead of
@@ -316,7 +321,10 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
           onPointerDown: onLinkPointerDown,
           // app.json `rightToLeft`
           ...(rightToLeft ? { dir: 'rtl' } : {}),
-        }, rendered),
+        },
+        // The key remounts the rendered tree when a processor appears late, so blocks a plugin replaced
+        // (or left as plain code) start from fresh DOM before the effect above runs again.
+        createElement(Fragment, { key: processorsVersion }, rendered)),
       ),
     ),
     contextMenu && createElement(ContextMenu, {
@@ -1017,9 +1025,11 @@ function HighlightedCodeBlock({ code, lang }: { code: string; lang: string | nul
     )
   }
 
-  // No language, unsupported language or library not loaded yet — plain monospace
+  // No language, unsupported language or library not loaded yet — plain monospace. The language
+  // class stays on the element: a plugin's code block processor (Leaflet, Dataview, Tasks) finds its
+  // blocks by it, and highlight.js knows none of those names.
   return createElement('pre', { className: 'view-mode-code' },
-    createElement('code', null, code)
+    createElement('code', lang ? { className: `language-${lang}` } : null, code)
   )
 }
 

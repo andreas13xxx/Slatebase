@@ -7,12 +7,13 @@ import type { DirectoryTree } from '../../types'
 import type { PropertyType, PropertyTypeEntry } from '../../state/propertyTypes'
 import { buildInlineDecorations, type HideableRange } from './inline-decorations'
 import { buildLinkDecorations } from './link-decorations'
-import { buildWidgetDecorations, locateFrontmatter, toggleCalloutFoldEffect } from './widget-decorations'
+import { buildWidgetDecorations, locateFrontmatter, toggleCalloutFoldEffect, codeBlockProcessorsChangedEffect } from './widget-decorations'
 import type { ISearchEmbedApiClient } from '../../components/SearchEmbed'
 import type { MetadataSuggestApiClient } from '../suggest/metadata-complete'
 import type { IBasesEmbedApiClient } from '../../components/bases/BasesEmbed'
 import { resolveWikilinkTarget } from '../../plugins/link-resolver'
 import { getAliasMapSnapshot } from '../../state/aliasStore'
+import { onCodeBlockProcessorsChanged } from '../../plugins/compat/code-block-processor-registry'
 import { requestHoverPreview, dismissHoverPreview } from '../../plugins/compat/hover-link-bus'
 import { editorInfoField } from '../editor-state-fields'
 import { openExternalUrl } from '../../utils/externalUrl'
@@ -257,7 +258,7 @@ export function createLivePreviewField(options: LivePreviewOptions): Extension {
 
       // Recalculate if document changed, selection moved, callout fold toggled,
       // or the syntax tree was updated (async Lezer parse completion)
-      const hasFoldEffect = tr.effects.some(e => e.is(toggleCalloutFoldEffect))
+      const hasFoldEffect = tr.effects.some(e => e.is(toggleCalloutFoldEffect) || e.is(codeBlockProcessorsChangedEffect))
       if (tr.docChanged || tr.selection || hasFoldEffect || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
         const { decorations, hideableRanges } = buildDecorations(tr.state, options)
 
@@ -278,8 +279,27 @@ export function createLivePreviewField(options: LivePreviewOptions): Extension {
     }
   })
 
-  return [calloutFoldState, field, ...(options.propertiesInDocument === 'hidden' ? [hiddenFrontmatterGuard] : [])]
+  return [calloutFoldState, field, processorChangeWatcher, ...(options.propertiesInDocument === 'hidden' ? [hiddenFrontmatterGuard] : [])]
 }
+
+/**
+ * Tells the field to build again when a plugin registers or removes a code block processor. A plugin
+ * that finishes loading after the note was drawn would otherwise leave its blocks as plain code until
+ * the next edit.
+ */
+const processorChangeWatcher = ViewPlugin.fromClass(class {
+  private readonly unsubscribe: () => void
+
+  constructor(view: EditorView) {
+    this.unsubscribe = onCodeBlockProcessorsChanged(() => {
+      view.dispatch({ effects: codeBlockProcessorsChangedEffect.of(null) })
+    })
+  }
+
+  destroy(): void {
+    this.unsubscribe()
+  }
+})
 
 /**
  * With the properties hidden, the user cannot see the frontmatter, so typing and deleting must not

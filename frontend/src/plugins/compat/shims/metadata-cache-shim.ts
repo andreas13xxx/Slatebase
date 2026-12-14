@@ -12,6 +12,7 @@ import { EventSystem } from '../event-system';
 import type { DirectoryTree } from '../../../types';
 import { resolveWikilinkTarget, collectFilesSorted } from '../../link-resolver';
 import { computeLinkpath } from '../link-text';
+import { treeNodeToTFile } from './vault-shim';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import { warnOnce } from '../log';
 
@@ -559,23 +560,13 @@ export class MetadataCacheShim implements IMetadataCacheShim {
   private buildTFileFromPath(resolvedPath: string): TFile | null {
     if (!this.tree) return null;
 
-    const files = collectFilesSorted(this.tree);
-    const fileEntry = files.find(f => f.path === resolvedPath);
-    if (!fileEntry) return null;
+    const node = findFileNode(this.tree, resolvedPath);
+    if (!node) return null;
 
-    const name = fileEntry.name;
-    const lastDot = name.lastIndexOf('.');
-    const basename = lastDot > 0 ? name.slice(0, lastDot) : name;
-    const extension = lastDot > 0 ? name.slice(lastDot + 1) : '';
-
-    return {
-      path: resolvedPath,
-      name,
-      basename,
-      extension,
-      stat: { mtime: 0, ctime: 0, size: 0 },
-      parent: null,
-    };
+    // A real TFile (prototype = obsidian.TFile): plugins such as Leaflet check
+    // `file instanceof TFile` on the result of getFirstLinkpathDest() and silently
+    // skip anything else.
+    return treeNodeToTFile(node, null);
   }
 
   /**
@@ -773,4 +764,14 @@ export class MetadataCacheShim implements IMetadataCacheShim {
 function getDirectory(filePath: string): string {
   const lastSlash = filePath.lastIndexOf('/');
   return lastSlash > 0 ? filePath.slice(0, lastSlash) : '';
+}
+
+/** Finds the file node with the given path in a directory tree (depth-first). */
+function findFileNode(node: DirectoryTree, path: string): DirectoryTree | null {
+  if (node.type === 'file') return node.path === path ? node : null;
+  for (const child of node.children ?? []) {
+    const found = findFileNode(child, path);
+    if (found) return found;
+  }
+  return null;
 }

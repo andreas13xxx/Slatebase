@@ -38,6 +38,12 @@ export const toggleCalloutFoldEffect = StateEffect.define<{
   fold: boolean
 }>()
 
+/**
+ * Dispatched when a plugin registers or removes a code block processor, so fenced blocks that were
+ * drawn as plain code before the plugin finished loading are built again.
+ */
+export const codeBlockProcessorsChangedEffect = StateEffect.define<null>()
+
 /** Image file extensions (lowercase, with dot) that get inline image preview. */
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp'])
 

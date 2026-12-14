@@ -105,6 +105,24 @@ describe('MetadataCacheShim', () => {
       expect(result).toBeNull();
     });
 
+    it('returns a real TFile instance, so plugins\' instanceof TFile checks pass', () => {
+      class FakeTFile {}
+      const win = window as unknown as { obsidian?: { TFile?: unknown } };
+      const previous = win.obsidian;
+      win.obsidian = { TFile: FakeTFile };
+      try {
+        const shim = new MetadataCacheShim(makeTree());
+        const result = shim.getFirstLinkpathDest('notes/hello.md', 'readme.md');
+
+        expect(result).toBeInstanceOf(FakeTFile);
+        expect(result?.extension).toBe('md');
+        expect(result?.stat.size).toBe(50);
+      } finally {
+        if (previous === undefined) delete win.obsidian;
+        else win.obsidian = previous;
+      }
+    });
+
     it('returns null for empty link path', () => {
       const shim = new MetadataCacheShim(makeTree());
       const result = shim.getFirstLinkpathDest('', 'readme.md');

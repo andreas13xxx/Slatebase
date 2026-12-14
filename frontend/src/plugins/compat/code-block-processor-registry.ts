@@ -203,6 +203,31 @@ const postProcessors: PostProcessorRegistration[] = []
 /** Active render children (for lifecycle cleanup). */
 const activeRenderChildren: Set<MarkdownRenderChild> = new Set()
 
+/** Listeners told when the set of registered processors changes (see {@link onCodeBlockProcessorsChanged}). */
+const changeListeners: Set<() => void> = new Set()
+
+/**
+ * Subscribe to changes of the registered code block and post processors.
+ *
+ * Plugins register after the first render of an open note (plugin loading is asynchronous), so a
+ * view that rendered before that has to render again once its processor exists. Returns the
+ * unsubscribe function.
+ */
+export function onCodeBlockProcessorsChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => { changeListeners.delete(listener) }
+}
+
+function notifyProcessorsChanged(): void {
+  for (const listener of [...changeListeners]) {
+    try {
+      listener()
+    } catch (err) {
+      errorOnce('code-block-registry.listener', '[code-block-registry] A change listener threw:', err)
+    }
+  }
+}
+
 // ─── Registration API ────────────────────────────────────────────────────────
 
 /**
@@ -221,6 +246,7 @@ export function registerCodeBlockProcessor(
   sortOrder: number = 0,
 ): void {
   codeBlockProcessors.set(language.toLowerCase(), { language, handler, pluginId, sortOrder })
+  notifyProcessorsChanged()
 }
 
 /**
@@ -238,6 +264,7 @@ export function registerPostProcessor(
 ): void {
   postProcessors.push({ processor, pluginId, sortOrder })
   postProcessors.sort((a, b) => a.sortOrder - b.sortOrder)
+  notifyProcessorsChanged()
 }
 
 /**
@@ -245,17 +272,21 @@ export function registerPostProcessor(
  * Called during plugin deactivation.
  */
 export function unregisterAllForPlugin(pluginId: string): void {
+  let changed = false
   for (const [lang, reg] of codeBlockProcessors) {
     if (reg.pluginId === pluginId) {
       codeBlockProcessors.delete(lang)
+      changed = true
     }
   }
   // Remove post-processors for this plugin
   for (let i = postProcessors.length - 1; i >= 0; i--) {
     if (postProcessors[i]!.pluginId === pluginId) {
       postProcessors.splice(i, 1)
+      changed = true
     }
   }
+  if (changed) notifyProcessorsChanged()
 }
 
 /**
@@ -484,4 +515,5 @@ export function resetCodeBlockProcessors(): void {
   codeBlockProcessors.clear()
   postProcessors.length = 0
   cleanupRenderChildren()
+  notifyProcessorsChanged()
 }
