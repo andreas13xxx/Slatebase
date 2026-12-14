@@ -202,6 +202,8 @@ const postProcessors: PostProcessorRegistration[] = []
 
 /** Active render children (for lifecycle cleanup). */
 const activeRenderChildren: Set<MarkdownRenderChild> = new Set()
+/** The view root each render child was created for (its container may be detached by a re-render). */
+const rootByRenderChild: WeakMap<MarkdownRenderChild, HTMLElement> = new WeakMap()
 
 /** Listeners told when the set of registered processors changes (see {@link onCodeBlockProcessorsChanged}). */
 const changeListeners: Set<() => void> = new Set()
@@ -442,6 +444,7 @@ export function processCodeBlocks(
     }
 
     activeRenderChildren.add(renderChild)
+    rootByRenderChild.set(renderChild, containerEl)
     children.push(renderChild)
   }
 
@@ -494,18 +497,23 @@ export function runPostProcessors(
 }
 
 /**
- * Cleanup all active render children.
- * Called when the view is unmounted or file changes.
+ * Cleanup active render children.
+ * Called when the view is unmounted, file changes or the block is processed again.
+ *
+ * @param root - When given, only children rendered inside this element are unloaded.
+ *        Other views (panes, embeds) keep theirs: unloading a foreign child would
+ *        tear down a map that is still on screen and let a later render reuse its container.
  */
-export function cleanupRenderChildren(): void {
-  for (const child of activeRenderChildren) {
+export function cleanupRenderChildren(root?: HTMLElement): void {
+  for (const child of [...activeRenderChildren]) {
+    if (root && rootByRenderChild.get(child) !== root) continue
     try {
       child.unload()
-    } catch {
-      // Ignore cleanup errors
+    } catch (err) {
+      errorOnce('CodeBlockProcessor.cleanup', '[CodeBlockProcessor] A render child failed to unload:', err)
     }
+    activeRenderChildren.delete(child)
   }
-  activeRenderChildren.clear()
 }
 
 /**

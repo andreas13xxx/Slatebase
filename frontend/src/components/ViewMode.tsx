@@ -197,7 +197,7 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
     let cancelled = false
     import('../plugins/compat/code-block-processor-registry').then(({ processCodeBlocks, runPostProcessors, cleanupRenderChildren }) => {
       if (cancelled) return
-      cleanupRenderChildren()
+      cleanupRenderChildren(el)
       // `content` is passed so ctx.getSectionInfo() can map rendered code blocks
       // back to their line range in the source.
       processCodeBlocks(el, '', null, content)
@@ -208,8 +208,10 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
     return () => {
       cancelled = true
       import('../plugins/compat/code-block-processor-registry').then(({ cleanupRenderChildren }) => {
-        cleanupRenderChildren()
-      }).catch(() => {})
+        cleanupRenderChildren(el)
+      }).catch((err) => {
+        console.error('[ViewMode] Could not clean up code block render children:', err)
+      })
     }
     // `content` changes in lockstep with `rendered`, so listing it adds no extra
     // runs; `viewModeId` is stable across renders.
