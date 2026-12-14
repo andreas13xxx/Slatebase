@@ -77,6 +77,7 @@ Connections that link Slatebase to other services on the server side. The admini
 | [[Advanced/Integrations/Mail Import\|Mail Import]] | Import email via IMAP as Markdown notes, with a mail view |
 | [[Advanced/Integrations/Calendar\|Calendar]] | View Google calendars in the vault (read-only) |
 | [[Advanced/Integrations/Timeline Import\|Timeline Import]] | Import the Google Maps location history as daily notes |
+| [[Advanced/Integrations/OwnTracks\|OwnTracks]] | Receive locations from your phone, places per day and in the daily note |
 
 Mail Import and Calendar need an OAuth app of your own: [[Features/Google OAuth App]]
 

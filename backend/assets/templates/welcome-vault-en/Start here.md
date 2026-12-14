@@ -68,6 +68,7 @@ Discover the full feature set:
 - [[Advanced/Integrations/Calendar|Calendar]]
 - [[Features/Google OAuth App|Google OAuth app]]
 - [[Advanced/Integrations/Timeline Import|Timeline Import]]
+- [[Advanced/Integrations/OwnTracks|OwnTracks]]
 - [[Features/Dictation|Dictation]]
 - [[Features/Presentation|Presentation]]
 - [[Features/Passkeys and Password Reset|Passkeys and Password Reset]]

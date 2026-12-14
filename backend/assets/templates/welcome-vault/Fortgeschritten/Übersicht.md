@@ -77,6 +77,7 @@ Anbindungen, die Slatebase serverseitig mit anderen Diensten verbinden. Sie werd
 | [[Fortgeschritten/Integrationen/Mail-Import\|Mail-Import]] | E-Mails per IMAP als Markdown-Notizen importieren, mit Mail-Ansicht |
 | [[Fortgeschritten/Integrationen/Kalender\|Kalender]] | Google-Kalender im Vault ansehen (nur lesend) |
 | [[Fortgeschritten/Integrationen/Timeline-Import\|Timeline-Import]] | Google-Maps-Standortverlauf als Tagesnotizen importieren |
+| [[Fortgeschritten/Integrationen/OwnTracks\|OwnTracks]] | Standorte vom Handy empfangen, Orte pro Tag und in der Daily Note |
 
 Für Mail-Import und Kalender brauchst du eine eigene OAuth-App: [[Features/Google-OAuth-App]]
 
