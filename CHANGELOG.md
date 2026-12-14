@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.111.0](https://github.com/andreas13xxx/Slatebase/compare/v0.110.0...v0.111.0) (2026-12-14)
+
+
+### Features
+
+* **owntracks:** wide URL/token fields and latest requests view ([#610](https://github.com/andreas13xxx/Slatebase/issues/610)) ([d7dbe68](https://github.com/andreas13xxx/Slatebase/commit/d7dbe68e64ed8eb2bdfa28933c54d207d0c1e7a1))
+
+
+### Bugfixes
+
+* **compat:** scope code block cleanup to its own view ([#609](https://github.com/andreas13xxx/Slatebase/issues/609)) ([228d90a](https://github.com/andreas13xxx/Slatebase/commit/228d90a623420044c117d2e7ce1a02e973dd74cf))
+
 ## [0.110.0](https://github.com/andreas13xxx/Slatebase/compare/v0.109.0...v0.110.0) (2026-12-14)
 
 
