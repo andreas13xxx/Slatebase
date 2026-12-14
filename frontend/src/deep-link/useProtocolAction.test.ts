@@ -15,7 +15,7 @@ function setup() {
   const chooseVault = vi.fn()
   const saveFile = vi.fn().mockResolvedValue({})
   const fetchFileContent = vi.fn().mockRejectedValue({ code: 'FILE_NOT_FOUND' })
-  const getVaultConfig = vi.fn().mockResolvedValue({ uniqueNoteDirectory: '', dailyNoteTemplate: '', dailyNoteFormat: null, dailyNoteDirectory: '' })
+  const getVaultConfig = vi.fn().mockResolvedValue({ uniqueNoteDirectory: '', dailyNoteTemplate: '', dailyNoteFormat: null, dailyNotesDirectory: '' })
   const fetchVaultTree = vi.fn().mockResolvedValue({ name: '', path: '', type: 'directory', children: [] })
   const apiClient = { saveFile, fetchFileContent, getVaultConfig, fetchVaultTree } as unknown as IApiClient
   const view = renderHook(() => useProtocolAction({ vaults, selectedVaultId: 'v1', apiClient, tabDispatch, dispatch, openSearch, chooseVault }))
@@ -161,6 +161,17 @@ describe('useProtocolAction: built-in daily, unique, search, choose-vault', () =
     const { result, saveFile } = setup()
     await waitFor(() => expect(result.current.prompt?.dailyRequest?.mode).toBe('append'))
     expect(saveFile).not.toHaveBeenCalled()
+  })
+
+  it('daily without content only opens the note: no write, no save toast', async () => {
+    storePendingProtocolAction({ action: 'daily', params: {} })
+    const { result, saveFile, tabDispatch, fetchFileContent } = setup()
+    fetchFileContent.mockResolvedValue({ content: '# Heute', isBinary: false, isTruncated: false, etag: 'e' })
+    await waitFor(() => expect(result.current.prompt?.dailyRequest?.mode).toBe('open'))
+    act(() => result.current.confirm())
+    await waitFor(() => expect(tabDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'OPEN_TAB' })))
+    expect(saveFile).not.toHaveBeenCalledWith('v1', expect.stringContaining('Heute'), expect.anything(), expect.anything())
+    expect(Toast.showToast).not.toHaveBeenCalledWith('success', expect.anything())
   })
 
   it('an invalid daily link ends in a toast, not in a dialog', async () => {

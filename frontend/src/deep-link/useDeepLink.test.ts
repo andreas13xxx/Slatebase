@@ -55,11 +55,18 @@ describe('useDeepLink', () => {
   it('paneType=split opens the note in a new pane instead of a plain tab', async () => {
     const splits = vi.fn()
     const off = onOpenInSplit(splits)
-    storePendingDeepLink({ vault: 'v1', path: 'n.md', anchor: null, pane: 'split' })
+    storePendingDeepLink({ vault: 'v1', path: 'n.md', anchor: { kind: 'heading', text: 'Titel' }, pane: 'split' })
     const { tabDispatch } = setup()
     await waitFor(() => expect(splits).toHaveBeenCalledWith({ vaultId: 'v1', filePath: 'n.md', fileName: 'n.md' }))
     expect(tabDispatch).not.toHaveBeenCalled()
+    expect(peekAnchorJump('v1::n.md')).toEqual({ kind: 'heading', text: 'Titel' })
     off()
+  })
+
+  it('paneType=split falls back to a plain tab when no pane handler is there', async () => {
+    storePendingDeepLink({ vault: 'v1', path: 'n.md', anchor: null, pane: 'split' })
+    const { tabDispatch } = setup()
+    await waitFor(() => expect(tabDispatch).toHaveBeenCalledTimes(2))
   })
 
   it('opens a link that was clicked inside the app', async () => {

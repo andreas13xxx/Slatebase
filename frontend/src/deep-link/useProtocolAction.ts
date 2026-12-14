@@ -3,6 +3,7 @@ import type { IApiClient } from '../api'
 import type { AppAction } from '../types'
 import type { TabAction } from '../state/tabState'
 import { generateTabId } from '../state/tabState'
+import { openTab } from '../state/tabActions'
 import { reloadVaultTree } from '../state'
 import { createDailyNoteService, loadDailyNotesConfigFromServer } from '../state/dailyNoteService'
 import { createUniqueNote } from '../state/uniqueNoteService'
@@ -230,7 +231,13 @@ function finishNoteLink(
   if (wrote) showToast('success', tRef.current('deepLink.newDone', { file: path }))
   void reloadVaultTree(dispatch, apiClient, vaultId)
   if (silent) return
-  tabDispatch({ type: 'OPEN_TAB', payload: { vaultId, filePath: path, fileName: path.split('/').pop() ?? path } })
+  const fileName = path.split('/').pop() ?? path
+  if (content === null) {
+    // The link only opened the note: load it the usual way (it may be binary or too large to show whole).
+    void openTab(tabDispatch, dispatch, apiClient, vaultId, path, fileName)
+    return
+  }
+  tabDispatch({ type: 'OPEN_TAB', payload: { vaultId, filePath: path, fileName } })
   addRecentFile(vaultId, path)
   tabDispatch({ type: 'TAB_CONTENT_LOADED', payload: { tabId: generateTabId(vaultId, path), content, isBinary: false } })
 }

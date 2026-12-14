@@ -102,9 +102,9 @@ export function useDeepLink({ vaults, selectedVaultId, dispatch, tabDispatch, ap
         if (cancelled) return
         const fileName = path.split('/').pop() ?? path
         const tabId = generateTabId(vaultId, path)
-        if (target.pane === 'split') {
-          // `paneType=split`: the split handler opens the note in the new pane itself.
-          requestOpenInSplit(vaultId, path, fileName)
+        // `paneType=split`: the split handler opens the note in the new pane itself (its tab id is the
+        // same, so the anchor parked below finds it). Without a handler the note opens in a plain tab.
+        if (target.pane === 'split' && requestOpenInSplit(vaultId, path, fileName)) {
           addRecentFile(vaultId, path)
         } else {
           tabDispatchRef.current({ type: 'OPEN_TAB', payload: { vaultId, filePath: path, fileName } })

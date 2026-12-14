@@ -80,10 +80,10 @@ function dailyDeps(over: Partial<DailyDeps> = {}) {
 }
 
 describe('runDailyRequest', () => {
-  it('open: creates/finds the note and writes nothing', async () => {
+  it('open: creates/finds the note, writes nothing and leaves the loading to the caller', async () => {
     const { deps, saveFile } = dailyDeps()
     const result = await runDailyRequest(parseDailyRequest({}) as DailyRequest, deps)
-    expect(result).toEqual({ ok: true, vaultId: 'v1', path: 'Daily/2026-12-14.md', content: '# Heute\n' })
+    expect(result).toEqual({ ok: true, vaultId: 'v1', path: 'Daily/2026-12-14.md', content: null })
     expect(deps.openOrCreateDaily).toHaveBeenCalledWith('v1')
     expect(saveFile).not.toHaveBeenCalled()
   })

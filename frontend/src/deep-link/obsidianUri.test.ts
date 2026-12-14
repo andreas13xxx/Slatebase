@@ -38,6 +38,19 @@ describe('obsidianUriToAppPath: Obsidian forms', () => {
     expect(obsidianUriToAppPath('obsidian://open?vault=V&file=img.png')).toBe('/open?vault=V&file=img.png')
   })
 
+  it('treats a dot inside a note name as part of the name, not as an extension', () => {
+    expect(obsidianUriToAppPath('obsidian://open?vault=V&file=v1.2%20release')).toBe('/open?vault=V&file=v1.2+release.md')
+    expect(obsidianUriToAppPath('obsidian://open?vault=V&file=Meeting%201.5%20notes')).toBe('/open?vault=V&file=Meeting+1.5+notes.md')
+    expect(obsidianUriToAppPath('obsidian://open?vault=V&file=a.canvas')).toBe('/open?vault=V&file=a.canvas')
+  })
+
+  it('keeps the heading anchor and paneType of the shorthand', () => {
+    expect(obsidianUriToAppPath('obsidian://vault/V/Note%23Heading')).toBe('/open?vault=V&file=Note.md%23Heading')
+    expect(obsidianUriToAppPath('obsidian://vault/V/Note#Heading')).toBe('/open?vault=V&file=Note.md%23Heading')
+    const route = parseObsidianUri('obsidian://vault/V/Note?paneType=split')
+    expect(route?.kind === 'open' && route.target.pane).toBe('split')
+  })
+
   it('maps the shorthand obsidian://vault/<name>/<file>', () => {
     expect(obsidianUriToAppPath('obsidian://vault/my%20vault/folder/my%20note')).toBe('/open?vault=my+vault&file=folder%2Fmy+note.md')
     expect(obsidianUriToAppPath('obsidian://vault/V')).toBe('/open?vault=V')

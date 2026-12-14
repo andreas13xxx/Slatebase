@@ -34,10 +34,17 @@ export function onOpenInSplit(listener: Listener): () => void {
   }
 }
 
-/** Request that a file be opened in a new split of the active pane. */
-export function requestOpenInSplit(vaultId: string, filePath: string, fileName: string): void {
+/**
+ * Request that a file be opened in a new split of the active pane.
+ *
+ * @returns `false` when nobody is listening (the app is not up yet): nothing was opened, and the
+ *   caller should open the file in a plain tab instead.
+ */
+export function requestOpenInSplit(vaultId: string, filePath: string, fileName: string): boolean {
   const request: OpenInSplitRequest = { vaultId, filePath, fileName }
+  if (listeners.size === 0) return false
   for (const listener of listeners) listener(request)
+  return true
 }
 
 /**

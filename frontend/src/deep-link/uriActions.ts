@@ -146,8 +146,13 @@ export function describeUniqueRequest(req: UniqueRequest, t: T): string {
   })
 }
 
-/** What a confirmed `daily` or `unique` link did. */
-export type NoteLinkResult = { ok: true; vaultId: string; path: string; content: string } | { ok: false; failure: NewFailure }
+/**
+ * What a confirmed `daily` or `unique` link did. `content` is the text now in the note, or `null`
+ * when the link only opened it: the caller then loads the note itself (it may be binary or large).
+ */
+export type NoteLinkResult =
+  | { ok: true; vaultId: string; path: string; content: string | null }
+  | { ok: false; failure: NewFailure }
 
 export interface DailyDeps extends Pick<NewDeps, 'vaults' | 'selectedVaultId' | 'readClipboard'> {
   api: Pick<IApiClient, 'fetchFileContent' | 'saveFile'>
@@ -183,8 +188,8 @@ export async function runDailyRequest(req: DailyRequest, deps: DailyDeps): Promi
   }
   try {
     const path = await deps.openOrCreateDaily(vault.id)
+    if (req.mode === 'open') return { ok: true, vaultId: vault.id, path, content: null }
     const existing = await deps.api.fetchFileContent(vault.id, path)
-    if (req.mode === 'open') return { ok: true, vaultId: vault.id, path, content: existing.content }
     if (existing.isBinary || existing.isTruncated) return { ok: false, failure: 'failed' }
     const next = insertIntoNote(existing.content, content, req.mode, req.heading, req.spacing)
     if (next === null) return { ok: false, failure: 'heading-missing' }
