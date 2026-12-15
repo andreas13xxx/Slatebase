@@ -15,7 +15,7 @@ import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-ga
 import type { Command, ICommandRegistry } from '../command-registry';
 import { scopeForPlugin } from '../plugin-execution-context';
 import { debugOnce, warnNoOp, warnOnce } from '../log';
-import { createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from '../internal-plugin-stubs';
+import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from '../internal-plugin-stubs';
 import { Keymap, Scope, SecretStorage, getVaultSecretStorage } from '../obsidian-api-extensions';
 import type { KeychainApiClient } from '../obsidian-api-extensions';
 import { createEmbedRegistryShim } from '../embed-registry';
@@ -530,6 +530,8 @@ export class AppShim implements IAppShim {
       this.internalPlugins = {
         ...createEventSurface(),
         plugins: {
+          // Every core plugin id Obsidian has; the richer stubs below override their entries.
+          ...createCoreInternalPlugins(),
           'daily-notes': { enabled: true, instance: { options: {} } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
           // See installObsidianGlobals() in install-globals.ts — must stay disabled.
@@ -544,6 +546,7 @@ export class AppShim implements IAppShim {
             enabled: false,
             _loaded: true,
             load: () => {},
+            instance: { options: {} },
             views: {
               canvas: (_leaf: unknown) => ({
                 canvas: {

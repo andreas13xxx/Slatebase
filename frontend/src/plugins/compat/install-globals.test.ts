@@ -380,6 +380,39 @@ describe('installObsidianGlobals', () => {
     })
   })
 
+  describe('window.app.internalPlugins core plugin table', () => {
+    // The 30 ids of Obsidian 1.16 with every core plugin switched on (`Object.keys(app.internalPlugins.plugins)`).
+    const OBSIDIAN_CORE_PLUGIN_IDS = [
+      'file-explorer', 'global-search', 'switcher', 'graph', 'backlink', 'canvas', 'outgoing-link', 'tag-pane',
+      'footnotes', 'properties', 'page-preview', 'daily-notes', 'templates', 'note-composer', 'command-palette',
+      'slash-command', 'editor-status', 'bookmarks', 'zk-prefixer', 'random-note', 'outline', 'word-count',
+      'slides', 'audio-recorder', 'workspaces', 'file-recovery', 'publish', 'sync', 'bases', 'webviewer',
+    ]
+
+    it('has an entry with options for every Obsidian core plugin id', () => {
+      const internal = (window as unknown as {
+        app: { internalPlugins: { plugins: Record<string, { enabled: boolean; instance?: { options?: unknown } }> } }
+      }).app.internalPlugins
+      for (const id of OBSIDIAN_CORE_PLUGIN_IDS) {
+        expect(internal.plugins[id], id).toBeDefined()
+        expect(internal.plugins[id]?.instance, id).toBeDefined()
+      }
+      expect(Object.keys(internal.plugins).filter((id) => !OBSIDIAN_CORE_PLUGIN_IDS.includes(id))).toEqual([])
+    })
+
+    it('reports features Slatebase lacks as disabled and the others as enabled', () => {
+      const internal = (window as unknown as {
+        app: { internalPlugins: { getEnabledPluginById: (id: string) => unknown; config: Record<string, boolean> } }
+      }).app.internalPlugins
+      expect(internal.getEnabledPluginById('file-explorer')).not.toBeNull()
+      expect(internal.getEnabledPluginById('outline')).not.toBeNull()
+      for (const id of ['sync', 'publish', 'slides', 'audio-recorder']) {
+        expect(internal.getEnabledPluginById(id), id).toBeNull()
+        expect(internal.config[id], id).toBe(false)
+      }
+    })
+  })
+
   describe('window.app.isDarkMode', () => {
     // Regression: the official Maps plugin's Bases map view reads
     // `this.app.isDarkMode()` (via its QueryController's app) to pick the
