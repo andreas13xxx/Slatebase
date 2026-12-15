@@ -237,6 +237,36 @@ const NAMES: Record<string, { de: string; en: string }> = {
   'editor:open-link-in-new-window': { de: 'Link unter dem Cursor in neuem Fenster öffnen', en: 'Open link under cursor in new window' },
   'editor:open-search': { de: 'Aktuelle Datei durchsuchen', en: 'Search current file' },
   'editor:open-search-replace': { de: 'Suchen & Ersetzen in aktueller Datei', en: 'Search & replace in current file' },
+  'editor:toggle-highlight-red': { de: 'Hervorhebung umschalten: Rot', en: 'Toggle highlight: red' },
+  'editor:toggle-highlight-orange': { de: 'Hervorhebung umschalten: Orange', en: 'Toggle highlight: orange' },
+  'editor:toggle-highlight-yellow': { de: 'Hervorhebung umschalten: Gelb', en: 'Toggle highlight: yellow' },
+  'editor:toggle-highlight-green': { de: 'Hervorhebung umschalten: Grün', en: 'Toggle highlight: green' },
+  'editor:toggle-highlight-blue': { de: 'Hervorhebung umschalten: Blau', en: 'Toggle highlight: blue' },
+  'editor:toggle-highlight-purple': { de: 'Hervorhebung umschalten: Lila', en: 'Toggle highlight: purple' },
+  'zk-prefixer': { de: 'Eindeutige Notiz: Neue eindeutige Notiz anlegen', en: 'Unique note creator: Create new unique note' },
+  'insert-unique-link': { de: 'Eindeutige Notiz: Link auf neue eindeutige Notiz einfügen', en: 'Unique note creator: Insert link to a new unique note' },
+  'workspaces:open-modal': { de: 'Arbeitsbereiche: Arbeitsbereiche verwalten', en: 'Workspaces: Manage workspaces' },
+  'workspaces:save-and-load': { de: 'Arbeitsbereiche: Speichern und laden', en: 'Workspaces: Save and load' },
+  'app:open-file': { de: 'Datei öffnen', en: 'Open file' },
+  'app:migrate-frontmatter': { de: 'Frontmatter in das aktuelle Format umwandeln', en: 'Migrate frontmatter to the current format' },
+  'mobile:quick-action': { de: 'Schnellaktion (mobil)', en: 'Mobile quick action' },
+  'audio-recorder:start': { de: 'Audioaufnahme: Aufnahme starten', en: 'Audio recorder: Start recording' },
+  'audio-recorder:stop': { de: 'Audioaufnahme: Aufnahme beenden', en: 'Audio recorder: Stop recording' },
+  'sync:setup': { de: 'Sync: Sync einrichten', en: 'Sync: Set up Sync' },
+  'sync:view-version-history': { de: 'Sync: Versionsverlauf anzeigen', en: 'Sync: View version history' },
+  'sync:open-sync-view': { de: 'Sync: Sync-Ansicht öffnen', en: 'Sync: Open sync view' },
+  'sync:open-sync-log': { de: 'Sync: Sync-Protokoll öffnen', en: 'Sync: Open sync log' },
+  'publish:view-changes': { de: 'Publish: Änderungen anzeigen', en: 'Publish: View changes' },
+  'publish:publish-file': { de: 'Publish: Aktuelle Datei veröffentlichen', en: 'Publish: Publish current file' },
+  'publish:open-in-live-site': { de: 'Publish: Auf der Live-Seite öffnen', en: 'Publish: Open on live site' },
+  'webviewer:search': { de: 'Web-Viewer: Suchen', en: 'Web viewer: Search' },
+  'webviewer:open-history': { de: 'Web-Viewer: Verlauf öffnen', en: 'Web viewer: Open history' },
+  'webviewer:toggle-reader-mode': { de: 'Web-Viewer: Lesemodus umschalten', en: 'Web viewer: Toggle reader mode' },
+  'webviewer:focus-address-bar': { de: 'Web-Viewer: Adressleiste fokussieren', en: 'Web viewer: Focus address bar' },
+  'webviewer:zoom-in': { de: 'Web-Viewer: Vergrößern', en: 'Web viewer: Zoom in' },
+  'webviewer:zoom-reset': { de: 'Web-Viewer: Zoom zurücksetzen', en: 'Web viewer: Reset zoom' },
+  'webviewer:zoom-out': { de: 'Web-Viewer: Verkleinern', en: 'Web viewer: Zoom out' },
+  'webviewer:save-to-vault': { de: 'Web-Viewer: Seite im Vault speichern', en: 'Web viewer: Save page to vault' },
 }
 
 /**
@@ -252,6 +282,13 @@ export type UnsupportedReason =
   | 'native-windows'
   | 'attachments'
   | 'new-tab-defaults'
+  | 'obsidian-sync'
+  | 'obsidian-publish'
+  | 'mobile-only'
+  | 'audio-recorder'
+  | 'webviewer-chrome'
+  | 'legacy-frontmatter'
+  | 'unique-link'
 
 const UNSUPPORTED_REASONS: Record<UnsupportedReason, { de: string; en: string }> = {
   'native-windows': {
@@ -265,6 +302,34 @@ const UNSUPPORTED_REASONS: Record<UnsupportedReason, { de: string; en: string }>
   'new-tab-defaults': {
     de: 'neue Tabs öffnen immer im zuletzt genutzten Modus',
     en: 'new tabs always open in the mode you last used',
+  },
+  'obsidian-sync': {
+    de: 'Obsidian Sync ist ein Dienst von Obsidian — Slatebase gleicht Vaults über Git-Sync oder das LiveSync-Plugin ab',
+    en: 'Obsidian Sync is a service run by Obsidian — Slatebase syncs vaults through Git Sync or the LiveSync plugin',
+  },
+  'obsidian-publish': {
+    de: 'Obsidian Publish ist ein Dienst von Obsidian — Slatebase teilt Notizen über öffentliche Freigabe-Links',
+    en: 'Obsidian Publish is a service run by Obsidian — Slatebase shares notes through public share links',
+  },
+  'mobile-only': {
+    de: 'der Befehl gehört zur mobilen Obsidian-App, Slatebase hat keine mobile Werkzeugleiste',
+    en: 'the command belongs to the Obsidian mobile app, and Slatebase has no mobile toolbar',
+  },
+  'audio-recorder': {
+    de: 'es gibt keine Audioaufnahme als Anhang — für gesprochenen Text gibt es das Diktat (Funktion „Sprachtranskription“)',
+    en: 'there is no audio recording as an attachment — for spoken text there is dictation (the "voice transcription" feature)',
+  },
+  'webviewer-chrome': {
+    de: 'der Web-Viewer ist ein einfacher, abgeschotteter Rahmen ohne Adressleiste, Verlauf, Lesemodus, Zoom oder Suche',
+    en: 'the web viewer is a plain sandboxed frame without address bar, history, reader mode, zoom or search',
+  },
+  'legacy-frontmatter': {
+    de: 'Slatebase liest nur YAML-Frontmatter, ältere Formate werden nicht umgewandelt',
+    en: 'Slatebase only reads YAML frontmatter and does not convert older formats',
+  },
+  'unique-link': {
+    de: 'das Einfügen eines Links auf eine neue eindeutige Notiz ist noch nicht umgesetzt — „Neue eindeutige Notiz anlegen“ gibt es',
+    en: 'inserting a link to a new unique note is not implemented yet — "Create new unique note" exists',
   },
 }
 
