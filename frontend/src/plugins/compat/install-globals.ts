@@ -130,7 +130,7 @@ import { changeObsidianTheme, createAppDomShim, createCustomCssShim, getAppPlugi
 import { getActiveWorkspaceShim } from './active-workspace-shim'
 import { installApiGapInspector } from './api-gap-registry'
 import { debugOnce, warnNoOp, warnOnce } from './log'
-import { createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from './internal-plugin-stubs'
+import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from './internal-plugin-stubs'
 import { createEventSurface, isOwnedEventRef, offrefAtOwner } from './event-system'
 import type { EventRef } from './types'
 import { createEmbedRegistryShim } from './embed-registry'
@@ -1278,6 +1278,8 @@ export function installObsidianGlobals(): void {
           return map
         },
         plugins: {
+          // Every core plugin id Obsidian has; the richer stubs below override their entries.
+          ...createCoreInternalPlugins(),
           'daily-notes': { enabled: true, instance: { options: {} } },
           'templates': { enabled: false, instance: { options: { folder: '' } } },
           // Obsidian's built-in Page Preview core plugin. Hover Editor's
@@ -1314,6 +1316,7 @@ export function installObsidianGlobals(): void {
             enabled: false,
             _loaded: true,
             load: () => {},
+            instance: { options: {} },
             views: {
               canvas: (_leaf: unknown) => ({
                 canvas: {

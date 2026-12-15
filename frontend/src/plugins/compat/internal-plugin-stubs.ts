@@ -67,6 +67,58 @@ export function createSwitcherInternalPluginStub(): Record<string, unknown> {
   }
 }
 
+/**
+ * Obsidian's 30 core ("internal") plugin ids, each with whether Slatebase offers the feature.
+ * Verified against `Object.keys(app.internalPlugins.plugins)` of Obsidian 1.16 with every
+ * core plugin switched on. `true` = Slatebase has an equivalent feature, `false` = it has not
+ * (no Obsidian Sync/Publish, no slides, no audio recorder). Plugins look entries up without
+ * null checks, so every id must exist.
+ */
+export const CORE_PLUGIN_ENABLED: Readonly<Record<string, boolean>> = {
+  'file-explorer': true,
+  'global-search': true,
+  'switcher': false,
+  'graph': false,
+  'backlink': true,
+  'canvas': false,
+  'outgoing-link': true,
+  'tag-pane': true,
+  'footnotes': true,
+  'properties': true,
+  'page-preview': false,
+  'daily-notes': true,
+  'templates': false,
+  'note-composer': true,
+  'command-palette': true,
+  'slash-command': true,
+  'editor-status': true,
+  'bookmarks': true,
+  'zk-prefixer': true,
+  'random-note': true,
+  'outline': true,
+  'word-count': true,
+  'slides': false,
+  'audio-recorder': false,
+  'workspaces': true,
+  'file-recovery': true,
+  'publish': false,
+  'sync': false,
+  'bases': true,
+  'webviewer': true,
+}
+
+/**
+ * One plain `{ enabled, instance: { options } }` entry per id of {@link CORE_PLUGIN_ENABLED}.
+ * Spread it first, then add the richer stubs (graph, switcher, bookmarks, canvas, ...) so they win.
+ */
+export function createCoreInternalPlugins(): Record<string, { enabled: boolean; instance: { options: Record<string, unknown> } }> {
+  const plugins: Record<string, { enabled: boolean; instance: { options: Record<string, unknown> } }> = {}
+  for (const [id, enabled] of Object.entries(CORE_PLUGIN_ENABLED)) {
+    plugins[id] = { enabled, instance: { options: {} } }
+  }
+  return plugins
+}
+
 /** The id of the vault the plugins currently run against, or null before one has loaded. */
 function activeVaultId(): string | null {
   const vault = getActiveVaultShimRef() as { getRenderContext?: () => { vaultId: string } } | null
