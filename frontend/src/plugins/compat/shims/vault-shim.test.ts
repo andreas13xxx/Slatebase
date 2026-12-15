@@ -3,6 +3,7 @@ import type { IApiClient } from '../../../api/index';
 import type { DirectoryTree } from '../../../types';
 import type { TFile, TAbstractFile } from '../types';
 import { _reset as resetAppConfig, initialize as initializeAppConfig, setActiveVault } from '../../../state/vaultAppConfigStore';
+import { _reset as resetAppearance, initialize as initializeAppearance, setActiveVault as setAppearanceVault } from '../../../state/vaultAppearanceStore';
 import { onRealtimeVaultChange } from '../../../state/realtimeVaultBridge';
 import { VaultShim, validatePath, treeNodeToTFile, treeNodeToTFolder } from './vault-shim';
 
@@ -210,6 +211,48 @@ describe('VaultShim', () => {
 
     it('returns null for an unknown key', () => {
       expect(vault.getConfig('someUnknownKey')).toBeNull();
+    });
+
+    async function useAppearance(fields: Record<string, unknown>): Promise<void> {
+      resetAppearance();
+      initializeAppearance({ getAppearanceConfig: vi.fn().mockResolvedValue(fields) } as unknown as IApiClient);
+      await setAppearanceVault('vault-1');
+    }
+
+    it('answers look-and-feel keys from appearance.json, like Obsidian (theme, accent colour, fonts)', async () => {
+      await useAppConfig({});
+      await useAppearance({ accentColor: '#ff0000', cssTheme: 'Minimal' });
+      expect(vault.getConfig('accentColor')).toBe('#ff0000');
+      expect(vault.getConfig('cssTheme')).toBe('Minimal');
+      expect(vault.getConfig('theme')).toBe('system');
+      expect(vault.getConfig('showViewHeader')).toBe(true);
+    });
+
+    it('answers "" and [] for cssTheme and enabledCssSnippets when appearance.json has none', async () => {
+      await useAppConfig({});
+      await useAppearance({});
+      expect(vault.getConfig('cssTheme')).toBe('');
+      expect(vault.getConfig('enabledCssSnippets')).toEqual([]);
+    });
+
+    it('answers the defaults a real Obsidian answers for keys the vault does not hold', async () => {
+      await useAppConfig({});
+      expect(vault.getConfig('autoConvertHtml')).toBe(true);
+      expect(vault.getConfig('newFileFolderPath')).toBe('/');
+      expect(vault.getConfig('mobilePullAction')).toBe('command-palette:open');
+      expect(vault.getConfig('focusNewTab')).toBe(true);
+      expect(vault.getConfig('baseFontSizeAction')).toBe(false);
+      expect(vault.getConfig('pdfExportSettings')).toEqual({ pageSize: 'Letter', landscape: false, margin: '0', downscalePercent: 100 });
+    });
+
+    it("fires 'config-changed' when appearance.json changes too", async () => {
+      await useAppConfig({});
+      const listener = vi.fn();
+      vault.on('config-changed', listener);
+      resetAppearance();
+      initializeAppearance({ getAppearanceConfig: vi.fn().mockResolvedValue({ accentColor: '#00ff00' }) } as unknown as IApiClient);
+      await setAppearanceVault('vault-1');
+      expect(listener).toHaveBeenCalled();
     });
   });
 

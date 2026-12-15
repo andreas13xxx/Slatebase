@@ -8,6 +8,7 @@
 
 import { appConfigValueProblem, isAppConfigKey } from '@slatebase/shared-contracts';
 import { getAppConfigRaw, getAppConfigValue, onAppConfigChange, updateAppConfig } from '../../../state/vaultAppConfigStore';
+import { getAppearanceRaw, onAppearanceChange } from '../../../state/vaultAppearanceStore';
 import type { IApiClient } from '../../../api/index';
 import type { DirectoryTree } from '../../../types';
 import type { DataWriteOptions, EventRef, IVaultShim, TAbstractFile, TFile, TFolder } from '../types';
@@ -339,6 +340,9 @@ function withPathPrefixReplaced(node: DirectoryTree, oldPrefix: string, newPrefi
  * Wraps the Slatebase API client to provide an Obsidian-compatible Vault interface.
  * Requires a vaultId, vaultName, API client reference, and a DirectoryTree.
  */
+/** appearance.json keys Obsidian answers even when the file does not hold them (theme and snippets live in their own services). */
+const APPEARANCE_FALLBACKS: Readonly<Record<string, unknown>> = Object.freeze({ cssTheme: '', enabledCssSnippets: [] });
+
 export class VaultShim implements IVaultShim {
   private readonly vaultId: string;
   private readonly vaultName: string;
@@ -786,16 +790,21 @@ export class VaultShim implements IVaultShim {
   }
 
   /**
-   * Get an Obsidian vault configuration value, read from the vault's `.obsidian/app.json`.
-   * A key the file does not contain gets Slatebase's default (see DEFAULT_APP_CONFIG); a key
-   * that is neither in the file nor has a default is `null`.
+   * Get an Obsidian vault configuration value, read from the vault's `.obsidian/app.json`, then from
+   * `.obsidian/appearance.json` (Obsidian merges both). A key the files do not contain gets Slatebase's
+   * default (see DEFAULT_APP_CONFIG); a key that is neither in a file nor has a default is `null`.
    *
    * "updateInternalLinks" is an old name of `alwaysUpdateLinks` (rewrite wikilinks vault-wide on
    * rename/move, done server-side when the vault's app.json has it on).
    */
   getConfig(key: string): unknown {
     if (key === 'updateInternalLinks') return getAppConfigValue('alwaysUpdateLinks');
-    return getAppConfigRaw(key);
+    const fromApp = getAppConfigRaw(key);
+    if (fromApp !== null) return fromApp;
+    // Obsidian answers from both files: look and feel (theme, accent colour, fonts, snippets) is in appearance.json
+    const fromAppearance = getAppearanceRaw(key);
+    if (fromAppearance !== null) return fromAppearance;
+    return APPEARANCE_FALLBACKS[key] ?? null;
   }
 
   /**
@@ -840,7 +849,7 @@ export class VaultShim implements IVaultShim {
   private followAppConfig(): void {
     if (this.unfollowAppConfig !== null) return;
     const self = new WeakRef(this);
-    const unsubscribe = onAppConfigChange(() => {
+    const onChange = (): void => {
       const shim = self.deref();
       if (shim === undefined || !shim.events.hasListeners('config-changed')) {
         unsubscribe();
@@ -848,7 +857,11 @@ export class VaultShim implements IVaultShim {
         return;
       }
       shim.events.trigger('config-changed');
-    });
+    };
+    // app.json and appearance.json are both "the vault config" to a plugin
+    const stopApp = onAppConfigChange(onChange);
+    const stopAppearance = onAppearanceChange(onChange);
+    const unsubscribe = (): void => { stopApp(); stopAppearance(); };
     this.unfollowAppConfig = unsubscribe;
   }
 
