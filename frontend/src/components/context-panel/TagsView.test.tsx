@@ -237,4 +237,59 @@ describe('TagsView', () => {
       expect(screen.getAllByRole('button')).toHaveLength(1)
     })
   })
+
+  describe('filter, sort order and view mode', () => {
+    const tags: TagEntry[] = [
+      { name: 'Rezepte/Suppe', count: 2, files: ['a.md', 'b.md'] },
+      { name: 'Arbeit', count: 5, files: ['a.md', 'b.md', 'c.md', 'd.md', 'e.md'] },
+      { name: 'privat', count: 1, files: ['f.md'] },
+    ]
+    const rowNames = () =>
+      screen.getAllByRole('button').filter((b) => b.className.includes('context-panel-tags-button')).map((b) => b.textContent)
+
+    it('filters by name, ignoring case and a leading #', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Tags filtern …' }), '#ARB')
+      expect(rowNames()).toEqual(['#Arbeit(5)'])
+    })
+
+    it('opens branches while filtering so a nested match is visible', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Tags filtern …' }), 'suppe')
+      expect(rowNames()).toEqual(['#Rezepte(2)', 'Suppe(2)'])
+    })
+
+    it('says so when nothing matches', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Tags filtern …' }), 'zzz')
+      expect(screen.getByText('Keine passenden Tags.')).toBeInTheDocument()
+    })
+
+    it('sorts by count, most first', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sortieren nach' }), 'count-desc')
+      expect(rowNames()).toEqual(['#Arbeit(5)', '#Rezepte(2)', '#privat(1)'])
+    })
+
+    it('sorts Z to A', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sortieren nach' }), 'name-desc')
+      expect(rowNames()).toEqual(['#Rezepte(2)', '#privat(1)', '#Arbeit(5)'])
+    })
+
+    it('shows a flat list with full names', async () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags }))
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ansicht' }), 'list')
+      expect(rowNames()).toEqual(['#Arbeit(5)', '#privat(1)', '#Rezepte/Suppe(2)'])
+    })
+  })
+
+  it('reveals the branch of an expanded tag even when the spelling of its parent differs', () => {
+    const tags: TagEntry[] = [
+      { name: 'Rezepte/Suppe', count: 1, files: ['a.md'] },
+      { name: 'rezepte/Salat', count: 1, files: ['b.md'] },
+    ]
+    render(React.createElement(TagsView, { ...defaultProps, tags, expandedTag: 'rezepte/Salat', tagFiles: ['b.md'] }))
+    expect(screen.getByText('Salat')).toBeInTheDocument()
+  })
 })

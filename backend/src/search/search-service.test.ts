@@ -3,6 +3,7 @@ import { SearchService } from './search-service.js'
 import { RegexValidationError, RegexTooLongError } from './errors.js'
 import type { IVaultService, IVaultAccessControl } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
+import type { ILinkIndex } from '../link-index/index.js'
 import type { DirectoryTree, FileContent, VaultInfo } from '../vault/index.js'
 
 // ─── Mock Factories ──────────────────────────────────────────────────────────
@@ -98,6 +99,26 @@ function defaultOptions(overrides: Partial<import('./types.js').ISearchOptions> 
 describe('SearchService', () => {
   const logger = createMockLogger()
   const accessControl = createMockVaultAccessControl()
+
+  describe('search() — tag: operator is case-insensitive', () => {
+    it('finds a note whose tag is stored with capitals', async () => {
+      const vaultService = createMockVaultService({
+        files: { 'a.md': { content: 'alpha' }, 'b.md': { content: 'alpha' } },
+      })
+      const linkIndex = {
+        getGraph: () => ({
+          nodes: [],
+          edges: [{ source: 'a.md', target: 'tag:Projekt/Alpha', type: 'tag' }],
+        }),
+      } as unknown as ILinkIndex
+      const service = new SearchService(vaultService, accessControl, logger, async () => linkIndex)
+
+      for (const query of ['tag:Projekt', 'tag:#projekt', 'tag:PROJEKT/alpha']) {
+        const result = await service.search('vault1', defaultOptions({ query }))
+        expect(result.results.map((r) => r.filePath)).toEqual(['a.md'])
+      }
+    })
+  })
 
   describe('search() — plain-text matching', () => {
     it('finds a single hit in a single file', async () => {

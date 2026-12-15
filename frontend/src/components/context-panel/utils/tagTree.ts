@@ -8,6 +8,9 @@
 
 import type { TagEntry } from '../../../state/documentPanelData'
 
+/** How the tag list is ordered. */
+export type TagSortOrder = 'name-asc' | 'name-desc' | 'count-desc' | 'count-asc'
+
 export interface TagTreeNode {
   /** Last path segment — what the row shows (`Hauptspeise`). */
   segment: string
@@ -25,7 +28,9 @@ export interface TagTreeNode {
 }
 
 /**
- * Builds the tag tree, sorted alphabetically (case-insensitive) at every level.
+ * Builds the tag tree, ordered at every level (alphabetical by default).
+ * Segments that differ only in case (`Rezepte` / `rezepte`) are one node, as
+ * tags are case-insensitive; the first spelling met names it.
  *
  * `totalCount` counts distinct notes rather than summing the children's counts:
  * a note tagged both `#Rezepte` and `#Rezepte/Hauptspeise` is one note, and
@@ -33,9 +38,10 @@ export interface TagTreeNode {
  * opens. Entries without a `files` list fall back to the sum.
  *
  * @param entries - Flat tag list as the vault reports it
+ * @param order - Sort order applied at every level
  * @returns Root-level nodes
  */
-export function buildTagTree(entries: TagEntry[]): TagTreeNode[] {
+export function buildTagTree(entries: TagEntry[], order: TagSortOrder = 'name-asc'): TagTreeNode[] {
   interface Builder {
     segment: string
     name: string
@@ -50,10 +56,11 @@ export function buildTagTree(entries: TagEntry[]): TagTreeNode[] {
   const roots = new Map<string, Builder>()
 
   function child(into: Map<string, Builder>, segment: string, name: string): Builder {
-    let node = into.get(segment)
+    const key = segment.toLowerCase()
+    let node = into.get(key)
     if (!node) {
       node = { segment, name, count: 0, files: new Set(), filesKnown: true, ownSum: 0, children: new Map() }
-      into.set(segment, node)
+      into.set(key, node)
     }
     return node
   }
@@ -92,8 +99,82 @@ export function buildTagTree(entries: TagEntry[]): TagTreeNode[] {
         totalCount: builder.filesKnown ? builder.files.size : builder.ownSum,
         children: finish(builder.children),
       }))
-      .sort((a, b) => a.segment.toLowerCase().localeCompare(b.segment.toLowerCase()))
+      .sort(compareTagNodes(order))
   }
 
   return finish(roots)
+}
+
+/** Comparator for tag nodes; equal counts fall back to A to Z. */
+function compareTagNodes(order: TagSortOrder): (a: TagTreeNode, b: TagTreeNode) => number {
+  const byName = (a: TagTreeNode, b: TagTreeNode): number =>
+    a.segment.toLowerCase().localeCompare(b.segment.toLowerCase())
+  switch (order) {
+    case 'name-desc':
+      return (a, b) => byName(b, a)
+    case 'count-desc':
+      return (a, b) => b.totalCount - a.totalCount || byName(a, b)
+    case 'count-asc':
+      return (a, b) => a.totalCount - b.totalCount || byName(a, b)
+    default:
+      return byName
+  }
+}
+
+/**
+ * Keeps the nodes whose full name contains `query`, plus the ancestors that
+ * lead to them. A node that matches itself keeps its whole subtree, so
+ * filtering for `rezepte` still shows what is below `#Rezepte`.
+ *
+ * @param nodes - Tree from {@link buildTagTree}
+ * @param query - Filter text; a leading `#` is ignored, case does not matter
+ */
+export function filterTagTree(nodes: TagTreeNode[], query: string): TagTreeNode[] {
+  const needle = query.trim().replace(/^#/, '').toLowerCase()
+  if (needle === '') return nodes
+
+  function walk(list: TagTreeNode[]): TagTreeNode[] {
+    const kept: TagTreeNode[] = []
+    for (const node of list) {
+      if (node.name.toLowerCase().includes(needle)) {
+        kept.push(node)
+        continue
+      }
+      const children = walk(node.children)
+      if (children.length > 0) kept.push({ ...node, children })
+    }
+    return kept
+  }
+
+  return walk(nodes)
+}
+
+/**
+ * Flat list of every tag that carries notes of its own, filtered and ordered.
+ * Branch-only nodes (`Rezepte` when only `#Rezepte/Suppe` exists) are no tag.
+ *
+ * @param nodes - Tree from {@link buildTagTree}
+ * @param query - Filter text, as for {@link filterTagTree}
+ * @param order - Sort order
+ */
+export function flattenTagTree(nodes: TagTreeNode[], query: string, order: TagSortOrder): TagTreeNode[] {
+  const needle = query.trim().replace(/^#/, '').toLowerCase()
+  const result: TagTreeNode[] = []
+  function walk(list: TagTreeNode[]): void {
+    for (const node of list) {
+      if (node.count > 0 && node.name.toLowerCase().includes(needle)) {
+        result.push({ ...node, children: [] })
+      }
+      walk(node.children)
+    }
+  }
+  walk(nodes)
+  const byName = (a: TagTreeNode, b: TagTreeNode): number => a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+  const compare: Record<TagSortOrder, (a: TagTreeNode, b: TagTreeNode) => number> = {
+    'name-asc': byName,
+    'name-desc': (a, b) => byName(b, a),
+    'count-desc': (a, b) => b.count - a.count || byName(a, b),
+    'count-asc': (a, b) => a.count - b.count || byName(a, b),
+  }
+  return result.sort(compare[order])
 }

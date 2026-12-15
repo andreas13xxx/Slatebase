@@ -893,6 +893,20 @@ export const de = {
     },
     tags: {
       empty: 'Keine Tags gefunden.',
+      filter: 'Tags filtern …',
+      sortBy: 'Sortieren nach',
+      viewMode: 'Ansicht',
+      noMatches: 'Keine passenden Tags.',
+      sort: {
+        'name-asc': 'Name (A–Z)',
+        'name-desc': 'Name (Z–A)',
+        'count-desc': 'Häufigkeit (viel zuerst)',
+        'count-asc': 'Häufigkeit (wenig zuerst)',
+      },
+      view: {
+        tree: 'Baum',
+        list: 'Liste',
+      },
       loading: 'Tags werden geladen…',
       expandBranch: 'Tags unter {tag} anzeigen',
       collapseBranch: 'Tags unter {tag} ausblenden',

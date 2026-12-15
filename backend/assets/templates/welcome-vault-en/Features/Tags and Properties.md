@@ -41,6 +41,10 @@ Use `/` to create hierarchies:
 
 Nested tags let you subdivide categories. Filtering for `#project/webapp` will find both frontend and backend entries.
 
+### Upper and lower case
+
+Tags are not case-sensitive: `#Todo` and `#todo` are the same tag. The tag list shows the spelling most notes use.
+
 ### Frontmatter Tags
 
 Define tags in the YAML frontmatter:
@@ -94,7 +98,7 @@ assignee: "Anna"
 ### In the Context Panel
 
 The [[Features/Context Panel|Context Panel]] has dedicated sections for:
-- **Tags** — All tags in the vault, expandable to see which files use them
+- **Tags** — All tags in the vault, expandable to see which files use them. A filter box, a sort order (A–Z, Z–A, count) and a tree or flat list view help in large vaults
 - **Properties** — The frontmatter of the current file as a key-value table
 
 ### Interactive Properties Editor

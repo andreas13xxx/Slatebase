@@ -77,6 +77,8 @@ Alle Tags im gesamten Vault als hierarchische Liste:
 - Verschachtelte Tags als aufklappbarer Baum (z.B. `#projekt/` mit Kindern)
 - Anzahl der Verwendungen pro Tag
 - Klick expandiert den Tag und zeigt verwendende Dateien
+- Filterfeld, Sortierung (A–Z, Z–A, Häufigkeit) und Ansicht (Baum oder flache Liste) oben im Tab
+- `#Todo` und `#todo` zählen als derselbe Tag
 
 ### Properties
 

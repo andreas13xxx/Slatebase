@@ -899,6 +899,20 @@ export const en: TranslationShape = {
     },
     tags: {
       empty: 'No tags found.',
+      filter: 'Filter tags …',
+      sortBy: 'Sort by',
+      viewMode: 'View',
+      noMatches: 'No matching tags.',
+      sort: {
+        'name-asc': 'Name (A–Z)',
+        'name-desc': 'Name (Z–A)',
+        'count-desc': 'Count (most first)',
+        'count-asc': 'Count (fewest first)',
+      },
+      view: {
+        tree: 'Tree',
+        list: 'List',
+      },
       loading: 'Loading tags…',
       expandBranch: 'Show tags under {tag}',
       collapseBranch: 'Hide tags under {tag}',
