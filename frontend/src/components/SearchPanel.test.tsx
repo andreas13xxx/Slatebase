@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import React from 'react'
 import { SearchPanel } from './SearchPanel'
 import { SearchContext, type SearchContextValue } from '../state/searchContext'
@@ -269,5 +269,40 @@ describe('SearchPanel — Replace UI', () => {
 
     // Modal should be closed
     expect(screen.queryByText('1 Treffer in 1 Datei ersetzen?')).toBeNull()
+  })
+})
+
+describe('SearchPanel — refresh after replace', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('does not start a search after unmount when a replace refresh is pending', async () => {
+    const { wrapper } = createWrapper({
+      query: 'hello',
+      results: [
+        { filePath: 'file1.md', fileName: 'file1.md', hits: [{ line: 3, matchText: 'hello', contextBefore: [], contextAfter: [], matchLine: 'say hello world' }], hitCount: 1 },
+      ],
+      totalHits: 1,
+    })
+    const { unmount } = render(
+      React.createElement(SearchPanel, { ...defaultProps, hasWriteAccess: true }),
+      { wrapper },
+    )
+
+    fireEvent.click(screen.getByLabelText('Ersetzen-Bereich umschalten'))
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Ersetzen in file1.md'))
+    })
+
+    unmount()
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(mockApiClient.searchVault).not.toHaveBeenCalled()
   })
 })
