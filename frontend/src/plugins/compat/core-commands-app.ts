@@ -887,7 +887,7 @@ function buildSpecs(): CoreAppCommandSpec[] {
     { id: 'workspaces:save-and-load', name: 'Workspaces: Save and load', run: (h) => h.onLoadWorkspace() },
     { id: 'app:open-file', name: 'Open file', run: (h) => h.onOpenQuickSwitcher() },
     // ── Obsidian commands Slatebase has no counterpart for: registered so lookups resolve, each says why ──
-    { id: 'insert-unique-link', name: 'Unique note creator: Insert link to a new unique note', unsupported: 'unique-link' },
+    { id: 'insert-unique-link', name: 'Unique note creator: Add unique internal link', unsupported: 'unique-link' },
     { id: 'app:migrate-frontmatter', name: 'Migrate frontmatter to the current format', unsupported: 'legacy-frontmatter' },
     { id: 'mobile:quick-action', name: 'Mobile quick action', unsupported: 'mobile-only' },
     { id: 'audio-recorder:start', name: 'Audio recorder: Start recording', unsupported: 'audio-recorder' },

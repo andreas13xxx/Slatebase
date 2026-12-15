@@ -244,7 +244,7 @@ const NAMES: Record<string, { de: string; en: string }> = {
   'editor:toggle-highlight-blue': { de: 'Hervorhebung umschalten: Blau', en: 'Toggle highlight: blue' },
   'editor:toggle-highlight-purple': { de: 'Hervorhebung umschalten: Lila', en: 'Toggle highlight: purple' },
   'zk-prefixer': { de: 'Eindeutige Notiz: Neue eindeutige Notiz anlegen', en: 'Unique note creator: Create new unique note' },
-  'insert-unique-link': { de: 'Eindeutige Notiz: Link auf neue eindeutige Notiz einfügen', en: 'Unique note creator: Insert link to a new unique note' },
+  'insert-unique-link': { de: 'Eindeutige Notizen: Eindeutigen internen Link hinzufügen', en: 'Unique note creator: Add unique internal link' },
   'workspaces:open-modal': { de: 'Arbeitsbereiche: Arbeitsbereiche verwalten', en: 'Workspaces: Manage workspaces' },
   'workspaces:save-and-load': { de: 'Arbeitsbereiche: Speichern und laden', en: 'Workspaces: Save and load' },
   'app:open-file': { de: 'Datei öffnen', en: 'Open file' },
@@ -328,8 +328,8 @@ const UNSUPPORTED_REASONS: Record<UnsupportedReason, { de: string; en: string }>
     en: 'Slatebase only reads YAML frontmatter and does not convert older formats',
   },
   'unique-link': {
-    de: 'das Einfügen eines Links auf eine neue eindeutige Notiz ist noch nicht umgesetzt — „Neue eindeutige Notiz anlegen“ gibt es',
-    en: 'inserting a link to a new unique note is not implemented yet — "Create new unique note" exists',
+    de: 'das Hinzufügen eines eindeutigen internen Links ist noch nicht umgesetzt — „Neue eindeutige Notiz anlegen“ gibt es',
+    en: 'adding a unique internal link is not implemented yet — "Create new unique note" exists',
   },
 }
 
