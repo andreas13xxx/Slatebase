@@ -5,10 +5,11 @@ import { useTranslation, translateNow } from '../i18n'
 import { openTab } from '../state/tabActions'
 import type { DirectoryTree, VaultInfo } from '../types'
 import { extractErrorMessage } from '../utils/error'
-import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table, ListFilter, Search } from 'lucide-react'
+import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, FolderPlus, Trash2, Copy, Move, Download, Star, FileText, History, LayoutDashboard, Link, Link2, ArrowUpDown, Table, ListFilter, Search, Merge } from 'lucide-react'
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
+import { MergeTargetDialog } from './MergeTargetDialog'
 import { ContextMenu } from './ContextMenu'
 import type { ContextMenuItem } from './ContextMenu'
 import { InlineInput } from './InlineInput'
@@ -121,6 +122,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const [showCreateVaultForm, setShowCreateVaultForm] = useState(false)
   const [renameVaultDialog, setRenameVaultDialog] = useState<{ vaultId: string; name: string; error: string | null } | null>(null)
   const [moveDialog, setMoveDialog] = useState<{ node: DirectoryTree; vaultId: string } | null>(null)
+  const [mergeDialog, setMergeDialog] = useState<{ node: DirectoryTree; vaultId: string } | null>(null)
   // Folders the item of the open "Move to…" dialog may go into; empty (not a stuck dialog) if the tree was unloaded meanwhile.
   const moveTree = moveDialog ? state.vaultTrees[moveDialog.vaultId] : undefined
   const moveNodePath = moveDialog?.node.path
@@ -857,6 +859,32 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
     }
   }
 
+  /** Opens the note picker for "Merge with…". */
+  function handleMergeFile(node: DirectoryTree) {
+    const vaultId = contextMenuState.vaultId
+    if (!vaultId || !apiClient) return
+    setMergeDialog({ node, vaultId })
+  }
+
+  /** Appends the note to the chosen target note and deletes it, like `note-composer:merge-file`. */
+  async function mergeNodeInto(vaultId: string, node: DirectoryTree, targetPath: string) {
+    if (!apiClient) return
+    if (targetPath === node.path) {
+      showToast('error', t('fileOps.mergeSelfError'))
+      return
+    }
+    try {
+      const target = await apiClient.fetchFileContent(vaultId, targetPath)
+      const source = await apiClient.fetchFileContent(vaultId, node.path)
+      await apiClient.saveFile(vaultId, targetPath, `${target.content}\n\n${source.content}`)
+      await apiClient.deleteContent(vaultId, node.path)
+      tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: node.path } })
+      await refreshVaultTree(vaultId)
+    } catch (err: unknown) {
+      showToast('error', extractErrorMessage(err, t('fileOps.mergeError')))
+    }
+  }
+
   /** Opens the folder picker ("Move to…"), the touch-friendly counterpart of dragging onto a folder. */
   function handleMoveFile(node: DirectoryTree) {
     const vaultId = contextMenuState.vaultId
@@ -1060,6 +1088,9 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         break
       case 'move':
         handleMoveFile(node)
+        break
+      case 'merge':
+        handleMergeFile(node)
         break
       case 'export':
         handleExportVault()
@@ -1724,6 +1755,9 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
             { id: 'separator-1', label: '', separator: true },
             { id: 'copy', label: t('contextMenu.copy'), icon: <Copy size={14} /> },
             { id: 'move', label: t('contextMenu.move'), icon: <Move size={14} /> },
+            ...(node.name.toLowerCase().endsWith('.md')
+              ? [{ id: 'merge', label: t('commonUi.c_fm_merge'), icon: <Merge size={14} /> }]
+              : []),
             { id: 'separator-2', label: '', separator: true },
             { id: 'copyLink', label: t('contextMenu.copyLink'), icon: <Link size={14} /> },
             buildCopyPathItem(node, contextMenuState.vaultId),
@@ -1848,6 +1882,21 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
             void moveNodeToFolder(vaultId, node, folder)
           }}
           onClose={() => setMoveDialog(null)}
+        />
+      )}
+
+      {/* Merge-with note picker */}
+      {mergeDialog && state.vaultTrees[mergeDialog.vaultId] && (
+        <MergeTargetDialog
+          itemName={mergeDialog.node.name}
+          sourcePath={mergeDialog.node.path}
+          tree={state.vaultTrees[mergeDialog.vaultId] as DirectoryTree}
+          onSelect={(targetPath) => {
+            const { vaultId, node } = mergeDialog
+            setMergeDialog(null)
+            void mergeNodeInto(vaultId, node, targetPath)
+          }}
+          onClose={() => setMergeDialog(null)}
         />
       )}
 

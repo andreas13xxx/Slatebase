@@ -36,6 +36,7 @@ import { editorInfoField } from './editor-state-fields'
 import { findHeadingSectionAtCursor } from '../state/noteComposer'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { showToast } from '../components/ToastNotification'
+import { showPromptDialog } from '../state/dialogBridge'
 import { getAppConfigValue } from '../state/vaultAppConfigStore'
 import { togglePropertiesInDocument } from '../hooks/propertiesInDocument'
 import { HIGHLIGHT_COLORS } from '../plugins/highlight-colors'
@@ -118,7 +119,7 @@ async function extractSelectionToNewNote(view: EditorView): Promise<void> {
   const currentPath = state.field(editorInfoField, false)?.file?.path
   if (!currentPath) return
 
-  const name = window.prompt(translateNow('commonUi.c_ec_newNoteName'), '')
+  const name = await showPromptDialog({ title: translateNow('commonUi.c_ec_newNoteName') })
   if (!name || !name.trim()) return
 
   const dir = currentPath.includes('/') ? currentPath.slice(0, currentPath.lastIndexOf('/')) : ''

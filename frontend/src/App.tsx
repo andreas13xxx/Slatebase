@@ -119,6 +119,7 @@ import { FeatureDisabledHint } from './components/settings/ui'
 import type { SettingsCategory, SettingsSection } from './state/settingsState'
 import { PluginProvider } from './plugins/compat/plugin-context'
 import { CommandPaletteContainer } from './components/CommandPaletteContainer'
+import { DialogHost } from './components/DialogHost'
 import { TabBar, type SettingsTabDescriptor } from './components/TabBar'
 import { EditorHeaderRow } from './components/EditorHeaderRow'
 import { Breadcrumb } from './components/Breadcrumb'
@@ -1317,6 +1318,7 @@ function AppContent() {
         onConfirm={protocolAction.confirm}
         onCancel={protocolAction.cancel}
       />
+      <DialogHost />
       <CommandPaletteContainer
         onNavigate={handleNavigate}
         onCreateVault={handleCreateVault}

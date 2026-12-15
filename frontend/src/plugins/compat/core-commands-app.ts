@@ -41,6 +41,8 @@ import { requestReveal } from '../../state/revealFileBridge'
 import { requestViewTab } from '../../state/viewTabBridge'
 import { getActiveEditorView } from '../../editor/plugin-extensions'
 import { showToast } from '../../components/ToastNotification'
+import { showPromptDialog, showConfirmDialog, showFolderPickerDialog, showNotePickerDialog } from '../../state/dialogBridge'
+import { translateNow } from '../../i18n'
 import { buildActiveTabLink, copyLinkWithFeedback, isVaultFileTabPath } from '../../deep-link/copyDeepLink'
 import type { Locale } from '../../i18n'
 import { translateCoreCommandName, unsupportedCommandMessage, type UnsupportedReason } from './core-command-i18n'
@@ -195,7 +197,7 @@ async function renameActiveFile(h: CoreAppCommandHandlers): Promise<void> {
   const tab = getActiveTab(h)
   if (!tab || !h.vaultId) return
   const dir = tab.filePath.includes('/') ? tab.filePath.slice(0, tab.filePath.lastIndexOf('/') + 1) : ''
-  const next = window.prompt('Rename file', tab.fileName)
+  const next = await showPromptDialog({ title: translateNow('dialogs.renameFile'), defaultValue: tab.fileName })
   if (next === null || next.trim() === '') return
   const newPath = `${dir}${next.trim()}`
   try {
@@ -331,7 +333,7 @@ async function splitFileFromSelection(h: CoreAppCommandHandlers): Promise<void> 
     showToast('error', 'Bitte zuerst Text auswählen')
     return
   }
-  const fileName = window.prompt('Neuer Dateiname')
+  const fileName = await showPromptDialog({ title: translateNow('dialogs.newFileName') })
   if (fileName === null || fileName.trim() === '') return
   try {
     await extractRangeToNewFile(view, { from, to }, tab.filePath, fileName.trim(), h.vaultId, h.apiClient, h.directoryTree)
@@ -367,9 +369,10 @@ async function mergeActiveFileInto(h: CoreAppCommandHandlers): Promise<void> {
     showToast('error', 'Keine aktive Datei zum Zusammenführen')
     return
   }
-  const targetPath = window.prompt('Zusammenführen mit Datei (Pfad relativ zum Vault-Root)')
-  if (targetPath === null || targetPath.trim() === '') return
-  const trimmedTarget = targetPath.trim()
+  if (!h.vaultId) return
+  const targetPath = await showNotePickerDialog({ vaultId: h.vaultId, itemName: tab.fileName, itemPath: tab.filePath })
+  if (targetPath === null || targetPath === '') return
+  const trimmedTarget = targetPath
   if (trimmedTarget === tab.filePath) {
     showToast('error', 'Kann Datei nicht mit sich selbst zusammenführen')
     return
@@ -384,7 +387,7 @@ async function mergeActiveFileInto(h: CoreAppCommandHandlers): Promise<void> {
     h.tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: tab.filePath } })
     refreshTree(h)
   } catch {
-    showToast('error', 'Zusammenführen fehlgeschlagen')
+    showToast('error', translateNow('fileOps.mergeError'))
   }
 }
 
@@ -410,7 +413,7 @@ function exportActiveFileToPdf(h: CoreAppCommandHandlers): void {
 async function moveActiveFile(h: CoreAppCommandHandlers): Promise<void> {
   const tab = getActiveTab(h)
   if (!tab || !h.vaultId) return
-  const destination = window.prompt('Move to folder (vault-relative path, empty for vault root)', '')
+  const destination = await showFolderPickerDialog({ vaultId: h.vaultId, itemName: tab.fileName, itemPath: tab.filePath })
   if (destination === null) return
   const fileName = tab.filePath.split('/').pop() ?? tab.filePath
   const newPath = destination.trim() ? `${destination.trim().replace(/\/$/, '')}/${fileName}` : fileName
@@ -424,7 +427,7 @@ async function moveActiveFile(h: CoreAppCommandHandlers): Promise<void> {
 async function deleteActiveFile(h: CoreAppCommandHandlers): Promise<void> {
   const tab = getActiveTab(h)
   if (!tab || !h.vaultId) return
-  if (!window.confirm(`"${tab.fileName}" löschen?`)) return
+  if (!await showConfirmDialog({ title: translateNow('contextMenu.delete'), message: translateNow('dialogs.deleteConfirm', { name: tab.fileName }), confirmLabel: translateNow('contextMenu.delete') })) return
   try {
     await h.apiClient.deleteContent(h.vaultId, tab.filePath)
     h.tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: tab.filePath } })
