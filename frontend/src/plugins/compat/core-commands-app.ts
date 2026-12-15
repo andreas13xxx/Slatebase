@@ -43,6 +43,7 @@ import { getActiveEditorView } from '../../editor/plugin-extensions'
 import { showToast } from '../../components/ToastNotification'
 import { showPromptDialog, showConfirmDialog, showFolderPickerDialog, showNotePickerDialog } from '../../state/dialogBridge'
 import { translateNow } from '../../i18n'
+import { mergeNotes } from '../../state/mergeNotes'
 import { buildActiveTabLink, copyLinkWithFeedback, isVaultFileTabPath } from '../../deep-link/copyDeepLink'
 import type { Locale } from '../../i18n'
 import { translateCoreCommandName, unsupportedCommandMessage, type UnsupportedReason } from './core-command-i18n'
@@ -369,25 +370,17 @@ async function mergeActiveFileInto(h: CoreAppCommandHandlers): Promise<void> {
     showToast('error', 'Keine aktive Datei zum Zusammenführen')
     return
   }
-  if (!h.vaultId) return
-  const targetPath = await showNotePickerDialog({ vaultId: h.vaultId, itemName: tab.fileName, itemPath: tab.filePath })
-  if (targetPath === null || targetPath === '') return
-  const trimmedTarget = targetPath
-  if (trimmedTarget === tab.filePath) {
-    showToast('error', 'Kann Datei nicht mit sich selbst zusammenführen')
-    return
-  }
   const vaultId = h.vaultId
-  const sourceContent = tab.editBuffer ?? tab.content
+  const targetPath = await showNotePickerDialog({ vaultId, itemName: tab.fileName, itemPath: tab.filePath })
+  if (targetPath === null || targetPath === '') return
   try {
-    const target = await h.apiClient.fetchFileContent(vaultId, trimmedTarget)
-    const merged = `${target.content}\n\n${sourceContent}`
-    await h.apiClient.saveFile(vaultId, trimmedTarget, merged)
-    await h.apiClient.deleteContent(vaultId, tab.filePath)
-    h.tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: tab.filePath } })
+    await mergeNotes({
+      apiClient: h.apiClient, vaultId, sourcePath: tab.filePath, targetPath,
+      tabs: h.tabState.tabs, tabDispatch: h.tabDispatch,
+    })
     refreshTree(h)
-  } catch {
-    showToast('error', translateNow('fileOps.mergeError'))
+  } catch (err) {
+    showToast('error', extractErrorMessage(err, translateNow('fileOps.mergeError')))
   }
 }
 

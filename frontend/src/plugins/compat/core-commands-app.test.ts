@@ -1299,9 +1299,7 @@ describe('registerCoreAppCommands — note-composer:*', () => {
       const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('source.md')
 
       registry.executeCommand('note-composer:merge-file')
-      await Promise.resolve()
-
-      expect(toastSpy).toHaveBeenCalledWith('error', expect.any(String))
+      await vi.waitFor(() => expect(toastSpy).toHaveBeenCalledWith('error', expect.any(String)))
       toastSpy.mockRestore()
       promptSpy.mockRestore()
     })

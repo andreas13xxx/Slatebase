@@ -731,6 +731,7 @@ export const de = {
     nameTooLong: 'Dateiname ist zu lang',
     copyError: 'Fehler beim Kopieren',
     mergeError: 'Zusammenführen fehlgeschlagen',
+    mergeTargetDirty: '„{name}“ hat ungespeicherte Änderungen. Bitte erst speichern.',
     mergeSelfError: 'Eine Notiz kann nicht mit sich selbst zusammengeführt werden',
     copyPrompt: 'Zielordner für die Kopie:',
   },

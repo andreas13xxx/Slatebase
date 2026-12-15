@@ -737,6 +737,7 @@ export const en: TranslationShape = {
     nameTooLong: 'Filename is too long',
     copyError: 'Error copying file',
     mergeError: 'Merging failed',
+    mergeTargetDirty: '“{name}” has unsaved changes. Save it first.',
     mergeSelfError: 'A note cannot be merged with itself',
     copyPrompt: 'Target folder for the copy:',
   },

@@ -9,7 +9,8 @@ import { ChevronRight, ChevronDown, Database, Eye, Pencil, Users, FilePlus, Fold
 import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
-import { MergeTargetDialog } from './MergeTargetDialog'
+import { mergeNotes } from '../state/mergeNotes'
+import { showNotePickerDialog } from '../state/dialogBridge'
 import { ContextMenu } from './ContextMenu'
 import type { ContextMenuItem } from './ContextMenu'
 import { InlineInput } from './InlineInput'
@@ -122,7 +123,6 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const [showCreateVaultForm, setShowCreateVaultForm] = useState(false)
   const [renameVaultDialog, setRenameVaultDialog] = useState<{ vaultId: string; name: string; error: string | null } | null>(null)
   const [moveDialog, setMoveDialog] = useState<{ node: DirectoryTree; vaultId: string } | null>(null)
-  const [mergeDialog, setMergeDialog] = useState<{ node: DirectoryTree; vaultId: string } | null>(null)
   // Folders the item of the open "Move to…" dialog may go into; empty (not a stuck dialog) if the tree was unloaded meanwhile.
   const moveTree = moveDialog ? state.vaultTrees[moveDialog.vaultId] : undefined
   const moveNodePath = moveDialog?.node.path
@@ -859,26 +859,14 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
     }
   }
 
-  /** Opens the note picker for "Merge with…". */
-  function handleMergeFile(node: DirectoryTree) {
+  /** Asks for a target note and appends this note to it (same logic as `note-composer:merge-file`). */
+  async function handleMergeFile(node: DirectoryTree) {
     const vaultId = contextMenuState.vaultId
     if (!vaultId || !apiClient) return
-    setMergeDialog({ node, vaultId })
-  }
-
-  /** Appends the note to the chosen target note and deletes it, like `note-composer:merge-file`. */
-  async function mergeNodeInto(vaultId: string, node: DirectoryTree, targetPath: string) {
-    if (!apiClient) return
-    if (targetPath === node.path) {
-      showToast('error', t('fileOps.mergeSelfError'))
-      return
-    }
+    const targetPath = await showNotePickerDialog({ vaultId, itemName: node.name, itemPath: node.path })
+    if (targetPath === null || targetPath === '') return
     try {
-      const target = await apiClient.fetchFileContent(vaultId, targetPath)
-      const source = await apiClient.fetchFileContent(vaultId, node.path)
-      await apiClient.saveFile(vaultId, targetPath, `${target.content}\n\n${source.content}`)
-      await apiClient.deleteContent(vaultId, node.path)
-      tabDispatch({ type: 'CLOSE_TABS_BY_PATH', payload: { pathPrefix: node.path } })
+      await mergeNotes({ apiClient, vaultId, sourcePath: node.path, targetPath, tabs: tabState.tabs, tabDispatch })
       await refreshVaultTree(vaultId)
     } catch (err: unknown) {
       showToast('error', extractErrorMessage(err, t('fileOps.mergeError')))
@@ -1090,7 +1078,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         handleMoveFile(node)
         break
       case 'merge':
-        handleMergeFile(node)
+        void handleMergeFile(node)
         break
       case 'export':
         handleExportVault()
@@ -1882,21 +1870,6 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
             void moveNodeToFolder(vaultId, node, folder)
           }}
           onClose={() => setMoveDialog(null)}
-        />
-      )}
-
-      {/* Merge-with note picker */}
-      {mergeDialog && state.vaultTrees[mergeDialog.vaultId] && (
-        <MergeTargetDialog
-          itemName={mergeDialog.node.name}
-          sourcePath={mergeDialog.node.path}
-          tree={state.vaultTrees[mergeDialog.vaultId] as DirectoryTree}
-          onSelect={(targetPath) => {
-            const { vaultId, node } = mergeDialog
-            setMergeDialog(null)
-            void mergeNodeInto(vaultId, node, targetPath)
-          }}
-          onClose={() => setMergeDialog(null)}
         />
       )}
 
