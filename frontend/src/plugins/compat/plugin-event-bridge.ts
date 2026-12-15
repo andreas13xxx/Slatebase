@@ -25,6 +25,7 @@ import type { VaultShim } from './shims/vault-shim'
 import { onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
 import { CSS_CHANGE_EVENT } from '../appearance/css-change'
 import { THEME_CHANGE_EVENT } from './body-classes'
+import { warnOnce } from './log'
 import { getPaneLayout, onPaneLayoutChange } from './pane-split-bridge'
 
 /** The prefix for plugin-view-tab virtual paths. */
@@ -150,6 +151,23 @@ function countPluginViewTabs(tabs: TabState['tabs']): number {
 }
 
 /**
+ * Real Obsidian's active leaf is (almost) never null: with no file open it is a
+ * leaf with view type "empty". Plugins dereference `leaf.view` without a null
+ * check (Excalidraw), so hand them the empty leaf instead of a bare null.
+ * Only without any leaf infrastructure do we fall back to null, loudly.
+ */
+function emptyLeafOrWarn(workspaceShim: WorkspaceShim) {
+  const leaf = workspaceShim.getOrCreateEmptyLeaf()
+  if (!leaf) {
+    warnOnce(
+      'active-leaf-change-null',
+      '[plugin-compat] active-leaf-change fires with a null leaf (no leaf infrastructure available); plugins that read leaf.view will fail.',
+    )
+  }
+  return leaf
+}
+
+/**
  * React hook that bridges Slatebase state changes to plugin shim events.
  *
  * - Detects active tab changes and calls `workspaceShim.setActiveFile()`
@@ -212,10 +230,11 @@ export function usePluginEventBridge({
         // Only manually trigger if setActiveFile won't trigger it (file already null)
         const wasFileActive = workspaceShim.getActiveFile() !== null
         workspaceShim.setActiveFile(null)
-        workspaceShim.setActiveLeafInternal(null)
+        const emptyLeaf = emptyLeafOrWarn(workspaceShim)
+        workspaceShim.setActiveLeafInternal(emptyLeaf)
         workspaceShim.setEditorTextarea(null)
         if (!wasFileActive) {
-          workspaceShim.trigger('active-leaf-change', null)
+          workspaceShim.trigger('active-leaf-change', emptyLeaf)
         }
       } else {
         const activeTab = tabState.tabs.find(t => t.id === currentActiveTabId)
@@ -257,10 +276,11 @@ export function usePluginEventBridge({
           // Tab not found → treat as no active tab (Req 11.4)
           const wasFileActive2 = workspaceShim.getActiveFile() !== null
           workspaceShim.setActiveFile(null)
-          workspaceShim.setActiveLeafInternal(null)
+          const emptyLeaf = emptyLeafOrWarn(workspaceShim)
+          workspaceShim.setActiveLeafInternal(emptyLeaf)
           workspaceShim.setEditorTextarea(null)
           if (!wasFileActive2) {
-            workspaceShim.trigger('active-leaf-change', null)
+            workspaceShim.trigger('active-leaf-change', emptyLeaf)
           }
         }
       }
