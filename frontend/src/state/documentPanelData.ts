@@ -165,12 +165,14 @@ export function applyDocumentTags(
 ): TagEntry[] {
   if (documentPath === null || documentTags === null) return entries
 
-  const current = new Set(documentTags)
+  // Tags are case-insensitive: `#projekt` in the editor is the vault's `Projekt`.
+  const current = new Set(documentTags.map((name) => name.toLowerCase()))
   const result: TagEntry[] = []
   const seen = new Set<string>()
 
   for (const entry of entries) {
-    seen.add(entry.name)
+    const key = entry.name.toLowerCase()
+    seen.add(key)
 
     if (!entry.files) {
       result.push(entry)
@@ -178,7 +180,7 @@ export function applyDocumentTags(
     }
 
     const counted = entry.files.includes(documentPath)
-    const shouldCount = current.has(entry.name)
+    const shouldCount = current.has(key)
     if (counted === shouldCount) {
       result.push(entry)
       continue
@@ -195,8 +197,9 @@ export function applyDocumentTags(
   }
 
   for (const name of documentTags) {
-    if (seen.has(name)) continue
-    seen.add(name)
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
     result.push({ name, count: 1, files: [documentPath] })
   }
 
@@ -247,7 +250,8 @@ function documentPanelReducer(state: DocumentPanelState, action: DocumentPanelAc
       }
       // Keep an open tag in sync with the refreshed list: the tag itself can be
       // gone (its last note was deleted), or still exist with fewer files.
-      const match = action.entries.find((entry) => entry.name === expanded)
+      const expandedKey = expanded.toLowerCase()
+      const match = action.entries.find((entry) => entry.name.toLowerCase() === expandedKey)
       if (!match) {
         return { ...state, tags: { ...state.tags, entries: action.entries, loading: false, expandedTag: null, tagFiles: [] } }
       }
@@ -257,6 +261,8 @@ function documentPanelReducer(state: DocumentPanelState, action: DocumentPanelAc
           ...state.tags,
           entries: action.entries,
           loading: false,
+          // The canonical spelling can change when the notes' majority does.
+          expandedTag: match.name,
           tagFiles: match.files ?? state.tags.tagFiles,
         },
       }
@@ -495,7 +501,7 @@ export function useDocumentPanelData({
   }, [])
 
   const onTagClick = useCallback((tagName: string) => {
-    if (state.tags.expandedTag === tagName) {
+    if (state.tags.expandedTag?.toLowerCase() === tagName.toLowerCase()) {
       dispatch({ type: 'SET_TAG_EXPANDED', tag: null, files: [] })
     } else if (vaultId && apiClient) {
       void expandTag(dispatch, apiClient, vaultId, tagName)
@@ -512,7 +518,8 @@ export function useDocumentPanelData({
 
   const liveTagFiles = useMemo(() => {
     if (state.tags.expandedTag === null) return state.tags.tagFiles
-    const match = liveTags.find((entry) => entry.name === state.tags.expandedTag)
+    const expandedKey = state.tags.expandedTag.toLowerCase()
+    const match = liveTags.find((entry) => entry.name.toLowerCase() === expandedKey)
     return match?.files ?? state.tags.tagFiles
   }, [liveTags, state.tags.expandedTag, state.tags.tagFiles])
 

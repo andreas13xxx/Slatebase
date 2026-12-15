@@ -46,7 +46,7 @@ Verschachtelte Tags erlauben es, Kategorien feiner zu unterteilen. Wenn du nach 
 - Beginnen mit `#` und mindestens einem Buchstaben
 - Erlaubt: Buchstaben, Zahlen, `-`, `_`, `/`
 - Kein Leerzeichen, kein Sonderzeichen am Anfang
-- Groß-/Kleinschreibung wird unterschieden (`#Todo` ≠ `#todo`)
+- Groß-/Kleinschreibung spielt keine Rolle (`#Todo` und `#todo` sind derselbe Tag). In der Tag-Liste erscheint die Schreibweise, die in den meisten Notizen steht
 
 ### Beispiele
 
@@ -169,6 +169,9 @@ Der Tags-Tab im Context Panel zeigt alle Tags im Vault:
 - Hierarchische Darstellung (verschachtelte Tags als Baumstruktur)
 - Klick auf einen Tag zeigt alle Dateien, die ihn verwenden
 - Aufklappen von Parent-Tags zeigt Child-Tags
+- **Filter:** Das Suchfeld oben zeigt nur Tags, deren Name den Text enthält (Groß-/Kleinschreibung egal, ein führendes `#` ist erlaubt)
+- **Sortierung:** Name (A–Z), Name (Z–A), Häufigkeit (viel zuerst) oder Häufigkeit (wenig zuerst)
+- **Ansicht:** *Baum* gruppiert verschachtelte Tags, *Liste* zeigt jeden Tag flach mit vollem Namen
 
 ---
 

@@ -448,6 +448,7 @@ export class LinkIndexService implements ILinkIndex {
 
     // Include tag nodes if requested
     if (options?.includeTags) {
+      const spellings = this.canonicalTagSpellings()
       for (const [filePath, tags] of this.fileTags) {
         // Ensure the file node exists
         if (!nodeMap.has(filePath)) {
@@ -460,7 +461,7 @@ export class LinkIndexService implements ILinkIndex {
           })
         }
 
-        for (const tag of tags) {
+        for (const tag of new Set(Array.from(tags, (raw) => spellings.get(raw.toLowerCase()) ?? raw))) {
           const tagId = `tag:${tag}`
           if (!nodeMap.has(tagId)) {
             nodeMap.set(tagId, {
@@ -514,13 +515,46 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /**
+   * Maps each tag's lower-case form to the one spelling shown for it.
+   *
+   * Tags are case-insensitive like in Obsidian: `#Projekt` and `#projekt` are
+   * one tag. The notes keep what was typed; only the aggregated views fold
+   * them. The spelling used by most notes wins, a tie goes to the one that
+   * sorts first, so the result does not depend on indexing order.
+   */
+  private canonicalTagSpellings(): Map<string, string> {
+    const usage = new Map<string, Map<string, number>>()
+    for (const tags of this.fileTags.values()) {
+      for (const tag of tags) {
+        const key = tag.toLowerCase()
+        let spellings = usage.get(key)
+        if (!spellings) {
+          spellings = new Map()
+          usage.set(key, spellings)
+        }
+        spellings.set(tag, (spellings.get(tag) ?? 0) + 1)
+      }
+    }
+    const result = new Map<string, string>()
+    for (const [key, spellings] of usage) {
+      const best = Array.from(spellings.entries()).sort(
+        (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+      )[0]
+      if (best) result.set(key, best[0])
+    }
+    return result
+  }
+
+  /**
    * Returns aggregated metadata about tags and property keys in the index.
    */
   getGraphMeta(): GraphMeta {
     // Aggregate tags
     const tagCounts = new Map<string, number>()
+    const spellings = this.canonicalTagSpellings()
     for (const tags of this.fileTags.values()) {
-      for (const tag of tags) {
+      // `#Foo` and `#foo` in one note are one tag, counted once for that note.
+      for (const tag of new Set(Array.from(tags, (raw) => spellings.get(raw.toLowerCase()) ?? raw))) {
         tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1)
       }
     }

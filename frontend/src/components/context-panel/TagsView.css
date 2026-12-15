@@ -165,3 +165,21 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Filter, sort order and view mode. Wraps on a narrow panel instead of clipping. */
+.context-panel-tags-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.context-panel-tags-search {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.context-panel-tags-select {
+  flex: 1 1 0;
+  min-width: 0;
+}

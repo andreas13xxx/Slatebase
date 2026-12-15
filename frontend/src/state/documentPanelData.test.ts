@@ -247,6 +247,13 @@ describe('applyDocumentTags', () => {
     { name: 'fremd', count: 1, files: ['other.md'] },
   ]
 
+  it('treats tags case-insensitively', () => {
+    const entries = [{ name: 'Projekt', count: 1, files: ['a.md'] }]
+    // The open document b.md writes `#projekt` — the vault's `Projekt`, not a new tag.
+    const result = applyDocumentTags(entries, 'b.md', ['projekt'])
+    expect(result).toEqual([{ name: 'Projekt', count: 2, files: ['a.md', 'b.md'] }])
+  })
+
   it('is a no-op without an open document', () => {
     expect(applyDocumentTags(entries, null, ['neu'])).toBe(entries)
     expect(applyDocumentTags(entries, 'note.md', null)).toBe(entries)

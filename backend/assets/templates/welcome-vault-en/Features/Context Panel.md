@@ -40,7 +40,7 @@ This very file already has real unlinked mentions in this vault — writers ment
 
 ### Tags
 
-All tags used in the current vault, with counts. Expand a tag to see which files use it.
+All tags used in the current vault, with counts. Expand a tag to see which files use it. Use the filter box to narrow the list, pick a sort order (A–Z, Z–A, most or fewest notes) and switch between a tree of nested tags and a flat list. `#Todo` and `#todo` count as one tag.
 
 ### Properties
 

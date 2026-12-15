@@ -320,6 +320,45 @@ describe('LinkIndexService (extended v2)', () => {
     })
   })
 
+  describe('tags are case-insensitive (like Obsidian)', () => {
+    it('merges spellings into one tag with the most used spelling', async () => {
+      await fs.writeFile(path.join(tempDir, 'a.md'), '#Projekt')
+      await fs.writeFile(path.join(tempDir, 'b.md'), '#projekt')
+      await fs.writeFile(path.join(tempDir, 'c.md'), '#projekt')
+      await service.rebuild()
+
+      expect(service.getGraphMeta().tags).toEqual([{ name: 'projekt', count: 3 }])
+    })
+
+    it('breaks a tie by sort order, independent of indexing order', async () => {
+      await fs.writeFile(path.join(tempDir, 'a.md'), '#projekt')
+      await fs.writeFile(path.join(tempDir, 'b.md'), '#Projekt')
+      await service.rebuild()
+
+      expect(service.getGraphMeta().tags).toEqual([{ name: 'Projekt', count: 2 }])
+    })
+
+    it('counts a note once when it uses two spellings', async () => {
+      await fs.writeFile(path.join(tempDir, 'a.md'), '#Projekt and #projekt')
+      await service.rebuild()
+
+      expect(service.getGraphMeta().tags).toHaveLength(1)
+      expect(service.getGraphMeta().tags[0]?.count).toBe(1)
+      const edges = service.getGraph({ includeTags: true }).edges.filter((e) => e.type === 'tag')
+      expect(edges).toHaveLength(1)
+    })
+
+    it('folds nested tags and frontmatter tags too', async () => {
+      await fs.writeFile(path.join(tempDir, 'a.md'), '---\ntags: [Rezepte/Suppe]\n---\n')
+      await fs.writeFile(path.join(tempDir, 'b.md'), '#rezepte/suppe')
+      await service.rebuild()
+
+      const tags = service.getGraphMeta().tags
+      expect(tags).toHaveLength(1)
+      expect(tags[0]?.count).toBe(2)
+    })
+  })
+
   describe('getGraph with includePropertyKeys', () => {
     it('returns property nodes and edges for requested keys', async () => {
       await fs.writeFile(path.join(tempDir, 'a.md'), '---\nstatus: active\npriority: 1\n---\n')

@@ -483,7 +483,10 @@ function resolveIndexSet(node: FileNode, linkIndex: ILinkIndex): Set<string> {
   const tagId = `tag:${node.value.toLowerCase()}`
   const result = new Set<string>()
   for (const edge of linkIndex.getGraph({ includeTags: true }).edges) {
-    if (edge.type === 'tag' && (edge.target === tagId || edge.target.startsWith(`${tagId}/`))) result.add(edge.source)
+    if (edge.type !== 'tag') continue
+    // Tags are case-insensitive; the graph carries one canonical spelling.
+    const target = edge.target.toLowerCase()
+    if (target === tagId || target.startsWith(`${tagId}/`)) result.add(edge.source)
   }
   return result
 }

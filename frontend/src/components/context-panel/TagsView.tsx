@@ -13,7 +13,13 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TagEntry } from '../../state/documentPanelData'
-import { buildTagTree, type TagTreeNode } from './utils/tagTree'
+import {
+  buildTagTree,
+  filterTagTree,
+  flattenTagTree,
+  type TagSortOrder,
+  type TagTreeNode,
+} from './utils/tagTree'
 import './TagsView.css'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -32,6 +38,10 @@ export interface TagsViewProps {
   /** Callback when a file in the expanded list is clicked — opens in editor */
   onFileClick: (filePath: string) => void
 }
+
+type TagViewMode = 'tree' | 'list'
+
+const SORT_ORDERS: readonly TagSortOrder[] = ['name-asc', 'name-desc', 'count-desc', 'count-asc']
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -70,7 +80,18 @@ export function TagsView({
 }: TagsViewProps) {
   const { t } = useTranslation()
 
-  const tree = useMemo(() => buildTagTree(tags), [tags])
+  const [sortOrder, setSortOrder] = useState<TagSortOrder>('name-asc')
+  const [viewMode, setViewMode] = useState<TagViewMode>('tree')
+  const [query, setQuery] = useState('')
+
+  const fullTree = useMemo(() => buildTagTree(tags, sortOrder), [tags, sortOrder])
+  const filtering = query.trim().replace(/^#/, '') !== ''
+  // The tree shows what matches plus the way down to it; the list shows only
+  // tags that carry notes themselves, so a branch-only row never appears there.
+  const tree = useMemo(
+    () => (viewMode === 'list' ? flattenTagTree(fullTree, query, sortOrder) : filterTagTree(fullTree, query)),
+    [fullTree, query, sortOrder, viewMode],
+  )
 
   // Branches start collapsed — a nested family reading as one `#Rezepte (12)`
   // row is the point of the tree. A vault with only flat tags has no branches
@@ -81,16 +102,18 @@ export function TagsView({
   // from outside this panel — clicking `#Rezepte/Hauptspeise` in the rendered
   // document expands it here (see ViewMode's onTagClick).
   const revealed = useMemo(
-    () => new Set(expandedTag === null ? [] : ancestorsOf(expandedTag)),
+    // Lower-cased: branch names keep the first spelling met, the clicked tag may differ.
+    () => new Set(expandedTag === null ? [] : ancestorsOf(expandedTag).map((name) => name.toLowerCase())),
     [expandedTag],
   )
 
-  const isBranchOpen = (name: string): boolean => openBranches.has(name) || revealed.has(name)
+  // While filtering, branches stay open so a match deep in the tree is visible.
+  const isBranchOpen = (name: string): boolean => filtering || openBranches.has(name) || revealed.has(name.toLowerCase())
 
   function toggleBranch(name: string): void {
     // Collapsing a branch has to take the file list inside it along, or the
     // chevron would be a dead control: `revealed` holds the branch open.
-    if (revealed.has(name) && expandedTag !== null) {
+    if (revealed.has(name.toLowerCase()) && expandedTag !== null) {
       onTagClick(expandedTag)
     }
     setOpenBranches((previous) => {
@@ -112,7 +135,7 @@ export function TagsView({
   }
 
   // Empty state
-  if (tree.length === 0) {
+  if (fullTree.length === 0) {
     return (
       <div className="context-panel-tags-view context-panel-tags-view--empty">
         <p className="context-panel-tags-placeholder">
@@ -157,7 +180,7 @@ export function TagsView({
               aria-expanded={opensFiles ? isExpanded : branchOpen}
             >
               <span className="context-panel-tags-name">
-                {depth === 0 ? `#${node.segment}` : node.segment}
+                {viewMode === 'list' ? `#${node.name}` : depth === 0 ? `#${node.segment}` : node.segment}
               </span>
               <span className="context-panel-tags-count">({node.totalCount})</span>
             </button>
@@ -191,9 +214,44 @@ export function TagsView({
 
   return (
     <div className="context-panel-tags-view">
-      <ul className="context-panel-tags-list">
-        {renderNodes(tree, 0)}
-      </ul>
+      <div className="context-panel-tags-tools">
+        <input
+          type="search"
+          className="context-panel-tags-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('contextPanel.tags.filter')}
+          aria-label={t('contextPanel.tags.filter')}
+        />
+        <select
+          className="context-panel-tags-select"
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value as TagSortOrder)}
+          aria-label={t('contextPanel.tags.sortBy')}
+        >
+          {SORT_ORDERS.map((order) => (
+            <option key={order} value={order}>
+              {t(`contextPanel.tags.sort.${order}`)}
+            </option>
+          ))}
+        </select>
+        <select
+          className="context-panel-tags-select"
+          value={viewMode}
+          onChange={(e) => setViewMode(e.target.value as TagViewMode)}
+          aria-label={t('contextPanel.tags.viewMode')}
+        >
+          <option value="tree">{t('contextPanel.tags.view.tree')}</option>
+          <option value="list">{t('contextPanel.tags.view.list')}</option>
+        </select>
+      </div>
+      {tree.length === 0 ? (
+        <p className="context-panel-tags-placeholder">{t('contextPanel.tags.noMatches')}</p>
+      ) : (
+        <ul className="context-panel-tags-list">
+          {renderNodes(tree, 0)}
+        </ul>
+      )}
     </div>
   )
 }

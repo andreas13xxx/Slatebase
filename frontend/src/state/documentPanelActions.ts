@@ -325,9 +325,12 @@ export async function expandTag(
 ): Promise<void> {
   try {
     const response = await apiClient.getVaultTags(vaultId)
-    const tagInfo = response.tags.find((t) => t.name === tagName)
+    // Case-insensitive: a click in the document may carry another spelling than
+    // the vault's canonical one. Expand under the canonical name so the row matches.
+    const wanted = tagName.toLowerCase()
+    const tagInfo = response.tags.find((t) => t.name.toLowerCase() === wanted)
     const files = tagInfo?.files ?? []
-    dispatch({ type: 'SET_TAG_EXPANDED', tag: tagName, files })
+    dispatch({ type: 'SET_TAG_EXPANDED', tag: tagInfo?.name ?? tagName, files })
   } catch {
     // On failure, expand with empty file list
     dispatch({ type: 'SET_TAG_EXPANDED', tag: tagName, files: [] })
