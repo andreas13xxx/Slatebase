@@ -59,6 +59,7 @@ export function SearchPanel({
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Load autocomplete data sources when vault changes
   useEffect(() => {
@@ -247,7 +248,9 @@ export function SearchPanel({
     })
 
     // Re-trigger search to refresh results
-    setTimeout(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null
       triggerSearch(state.query)
     }, 100)
   }, [selectedVaultId, state.query, state.replacement, state.caseSensitive, state.regex, dispatch, buildReplaceApiClient, triggerSearch])
@@ -276,7 +279,9 @@ export function SearchPanel({
     })
 
     // Re-trigger search to refresh results after replace
-    setTimeout(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null
       triggerSearch(state.query)
     }, 100)
   }, [selectedVaultId, state.query, state.replacement, state.caseSensitive, state.regex, state.scope, state.results, state.vaultResults, dispatch, buildReplaceApiClient, triggerSearch])
@@ -404,6 +409,9 @@ export function SearchPanel({
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current)
+      }
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current)
       }
       if (abortControllerRef.current) {
         abortControllerRef.current.abort()
