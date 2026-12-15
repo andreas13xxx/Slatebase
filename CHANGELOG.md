@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.112.0](https://github.com/andreas13xxx/Slatebase/compare/v0.111.0...v0.112.0) (2026-12-15)
+
+
+### Features
+
+* app dialogs instead of browser dialogs, merge picker ([#612](https://github.com/andreas13xxx/Slatebase/issues/612)) ([31649f3](https://github.com/andreas13xxx/Slatebase/commit/31649f3622cab3de6ce8ee233b2d1643db6ec106))
+* **compat:** list every Obsidian core plugin in internalPlugins ([#618](https://github.com/andreas13xxx/Slatebase/issues/618)) ([8c7f9d8](https://github.com/andreas13xxx/Slatebase/commit/8c7f9d83798de7bab705b14b9fdc9ea3fe93cab5))
+* **compat:** register every command ID a real Obsidian has ([#616](https://github.com/andreas13xxx/Slatebase/issues/616)) ([603e01f](https://github.com/andreas13xxx/Slatebase/commit/603e01fe6c50f1c6ce7dcb64903a51ea190b86db))
+* **tags:** make tags case-insensitive and add filter, sort and views ([#614](https://github.com/andreas13xxx/Slatebase/issues/614)) ([fa0c147](https://github.com/andreas13xxx/Slatebase/commit/fa0c147af5210c16323a59ddaf85fb0380d7b2f3))
+
+
+### Bugfixes
+
+* **compat:** answer vault.getConfig with real Obsidian values ([#617](https://github.com/andreas13xxx/Slatebase/issues/617)) ([e8060b2](https://github.com/andreas13xxx/Slatebase/commit/e8060b22ceea51e24b45d97f2e48c48cbd504ca9))
+* **compat:** give vault.getConfig a mobileToolbarCommands list ([#615](https://github.com/andreas13xxx/Slatebase/issues/615)) ([c140ce3](https://github.com/andreas13xxx/Slatebase/commit/c140ce32f61e1493c5e46baf0064fa26381d2c81))
+* **compat:** never fire active-leaf-change with a null leaf ([#619](https://github.com/andreas13xxx/Slatebase/issues/619)) ([b209913](https://github.com/andreas13xxx/Slatebase/commit/b209913cee23018e22569ad7ef09429ac4b28fde))
+* **search:** cancel pending refresh timer when the panel unmounts ([#620](https://github.com/andreas13xxx/Slatebase/issues/620)) ([763f040](https://github.com/andreas13xxx/Slatebase/commit/763f04068f2fd55d3becb54bfbf457862439a52d))
+
 ## [0.111.0](https://github.com/andreas13xxx/Slatebase/compare/v0.110.0...v0.111.0) (2026-12-14)
 
 
