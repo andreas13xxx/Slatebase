@@ -4,6 +4,7 @@
 // Obsidian does not document the file. Key names and the defaults of `alwaysUpdateLinks`,
 // `readableLineLength` and `showLineNumber` come from real Obsidian files (Obsidian writes only
 // values that differ from its default, so a key present in a file proves the opposite default).
+// Defaults read from a real Obsidian (`app.vault.getConfig`, 2026-12-15) are `verified: true`.
 // Everything marked `verified: false` is an assumption; `describeAppConfigDeviations` reports
 // real files that contradict it. See docs/app-json.md.
 
@@ -32,12 +33,12 @@ const MAX_PATH_LENGTH = 1024
 export const APP_CONFIG_KEYS = {
   // Files and links
   newFileLocation: cfg.enum(['root', 'current', 'folder'], 'root'),
-  newFileFolderPath: cfg.string('', MAX_PATH_LENGTH),
+  newFileFolderPath: cfg.string('/', MAX_PATH_LENGTH, true),
   attachmentFolderPath: cfg.string('./', MAX_PATH_LENGTH, true),
   useMarkdownLinks: cfg.bool(false),
   newLinkFormat: cfg.enum(['shortest', 'relative', 'absolute'], 'shortest'),
   alwaysUpdateLinks: cfg.bool(false, true),
-  autoConvertHtml: cfg.bool(false),
+  autoConvertHtml: cfg.bool(true, true),
   showUnsupportedFiles: cfg.bool(false, true),
   trashOption: cfg.enum(['system', 'local', 'none'], 'system'),
   promptDelete: cfg.bool(true, true),
@@ -67,10 +68,13 @@ export const APP_CONFIG_KEYS = {
   // Vim key bindings in the editor (@replit/codemirror-vim, editor/vim-mode.ts)
   vimMode: cfg.bool(false),
   // Kept for plugins and for Obsidian; no function in Slatebase
-  mobilePullAction: cfg.string('', 256, true, 'passthrough'),
+  mobilePullAction: cfg.string('command-palette:open', 256, true, 'passthrough'),
   nativeMenus: cfg.bool(false, false, 'passthrough'),
   // Obsidian always answers `getConfig('mobileToolbarCommands')` with a list (Commander calls `.forEach` on it).
   // Default read from a real Obsidian (`app.vault.getConfig`, 2026-12-15); Slatebase has no mobile toolbar.
+  baseFontSizeAction: cfg.bool(false, true, 'passthrough'),
+  focusNewTab: cfg.bool(true, true, 'passthrough'),
+  pdfExportSettings: cfg.json({ pageSize: 'Letter', landscape: false, margin: '0', downscalePercent: 100 }, 4 * 1024, true, 'passthrough'),
   mobileToolbarCommands: cfg.json([
     'editor:undo', 'editor:redo', 'editor:insert-wikilink', 'editor:insert-embed', 'editor:insert-tag',
     'editor:attach-file', 'editor:set-heading', 'editor:toggle-bold', 'editor:toggle-italics',

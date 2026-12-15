@@ -53,10 +53,11 @@ no function yet), **durchgereicht** (kept for Obsidian and plugins, no function 
 | `showIndentGuide` | boolean | `true` | no | wirkt: thin vertical lines at every indentation level of a line's leading whitespace (one per tab, or per `tabSize` spaces). Now on by default, as in Obsidian; vaults that did not have it see the lines after this update |
 | `spellcheckLanguages` | string[] | `[]` | no | wirkt: language codes such as `en-US` or `de`; the part before the region picks the dictionary. Slatebase ships German and English and runs one dictionary at a time, so the first code with a dictionary is used, for everyone who opens the vault; other codes are kept in the file. Without one the personal language of the editor context menu applies. Switching the language in the menu then writes the file (needs write access). Settings → Editor and files has a select for it |
 | `showInlineTitle` | boolean | `true` | no | wirkt: an, der Dateiname steht als Überschrift über der Notiz (Editor und Leseansicht); reine Anzeige, nicht Teil des Inhalts |
-| `autoConvertHtml` | boolean | `false` | no | wirkt: an, wird beim Einfügen das `text/html` der Zwischenablage in Markdown umgewandelt statt roh eingefügt (eigener schlanker HTML→Markdown-Konverter, kein `turndown`) |
+| `autoConvertHtml` | boolean | `true` (as in Obsidian) | no | wirkt: an, wird beim Einfügen das `text/html` der Zwischenablage in Markdown umgewandelt statt roh eingefügt (eigener schlanker HTML→Markdown-Konverter, kein `turndown`) |
 | `showFrontmatter` (legacy), `trashOption` (`system` `local` `none`; Slatebase always uses its own trash) | see `app-config.ts` | Obsidian-like | no | gespeichert |
 | `vimMode` | boolean | `false` | no | wirkt: an, nutzt der Editor Vim-Modi (`@replit/codemirror-vim`, wird erst beim ersten Einschalten geladen); gilt für alle, die den Vault öffnen. Settings → Editor and files hat eine Checkbox. `app.isVimEnabled()` für Plugins folgt dem Wert. `window.CodeMirrorAdapter.Vim` ist dieselbe Engine: Befehle, die Plugins dort registrieren, werden gemerkt und laufen, sobald sie geladen ist (`plugins/compat/vim-adapter.ts`) |
-| `mobilePullAction` (verified), `nativeMenus` | string / boolean | – | partly | durchgereicht |
+| `mobilePullAction` (verified, default `command-palette:open`), `nativeMenus` | string / boolean | – | partly | durchgereicht |
+| `baseFontSizeAction` (`false`), `focusNewTab` (`true`), `pdfExportSettings` (`{pageSize: "Letter", landscape: false, margin: "0", downscalePercent: 100}`) (all verified) | boolean / boolean / object | see column | no | durchgereicht: Plugins lesen sie über `vault.getConfig()` |
 | `mobileToolbarCommands` (verified) | Liste von Befehls-IDs | die 21 Standard-Befehle von Obsidian (`editor:undo` … `editor:configure-toolbar`) | no | durchgereicht: Slatebase hat keine mobile Werkzeugleiste, aber `vault.getConfig()` liefert wie Obsidian immer eine Liste (Commander ruft `.forEach` darauf auf) |
 
 **Defaults.** `alwaysUpdateLinks` used to default to `true` in Slatebase. The first start of this
@@ -66,10 +67,12 @@ written by Obsidian is left alone: there a missing key means Obsidian's behaviou
 later follow Obsidian's default. The marker is under the data directory
 (`migrations/app-config-defaults.done`), not in the vault.
 
-**Plugin API.** `vault.getConfig(key)` reads any key of the file; `updateInternalLinks` is an old name
+**Defaults read from a real Obsidian** (2026-12-15, `app.vault.getConfig`): `autoConvertHtml` is `true`, `newFileFolderPath` is `/` (the vault root), `mobilePullAction` is `command-palette:open`, `showViewHeader` is `true`. A vault whose `app.json` does not hold `autoConvertHtml` therefore converts pasted rich text to Markdown now; switching it off in Settings → Editor and files writes `false`.
+
+**Plugin API.** `vault.getConfig(key)` reads any key of `app.json`, then of `appearance.json` (Obsidian merges both: `theme`, `accentColor`, fonts, `cssTheme`, `enabledCssSnippets`; the last two answer `""` and `[]` when the file has none); `updateInternalLinks` is an old name
 of `alwaysUpdateLinks`. `vault.setConfig(key, value)` writes keys of the table (validated), and
 ignores other keys and refused writes with a console warning. `vault.on('config-changed', cb)` fires
-when the file changes, whoever changed it.
+when either file changes, whoever changed it.
 
 ## appearance.json
 
@@ -83,7 +86,8 @@ to the theme and snippet services (same file, same lock) and are not part of thi
 | `accentColor` | `#rrggbb` or empty | empty | `--accent-h`, `--accent-s`, `--accent-l` on `body` |
 | `baseFontSize` | number 10–30 | 16 | `--font-text-size` (only if not 16) |
 | `interfaceFontFamily`, `textFontFamily`, `monospaceFontFamily` | font list | empty | `--font-interface-override`, `--font-text-override`, `--font-monospace-override` |
-| `translucency`, `showViewHeader` | boolean | `false` | durchgereicht |
+| `translucency` | boolean | `false` | durchgereicht |
+| `showViewHeader` (verified) | boolean | `true` | durchgereicht |
 | `showRibbon` | boolean | `true` | durchgereicht |
 
 Font lists may contain letters, digits, spaces and `, ' " . _ -`, so a value cannot leave its CSS

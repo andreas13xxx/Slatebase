@@ -39,7 +39,7 @@ export const APPEARANCE_CONFIG_KEYS = {
   textFontFamily: font(),
   monospaceFontFamily: font(),
   translucency: cfg.bool(false, false, 'passthrough'),
-  showViewHeader: cfg.bool(false, false, 'passthrough'),
+  showViewHeader: cfg.bool(true, true, 'passthrough'),
   showRibbon: cfg.bool(true, false, 'passthrough'),
 } as const satisfies Record<string, ConfigKeyMeta>
 

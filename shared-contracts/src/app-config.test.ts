@@ -76,3 +76,14 @@ describe('mergeAppConfig', () => {
     expect(merged.alwaysUpdateLinks).toBe(false)
   })
 })
+
+describe('defaults read from a real Obsidian', () => {
+  it('matches what app.vault.getConfig answers for keys a vault does not hold', () => {
+    expect(APP_CONFIG_DEFAULTS.autoConvertHtml).toBe(true)
+    expect(APP_CONFIG_DEFAULTS.newFileFolderPath).toBe('/')
+    expect(APP_CONFIG_DEFAULTS.mobilePullAction).toBe('command-palette:open')
+    expect(APP_CONFIG_DEFAULTS.focusNewTab).toBe(true)
+    expect(APP_CONFIG_DEFAULTS.baseFontSizeAction).toBe(false)
+    expect(APP_CONFIG_DEFAULTS.pdfExportSettings).toEqual({ pageSize: 'Letter', landscape: false, margin: '0', downscalePercent: 100 })
+  })
+})
