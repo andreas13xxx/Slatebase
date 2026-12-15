@@ -57,6 +57,7 @@ no function yet), **durchgereicht** (kept for Obsidian and plugins, no function 
 | `showFrontmatter` (legacy), `trashOption` (`system` `local` `none`; Slatebase always uses its own trash) | see `app-config.ts` | Obsidian-like | no | gespeichert |
 | `vimMode` | boolean | `false` | no | wirkt: an, nutzt der Editor Vim-Modi (`@replit/codemirror-vim`, wird erst beim ersten Einschalten geladen); gilt für alle, die den Vault öffnen. Settings → Editor and files hat eine Checkbox. `app.isVimEnabled()` für Plugins folgt dem Wert. `window.CodeMirrorAdapter.Vim` ist dieselbe Engine: Befehle, die Plugins dort registrieren, werden gemerkt und laufen, sobald sie geladen ist (`plugins/compat/vim-adapter.ts`) |
 | `mobilePullAction` (verified), `nativeMenus` | string / boolean | – | partly | durchgereicht |
+| `mobileToolbarCommands` (verified) | Liste von Befehls-IDs | die 21 Standard-Befehle von Obsidian (`editor:undo` … `editor:configure-toolbar`) | no | durchgereicht: Slatebase hat keine mobile Werkzeugleiste, aber `vault.getConfig()` liefert wie Obsidian immer eine Liste (Commander ruft `.forEach` darauf auf) |
 
 **Defaults.** `alwaysUpdateLinks` used to default to `true` in Slatebase. The first start of this
 version writes `alwaysUpdateLinks: true` once into each existing vault that has no `app.json`, or

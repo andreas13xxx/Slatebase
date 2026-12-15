@@ -69,6 +69,15 @@ export const APP_CONFIG_KEYS = {
   // Kept for plugins and for Obsidian; no function in Slatebase
   mobilePullAction: cfg.string('', 256, true, 'passthrough'),
   nativeMenus: cfg.bool(false, false, 'passthrough'),
+  // Obsidian always answers `getConfig('mobileToolbarCommands')` with a list (Commander calls `.forEach` on it).
+  // Default read from a real Obsidian (`app.vault.getConfig`, 2026-12-15); Slatebase has no mobile toolbar.
+  mobileToolbarCommands: cfg.json([
+    'editor:undo', 'editor:redo', 'editor:insert-wikilink', 'editor:insert-embed', 'editor:insert-tag',
+    'editor:attach-file', 'editor:set-heading', 'editor:toggle-bold', 'editor:toggle-italics',
+    'editor:toggle-strikethrough', 'editor:toggle-highlight', 'editor:toggle-code', 'editor:toggle-blockquote',
+    'editor:toggle-comments', 'editor:insert-link', 'editor:toggle-bullet-list', 'editor:toggle-numbered-list',
+    'editor:toggle-checklist-status', 'editor:indent-list', 'editor:unindent-list', 'editor:configure-toolbar',
+  ], 16 * 1024, true, 'passthrough'),
 } as const satisfies Record<string, ConfigKeyMeta>
 
 export type AppConfigKey = keyof typeof APP_CONFIG_KEYS
