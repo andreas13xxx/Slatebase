@@ -35,6 +35,15 @@ describe('app-config table', () => {
   })
 })
 
+describe('mobileToolbarCommands', () => {
+  it('defaults to Obsidian\'s list, so plugins can iterate it', () => {
+    const list = APP_CONFIG_DEFAULTS.mobileToolbarCommands as string[]
+    expect(list).toHaveLength(21)
+    expect(list[0]).toBe('editor:undo')
+    expect(list.at(-1)).toBe('editor:configure-toolbar')
+  })
+})
+
 describe('describeAppConfigDeviations', () => {
   it('accepts the real Obsidian file without a single deviation', () => {
     expect(describeAppConfigDeviations({
