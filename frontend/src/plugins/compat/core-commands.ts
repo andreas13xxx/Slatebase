@@ -37,6 +37,8 @@ import type { IEditor } from './editor-shim'
 import type { Locale } from '../../i18n'
 import { translateCoreCommandName, unsupportedCommandMessage, type UnsupportedReason } from './core-command-i18n'
 import { showToast } from '../../components/ToastNotification'
+import { showPromptDialog } from '../../state/dialogBridge'
+import { translateNow } from '../../i18n'
 import { defaultHotkeysFor } from './core-default-hotkeys'
 import { getActiveEditorView } from '../../editor/plugin-extensions'
 import { foldAll, unfoldAll, toggleFold } from '@codemirror/language'
@@ -198,12 +200,12 @@ function cycleHeading(editor: IEditor): void {
 }
 
 /** Prompt for new heading text and replace it in place, keeping the "#" prefix. */
-function renameHeading(editor: IEditor): void {
+async function renameHeading(editor: IEditor): Promise<void> {
   const line = editor.getCursor('head').line
   const match = editor.getLine(line).match(/^(\s*#{1,6}\s+)(.*)$/)
   if (!match) return
   const [, prefix, headingText] = match
-  const next = window.prompt('Rename heading', headingText)
+  const next = await showPromptDialog({ title: translateNow('dialogs.renameHeading'), defaultValue: headingText ?? '' })
   if (next === null) return
   editor.setLine(line, prefix + next)
 }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useReducer, type Dispatch, type ReactNode } from 'react'
 import { translateNow } from '../i18n'
+import { showConfirmDialog } from './dialogBridge'
 import React from 'react'
 import type { AppState, AppAction, AppError } from '../types'
 import type { IApiClient } from '../api'
@@ -519,9 +520,10 @@ async function exportVaultViaZip(
   vaultId: string,
   vaultName?: string,
 ): Promise<void> {
-  const proceed = window.confirm(
-    translateNow('commonUi.c_exp_confirm'),
-  )
+  const proceed = await showConfirmDialog({
+    message: translateNow('commonUi.c_exp_confirm'),
+    variant: 'primary',
+  })
   if (!proceed) return
 
   dispatch({ type: 'LOADING_STARTED' })

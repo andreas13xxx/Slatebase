@@ -3,6 +3,7 @@ import { useTranslation, translateNow } from '../i18n'
 import { History, RotateCcw, Loader2 } from 'lucide-react'
 import type { IApiClient } from '../api'
 import { showToast } from './ToastNotification'
+import { showConfirmDialog } from '../state/dialogBridge'
 import { extractErrorMessage } from '../utils/error'
 import './VersionBrowser.css'
 
@@ -180,9 +181,10 @@ export function VersionBrowser({
   const handleRestore = useCallback(async () => {
     if (!selectedTimestamp) return
 
-    const confirmed = window.confirm(
-      translateNow('commonUi.c_restoreConfirm')
-    )
+    const confirmed = await showConfirmDialog({
+      message: translateNow('commonUi.c_restoreConfirm'),
+      variant: 'primary',
+    })
     if (!confirmed) return
 
     setRestoring(true)

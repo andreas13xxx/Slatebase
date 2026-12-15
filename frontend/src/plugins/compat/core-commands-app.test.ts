@@ -1282,9 +1282,7 @@ describe('registerCoreAppCommands — note-composer:*', () => {
       const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('target.md')
 
       registry.executeCommand('note-composer:merge-file')
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.waitFor(() => expect(tabDispatch).toHaveBeenCalled())
 
       expect(fetchFileContent).toHaveBeenCalledWith('vault-1', 'target.md')
       expect(saveFile).toHaveBeenCalledWith('vault-1', 'target.md', 'Target content.\n\nSource content.')
@@ -1301,9 +1299,7 @@ describe('registerCoreAppCommands — note-composer:*', () => {
       const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('source.md')
 
       registry.executeCommand('note-composer:merge-file')
-      await Promise.resolve()
-
-      expect(toastSpy).toHaveBeenCalledWith('error', expect.any(String))
+      await vi.waitFor(() => expect(toastSpy).toHaveBeenCalledWith('error', expect.any(String)))
       toastSpy.mockRestore()
       promptSpy.mockRestore()
     })

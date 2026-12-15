@@ -11,6 +11,8 @@
  * @module file-manager-shim
  */
 
+import { showConfirmDialog } from '../../../state/dialogBridge';
+import { translateNow } from '../../../i18n';
 import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml'
 import type { DataWriteOptions, IVaultShim, TFile, TFolder } from '../types'
 import { renameInExplorer } from '../../../state/fileNavigation'
@@ -348,9 +350,7 @@ export class FileManagerShim implements IFileManagerShim {
    * @param file - The file to delete
    */
   async promptForFileDeletion(file: TFile): Promise<boolean> {
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm(`"${file.name}" löschen?`)) return false;
-    }
+    if (!(await showConfirmDialog({ title: translateNow('contextMenu.delete'), message: translateNow('dialogs.deleteConfirm', { name: file.name }), confirmLabel: translateNow('contextMenu.delete') }))) return false;
     await this.vault.delete(file);
     return true;
   }
@@ -363,9 +363,7 @@ export class FileManagerShim implements IFileManagerShim {
    * @param folder - The folder to delete
    */
   async promptForFolderDeletion(folder: TFolder): Promise<boolean> {
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm(`"${folder.name}" und alle enthaltenen Dateien löschen?`)) return false;
-    }
+    if (!(await showConfirmDialog({ title: translateNow('contextMenu.delete'), message: translateNow('dialogs.deleteFolderConfirm', { name: folder.name }), confirmLabel: translateNow('contextMenu.delete') }))) return false;
     await this.vault.delete(folder);
     return true;
   }
@@ -389,9 +387,7 @@ export class FileManagerShim implements IFileManagerShim {
    * Resolves to `false` when the user cancels or trashing fails (Obsidian 1.15.1).
    */
   async promptForDeletion(file: TFile | TFolder): Promise<boolean> {
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm(`"${file.name}" löschen?`)) return false;
-    }
+    if (!(await showConfirmDialog({ title: translateNow('contextMenu.delete'), message: translateNow('dialogs.deleteConfirm', { name: file.name }), confirmLabel: translateNow('contextMenu.delete') }))) return false;
     return this.trashFile(file as TFile);
   }
 

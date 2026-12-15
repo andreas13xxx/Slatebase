@@ -360,6 +360,22 @@ export const en: TranslationShape = {
     stackedTabsLabel: 'Stacked tabs',
   },
 
+  dialogs: {
+    renameFile: 'Rename file',
+    newFileName: 'New file name',
+    renameHeading: 'Rename heading',
+    deleteConfirm: 'Delete “{name}”?',
+    deleteFolderConfirm: 'Delete “{name}” and all files inside it?',
+  },
+
+  mergeDialog: {
+    title: 'Merge “{name}” with…',
+    searchPlaceholder: 'Search notes…',
+    noNotes: 'No notes found',
+    listLabel: 'Target notes',
+    thisNote: 'this note',
+  },
+
   moveDialog: {
     title: 'Move “{name}”',
     searchPlaceholder: 'Search folders…',
@@ -720,6 +736,9 @@ export const en: TranslationShape = {
     nameInvalidChars: 'Filename contains invalid characters',
     nameTooLong: 'Filename is too long',
     copyError: 'Error copying file',
+    mergeError: 'Merging failed',
+    mergeTargetDirty: '“{name}” has unsaved changes. Save it first.',
+    mergeSelfError: 'A note cannot be merged with itself',
     copyPrompt: 'Target folder for the copy:',
   },
 

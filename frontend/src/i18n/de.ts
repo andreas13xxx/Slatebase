@@ -354,6 +354,22 @@ export const de = {
     stackedTabsLabel: 'Gestapelte Tabs',
   },
 
+  dialogs: {
+    renameFile: 'Datei umbenennen',
+    newFileName: 'Neuer Dateiname',
+    renameHeading: 'Überschrift umbenennen',
+    deleteConfirm: '„{name}“ löschen?',
+    deleteFolderConfirm: '„{name}“ und alle enthaltenen Dateien löschen?',
+  },
+
+  mergeDialog: {
+    title: '„{name}“ zusammenführen mit…',
+    searchPlaceholder: 'Notiz suchen…',
+    noNotes: 'Keine Notizen gefunden',
+    listLabel: 'Zielnotiz',
+    thisNote: 'diese Notiz',
+  },
+
   moveDialog: {
     title: '„{name}“ verschieben',
     searchPlaceholder: 'Ordner suchen…',
@@ -714,6 +730,9 @@ export const de = {
     nameInvalidChars: 'Dateiname enthält ungültige Zeichen',
     nameTooLong: 'Dateiname ist zu lang',
     copyError: 'Fehler beim Kopieren',
+    mergeError: 'Zusammenführen fehlgeschlagen',
+    mergeTargetDirty: '„{name}“ hat ungespeicherte Änderungen. Bitte erst speichern.',
+    mergeSelfError: 'Eine Notiz kann nicht mit sich selbst zusammengeführt werden',
     copyPrompt: 'Zielordner für die Kopie:',
   },
 
