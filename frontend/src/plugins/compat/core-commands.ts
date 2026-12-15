@@ -40,6 +40,7 @@ import { showToast } from '../../components/ToastNotification'
 import { showPromptDialog } from '../../state/dialogBridge'
 import { translateNow } from '../../i18n'
 import { defaultHotkeysFor } from './core-default-hotkeys'
+import { HIGHLIGHT_COLORS } from '../highlight-colors'
 import { getActiveEditorView } from '../../editor/plugin-extensions'
 import { foldAll, unfoldAll, toggleFold } from '@codemirror/language'
 import { foldMore, foldLess, toggleFoldProperties } from '../../editor/folding'
@@ -57,6 +58,26 @@ function wrapSelection(editor: IEditor, before: string, after: string): void {
   } else {
     editor.setSelection(editor.offsetToPos(fromOff), editor.offsetToPos(fromOff + before.length + selected.length + after.length))
   }
+}
+
+/**
+ * Toggles a colored highlight (`==🔴 text==`) around the selection, like Obsidian's
+ * `editor:toggle-highlight-<color>`: a selection already wrapped in the same color loses it,
+ * any other selection is wrapped, and with no selection an empty highlight opens with the cursor inside.
+ */
+function toggleColoredHighlight(editor: IEditor, emoji: string): void {
+  const from = editor.getCursor('from')
+  const to = editor.getCursor('to')
+  const selected = editor.getRange(from, to)
+  const prefix = `==${emoji} `
+  if (selected.startsWith(prefix) && selected.endsWith('==') && selected.length >= prefix.length + 2) {
+    const inner = selected.slice(prefix.length, -2)
+    const start = editor.posToOffset(from)
+    editor.replaceRange(inner, from, to)
+    editor.setSelection(editor.offsetToPos(start), editor.offsetToPos(start + inner.length))
+    return
+  }
+  wrapSelection(editor, prefix, '==')
 }
 
 /** Toggle a "> " blockquote prefix on each selected line. */
@@ -405,6 +426,12 @@ export function registerCoreEditorCommands(registry: ICommandRegistry, locale: L
     { id: 'toggle-italics', name: 'Toggle italic', run: (e) => e.toggleMarkdownFormatting('italic') },
     { id: 'toggle-strikethrough', name: 'Toggle strikethrough', run: (e) => e.toggleMarkdownFormatting('strikethrough') },
     { id: 'toggle-highlight', name: 'Toggle highlight', run: (e) => e.toggleMarkdownFormatting('highlight') },
+    ...HIGHLIGHT_COLORS.filter((c) => c.emoji !== null).map((c) => ({
+      id: `toggle-highlight-${c.name}`,
+      name: `Toggle highlight: ${c.name}`,
+      run: (e: IEditor) => toggleColoredHighlight(e, c.emoji as string),
+    })),
+    { id: 'toggle-highlight-yellow', name: 'Toggle highlight: yellow', run: (e) => e.toggleMarkdownFormatting('highlight') },
     { id: 'toggle-inline-math', name: 'Toggle inline maths', run: (e) => e.toggleMarkdownFormatting('math') },
 
     // ── Lists ──
