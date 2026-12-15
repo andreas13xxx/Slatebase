@@ -806,8 +806,10 @@ describe('usePluginEventBridge', () => {
       // Clear active - from plugin-view to no tab
       rerender({ tabState: { tabs: [], activeTabId: null } })
 
-      // Should have emitted with leaf first, then with null
-      expect(leafChangeCb).toHaveBeenLastCalledWith(null)
+      // Last emit carries the empty leaf, never a bare null (plugins read leaf.view)
+      const last = leafChangeCb.mock.calls.at(-1)?.[0] as { view: { getViewType(): string } } | null
+      expect(last).not.toBeNull()
+      expect(last?.view.getViewType()).toBe('empty')
     })
 
     it('does not emit file-open when plugin-view-tab becomes active', () => {
