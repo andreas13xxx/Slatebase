@@ -45,9 +45,12 @@ describe('createUniqueNote', () => {
       saveFile,
     } as unknown as IApiClient
 
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const path = await createUniqueNote(apiClient, 'v1')
     expect(path).toMatch(/^\d{14}\.md$/)
     expect(saveFile).toHaveBeenCalledWith('v1', path, '')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the note is created in the vault root'))
+    warn.mockRestore()
   })
 
   it('treats a missing uniqueNoteDirectory field as the vault root', async () => {

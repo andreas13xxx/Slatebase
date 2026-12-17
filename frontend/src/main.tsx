@@ -16,7 +16,9 @@ const shareToken = tokenFromPath(window.location.pathname)
 // English translations load on demand. Wait for the likely startup locale
 // first, so an English user does not see German text for a moment. A failed
 // load renders anyway (German fallback).
-const startupLocaleReady = loadLocale(guessStartupLocale()).catch(() => undefined)
+const startupLocaleReady = loadLocale(guessStartupLocale()).catch((err: unknown) => {
+  console.warn(`[i18n] The startup translations did not load (${err instanceof Error ? err.message : String(err)}); German is shown`)
+})
 
 if (shareToken === null) {
   void startupLocaleReady.then(() => {

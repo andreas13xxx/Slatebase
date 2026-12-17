@@ -5,6 +5,7 @@
  */
 
 import type katexType from 'katex'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Render timeout per formula in milliseconds. */
 export const MATH_RENDER_TIMEOUT_MS = 2000
@@ -31,7 +32,10 @@ export function loadKaTeX(): Promise<typeof katexType | null> {
   if (katexPromise === null) {
     katexPromise = Promise.all([import('katex'), import('katex/dist/katex.min.css')])
       .then(([mod]) => (mod.default ?? mod) as typeof katexType)
-      .catch(() => null)
+      .catch((err: unknown) => {
+        warnFailure('math', err, 'formulas are shown as source text')
+        return null
+      })
   }
   return katexPromise
 }

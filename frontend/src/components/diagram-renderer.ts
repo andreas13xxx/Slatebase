@@ -17,6 +17,7 @@ import DOMPurify from 'dompurify'
 import type { Mounted, MountOptions } from 'pele'
 import { translateNow } from '../i18n'
 import { obsidianUriToAppPath } from '../deep-link/obsidianUri'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Link schemes a diagram may use (`javascript:`, `data:` and `vbscript:` are always blocked by Pele). */
 export const DIAGRAM_LINK_SCHEMES: readonly string[] = ['http', 'https', 'mailto', 'obsidian']
@@ -48,7 +49,10 @@ let pelePromise: Promise<PeleLazy | null> | null = null
 /** Loads Pele once; `null` when the chunk cannot be fetched (offline, blocked). */
 export function loadPele(): Promise<PeleLazy | null> {
   if (pelePromise === null) {
-    pelePromise = import('pele/lazy').catch(() => null)
+    pelePromise = import('pele/lazy').catch((err: unknown) => {
+      warnFailure('diagram', err, 'diagrams are shown as source text')
+      return null
+    })
   }
   return pelePromise
 }

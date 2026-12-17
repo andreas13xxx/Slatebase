@@ -44,6 +44,7 @@ import { HoverPreviewProperties } from './HoverPreviewProperties'
 import type { IApiClient } from '../api'
 import { followObsidianUri, isObsidianUri } from '../deep-link/obsidianLinkBridge'
 import { clipboardFailure } from '../utils/reportFailure'
+import { warnFailure } from '../utils/reportFailure'
 
 /**
  * Mapping of callout types to their Lucide icon component and CSS color token.
@@ -203,8 +204,9 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
       // back to their line range in the source.
       processCodeBlocks(el, '', null, content)
       runPostProcessors(el, '')
-    }).catch(() => {
-      // Code block processor registry not available — no-op
+    }).catch((err: unknown) => {
+      // The registry chunk failing to load and a code block processor (plugin code) throwing end up here.
+      warnFailure('view-mode', err, 'code blocks stay unprocessed')
     })
     return () => {
       cancelled = true

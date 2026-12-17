@@ -16,6 +16,7 @@ import { PasswordInput } from '../PasswordInput'
 import { SettingSection, SettingRow, Button } from './ui'
 import { formatLastRun, resultLabel, resultBadgeClass } from './syncStatusFormat'
 import './SyncSection.css'
+import { clipboardFailure } from '../../utils/reportFailure'
 
 interface RemoteFormState {
   name: string
@@ -221,8 +222,9 @@ export function GitSyncSection() {
       await navigator.clipboard.writeText(value)
       setPublicKeyCopied(true)
       setTimeout(() => setPublicKeyCopied(false), 2000)
-    } catch {
-      // clipboard access denied — the value is still selectable/visible in the box
+    } catch (err) {
+      // The value stays visible in the box, so it can still be selected by hand.
+      clipboardFailure(err)
     }
   }, [])
 

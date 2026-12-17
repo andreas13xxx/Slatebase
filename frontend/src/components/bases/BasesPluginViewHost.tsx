@@ -21,6 +21,7 @@ import { getBasesViewRegistrationWithOwner } from '../../plugins/compat/bases-vi
 import { BasesQueryController, type DrivableBasesView } from '../../plugins/compat/bases-query-controller'
 import { errorOnce, warnOnce } from '../../plugins/compat/log'
 import { withPluginContext } from '../../plugins/compat/plugin-execution-context'
+import { warnFailure } from '../../utils/reportFailure'
 
 export interface BasesPluginViewHostProps {
   apiClient: IApiClient
@@ -198,7 +199,10 @@ export function BasesPluginViewHost({
           if (typeof mounted?.unload === 'function') mounted.unload()
           else mounted?.onunload?.()
         })
-      } catch { /* teardown errors must not break unmount */ }
+      } catch (err) {
+        // A failing plugin teardown must not break the unmount, but it is not hidden.
+        warnFailure('bases', err, `plugin "${pluginId}" did not unload cleanly`)
+      }
       container.textContent = ''
       container.removeAttribute('data-plugin-id')
     }

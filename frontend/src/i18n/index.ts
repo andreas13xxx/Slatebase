@@ -196,7 +196,7 @@ export function I18nProvider({ children, userLocale, initialLocale }: I18nProvid
     let cancelled = false
     loadLocale(locale)
       .then(() => { if (!cancelled) setLoadedVersion((v) => v + 1) })
-      .catch(() => { /* stays on the German fallback */ })
+      .catch((err: unknown) => console.warn(`[i18n] The "${locale}" translations did not load (${err instanceof Error ? err.message : String(err)}); German is shown`))
     return () => { cancelled = true }
   }, [locale])
 

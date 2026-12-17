@@ -44,7 +44,9 @@ export function setMomentLocale(locale: string): void {
 export function loadAllMomentLocales(): Promise<void> {
   allLocalesPromise ??= (async () => {
     const before = moment.locale()
-    await Promise.all(Object.values(LAZY_LOCALES).map((load) => load().catch(() => undefined)))
+    await Promise.all(Object.values(LAZY_LOCALES).map((load) => load().catch((err: unknown) => {
+      console.warn(`[moment] A locale file did not load (${err instanceof Error ? err.message : String(err)}); that language falls back to English dates`)
+    })))
     moment.locale(requestedLocale ?? before)
   })()
   return allLocalesPromise
