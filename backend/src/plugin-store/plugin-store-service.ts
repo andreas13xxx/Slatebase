@@ -147,8 +147,10 @@ export class PluginStoreService implements IPluginStoreService {
       throw new DesktopOnlyPluginError(pluginId)
     }
 
-    // Download release assets
-    const assets = await this.githubClient.downloadReleaseAssets(repo)
+    // Download the release tagged with the manifest version, as Obsidian does.
+    // `releases/latest` can point at a different (newer or beta) release than the
+    // version the repo's manifest.json announces.
+    const assets = await this.githubClient.downloadReleaseAssets(repo, remoteManifest.version)
 
     // Parse manifest from downloaded buffer
     const downloadedManifest: RemotePluginManifest = JSON.parse(
@@ -413,7 +415,7 @@ export class PluginStoreService implements IPluginStoreService {
       installedVersion: installed.version,
       latestVersion: remoteManifest.version,
       hasUpdate,
-      releaseUrl: `https://github.com/${entry.repo}/releases/latest`,
+      releaseUrl: `https://github.com/${entry.repo}/releases/tag/${encodeURIComponent(remoteManifest.version)}`,
       repo: entry.repo,
     }
   }

@@ -141,7 +141,7 @@ export class GitHubClient implements IGitHubClient {
   /** Download release assets for a specific version (or latest) */
   async downloadReleaseAssets(repo: string, version?: string): Promise<PluginReleaseAssets> {
     const releaseUrl = version
-      ? `https://api.github.com/repos/${repo}/releases/tags/${version}`
+      ? `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(version)}`
       : `https://api.github.com/repos/${repo}/releases/latest`
 
     const releaseResponse = await this.fetchWithGuards(releaseUrl)

@@ -220,6 +220,12 @@ describe('PluginStoreService', () => {
       )
     })
 
+    it('downloads the release tagged with the manifest version, not releases/latest', async () => {
+      await service.installFromStore('vault1', 'plugin-a', 'owner/plugin-a')
+
+      expect(githubClient.downloadReleaseAssets).toHaveBeenCalledWith('owner/plugin-a', sampleManifest.version)
+    })
+
     it('sets isUpgrade=true when upgrading existing plugin', async () => {
       const existingManifest: PluginManifest = {
         id: 'plugin-a',
