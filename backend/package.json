@@ -4,7 +4,7 @@
   "description": "Slatebase Knowledge-Context-Server Backend",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build:contracts": "npm ci --prefix ../shared-contracts && npm run build --prefix ../shared-contracts",
