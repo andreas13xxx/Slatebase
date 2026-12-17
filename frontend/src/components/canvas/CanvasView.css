@@ -653,7 +653,7 @@
 
 .canvas-source-view__apply-btn:hover:not(:disabled) {
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
 }
 
 .canvas-source-view__apply-btn:disabled {

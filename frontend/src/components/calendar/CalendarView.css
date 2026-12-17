@@ -88,7 +88,7 @@
 }
 
 .cal-toolbar__btn:hover { background: var(--bg-elevated); }
-.cal-toolbar__btn--active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.cal-toolbar__btn--active { background: var(--accent); border-color: var(--accent); color: var(--text-inverse); }
 .cal-toolbar__btn--active:hover { background: var(--accent-hover); }
 .cal-toolbar__icon { padding: 4px 6px; }
 .cal-toolbar__sidebar { display: none; }
@@ -174,7 +174,7 @@
   cursor: pointer;
 }
 
-.cal-month__cell--today .cal-month__daynum { background: var(--accent); color: var(--accent-text); }
+.cal-month__cell--today .cal-month__daynum { background: var(--accent); color: var(--text-inverse); }
 .cal-month__more { display: block; margin-top: 2px; padding: 0 6px; border: none; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .cal-month__more:hover { text-decoration: underline; }
 
@@ -196,7 +196,7 @@
 .cal-timegrid__daylabel { padding: 6px; text-align: center; color: var(--text-secondary); font-size: 12px; }
 .cal-timegrid__daybtn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
 .cal-timegrid__daynum { min-width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-full); font-size: 15px; color: var(--text-primary); }
-.cal-timegrid__daylabel--today .cal-timegrid__daynum { background: var(--accent); color: var(--accent-text); }
+.cal-timegrid__daylabel--today .cal-timegrid__daynum { background: var(--accent); color: var(--text-inverse); }
 .cal-timegrid__daylabel--today { color: var(--text-primary); }
 
 .cal-timegrid__allday { border-bottom: 1px solid var(--border-subtle); scrollbar-gutter: stable; max-height: 96px; overflow-y: auto; }
@@ -267,7 +267,7 @@
 .cal-nav__day:hover { background: var(--bg-elevated); }
 .cal-nav__day--outside { color: var(--text-subtle); }
 .cal-nav__day--today { font-weight: 700; outline: 1px solid var(--accent); outline-offset: -1px; }
-.cal-nav__day--selected { background: var(--accent); color: var(--accent-text); }
+.cal-nav__day--selected { background: var(--accent); color: var(--text-inverse); }
 .cal-nav__day--selected:hover { background: var(--accent-hover); }
 .cal-nav__day--marked::after { content: ''; position: absolute; bottom: 2px; left: 50%; width: 3px; height: 3px; margin-inline-start: -1.5px; border-radius: var(--radius-full); background: currentColor; }
 

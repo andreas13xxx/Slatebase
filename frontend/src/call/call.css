@@ -163,13 +163,13 @@
 .call-btn--accept {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .call-btn--hangup {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .call-btn--hangup:hover:not(:disabled) {
