@@ -8,6 +8,7 @@
  * / `instanceof MenuSeparator`, which only works if these are the same
  * classes `Menu.addItem()`/`addSeparator()` actually construct.
  */
+import { Component } from './component'
 import { getCurrentPluginId, withPluginContext } from './plugin-execution-context'
 import { renderLucideIconInto } from './lucide-icons'
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
@@ -177,7 +178,11 @@ export class MenuItem {
   }
 }
 
-export class Menu {
+/**
+ * Like Obsidian's, a `Menu` is a `Component`: it loads when shown and unloads when closed, so
+ * `registerDomEvent`/`registerEvent`/`register`/`addChild` calls made on it are released with the menu.
+ */
+export class Menu extends Component {
   items: (MenuItem | MenuSeparator)[] = []
   /**
    * Obsidian creates the menu's root element eagerly in the constructor,
@@ -200,6 +205,7 @@ export class Menu {
   private sectionOrder: string[] = []
 
   constructor() {
+    super()
     this.dom.className = 'menu'
   }
 
@@ -320,6 +326,7 @@ export class Menu {
     document.body.appendChild(overlay)
     this.containerEl = overlay
     Menu.openMenus.add(this)
+    this.load()
 
     this.positionAt(menu, x, y)
     this.attachKeyboardNavigation(menu)
@@ -446,6 +453,8 @@ export class Menu {
         console.error('[PluginCompat] Menu onHide callback threw', err)
       }
     }
+    // Releases what the menu's owner registered on it (see the class comment).
+    this.unload()
   }
 
   hide(): this {

@@ -49,6 +49,18 @@ export function isOwnedEventRef(ref: unknown): ref is EventRef {
 }
 
 /**
+ * Calls the listener behind `evt` with `args` and logs a failure instead of throwing: Obsidian's
+ * internal `tryTrigger(evt, args)`, which every `Events` object has.
+ */
+export function tryTriggerRef(evt: EventRef, args: unknown[]): void {
+  try {
+    evt.callback(...args);
+  } catch (err) {
+    errorOnce(`EventSystem.tryTrigger::${evt.event}`, `[EventSystem] Exception in listener for "${evt.event}":`, err);
+  }
+}
+
+/**
  * EventSystem — Obsidian-compatible event emitter.
  *
  * - Synchronous dispatch in registration order
