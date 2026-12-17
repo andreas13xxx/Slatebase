@@ -51,6 +51,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   activityRange: null,
   webEmbedEnabled: false,
   explorerSearchFilter: false,
+  hiddenCalendars: [],
   companion: DEFAULT_COMPANION_SETTINGS,
 }
 
@@ -86,6 +87,9 @@ function normalize(raw: unknown): UserVaultSettings {
     activityRange: typeof parsed.activityRange === 'string' ? parsed.activityRange : null,
     webEmbedEnabled: parsed.webEmbedEnabled ?? DEFAULT_VAULT_SETTINGS.webEmbedEnabled,
     explorerSearchFilter: parsed.explorerSearchFilter ?? DEFAULT_VAULT_SETTINGS.explorerSearchFilter,
+    hiddenCalendars: Array.isArray(parsed.hiddenCalendars)
+      ? parsed.hiddenCalendars.filter((k): k is string => typeof k === 'string')
+      : [],
     companion: normalizeCompanionSettings(parsed.companion),
   }
 }

@@ -128,6 +128,9 @@ function sanitizeVaultSettings(raw: unknown): UserVaultSettings {
       : DEFAULT_VAULT_SETTINGS.activityRange,
     webEmbedEnabled: bool('webEmbedEnabled', DEFAULT_VAULT_SETTINGS.webEmbedEnabled),
     explorerSearchFilter: bool('explorerSearchFilter', DEFAULT_VAULT_SETTINGS.explorerSearchFilter),
+    hiddenCalendars: Array.isArray(parsed['hiddenCalendars'])
+      ? parsed['hiddenCalendars'].filter((k): k is string => typeof k === 'string' && k.length <= 512).slice(0, 200)
+      : [],
     companion: sanitizeCompanion(parsed['companion']),
   }
 }
