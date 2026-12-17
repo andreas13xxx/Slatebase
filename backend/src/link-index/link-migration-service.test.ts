@@ -207,6 +207,15 @@ describe('LinkMigrationService', () => {
     expect(linkIndex.updateFile).toHaveBeenCalledWith('other/Referrer.md', 'See [[Renamed]].')
   })
 
+  it('asks the candidate search to include files the vault lists under "Excluded files"', async () => {
+    const searchService = createMockSearchService({})
+    const service = new LinkMigrationService(createMockVaultService({}), searchService, () => createMockLinkIndex([]), createMockLogger())
+
+    await service.migrateLinks('vault-1', 'Hello.md', 'Renamed.md', tree)
+
+    expect(searchService.search).toHaveBeenCalledWith('vault-1', expect.objectContaining({ includeExcluded: true }))
+  })
+
   it('rewrites a file found only via the filename search fallback (bare-name link the index misses)', async () => {
     const files = { 'Search-only.md': 'Mentions [[Hello]] too.' }
     const vaultService = createMockVaultService(files)

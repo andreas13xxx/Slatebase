@@ -3,7 +3,8 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import type { ILinkIndex } from '../link-index/types.js'
+import type { GraphData, ILinkIndex } from '../link-index/types.js'
+import type { UserIgnoreMatcher, UserIgnoreResolver } from '../obsidian-config/user-ignore.js'
 import type { IVaultAccessControl } from '../business/index.js'
 import type { IVaultRegistry } from '../vault/registry.js'
 import type { ILogger } from '../logger/index.js'
@@ -46,6 +47,24 @@ const graphQuerySchema = z.object({
   includeProperties: z.string().optional(),
 }).strict().catch({ includeTags: undefined, includeProperties: undefined })
 
+/**
+ * Removes the vault's excluded files from a graph, as Obsidian's graph view does: their nodes go, so do
+ * the edges that touched them, and a tag or property node that no edge reaches any more goes with them.
+ * Returns the input itself when no filter applies.
+ */
+export function omitExcludedFromGraph(graph: GraphData, isExcluded: UserIgnoreMatcher): GraphData {
+  const removed = new Set<string>()
+  for (const node of graph.nodes) {
+    if (node.type === 'file' && isExcluded(node.path ?? node.id)) removed.add(node.id)
+  }
+  if (removed.size === 0) return graph
+  const edges = graph.edges.filter((e) => !removed.has(e.source) && !removed.has(e.target))
+  const reached = new Set<string>()
+  for (const e of edges) { reached.add(e.source); reached.add(e.target) }
+  const nodes = graph.nodes.filter((n) => !removed.has(n.id) && (n.type === 'file' || reached.has(n.id)))
+  return { nodes, edges }
+}
+
 // --- GraphRouteDependencies ---
 
 /**
@@ -57,6 +76,8 @@ export interface GraphRouteDependencies {
   accessControl: IVaultAccessControl
   vaultRegistry: IVaultRegistry
   logger: ILogger
+  /** The vault's "Excluded files" (app.json `userIgnoreFilters`); matching files are left out of the graph. */
+  userIgnore?: UserIgnoreResolver
 }
 
 // --- GraphRouteModule ---
@@ -70,9 +91,11 @@ export interface GraphRouteDependencies {
 export class GraphRouteModule implements RouteModule {
   private readonly getLinkIndex: (vaultId: string) => ILinkIndex | undefined
   private readonly logger: ILogger
+  private readonly userIgnore: UserIgnoreResolver | undefined
 
   constructor(deps: GraphRouteDependencies) {
     this.getLinkIndex = deps.getLinkIndex
+    this.userIgnore = deps.userIgnore
     this.logger = deps.logger
   }
 
@@ -127,7 +150,8 @@ export class GraphRouteModule implements RouteModule {
     }
 
     const graphData = linkIndex.getGraph(options)
-    return c.json(graphData, 200)
+    const isExcluded = (await this.userIgnore?.(vaultId)) ?? (() => false)
+    return c.json(omitExcludedFromGraph(graphData, isExcluded), 200)
   }
 
   /**

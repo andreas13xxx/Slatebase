@@ -343,3 +343,33 @@ describe('SearchService', () => {
     })
   })
 })
+
+
+describe('SearchService — Excluded files (userIgnoreFilters)', () => {
+  const files = {
+    'notes/a.md': { content: 'needle in a' },
+    'Private/secret.md': { content: 'needle in secret' },
+  }
+  const options = { query: 'needle', caseSensitive: false, regex: false, contextLines: 0, maxResults: 50 }
+  const excludePrivate = async () => (path: string) => path.startsWith('Private/')
+
+  function makeService(resolver?: (vaultId: string) => Promise<(path: string) => boolean>) {
+    return new SearchService(createMockVaultService({ files }), createMockVaultAccessControl(), createMockLogger(), undefined, resolver)
+  }
+
+  it('finds files in every folder when the vault excludes nothing', async () => {
+    const response = await makeService().search('v1', options)
+    expect(response.results.map((r) => r.filePath).sort()).toEqual(['Private/secret.md', 'notes/a.md'])
+  })
+
+  it('leaves excluded files out of the results and does not read them', async () => {
+    const response = await makeService(excludePrivate).search('v1', options)
+    expect(response.results.map((r) => r.filePath)).toEqual(['notes/a.md'])
+    expect(response.filesSearched).toBe(1)
+  })
+
+  it('searches excluded files too when an internal caller asks for it (link migration)', async () => {
+    const response = await makeService(excludePrivate).search('v1', { ...options, includeExcluded: true })
+    expect(response.results.map((r) => r.filePath).sort()).toEqual(['Private/secret.md', 'notes/a.md'])
+  })
+})

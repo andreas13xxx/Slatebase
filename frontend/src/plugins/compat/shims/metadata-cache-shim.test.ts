@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { IApiClient } from '../../../api';
+import { _reset as resetAppConfig, initialize as initializeAppConfig, setActiveVault } from '../../../state/vaultAppConfigStore';
 import { MetadataCacheShim } from './metadata-cache-shim';
 import type { TFile, CachedMetadata } from '../types';
 import type { DirectoryTree } from '../../../types';
@@ -270,10 +272,32 @@ describe('MetadataCacheShim', () => {
   });
 
   describe('isUserIgnored()', () => {
-    it('always returns false — Slatebase has no excluded-files setting', () => {
+    async function useFilters(filters: unknown): Promise<void> {
+      resetAppConfig();
+      initializeAppConfig({ getAppConfig: vi.fn().mockResolvedValue({ userIgnoreFilters: filters }) } as unknown as IApiClient);
+      await setActiveVault('vault-1');
+    }
+
+    afterEach(() => { resetAppConfig(); });
+
+    it('ignores nothing without "Excluded files" filters', async () => {
+      await useFilters([]);
       const shim = new MetadataCacheShim(makeTree());
       expect(shim.isUserIgnored('notes/hello.md')).toBe(false);
-      expect(shim.isUserIgnored('anything')).toBe(false);
+    });
+
+    it('matches a path prefix filter', async () => {
+      await useFilters(['Private/']);
+      const shim = new MetadataCacheShim(makeTree());
+      expect(shim.isUserIgnored('Private/secret.md')).toBe(true);
+      expect(shim.isUserIgnored('notes/Private/secret.md')).toBe(false);
+    });
+
+    it('matches a /regex/ filter and ignores an invalid one', async () => {
+      await useFilters(['/\\.draft\\.md$/', '/(/']);
+      const shim = new MetadataCacheShim(makeTree());
+      expect(shim.isUserIgnored('a/b.draft.md')).toBe(true);
+      expect(shim.isUserIgnored('a/b.md')).toBe(false);
     });
   });
 

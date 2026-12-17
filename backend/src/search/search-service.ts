@@ -27,6 +27,7 @@ import { evaluateMeta, evaluateContent, type FileFacts, type LineHits, type Matc
 import { globMatch } from './glob-match.js'
 import type { ILinkIndex } from '../link-index/types.js'
 import { foldForSearch, foldQuery } from '@slatebase/shared-contracts'
+import type { UserIgnoreResolver } from '../obsidian-config/user-ignore.js'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -87,6 +88,8 @@ export class SearchService implements ISearchService {
     private readonly _vaultAccessControl: IVaultAccessControl,
     private readonly logger: ILogger,
     private readonly linkIndexResolver?: (vaultId: string) => Promise<ILinkIndex | undefined>,
+    /** The vault's "Excluded files" (app.json `userIgnoreFilters`); matching files are left out of every search. */
+    private readonly userIgnoreResolver?: UserIgnoreResolver,
   ) {}
 
   /**
@@ -254,7 +257,8 @@ export class SearchService implements ISearchService {
     skipped: SkippedFile[] | null,
   ): Promise<VaultPassResult> {
     const tree = await this.vaultService.getVaultTree(vaultId)
-    const files = collectFiles(tree).sort((a, b) => a.path.localeCompare(b.path))
+    const isExcluded = options.includeExcluded === true ? () => false : ((await this.userIgnoreResolver?.(vaultId)) ?? (() => false))
+    const files = collectFiles(tree).filter((f) => !isExcluded(f.path)).sort((a, b) => a.path.localeCompare(b.path))
     const factsFor = await this.buildFacts(vaultId, query)
 
     // Metadata pass: drop files the path/name/tag/property terms already rule out, unread.
