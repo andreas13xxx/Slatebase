@@ -220,7 +220,7 @@ const vaultShareRegistry = new VaultShareRegistry(serverConfig.dataDir)
 // 2b. Data Layer: UserRepository, SessionStore, AuditLogger
 const userRepository = new UserRepository(serverConfig.dataDir)
 const sessionStore = new SessionStore(serverConfig.dataDir, logger)
-const auditLogger = new AuditLogger(serverConfig.dataDir)
+const auditLogger = new AuditLogger(serverConfig.dataDir, logger)
 
 /** How often the SessionStore sweeps expired session files from disk (1 hour). */
 const SESSION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000

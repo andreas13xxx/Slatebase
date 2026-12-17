@@ -1,6 +1,7 @@
 import { mkdir, appendFile, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { PaginatedResult } from '../user/index.js'
+import type { ILogger } from '../logger/index.js'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -195,14 +196,17 @@ export class AuditService implements IAuditService {
  */
 export class AuditLogger implements IAuditLogger {
   private readonly auditDir: string
+  private readonly logger: ILogger | undefined
   private dirEnsured = false
 
   /**
    * Creates a new AuditLogger instance.
    * @param dataDir - Base data directory (e.g., `data/`). Audit files are stored under `<dataDir>/audit/`.
+   * @param logger - Reports unreadable files and damaged lines found while reading (optional)
    */
-  constructor(dataDir: string) {
+  constructor(dataDir: string, logger?: ILogger) {
     this.auditDir = path.join(dataDir, 'audit')
+    this.logger = logger
   }
 
   /**
@@ -249,10 +253,14 @@ export class AuditLogger implements IAuditLogger {
       let content: string
       try {
         content = await readFile(filePath, 'utf-8')
-      } catch {
+      } catch (error) {
+        this.logger?.warn('Audit log file could not be read; its entries are missing from this result', {
+          file, error: error instanceof Error ? error.message : String(error),
+        })
         continue
       }
 
+      let damagedLines = 0
       const lines = content.split('\n')
       for (const line of lines) {
         const trimmed = line.trim()
@@ -265,8 +273,11 @@ export class AuditLogger implements IAuditLogger {
 
           allEntries.push(entry)
         } catch {
-          // Skip malformed lines
+          damagedLines++
         }
+      }
+      if (damagedLines > 0) {
+        this.logger?.warn('Audit log file has lines that are not valid JSON; they are left out of this result', { file, damagedLines })
       }
     }
 

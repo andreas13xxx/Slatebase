@@ -286,8 +286,11 @@ export class ActivityStore implements IActivityService {
           found = true
           break
         }
-      } catch {
-        // Skip malformed line
+      } catch (error) {
+        // A damaged line cannot be the event we look for; keep it as it is, but say so.
+        this.logger.warn('Activity log has a line that is not valid JSON; it is left unchanged', {
+          filePath, line: i + 1, error: error instanceof Error ? error.message : String(error),
+        })
       }
     }
     if (!found) return false
