@@ -380,7 +380,7 @@ export class VaultController implements IVaultController {
    */
   async createVault(c: Context): Promise<Response> {
     try {
-      const body = await c.req.json()
+      const body: { name?: unknown } | null = await c.req.json()
       const name = body?.name
 
       if (!name || typeof name !== 'string') {
