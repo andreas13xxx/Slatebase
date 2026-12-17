@@ -1,6 +1,7 @@
 import type { Hotkey } from './types';
 import type { IEditor } from './editor-shim';
 import { withPluginContext } from './plugin-execution-context';
+import { warnOnce } from './log'
 
 /**
  * EditorCommandContext — Context passed to editorCallback/editorCheckCallback.
@@ -257,7 +258,9 @@ export class CommandRegistry implements ICommandRegistry {
       if (editorCtx && cmd.editorCallback) return true;
       if (cmd.checkCallback) return cmd.checkCallback(true) !== false;
       return cmd.callback !== undefined;
-    } catch {
+    } catch (err) {
+      // A plugin's checkCallback threw: the command is hidden, and the plugin's bug is visible in the console.
+      warnOnce(`check-callback:${cmd.id}`, `[commands] checkCallback of "${cmd.id}" threw; the command is treated as unavailable`, err);
       return false;
     }
   }

@@ -133,8 +133,11 @@ export async function isDailyNoteMissing(lookup: DailyNoteLookup): Promise<boole
   try {
     await apiClient.fetchFileContent(vaultId, path)
     return false
-  } catch {
-    return true
+  } catch (err) {
+    // Only an explicit "not found" proves the note is missing; any other failure is "unknown" and is
+    // passed on (the controller logs it and skips the reminder) instead of nagging about a note that exists.
+    if ((err as { code?: unknown } | null)?.code === 'FILE_NOT_FOUND') return true
+    throw err
   }
 }
 

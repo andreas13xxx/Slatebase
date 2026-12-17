@@ -245,7 +245,7 @@ if (!process.env['SLATEBASE_CSRF_SECRET']) {
 // --- Module Secret Key Manager (git-sync, mail-import) ---
 const moduleSecretKeyManager = new ModuleSecretKeyManager(serverConfig.dataDir, logger)
 await moduleSecretKeyManager.loadOrCreate()
-const moduleSecretStore = new ModuleSecretStore(serverConfig.dataDir, moduleSecretKeyManager)
+const moduleSecretStore = new ModuleSecretStore(serverConfig.dataDir, moduleSecretKeyManager, logger)
 const keychainService = new KeychainService(moduleSecretStore)
 
 if (!process.env['SLATEBASE_MODULE_SECRET_KEY']) {

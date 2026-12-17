@@ -170,7 +170,8 @@ export function createDailyNoteService(apiClient: IApiClient): IDailyNoteService
         templatePath = vaultConfig.dailyNoteTemplate
         format = vaultConfig.dailyNoteFormat
         rememberDailyNoteFormat(vaultId, format)
-      } catch {
+      } catch (err) {
+        warnFailure('daily-note', err, 'default template, last known format')
         // Config unavailable: the template falls back to the default, and the format to the last one
         // seen, so a vault with its own format does not get a second note under the default name.
         format = recallDailyNoteFormat(vaultId)

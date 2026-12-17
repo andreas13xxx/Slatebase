@@ -2,6 +2,7 @@ import { mkdir, appendFile, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { PaginatedResult } from '../user/index.js'
 import type { ILogger } from '../logger/index.js'
+import { isMissing } from '../shared/fs-retry.js'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -330,7 +331,8 @@ export class AuditLogger implements IAuditLogger {
     let files: string[]
     try {
       files = await readdir(this.auditDir)
-    } catch {
+    } catch (error) {
+      if (!isMissing(error)) this.logger?.warn('The audit directory could not be read; the list is empty', { error: error instanceof Error ? error.message : String(error) })
       return []
     }
 

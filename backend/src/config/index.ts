@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
 import { resolve, dirname, join, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMissing } from '../shared/fs-retry.js'
 
 // --- Zod Schema ---
 
@@ -400,9 +401,13 @@ export class ConfigService implements IConfigService {
     try {
       const raw = readFileSync(this.overridesPath, 'utf-8')
       return JSON.parse(raw) as ServerConfigOverrides
-    } catch {
+    } catch (error) {
       // Absent on first run; unreadable or corrupt means the shipped config
-      // still starts the server rather than blocking it.
+      // still starts the server rather than blocking it. The logger does not exist yet at this
+      // point, so a broken file is reported on stderr: the admin's overrides are not in effect.
+      if (!isMissing(error)) {
+        console.warn(`[config] ${this.overridesPath} could not be read; the admin overrides in it are ignored: ${error instanceof Error ? error.message : String(error)}`)
+      }
       return {}
     }
   }
@@ -488,9 +493,10 @@ export class ConfigService implements IConfigService {
       const configPath = resolve(__dirname, '../../config/default.json')
       const raw = readFileSync(configPath, 'utf-8')
       return JSON.parse(raw) as Record<string, unknown>
-    } catch {
+    } catch (error) {
       // If config file doesn't exist or is unreadable, return empty object
-      // Zod defaults will apply
+      // Zod defaults will apply. Said on stderr (no logger yet): the shipped defaults are not in effect.
+      console.warn(`[config] config/default.json could not be read; built-in defaults apply: ${error instanceof Error ? error.message : String(error)}`)
       return {}
     }
   }

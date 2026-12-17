@@ -11,6 +11,7 @@
 
 import DOMPurify from 'dompurify'
 import { isSafeUrl } from './bases-values'
+import { warnOnce } from './log'
 
 /** Sanitize an HTML string before it is assigned to `innerHTML`. */
 export function sanitizeRenderedHtml(html: string): string {
@@ -170,8 +171,9 @@ export function sanitizeSvg(markup: string): string {
     const root = sanitizeSvgElement(markup)
     if (!root) return ''
     return isSvgRoot(stripSvgProlog(markup)) ? root.outerHTML : root.innerHTML
-  } catch {
+  } catch (err) {
     // e.g. stack overflow on pathological nesting: no icon rather than a throw into plugin code
+    warnOnce('sanitize-svg', '[sanitize] An SVG could not be sanitized and is dropped', err)
     return ''
   }
 }
