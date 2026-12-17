@@ -32,7 +32,7 @@
     "@slatebase/shared-contracts": "file:../shared-contracts",
     "adm-zip": "0.6.1",
     "argon2": "0.45.3",
-    "hono": "^4.13.23",
+    "hono": "^5.0.3",
     "imapflow": "^2.12.4",
     "nodemailer": "10.6.7",
     "pino": "^10.4.0",
