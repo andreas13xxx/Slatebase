@@ -128,7 +128,7 @@ import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
-import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT } from './obsidian-config/index.js'
+import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
 import { createAppConfigRoutes } from './api/appConfigRoutes.js'
 import { createAppearanceConfigRoutes } from './api/appearanceConfigRoutes.js'
 import { AppearanceConfigService } from './obsidian-config/appearance-config.js'
@@ -201,7 +201,14 @@ const persistedFeatureState = await featureToggleStore.load()
 const featureToggleService = new FeatureToggleService(featureRegistry, config.getFeaturesConfig(), persistedFeatureState)
 logger.setIssueSink(createBackendTap(errorReportStore, () => featureToggleService.isEnabled('error-reporting')))
 featureToggleService.setPersistCallback(async (toggles) => {
-  await featureToggleStore.save(toggles)
+  try {
+    await featureToggleStore.save(toggles)
+  } catch (error) {
+    // The service keeps the in-memory state and ignores this rejection; without a log line a toggle
+    // that silently stops surviving restarts would go unnoticed.
+    logger.warn('Could not save the feature toggles to features.json; the change is lost on restart', { error: error instanceof Error ? error.message : String(error) })
+    throw error
+  }
 })
 
 // 2. Data Layer: VaultReader, VaultManager, VaultRegistry, VaultShareRegistry
@@ -335,6 +342,9 @@ const publicShareService = createPublicShareService({
   store: createPublicShareStore(path.join(serverConfig.dataDir, 'public-shares.json'), (error) => {
     logger.warn('Public share store unreadable', { error: error instanceof Error ? error.message : String(error) })
   }),
+  onTouchError: (error) => {
+    logger.warn('Could not store the last access time of a public share link', { error: error instanceof Error ? error.message : String(error) })
+  },
   vault: createPublicShareVaultAccess({
     vaultService,
     getVaultRoot: (vaultId) => vaultManager.getVault(vaultId)?.info.path ?? null,
@@ -418,6 +428,8 @@ if (featureToggleService.isEnabled('mcp')) {
       vaultAccessControl,
       logger,
       mcpConfig,
+      // Closure: userIgnoreResolver is declared further down (4g), like linkMigrationService below.
+      userIgnore: (vaultId: string) => userIgnoreResolver(vaultId),
       // Closure: linkIndexCache is declared further down, like linkMigrationService below.
       linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
       errorReports: {
@@ -469,8 +481,9 @@ if (featureToggleService.isEnabled('mcp')) {
                 } else {
                   await activityStore.record(vaultId, { type: event.type, path: event.path, user: username, origin: 'mcp' })
                 }
-              } catch {
-                // recording is a side effect; swallow
+              } catch (error) {
+                // Recording is a side effect and must not fail the tool call, but a lost event is worth a log line.
+                logger.warn('Could not record an MCP activity event', { vaultId, error: error instanceof Error ? error.message : String(error) })
               }
             })()
           }
@@ -553,7 +566,10 @@ const updateChecker = new UpdateChecker(
 )
 
 // 4g. Search Module
-const searchService = new SearchService(vaultService, vaultAccessControl, logger, (vaultId) => linkIndexCache.getAsync(vaultId))
+// "Excluded files" (app.json userIgnoreFilters) stay out of search and the graph, as in Obsidian.
+// appConfigService is declared further down; the resolver only runs after startup.
+const userIgnoreResolver = createUserIgnoreResolver((vaultId) => vaultRegistry.findById(vaultId)?.storagePath, { get: (path, id) => appConfigService.get(path, id), patch: (path, patch) => appConfigService.patch(path, patch) }, logger)
+const searchService = new SearchService(vaultService, vaultAccessControl, logger, (vaultId) => linkIndexCache.getAsync(vaultId), userIgnoreResolver)
 const replaceService = new ReplaceService(vaultService, logger)
 
 // 4g2. Link Migration Module (getLinkIndex is a hoisted function declaration, defined below)
@@ -714,7 +730,7 @@ const routeModules = [
   }),
   new VaultShareRouteModule(vaultAccessControl, vaultService, logger, vaultShareRegistry, userRepository),
   new ChatRouteModule(chatController),
-  createGraphRoutes({ getLinkIndex, accessControl: vaultAccessControl, vaultRegistry, logger }),
+  createGraphRoutes({ getLinkIndex, accessControl: vaultAccessControl, vaultRegistry, logger, userIgnore: userIgnoreResolver }),
   createMarkdownContentsRoutes({ markdownContentService: new MarkdownContentService(vaultService, logger), logger }),
 ]
 const router = createRouter(routeModules)
@@ -1132,7 +1148,10 @@ const gitSyncSideEffects = new SyncSideEffects({
   ...(activityEnabled
     ? {
         recordActivity: (vaultId: string, event: ActivityEventInput): void => {
-          void activityStore.record(vaultId, event).catch(() => { /* recording is a side effect; swallow */ })
+          void activityStore.record(vaultId, event).catch((error: unknown) => {
+            // Recording is a side effect and must not fail the write, but a lost event is worth a log line.
+            logger.warn('Could not record an activity event', { vaultId, type: event.type, error: error instanceof Error ? error.message : String(error) })
+          })
         },
       }
     : {}),
@@ -1321,7 +1340,9 @@ const timelineService = new TimelineService(
           pulledFiles: result.daysCreated + result.daysUpdated,
           pushedFiles: 0,
           remoteName: 'Timeline-Import',
-        }).catch(() => { /* recording is a side effect; swallow */ })
+        }).catch((error: unknown) => {
+          logger.warn('Could not record the timeline import in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
+        })
       }
       void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
         eventBus.publish({
@@ -1810,10 +1831,14 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
   cleanupJob.stop()
 
   // Write the OwnTracks days that are still waiting for their timer
-  await ownTracksService.flush().catch(() => undefined)
+  await ownTracksService.flush().catch((error: unknown) => {
+    logger.warn('Could not write the pending OwnTracks days at shutdown', { error: error instanceof Error ? error.message : String(error) })
+  })
 
   // Write pending error-report summaries
-  await errorReportStore.flush().catch(() => undefined)
+  await errorReportStore.flush().catch((error: unknown) => {
+    logger.warn('Could not write the pending error-report summaries at shutdown', { error: error instanceof Error ? error.message : String(error) })
+  })
 
   // Stop git-sync and mail-import schedulers
   gitSyncScheduler.stop()

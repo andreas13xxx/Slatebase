@@ -232,7 +232,10 @@ export class MailOAuthService implements IMailOAuthService {
       } catch (error) {
         if (error instanceof MailAuthExpiredError) {
           this.accessTokens.delete(key)
-          await this.deps.configStore.setNeedsReauth(vaultId, config.id, true).catch(() => { /* config may be gone */ })
+          await this.deps.configStore.setNeedsReauth(vaultId, config.id, true).catch((setError: unknown) => {
+            // The config may be gone; any other failure means the "sign in again" flag was not stored.
+            this.deps.logger.warn('Could not flag the mail account for re-authentication', { vaultId, error: setError instanceof Error ? setError.message : String(setError) })
+          })
         }
         throw error
       }

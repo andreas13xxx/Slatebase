@@ -50,12 +50,16 @@ export function createGraphInternalPluginStub(): Record<string, unknown> {
 
 /**
  * Modal class of the quick switcher. Hover Editor wraps `QuickSwitcherModal.prototype.open`
- * to add a "open in popover" shortcut. Slatebase's switcher is its own React component, so
- * nothing instantiates this class.
+ * to add a "open in popover" shortcut. Slatebase's switcher is its own React component; `open()`
+ * opens it, the rest of the modal API (`inputEl`, `chooser`) does not exist.
  */
 class QuickSwitcherModalStub {
+  /** Opens Slatebase's quick switcher (the `switcher:open` command); warns if the command is not registered. */
   open(): void {
-    warnNoOp('switcher', 'QuickSwitcherModal.open', 'Slatebase\'s quick switcher is not an Obsidian modal; use the command palette command instead.')
+    const commands = (window as unknown as { app?: { commands?: { executeCommandById?: (id: string) => boolean } } }).app?.commands
+    if (!commands?.executeCommandById?.('switcher:open')) {
+      warnNoOp('switcher', 'QuickSwitcherModal.open', 'The `switcher:open` command is not registered, so the quick switcher cannot be opened.')
+    }
   }
 }
 

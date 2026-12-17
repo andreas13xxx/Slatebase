@@ -13,6 +13,7 @@
 import { renderLucideIconInto } from './lucide-icons'
 import { setMarkdownOverride, clearMarkdownOverride } from './file-view-registry'
 import { Scope } from './obsidian-api-extensions'
+import { Events } from './events'
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import { EventSystem } from './event-system'
 import { openNativeView } from './native-views'
@@ -463,7 +464,7 @@ export class TextFileView extends ItemView {
 // or check `leaf.parent instanceof WorkspaceTabs` see the actual split panes.
 
 /** Base of every layout node. */
-export class WorkspaceItem {
+export class WorkspaceItem extends Events {
   /** The enclosing split or tab group; `null` at the root of an area. */
   parent: WorkspaceParent | null = null
 

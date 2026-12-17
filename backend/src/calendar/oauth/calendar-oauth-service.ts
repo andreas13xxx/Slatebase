@@ -202,7 +202,10 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       } catch (error) {
         if (error instanceof CalendarAuthExpiredError) {
           this.accessTokens.delete(key)
-          await this.deps.accounts.setNeedsReauth(vaultId, account.id, true).catch(() => { /* account may be gone */ })
+          await this.deps.accounts.setNeedsReauth(vaultId, account.id, true).catch((setError: unknown) => {
+            // The account may be gone; any other failure means the "sign in again" flag was not stored.
+            this.deps.logger.warn('Could not flag the calendar account for re-authentication', { vaultId, error: setError instanceof Error ? setError.message : String(setError) })
+          })
         }
         throw error
       }

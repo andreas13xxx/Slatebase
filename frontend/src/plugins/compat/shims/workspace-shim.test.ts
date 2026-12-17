@@ -581,7 +581,7 @@ describe('WorkspaceShim', () => {
 
       (proxied as Record<string, unknown>)['openPopout'];
       (proxied as Record<string, unknown>)['moveLeafToPopout'];
-      (proxied as Record<string, unknown>)['duplicateLeaf'];
+      (proxied as Record<string, unknown>)['someFutureMethod'];
 
       expect(warnSpy).toHaveBeenCalledTimes(3);
 

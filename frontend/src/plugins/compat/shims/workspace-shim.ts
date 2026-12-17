@@ -1,6 +1,6 @@
 import { deferUntilOnloadReturns } from '../layout-ready-queue';
 import { getLinkSuggestManager } from '../link-suggest-manager'
-import { EventSystem } from '../event-system';
+import { EventSystem, tryTriggerRef } from '../event-system';
 import { debugOnce, warnOnce } from '../log';
 import { goToLine } from '../../../hooks/useCursorPosition';
 import { resolveWikilinkTarget } from '../../link-resolver';
@@ -23,6 +23,7 @@ import {
   getHoverLinkSources,
 } from '../hover-link-bus';
 import { requestPaneSplit } from '../pane-split-bridge';
+import { translateNow } from '../../../i18n';
 import { protocolHandlerMap } from '../protocol-handlers';
 import { getFoldVault } from '../../../editor/foldPersistence';
 import { getActiveVaultShimRef } from './vault-shim';
@@ -339,7 +340,7 @@ const RECENT_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'sv
 export class WorkspaceShim implements IWorkspaceShim {
   private events: EventSystem;
   private activeFile: TFile | null = null;
-  private activeLeaf: WorkspaceLeaf | null = null;
+  activeLeaf: WorkspaceLeaf | null = null;
   private fileLeaf: WorkspaceLeaf | null = null;
   /**
    * The most recently active leaf in the MAIN area specifically — distinct from
@@ -476,6 +477,11 @@ export class WorkspaceShim implements IWorkspaceShim {
    */
   off(event: string, callback: (...args: unknown[]) => void): void {
     this.events.off(event, callback);
+  }
+
+  /** Calls the listener behind `evt` with `args`, logging instead of throwing (Obsidian's internal safe-call). */
+  tryTrigger(evt: EventRef, args: unknown[]): void {
+    tryTriggerRef(evt, args);
   }
 
   /**
@@ -834,6 +840,54 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
+   * Opens a copy of `leaf` (same view type and state) in a new leaf. `getViewState()` is what makes
+   * the copy show the same file or view.
+   *
+   * Both of Obsidian's call forms work: `(leaf, direction?)` splits the pane in that direction
+   * (`'vertical'` default); `(leaf, leafType, direction?)` opens a tab for `false`/`'tab'`, and
+   * splits for `true`/`'split'`. `'window'` has no popout windows to go to and opens a tab.
+   */
+  async duplicateLeaf(
+    leaf: WorkspaceLeaf,
+    typeOrDirection?: boolean | string,
+    direction?: 'horizontal' | 'vertical',
+  ): Promise<WorkspaceLeaf> {
+    const isDirection = typeOrDirection === 'horizontal' || typeOrDirection === 'vertical';
+    const split = isDirection || typeOrDirection === true || typeOrDirection === 'split';
+    const dir = isDirection ? (typeOrDirection as 'horizontal' | 'vertical') : (direction ?? 'vertical');
+    const copy = split ? this.createLeafBySplit(leaf, dir) : this.getLeaf('tab');
+    await copy.setViewState(leaf.getViewState());
+    return copy;
+  }
+
+  /**
+   * Fills `menu` with the actions Obsidian offers on a link: open in a new tab, open to the right.
+   * Plugins hook this (via `monkey-around`) to add their own entries, so the base entries must exist.
+   *
+   * @param menu - The menu to add the items to
+   * @param linktext - The link target (`Note#Heading`)
+   * @param sourcePath - Path of the note the link is in
+   * @returns `true`: the entries were added
+   */
+  handleLinkContextMenu(
+    menu: { addItem(cb: (item: { setTitle(t: string): unknown; setIcon(i: string | null): unknown; onClick(fn: () => void): unknown }) => void): unknown },
+    linktext: string,
+    sourcePath: string,
+  ): boolean {
+    menu.addItem((item) => {
+      item.setTitle(translateNow('commonUi.c_openNewTab'))
+      item.setIcon('lucide-file-plus')
+      item.onClick(() => { void this.openLinkText(linktext, sourcePath, 'tab'); })
+    });
+    menu.addItem((item) => {
+      item.setTitle(translateNow('splitPanes.splitRight'))
+      item.setIcon('lucide-separator-vertical')
+      item.onClick(() => { void this.openLinkText(linktext, sourcePath, 'split'); })
+    });
+    return true;
+  }
+
+  /**
    * Split the active leaf into a REAL pane (see `createLeafBySplit`). Obsidian
    * defaults `splitActiveLeaf()` to a `'vertical'` divider (side-by-side).
    */
@@ -1111,35 +1165,66 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
-   * Open a link by resolving the linkText against the vault's directory tree.
+   * Open a link the way Obsidian's `Workspace.openLinkText` does.
    *
-   * - No-op for empty linkText (Req 8.4)
-   * - Uses resolveWikilinkTarget for resolution (case-insensitive, .md fallback)
-   * - If resolved, dispatches tab open via the onOpenFile callback
-   * - If not resolved, logs a console.warn and takes no action (Req 8.3)
+   * - Empty `linkText` is a no-op.
+   * - A `#heading` / `#^block` part is not part of the file name and is dropped before resolving.
+   * - `sourcePath` (the note containing the link) breaks ties between same-named files in favour
+   *   of the one in the same folder.
+   * - A link to a note that does not exist creates it (`FileManager.createNewNote`), then opens it.
+   * - `newLeaf === 'split'` opens in a new pane to the right; other values open as a tab, which is
+   *   what Slatebase always does (it has no reusable "current leaf" to replace).
    *
-   * @param linkText - The wikilink target string to resolve
-   * @param _sourcePath - The source file path (unused, reserved for future relative resolution)
+   * @param linkText - The link target (`Note`, `folder/Note#Heading`)
+   * @param sourcePath - Path of the file the link is in, used to resolve relative targets
+   * @param newLeaf - Where to open: `'split'` splits, anything else opens a tab
    */
-  async openLinkText(linkText: string, _sourcePath: string): Promise<void> {  
-    // Req 8.4: No-op for empty linkText
+  async openLinkText(linkText: string, sourcePath: string, newLeaf?: boolean | string): Promise<void> {
     if (!linkText || !linkText.trim()) return;
 
-    // Resolve using the wikilink resolver
-    const resolved = resolveWikilinkTarget(linkText, this.directoryTree);
+    const linkpath = linkText.split('#')[0]!.trim();
+    // A pure `[[#Heading]]` link points into the source note itself.
+    const target = linkpath === '' ? sourcePath : linkpath;
+    if (!target) return;
+
+    let resolved = linkpath === '' ? sourcePath : resolveWikilinkTarget(target, this.directoryTree, sourcePath || undefined);
     if (!resolved) {
-      // Req 8.3: Not resolved → warn and no action
-      warnOnce(
-        `WorkspaceShim.openLinkText.unresolved::${linkText}`,
-        `[WorkspaceShim] openLinkText: could not resolve "${linkText}" — no matching file in vault.`,
-      );
-      return;
+      resolved = await this.createMissingNote(target, sourcePath);
+      if (!resolved) return;
     }
 
-    // Open the resolved file as a tab
+    if (newLeaf === 'split') requestPaneSplit('horizontal');
     if (this.onOpenFile) {
       this.onOpenFile(resolved);
     }
+  }
+
+  /** Creates the note a link points to (Obsidian does this when such a link is followed); null if that is not possible. */
+  private async createMissingNote(linkpath: string, sourcePath: string): Promise<string | null> {
+    const app = this.app as {
+      fileManager?: { createNewNote?: (opts: { name?: string; sourcePath?: string }) => Promise<{ path: string }> };
+      vault?: { create?: (path: string, data: string) => Promise<{ path: string }> };
+    } | null;
+    try {
+      if (!linkpath.includes('/') && app?.fileManager?.createNewNote) {
+        return (await app.fileManager.createNewNote({ name: linkpath, sourcePath })).path;
+      }
+      if (app?.vault?.create) {
+        return (await app.vault.create(/\.[A-Za-z0-9]+$/.test(linkpath) ? linkpath : `${linkpath}.md`, '')).path;
+      }
+    } catch (err) {
+      warnOnce(
+        `WorkspaceShim.openLinkText.create::${linkpath}`,
+        `[WorkspaceShim] openLinkText: "${linkpath}" does not exist and could not be created:`,
+        err,
+      );
+      return null;
+    }
+    warnOnce(
+      `WorkspaceShim.openLinkText.unresolved::${linkpath}`,
+      `[WorkspaceShim] openLinkText: could not resolve "${linkpath}" — no matching file in vault.`,
+    );
+    return null;
   }
 
   /**
@@ -1493,10 +1578,13 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
-   * Retrieve a leaf by its ID. Returns null (no persistent leaf IDs in Slatebase).
+   * Retrieve a leaf by its ID (`WorkspaceLeaf.id`, stable for the leaf's lifetime).
+   * Returns null when no tracked leaf has that ID. Like Obsidian, IDs are not persisted
+   * across reloads, so a plugin that stored one gets null and must fall back.
    */
-  getLeafById(_id: string): WorkspaceLeaf | null {
-    return null;
+  getLeafById(id: string): WorkspaceLeaf | null {
+    if (!this.viewRegistry) return null;
+    return this.viewRegistry.getAllLeaves().find((leaf) => leaf.id === id) ?? null;
   }
 
   /**
@@ -1527,6 +1615,7 @@ export class WorkspaceShim implements IWorkspaceShim {
       'on',
       'off',
       'trigger',
+      'tryTrigger',
       'setActiveFile',
       'getOrCreateEmptyLeaf',
       'openFileDirectly',
@@ -1585,6 +1674,8 @@ export class WorkspaceShim implements IWorkspaceShim {
       'setPaneLayout',
       'refreshPaneLayout',
       'getLeafById',
+      'duplicateLeaf',
+      'handleLinkContextMenu',
       'createLeafInParent',
       'getActiveFileView',
       'iterateCodeMirrors',

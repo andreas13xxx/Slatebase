@@ -19,7 +19,7 @@
  * @module bases-values
  */
 
-import { formatFormulaValue } from '@slatebase/shared-contracts'
+import { addDuration, durationMs, formatFormulaValue, parseDuration } from '@slatebase/shared-contracts'
 import { sanitizeHTMLToDom } from './obsidian-api-extensions'
 
 /**
@@ -152,6 +152,34 @@ export class LinkValue extends StringValue {
 
   toString(): string { return this.displayText ?? String(this.value ?? '') }
 
+  /**
+   * Parses `[[Target]]`, `[[Target#Heading|Shown]]` or a Markdown link `[Shown](Target.md)` into a LinkValue.
+   * The target is resolved against the vault like a link typed in `sourcePath`; null if `input` is no link.
+   */
+  static parseFromString(app: unknown, input: string, sourcePath: string): LinkValue | null {
+    const text = input.trim()
+    let target: string
+    let shown: string | undefined
+    const wiki = /^\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]$/.exec(text)
+    const md = /^\[([^\]]*)\]\(([^)]+)\)$/.exec(text)
+    if (wiki) {
+      target = wiki[1]!.trim()
+      shown = wiki[2]
+    } else if (md) {
+      target = decodeURI(md[2]!.trim())
+      shown = md[1]
+    } else {
+      return null
+    }
+    const linkpath = target.split('#')[0]!
+    const resolved = (app as { metadataCache?: { getFirstLinkpathDest?: (link: string, from: string) => { path?: string } | null } } | null)
+      ?.metadataCache?.getFirstLinkpathDest?.(linkpath, sourcePath)
+    const link = new LinkValue(target)
+    link.path = resolved?.path ?? linkpath
+    if (shown) link.displayText = shown
+    return link
+  }
+
   renderTo(el: HTMLElement, ctx?: BasesRenderContext): void {
     el.textContent = ''
     const a = el.ownerDocument.createElement('a')
@@ -191,6 +219,17 @@ export class UrlValue extends StringValue {
   }
 }
 
+/** Wraps a plain JS value in the matching Value subclass (entries of lists/objects that are not Values yet). */
+function wrapPlainValue(raw: unknown): Value {
+  if (typeof raw === 'boolean') return new BooleanValue(raw)
+  if (typeof raw === 'number') return new NumberValue(raw)
+  if (typeof raw === 'string') return new StringValue(raw)
+  if (Array.isArray(raw)) return new ListValue(raw)
+  if (raw instanceof Date) return new DateValue(raw.toISOString())
+  if (raw !== null && typeof raw === 'object') return new ObjectValue(raw)
+  return new StringValue(String(raw))
+}
+
 /** Date / datetime value. Formats a parsed date; falls back to the raw string. */
 export class DateValue extends NotNullValue {
   /**
@@ -217,17 +256,51 @@ export class DateValue extends NotNullValue {
     el.textContent = dateOnly ? d.toLocaleDateString() : d.toLocaleString()
   }
   isTruthy(): boolean { return this.value != null && this.value !== '' }
+
+  /** The same day without a time of day (`YYYY-MM-DD`); an unparseable value stays as it is. */
+  dateOnly(): DateValue {
+    const raw = String(this.value ?? '').trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new DateValue(raw)
+    const d = new Date(raw)
+    if (Number.isNaN(d.getTime())) return new DateValue(raw)
+    const pad = (n: number): string => String(n).padStart(2, '0')
+    return new DateValue(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)
+  }
+
+  /** Human-readable distance to now ("in 3 days", "yesterday"); the raw text if the date is unparseable. */
+  relative(): string {
+    const d = parseDateText(String(this.value ?? ''))
+    return d ? formatRelative(d) : String(this.value ?? '')
+  }
+
+  /** Parses `YYYY-MM-DD` or an ISO date-time; null if it is neither. */
+  static parseFromString(input: string): DateValue | null {
+    const raw = input.trim()
+    return parseDateText(raw) ? new DateValue(raw) : null
+  }
+}
+
+/** Parses a date or date-time; a bare date is a calendar day in local time. Null if invalid. */
+function parseDateText(raw: string): Date | null {
+  const text = raw.trim()
+  if (text === '') return null
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  const d = dateOnly ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])) : new Date(text)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** "in 3 days" / "yesterday" style distance from now. */
+function formatRelative(d: Date): string {
+  const seconds = Math.round((d.getTime() - Date.now()) / 1000)
+  const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+  const [unit, size] = steps.find(([, size]) => Math.abs(seconds) >= size) ?? ['second', 1]
+  return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(seconds / size), unit)
 }
 
 /** Relative date: `toString()` stays machine-readable (see DateValue), `renderTo()` reads "in 3 days". */
 export class RelativeDateValue extends DateValue {
   renderTo(el: HTMLElement): void {
-    const d = new Date(String(this.value ?? '').trim())
-    if (Number.isNaN(d.getTime())) { el.textContent = String(this.value ?? ''); return }
-    const seconds = Math.round((d.getTime() - Date.now()) / 1000)
-    const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-    const [unit, size] = steps.find(([, size]) => Math.abs(seconds) >= size) ?? ['second', 1]
-    el.textContent = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(seconds / size), unit)
+    el.textContent = this.relative()
   }
 }
 
@@ -247,6 +320,37 @@ export class DurationValue extends NotNullValue {
   toString(): string { return formatFormulaValue({ kind: 'duration', months: this.parts.months, ms: this.parts.ms }) }
   isTruthy(): boolean { return this.value !== 0 }
   equals(other: unknown): boolean { return other instanceof DurationValue && other.value === this.value }
+
+  /** The length as one millisecond number (a month counts as 30 days, a year as 365). */
+  getMilliseconds(): number { return durationMs({ kind: 'duration', months: this.parts.months, ms: this.parts.ms }) }
+
+  /**
+   * `value` moved by this duration (whole months by the calendar, the rest as fixed time);
+   * `subtract` moves backwards. A date without a time of day stays a date when the result lands on midnight.
+   */
+  addToDate(value: DateValue, subtract = false): DateValue {
+    const raw = String(value.value ?? '').trim()
+    const start = parseDateText(raw)
+    if (!start) return value
+    const moved = addDuration(start, { kind: 'duration', months: this.parts.months, ms: this.parts.ms }, subtract ? -1 : 1)
+    const pad = (n: number): string => String(n).padStart(2, '0')
+    const isDay = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    if (isDay && moved.getHours() === 0 && moved.getMinutes() === 0 && moved.getSeconds() === 0) {
+      return new DateValue(`${moved.getFullYear()}-${pad(moved.getMonth() + 1)}-${pad(moved.getDate())}`)
+    }
+    return new DateValue(moved.toISOString())
+  }
+
+  /** Parses an Obsidian duration text such as `1M`, `2 weeks` or `3d`; null if it is none. */
+  static parseFromString(input: string): DurationValue | null {
+    const parsed = parseDuration(input)
+    return parsed ? new DurationValue(durationMs(parsed), { months: parsed.months, ms: parsed.ms }) : null
+  }
+
+  /** A duration of exactly `milliseconds` of fixed time. */
+  static fromMilliseconds(milliseconds: number): DurationValue {
+    return new DurationValue(milliseconds, { months: 0, ms: milliseconds })
+  }
 }
 
 /** File reference value: a `TFile`-like (`path`, `basename`) or a plain vault path. */
@@ -283,6 +387,28 @@ export class ListValue extends NotNullValue {
     return this.items().map((v) => (v instanceof Value ? v.toString() : String(v))).join(', ')
   }
   isTruthy(): boolean { return this.items().length > 0 }
+
+  /** Whether an entry equals `value` (compared like `Value.equals`, so plain entries match their wrapped form). */
+  includes(value: Value): boolean {
+    return this.items().some((item) => (item instanceof Value ? item.equals(value) : Object.is(item, value.value)))
+  }
+
+  /** Number of entries. */
+  length(): number { return this.items().length }
+
+  /** The entry at `index` as a Value; `NullValue` when out of range. */
+  get(index: number): Value {
+    const items = this.items()
+    if (!Number.isInteger(index) || index < 0 || index >= items.length) return NullValue.value
+    const item = items[index]
+    return item instanceof Value ? item : item == null ? NullValue.value : wrapPlainValue(item)
+  }
+
+  /** A new list with the entries of this one followed by those of `other`. */
+  concat(other: ListValue): ListValue {
+    return new ListValue([...this.items(), ...other.items()])
+  }
+
   renderTo(el: HTMLElement, ctx?: BasesRenderContext): void {
     el.textContent = ''
     const items = this.items()
@@ -312,6 +438,18 @@ export class ObjectValue extends NotNullValue {
     } catch { return String(this.value) }
   }
   isTruthy(): boolean { return Object.keys(this.plain()).length > 0 }
+
+  /** Whether the object has no entries. */
+  isEmpty(): boolean { return Object.keys(this.plain()).length === 0 }
+
+  /** The entry for `key` as a Value; null when the key is absent. */
+  get(key: string): Value | null {
+    const plain = this.plain()
+    if (!Object.prototype.hasOwnProperty.call(plain, key)) return null
+    const entry = plain[key]
+    return entry instanceof Value ? entry : entry == null ? NullValue.value : wrapPlainValue(entry)
+  }
+
   equals(other: unknown): boolean { return other instanceof ObjectValue && other.toString() === this.toString() }
 }
 

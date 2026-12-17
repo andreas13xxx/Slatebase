@@ -33,11 +33,13 @@ import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml';
 import { errorOnce } from './log';
 import { foldForSearch, foldQuery, mapFoldedMatches } from '../../utils/searchFold';
 import type { BlockCache, CachedMetadata, HeadingCache, Pos } from './types';
+import { Events } from './events';
 import { renderLucideIconInto } from './lucide-icons';
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon';
 import { getCurrentPluginId } from './plugin-execution-context';
 import { registerPostProcessor as registerPostProcessorReal } from './code-block-processor-registry';
 import { InputSuggestPopover } from './input-suggest-popover';
+import { BaseComponent, TextComponent, ValueComponent } from './base-components';
 
 /**
  * The Obsidian API version Slatebase claims to implement.
@@ -130,43 +132,7 @@ export function compareApiVersions(a: string, b: string): number {
 
 // ─── Events Class ────────────────────────────────────────────────────────────────
 
-/**
- * Events — Base class for Obsidian's event system.
- * Dataview and other plugins extend this for custom event emitters.
- */
-export class Events {
-  private _events: Map<string, Array<{ callback: (...args: unknown[]) => unknown; ctx?: unknown }>> = new Map();
-
-  on(name: string, callback: (...data: unknown[]) => unknown, ctx?: unknown): { id: number } {
-    if (!this._events.has(name)) this._events.set(name, []);
-    const handlers = this._events.get(name)!;
-    handlers.push({ callback, ctx });
-    return { id: handlers.length - 1 };
-  }
-
-  off(name: string, callback: (...data: unknown[]) => unknown): void {
-    const handlers = this._events.get(name);
-    if (!handlers) return;
-    const idx = handlers.findIndex(h => h.callback === callback);
-    if (idx >= 0) handlers.splice(idx, 1);
-  }
-
-  offref(_ref: { id: number }): void {
-    // In Obsidian, offref removes a specific event reference. No-op here.
-  }
-
-  trigger(name: string, ...data: unknown[]): void {
-    const handlers = this._events.get(name);
-    if (!handlers) return;
-    for (const { callback, ctx } of handlers) {
-      try { callback.apply(ctx, data); } catch (e) { errorOnce(`Events.handlerError::${name}`, `[Events] Handler error for "${name}":`, e); }
-    }
-  }
-
-  tryTrigger(_evt: unknown, _args: unknown[]): void {
-    // No-op — internal Obsidian method
-  }
-}
+export { Events } from './events';
 
 /** The slice of the API client the vault keychain needs (see `IApiClient`). */
 export interface KeychainApiClient {
@@ -177,6 +143,106 @@ export interface KeychainApiClient {
 
 /** Obsidian's secret ID format: lowercase letters and digits, groups separated by single hyphens. */
 const KEYCHAIN_SECRET_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+// ─── Reference iteration, Tasks, property ids, App ───────────────────────────────
+
+/**
+ * Calls `cb` for each reference until it returns `true`.
+ * @returns `true` if `cb` ever returned `true`, `false` otherwise
+ */
+export function iterateRefs<T>(refs: readonly T[], cb: (ref: T) => boolean | void): boolean {
+  for (const ref of refs) {
+    if (cb(ref)) return true;
+  }
+  return false;
+}
+
+/**
+ * Calls `cb` for each link and embed of `cache` (links first), until it returns `true`.
+ * @deprecated in Obsidian; kept because older plugins still call it
+ */
+export function iterateCacheRefs(
+  cache: { links?: readonly unknown[]; embeds?: readonly unknown[] } | null | undefined,
+  cb: (ref: never) => boolean | void,
+): boolean {
+  const call = cb as (ref: unknown) => boolean | void;
+  return iterateRefs(cache?.links ?? [], call) || iterateRefs(cache?.embeds ?? [], call);
+}
+
+const BASES_PROPERTY_TYPES: ReadonlySet<string> = new Set(['note', 'formula', 'file']);
+
+/**
+ * Splits a Bases property ID (`note.price`, `formula.total`, `file.mtime`) into its type and name.
+ * Only the first dot separates; the name may contain more (`note.a.b`). An ID without a known
+ * type prefix is read as a note property, which is what a bare key in a `.base` file means.
+ */
+export function parsePropertyId(propertyId: string): { type: 'note' | 'formula' | 'file'; name: string } {
+  const dot = propertyId.indexOf('.');
+  const prefix = dot === -1 ? '' : propertyId.slice(0, dot);
+  if (BASES_PROPERTY_TYPES.has(prefix)) {
+    return { type: prefix as 'note' | 'formula' | 'file', name: propertyId.slice(dot + 1) };
+  }
+  return { type: 'note', name: propertyId };
+}
+
+/**
+ * Tasks — a collection of promises to wait for (cleanup work before the app goes away).
+ * `add()` starts a task immediately; `promise()` resolves once everything added so far has finished.
+ */
+export class Tasks {
+  private pending: Set<Promise<unknown>> = new Set();
+
+  /** Starts `callback` now and tracks the promise it returns. */
+  add(callback: () => Promise<unknown>): void {
+    this.addPromise(callback());
+  }
+
+  /** Tracks an already running promise. A rejection still counts as finished and is logged, never lost. */
+  addPromise(promise: Promise<unknown>): void {
+    const tracked: Promise<unknown> = promise.catch((err: unknown) => {
+      errorOnce('Tasks.rejected', '[Tasks] A task failed:', err);
+    }).finally(() => { this.pending.delete(tracked); });
+    this.pending.add(tracked);
+  }
+
+  /** Whether no task is running. */
+  isEmpty(): boolean {
+    return this.pending.size === 0;
+  }
+
+  /** Resolves when every task added so far (and any added while waiting) has finished. */
+  async promise(): Promise<void> {
+    while (this.pending.size > 0) {
+      await Promise.all([...this.pending]);
+    }
+  }
+}
+
+/**
+ * Obsidian's `PopoverState` enum. The published `obsidian.d.ts` declares it empty; the values are
+ * those of Obsidian 1.15.1's runtime (a numeric enum, so `PopoverState[0] === 'Showing'` works too).
+ */
+export const PopoverState: Readonly<Record<string | number, string | number>> = Object.freeze({
+  Showing: 0, Shown: 1, Hiding: 2, Hidden: 3,
+  0: 'Showing', 1: 'Shown', 2: 'Hiding', 3: 'Hidden',
+});
+
+/**
+ * `App` — exists so `instanceof App` works. Slatebase's app object is the shim built per plugin
+ * (and `window.app`), not an instance of this class, so the check is by shape: anything that carries
+ * the vault, workspace and metadata cache is an `App`. Constructing one is refused.
+ */
+export class App {
+  constructor() {
+    throw new Error('App cannot be constructed: use the `app` object a plugin receives.');
+  }
+
+  static [Symbol.hasInstance](value: unknown): boolean {
+    if (typeof value !== 'object' || value === null) return false;
+    const candidate = value as Record<string, unknown>;
+    return 'vault' in candidate && 'workspace' in candidate && 'metadataCache' in candidate;
+  }
+}
 
 /**
  * SecretStorage — Obsidian API since 1.11.4. Stores API keys/tokens outside a
@@ -1011,30 +1077,28 @@ function registerUnsupportedLoaders(obs: Record<string, unknown>): void {
 /**
  * ExtraButtonComponent — Icon button used in settings rows.
  */
-export class ExtraButtonComponent {
+export class ExtraButtonComponent extends BaseComponent {
   extraSettingsEl: HTMLElement;
-  private _disabled = false;
   private _callback: ((evt: MouseEvent) => void) | null = null;
 
   constructor(containerEl: HTMLElement) {
+    super();
     this.extraSettingsEl = document.createElement('div');
     this.extraSettingsEl.className = 'extra-setting-button clickable-icon';
     containerEl.appendChild(this.extraSettingsEl);
     this.extraSettingsEl.addEventListener('click', (evt) => {
-      if (!this._disabled && this._callback) this._callback(evt);
+      if (!this.disabled && this._callback) this._callback(evt);
     });
   }
 
-  setDisabled(disabled: boolean): this {
-    this._disabled = disabled;
+  override setDisabled(disabled: boolean): this {
     this.extraSettingsEl.classList.toggle('is-disabled', disabled);
     this.extraSettingsEl.style.pointerEvents = disabled ? 'none' : '';
-    return this;
+    return super.setDisabled(disabled);
   }
   setTooltip(tooltip: string): this { this.extraSettingsEl.title = tooltip; return this; }
   setIcon(icon: string): this { renderComponentIcon(this.extraSettingsEl, icon); return this; }
   onClick(callback: (evt: MouseEvent) => void): this { this._callback = callback; return this; }
-  then(cb: (component: this) => void): this { cb(this); return this; }
 }
 
 /**
@@ -1056,11 +1120,12 @@ export function renderComponentIcon(el: HTMLElement, icon: string): void {
 /**
  * ColorComponent — Color picker for settings.
  */
-export class ColorComponent {
+export class ColorComponent extends ValueComponent<string> {
   colorEl: HTMLInputElement;
   private _callback: ((value: string) => void) | null = null;
 
   constructor(containerEl: HTMLElement) {
+    super();
     this.colorEl = document.createElement('input');
     this.colorEl.type = 'color';
     this.colorEl.className = 'color-component';
@@ -1070,11 +1135,10 @@ export class ColorComponent {
     });
   }
 
-  getValue(): string { return this.colorEl.value; }
-  setValue(value: string): this { this.colorEl.value = value; return this; }
-  setDisabled(disabled: boolean): this { this.colorEl.disabled = disabled; return this; }
+  override getValue(): string { return this.colorEl.value; }
+  override setValue(value: string): this { this.colorEl.value = value; return this; }
+  override setDisabled(disabled: boolean): this { this.colorEl.disabled = disabled; return super.setDisabled(disabled); }
   onChange(callback: (value: string) => void): this { this._callback = callback; return this; }
-  then(cb: (component: this) => void): this { cb(this); return this; }
 
   getValueRgb(): { r: number; g: number; b: number } {
     return hexToRgb(this.colorEl.value);
@@ -1139,21 +1203,18 @@ function hslToRgb({ h, s, l }: { h: number; s: number; l: number }): { r: number
 /**
  * MomentFormatComponent — Date format input with live preview.
  */
-export class MomentFormatComponent {
-  inputEl: HTMLInputElement;
+export class MomentFormatComponent extends TextComponent {
   sampleEl: HTMLElement;
   private _defaultFormat = 'YYYY-MM-DD';
   private _callback: ((value: string) => void) | null = null;
 
   constructor(containerEl: HTMLElement) {
-    this.inputEl = document.createElement('input');
-    this.inputEl.type = 'text';
-    this.inputEl.className = 'moment-format-input';
+    // TextComponent builds the input and wires the `input` event to onChanged().
+    super(containerEl);
+    this.inputEl.classList.add('moment-format-input');
     this.sampleEl = document.createElement('span');
     this.sampleEl.className = 'moment-format-sample';
-    containerEl.appendChild(this.inputEl);
     containerEl.appendChild(this.sampleEl);
-    this.inputEl.addEventListener('input', () => { this.onChanged(); });
   }
 
   setDefaultFormat(defaultFormat: string): this {
@@ -1163,12 +1224,10 @@ export class MomentFormatComponent {
     return this;
   }
   setSampleEl(sampleEl: HTMLElement): this { this.sampleEl = sampleEl; return this; }
-  getValue(): string { return this.inputEl.value || this._defaultFormat; }
-  setValue(value: string): this { this.inputEl.value = value; this.updateSample(); return this; }
-  setPlaceholder(placeholder: string): this { this.inputEl.placeholder = placeholder; return this; }
-  setDisabled(disabled: boolean): this { this.inputEl.disabled = disabled; return this; }
-  onChange(callback: (value: string) => void): this { this._callback = callback; return this; }
-  onChanged(): void {
+  override getValue(): string { return this.inputEl.value || this._defaultFormat; }
+  override setValue(value: string): this { this.inputEl.value = value; this.updateSample(); return this; }
+  override onChange(callback: (value: string) => void): this { this._callback = callback; return this; }
+  override onChanged(): void {
     this.updateSample();
     if (this._callback) this._callback(this.getValue());
   }
@@ -1176,35 +1235,33 @@ export class MomentFormatComponent {
     const m = (window as unknown as { moment?: { (): { format: (f: string) => string } } }).moment;
     if (m) this.sampleEl.textContent = m().format(this.getValue());
   }
-  then(cb: (component: this) => void): this { cb(this); return this; }
 }
 
 /**
  * ProgressBarComponent — Progress bar for settings.
  */
-export class ProgressBarComponent {
+export class ProgressBarComponent extends ValueComponent<number> {
   progressEl: HTMLElement;
   private _value = 0;
 
   constructor(containerEl: HTMLElement) {
+    super();
     this.progressEl = document.createElement('progress');
     this.progressEl.className = 'progress-bar';
     (this.progressEl as HTMLProgressElement).max = 100;
     containerEl.appendChild(this.progressEl);
   }
 
-  getValue(): number { return this._value; }
-  setValue(value: number): this {
+  override getValue(): number { return this._value; }
+  override setValue(value: number): this {
     this._value = value;
     (this.progressEl as HTMLProgressElement).value = value;
     return this;
   }
-  /** Ground Truth: ProgressBarComponent extends ValueComponent, which carries setDisabled. */
-  setDisabled(disabled: boolean): this {
+  override setDisabled(disabled: boolean): this {
     this.progressEl.classList.toggle('is-disabled', disabled);
-    return this;
+    return super.setDisabled(disabled);
   }
-  then(cb: (component: this) => void): this { cb(this); return this; }
 }
 
 /**
@@ -1570,6 +1627,14 @@ export function registerObsidianApiExtensions(): void {
   // Scope & Keymap
   if (!obs['Scope']) obs['Scope'] = Scope;
   if (!obs['Keymap']) obs['Keymap'] = Keymap;
+
+  // Reference iteration, task collection, property ids, App
+  if (!obs['iterateRefs']) obs['iterateRefs'] = iterateRefs;
+  if (!obs['iterateCacheRefs']) obs['iterateCacheRefs'] = iterateCacheRefs;
+  if (!obs['parsePropertyId']) obs['parsePropertyId'] = parsePropertyId;
+  if (!obs['Tasks']) obs['Tasks'] = Tasks;
+  if (!obs['PopoverState']) obs['PopoverState'] = PopoverState;
+  if (!obs['App']) obs['App'] = App;
 
   // Utility functions
   if (!obs['parseYaml']) obs['parseYaml'] = parseYaml;

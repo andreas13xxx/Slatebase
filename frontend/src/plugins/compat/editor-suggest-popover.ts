@@ -98,6 +98,22 @@ export class EditorSuggestPopover {
       this.itemElements.push(el)
     }
 
+    // Key hints set through `EditorSuggest.setInstructions()`, shown as a footer like Obsidian's.
+    const hints = suggest.instructions
+    if (hints && hints.length > 0) {
+      const footer = document.createElement('div')
+      footer.className = 'prompt-instructions'
+      for (const { command, purpose } of hints) {
+        const row = footer.appendChild(document.createElement('div'))
+        row.className = 'prompt-instruction'
+        const cmd = row.appendChild(document.createElement('span'))
+        cmd.className = 'prompt-instruction-command'
+        cmd.textContent = command
+        row.appendChild(document.createElement('span')).textContent = purpose
+      }
+      this.containerEl.appendChild(footer)
+    }
+
     // Position and show
     this.position(view, triggerStart)
     this.show()
