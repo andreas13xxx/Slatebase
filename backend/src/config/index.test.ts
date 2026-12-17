@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -380,5 +380,16 @@ describe('ConfigService — admin overrides', () => {
     const config = new ConfigService()
     expect(config.getOverrides()).toEqual({})
     expect(config.getServerConfig().port).toBeGreaterThan(0)
+  })
+
+  it('says on stderr that a corrupt overrides file is ignored, but stays silent when it is absent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    new ConfigService()
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('admin overrides'))
+
+    await writeFile(path.join(dataDir, 'server-config.json'), '{not json', 'utf-8')
+    new ConfigService()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('admin overrides in it are ignored'))
+    warn.mockRestore()
   })
 })

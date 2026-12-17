@@ -7,6 +7,7 @@ import type { ILogger } from '../logger/index.js'
 import type { IVersionService, VersionEntry } from './types.js'
 import { VERSIONS_DIR_SEGMENTS } from './types.js'
 import { VersionNotFoundError } from './errors.js'
+import { isMissing } from '../shared/fs-retry.js'
 
 /**
  * Resolves a vaultId to the vault's absolute filesystem path.
@@ -64,8 +65,9 @@ export class VersionService implements IVersionService {
     let entries: string[]
     try {
       entries = await fs.readdir(versionDir)
-    } catch {
-      // Directory doesn't exist — no versions
+    } catch (error) {
+      // A missing directory means no versions; any other failure must not look the same.
+      if (!isMissing(error)) this.logger.warn('The versions directory could not be read; the list is empty', { vaultId, relativePath, error: error instanceof Error ? error.message : String(error) })
       return []
     }
 

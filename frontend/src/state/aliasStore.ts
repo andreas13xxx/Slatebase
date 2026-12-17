@@ -11,6 +11,7 @@
  * is the source of truth; `vault:change` invalidates the cache via a reload.
  */
 import type { IApiClient } from '../api'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Map of lowercased alias → the file paths declaring it. */
 export type AliasMap = Map<string, string[]>
@@ -99,9 +100,10 @@ export async function refreshAliasMap(apiClient: IApiClient, vaultId: string): P
   let data: { map: AliasMap; entries: AliasEntry[] }
   try {
     data = await loadAliasData(apiClient, vaultId)
-  } catch {
+  } catch (err) {
     // A failed load leaves the last good map in place rather than clearing it;
     // resolution degrades to name-only, never to a wrong target.
+    warnFailure('aliases', err, 'the last alias map stays')
     return
   }
   if (vaultId !== currentVaultId) return // vault changed again mid-fetch

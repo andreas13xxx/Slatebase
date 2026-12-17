@@ -315,7 +315,8 @@ async function loadLucideIcon(name: string): Promise<IconNode | null> {
   try {
     const mod = await loader()
     return mod.__iconData?.node ?? mod.__iconNode ?? null
-  } catch {
+  } catch (err) {
+    warnOnce(`lucide-load:${name}`, `[lucide] Icon "${name}" could not be loaded; the fallback icon is used`, err)
     return null
   }
 }

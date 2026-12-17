@@ -474,8 +474,9 @@ async function searchFiles(
       } finally {
         await fileHandle.close()
       }
-    } catch {
-      // Skip unreadable files (graceful degradation)
+    } catch (error) {
+      // Skip unreadable files (graceful degradation), but leave a trace: the result is then incomplete.
+      logger.warn('search_vault skipped a file it could not read', { path: relativePath, error: error instanceof Error ? error.message : String(error) })
       continue
     }
   }

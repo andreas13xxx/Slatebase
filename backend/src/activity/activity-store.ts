@@ -12,6 +12,7 @@ import type {
 } from './types.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
+import { isMissing } from '../shared/fs-retry.js'
 
 /**
  * Resolves a vault ID to its data directory path.
@@ -132,6 +133,7 @@ export class ActivityStore implements IActivityService {
         const content = await this.readFileSafe(path.join(activityDir, file))
         if (content === null) continue
 
+        let damaged = 0
         for (const line of content.split('\n')) {
           const trimmed = line.trim()
           if (trimmed === '') continue
@@ -139,11 +141,13 @@ export class ActivityStore implements IActivityService {
           try {
             evt = JSON.parse(trimmed) as ActivityEvent
           } catch {
+            damaged++
             continue
           }
           if (!this.matches(evt, typeSet, query.from, query.to, cursor, query.pathPrefix)) continue
           matched.push(evt)
         }
+        if (damaged > 0) this.logger.warn('Activity log file has lines that are not valid JSON; they are left out of the list', { file, damaged })
       }
 
       // Sort descending by timestamp, then id, for a stable deterministic order.
@@ -175,7 +179,8 @@ export class ActivityStore implements IActivityService {
       let files: string[]
       try {
         files = await readdir(activityDir)
-      } catch {
+      } catch (error) {
+        if (!isMissing(error)) this.logger.warn('The activity directory could not be read; nothing was purged', { activityDir, error: error instanceof Error ? error.message : String(error) })
         return 0
       }
 
@@ -352,7 +357,8 @@ export class ActivityStore implements IActivityService {
     let files: string[]
     try {
       files = await readdir(activityDir)
-    } catch {
+    } catch (error) {
+      if (!isMissing(error)) this.logger.warn('The activity directory could not be read; the list is empty', { activityDir, error: error instanceof Error ? error.message : String(error) })
       return []
     }
     const datePattern = /^(\d{4}-\d{2}-\d{2})\.jsonl$/

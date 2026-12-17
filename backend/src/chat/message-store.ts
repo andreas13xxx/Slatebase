@@ -2,6 +2,7 @@ import { mkdir, appendFile, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type { IMessageStore, Message, PaginatedMessages } from './types.js'
+import { isMissing } from '../shared/fs-retry.js'
 
 // ─── MessageStore ────────────────────────────────────────────────────────────
 
@@ -94,7 +95,11 @@ export class MessageStore implements IMessageStore {
     let content: string
     try {
       content = await readFile(filePath, 'utf-8')
-    } catch {
+    } catch (error) {
+      // A page that does not exist yet is normal; any other failure (EPERM, EBUSY) is not "gone".
+      if (!isMissing(error)) {
+        this.logger.warn('A chat message page could not be read and is treated as empty', { conversationId, error: error instanceof Error ? error.message : String(error) })
+      }
       return null
     }
 

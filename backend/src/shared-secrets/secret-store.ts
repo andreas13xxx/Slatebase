@@ -13,6 +13,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { IModuleSecretKeyManager } from './secret-key-manager.js'
+import type { ILogger } from '../logger/index.js'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
 
 // ─── Interface ───────────────────────────────────────────────────────────────
@@ -94,7 +95,8 @@ export class ModuleSecretStore implements IListableModuleSecretStore {
 
   constructor(
     dataDir: string,
-    private readonly keyManager: IModuleSecretKeyManager
+    private readonly keyManager: IModuleSecretKeyManager,
+    private readonly logger?: ILogger,
   ) {
     this.baseDir = path.join(dataDir, 'module-secrets')
     this.store = new KeyedJsonFileStore<SecretsFile>(
@@ -113,8 +115,12 @@ export class ModuleSecretStore implements IListableModuleSecretStore {
 
     try {
       return this.keyManager.decrypt(entry.iv, entry.ciphertext)
-    } catch {
-      // If decryption fails (key rotated, corrupted data), treat as not found
+    } catch (error) {
+      // If decryption fails (key rotated, corrupted data), treat as not found, but say so: a rotated key
+      // otherwise makes every stored credential vanish without a trace.
+      this.logger?.warn('A stored secret could not be decrypted and is treated as missing', {
+        vaultId, moduleId, entryId, error: error instanceof Error ? error.message : String(error),
+      })
       return null
     }
   }

@@ -17,6 +17,7 @@ import type { TabMode } from './tabState'
 import { migratePersistedMode } from './tabState'
 import type { AppPage } from '../App'
 import { parsePersistedPaneTree, type PersistedPaneTree } from './paneTreeState'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -226,7 +227,9 @@ export function initialize(): void {
     } else {
       currentState = createDefaultState()
     }
-  } catch {
+  } catch (err) {
+    // Unreadable or corrupt stored state: start fresh, but say that the old one was dropped.
+    warnFailure('workspace', err, 'the stored workspace is dropped and the default is used')
     currentState = createDefaultState()
   }
 }
