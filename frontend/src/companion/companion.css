@@ -354,7 +354,7 @@
 .companion-bubble__btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--accent-contrast, #fff);
+  color: var(--text-inverse);
 }
 
 .companion-live {

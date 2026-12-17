@@ -928,7 +928,7 @@
 .my-vaults-share-chip-perm { margin-left: 2px; font-size: 10px; }
 .my-vaults-item-owner { font-size: 12px; color: var(--text-secondary); padding-left: 24px; }
 .my-vaults-item-owner strong { color: var(--text-primary); font-weight: 600; }
-.my-vaults-share-count { font-size: 10px; font-weight: 700; background: var(--accent); color: white; border-radius: var(--radius-full); min-width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; }
+.my-vaults-share-count { font-size: 10px; font-weight: 700; background: var(--accent); color: var(--text-inverse); border-radius: var(--radius-full); min-width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; }
 .my-vaults-sharing-panel { padding: 12px 0 4px 24px; border-top: 1px solid var(--border-subtle); margin-top: 6px; }
 .my-vaults-sharing-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .my-vaults-sharing-entry { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -1709,7 +1709,7 @@
   width: 100%;
   padding: 10px 16px;
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   border: none;
   border-radius: var(--radius-md);
   font-size: 14px;
@@ -2092,7 +2092,7 @@
 .admin-config-message--success { background: var(--success-bg, rgba(34,197,94,0.1)); color: var(--success, #16a34a); border: 1px solid var(--success-border, rgba(34,197,94,0.3)); }
 .admin-config-message--error { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border); }
 .admin-config-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: none; border-radius: var(--radius-md); font-size: 13px; font-weight: 500; cursor: pointer; transition: background var(--transition-fast); }
-.admin-config-btn--primary { background: var(--accent); color: white; }
+.admin-config-btn--primary { background: var(--accent); color: var(--text-inverse); }
 .admin-config-btn--primary:hover:not(:disabled) { background: var(--accent-hover); }
 .admin-config-btn--danger { background: var(--danger-text); color: white; }
 .admin-config-btn--danger:hover:not(:disabled) { opacity: 0.9; }
@@ -2385,7 +2385,7 @@
   font-size: 13px; color: var(--text-primary); background: var(--bg-elevated);
 }
 .vault-sharing-input:focus, .vault-sharing-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(13,148,136,0.12); }
-.vault-sharing-add-btn { padding: 7px 14px; background: var(--accent); color: white; border: none; border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 500; transition: background var(--transition-fast); }
+.vault-sharing-add-btn { padding: 7px 14px; background: var(--accent); color: var(--text-inverse); border: none; border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 500; transition: background var(--transition-fast); }
 .vault-sharing-add-btn:hover:not(:disabled) { background: var(--accent-hover); }
 .vault-sharing-add-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .vault-sharing-autocomplete { position: relative; }
@@ -2412,7 +2412,7 @@
 .vault-deletion-btn { padding: 8px 16px; font-size: 13px; font-weight: 500; border-radius: var(--radius-md); border: 1px solid var(--border-default); cursor: pointer; background: var(--bg-elevated); color: var(--text-primary); transition: background var(--transition-fast); display: inline-flex; align-items: center; gap: 6px; }
 .vault-deletion-btn:hover:not(:disabled) { background: var(--bg-surface); }
 .vault-deletion-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.vault-deletion-btn--primary { background: var(--accent); color: white; border-color: var(--accent); }
+.vault-deletion-btn--primary { background: var(--accent); color: var(--text-inverse); border-color: var(--accent); }
 .vault-deletion-btn--primary:hover:not(:disabled) { background: var(--accent-hover); }
 .vault-deletion-btn--danger { color: var(--danger-text); border-color: var(--danger-border); }
 .vault-deletion-btn--danger:hover:not(:disabled) { background: var(--danger-bg); }
@@ -3384,7 +3384,7 @@
   height: 36px;
   border: none;
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   border-radius: var(--radius-md);
   cursor: pointer;
   flex-shrink: 0;
@@ -3438,7 +3438,7 @@
   height: 30px;
   border: none;
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background var(--transition-fast);
@@ -3563,7 +3563,7 @@
 
 .conversation-item-unread {
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   font-size: 11px;
   font-weight: 600;
   min-width: 18px;
@@ -3837,7 +3837,7 @@
   gap: 6px;
   padding: 8px 16px;
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -4550,7 +4550,7 @@
 .graph-view-retry {
   padding: 6px 14px;
   background: var(--accent);
-  color: white;
+  color: var(--text-inverse);
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -5123,7 +5123,7 @@
   cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease;
 }
 .setting-button:hover { background: var(--bg-surface); border-color: var(--border-strong); }
-.setting-button--cta { background: var(--accent); color: #fff; border-color: var(--accent); }
+.setting-button--cta { background: var(--accent); color: var(--text-inverse); border-color: var(--accent); }
 .setting-button--cta:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .setting-button--warning { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
 .setting-button--warning:hover { background: var(--danger-border); }
@@ -5220,7 +5220,7 @@
 }
 .modal-button-container button:hover { background: var(--bg-surface); }
 .modal-button-container button.mod-cta {
-  background: var(--accent); color: #fff; border-color: var(--accent);
+  background: var(--accent); color: var(--text-inverse); border-color: var(--accent);
 }
 .modal-button-container button.mod-cta:hover { background: var(--accent-hover); }
 

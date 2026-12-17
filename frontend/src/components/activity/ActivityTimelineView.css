@@ -38,7 +38,7 @@
 .activity-chip--active {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--text-on-accent, #fff);
+  color: var(--text-inverse);
 }
 
 /* ─── Status / empty ───────────────────────────────────────────────────── */
