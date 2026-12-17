@@ -157,6 +157,10 @@ import {
   PanelRight, PanelLeft, X, MessageCircle, Key, ScrollText, Plug,
 } from 'lucide-react'
 import './App.css'
+import { toastFailure, warnFailure } from './utils/reportFailure'
+
+/** The unread-count poll warns once, not on every tick. */
+let unreadPollWarned = false
 
 /** Singleton ApiClient instance shared across the app. */
 const apiClient = new ApiClient()
@@ -486,8 +490,12 @@ function AppContent() {
         if (!cancelled) {
           setGlobalUnreadCount(result.total)
         }
-      } catch {
-        // Silently ignore polling errors (e.g. network issues, 401)
+      } catch (err) {
+        // A 401 or a network error is routine while polling; say it once, not on every tick.
+        if (!unreadPollWarned) {
+          unreadPollWarned = true
+          warnFailure('chat-unread', err, 'the unread badge may be out of date')
+        }
       }
     }
 
@@ -507,11 +515,11 @@ function AppContent() {
   useEffect(() => {
     loadVaults(dispatch, apiClient)
     // Initialize per-user server-synced stores
-    initializeRecentFiles(apiClient).catch(() => { /* ignore */ })
-    initializeFavorites(apiClient).catch(() => { /* ignore */ })
-    initializeKeybindings(apiClient).catch(() => { /* ignore */ })
+    initializeRecentFiles(apiClient).catch((err: unknown) => warnFailure('recent-files', err, 'the local list is used'))
+    initializeFavorites(apiClient).catch((err: unknown) => warnFailure('favorites', err, 'the local list is used'))
+    initializeKeybindings(apiClient).catch((err: unknown) => warnFailure('keybindings', err, 'the local bindings are used'))
     initializeWorkspaces(apiClient)
-    initializeUiSettings(apiClient).catch(() => { /* ignore */ })
+    initializeUiSettings(apiClient).catch((err: unknown) => warnFailure('ui-settings', err, 'the local settings are used'))
     // Per-vault settings only need the client here; the active vault is set by
     // the effect below, which also fetches that vault's values.
     initializeVaultSettings(apiClient)
@@ -701,7 +709,8 @@ function AppContent() {
   const protocolPromptTexts = protocolAction.prompt === null ? null : buildProtocolPromptTexts(protocolAction.prompt, t)
 
   const handleLogout = useCallback(async () => {
-    try { await apiClient.logout() } catch { /* ignore */ }
+    // The local session ends either way; a failed server call only means the server session lives on until it expires.
+    try { await apiClient.logout() } catch (err) { warnFailure('logout', err, 'the server session was not ended') }
     apiClient.setCsrfToken(null)
     authDispatch({ type: 'LOGOUT' })
     localStorage.removeItem(LAST_VAULT_KEY)
@@ -936,8 +945,8 @@ function AppContent() {
     let format: string | null = null
     try {
       format = (await apiClient.getVaultConfig(vaultId)).dailyNoteFormat
-    } catch {
-      // Without the config the default format applies.
+    } catch (err) {
+      warnFailure('daily-note', err, 'the default note format applies')
     }
     const baseDateStr = (relativePath ? dailyNoteDate(relativePath, format) : null) ?? getTodayDateString()
     const targetDateStr = offsetDateString(baseDateStr, offsetDays)
@@ -1352,7 +1361,7 @@ function AppContent() {
           try {
             const updatedUser = await apiClient.updateProfile({ colorScheme: next })
             authDispatch({ type: 'PROFILE_UPDATED', payload: { user: updatedUser } })
-          } catch { /* ignore — theme stays as-is until the next successful save */ }
+          } catch (err) { toastFailure('color-scheme', err) }
         }}
       />
       {/* Unified Settings Panel (renders as fixed overlay when open) */}
@@ -1398,7 +1407,7 @@ function AppContent() {
                       type: 'TAB_CONTENT_LOADED',
                       payload: { tabId: activeTab.id, content: result.content, isBinary: result.isBinary },
                     })
-                  }).catch(() => { /* ignore */ })
+                  }).catch((err: unknown) => toastFailure('version-restore', err))
                 }
                 setVersionBrowserTarget(null)
               }}

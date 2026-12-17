@@ -45,6 +45,7 @@ import {
   SPELLCHECK_LANGUAGES, SPELLCHECK_LANGUAGE_LABELS,
   type MisspelledWord, type SpellcheckLanguage,
 } from './spellcheck'
+import { clipboardFailure } from '../utils/reportFailure'
 
 const ICON_SIZE = 14
 
@@ -92,9 +93,9 @@ function runCoreCommand(id: string, view: EditorView): void {
   view.focus()
 }
 
-/** Best-effort clipboard write — silently ignored if the browser denies permission. */
+/** Clipboard write; a refusal by the browser is reported, not swallowed. */
 function copyToClipboard(text: string): void {
-  void navigator.clipboard.writeText(text).catch(() => { /* clipboard permission denied — nothing else to do */ })
+  void navigator.clipboard.writeText(text).catch(clipboardFailure)
 }
 
 /** Cheap proxy for "the cursor is probably inside a Markdown table": the current line contains a pipe. Mirrors the first check `findTable()` (core-commands.ts) makes before doing real table-boundary detection. */
@@ -294,7 +295,7 @@ export function buildEditorContextMenuItems(
         navigator.clipboard.readText().then((text) => {
           view.dispatch(view.state.replaceSelection(text))
           view.focus()
-        }).catch(() => { /* clipboard permission denied — nothing else to do */ })
+        }).catch(clipboardFailure)
       },
     },
     {
@@ -305,7 +306,7 @@ export function buildEditorContextMenuItems(
         navigator.clipboard.readText().then((text) => {
           view.dispatch(view.state.replaceSelection(text))
           view.focus()
-        }).catch(() => { /* clipboard permission denied — nothing else to do */ })
+        }).catch(clipboardFailure)
       },
     },
     {

@@ -43,6 +43,7 @@ import { applyPropertiesInDocument } from './viewModeProperties'
 import { HoverPreviewProperties } from './HoverPreviewProperties'
 import type { IApiClient } from '../api'
 import { followObsidianUri, isObsidianUri } from '../deep-link/obsidianLinkBridge'
+import { clipboardFailure } from '../utils/reportFailure'
 
 /**
  * Mapping of callout types to their Lucide icon component and CSS color token.
@@ -280,7 +281,7 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
           items: [
             { id: 'open', label: translateNow('commonUi.c_vm_open'), icon: <FileText size={14} />, run: () => onInternalLinkClick?.(path) },
             { id: 'reveal', label: 'Im Explorer zeigen', icon: <FolderOpen size={14} />, run: () => revealInExplorer(path) },
-            { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(path).catch(() => {}) } },
+            { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(path).catch(clipboardFailure) } },
             ...buildPluginMenuItems('file-menu', [file, 'link-context-menu'], 'view-mode-link-menu'),
           ],
         })
@@ -295,7 +296,7 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
           x: e.clientX, y: e.clientY,
           items: [
             { id: 'open', label: translateNow('commonUi.c_vm_openLink'), icon: <ExternalLink size={14} />, run: () => window.open(url, '_blank', 'noopener,noreferrer') },
-            { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(url).catch(() => {}) } },
+            { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(url).catch(clipboardFailure) } },
             ...buildPluginMenuItems('url-menu', [url], 'view-mode-url-menu'),
           ],
         })

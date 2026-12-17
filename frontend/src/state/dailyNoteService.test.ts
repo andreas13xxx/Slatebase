@@ -224,7 +224,7 @@ describe('dailyNoteService', () => {
 
       const fetchFileContent = vi.fn()
         // First call: check if daily note exists → 404
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
         // Second call: load template → success
         .mockResolvedValueOnce(templateContent)
 
@@ -242,7 +242,7 @@ describe('dailyNoteService', () => {
     })
 
     it('names and places the note by the format in daily-notes.json, with sub folders', async () => {
-      const fetchFileContent = vi.fn().mockRejectedValue({ code: 'NOT_FOUND', message: 'File not found' })
+      const fetchFileContent = vi.fn().mockRejectedValue({ code: 'FILE_NOT_FOUND', message: 'File not found' })
       const apiClient = createMockApiClient({
         fetchFileContent,
         getVaultConfig: vi.fn().mockResolvedValue({ templatesDirectory: 'Templates', dailyNotesDirectory: 'Journal', dailyNoteTemplate: '', dailyNoteFormat: 'YYYY/MM/YYYY-MM-DD' }),
@@ -268,7 +268,7 @@ describe('dailyNoteService', () => {
 
     it('uses the note name, not the ISO date, for {{title}}', async () => {
       const fetchFileContent = vi.fn()
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
         .mockResolvedValueOnce({ path: 't.md', name: 't.md', content: '# {{title}}', size: 5, encoding: 'utf-8', isBinary: false, isTruncated: false })
       const apiClient = createMockApiClient({
         fetchFileContent,
@@ -298,7 +298,7 @@ describe('dailyNoteService', () => {
     it('falls back to YYYY-MM-DD, with a warning, for a format that cannot name notes safely', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const apiClient = createMockApiClient({
-        fetchFileContent: vi.fn().mockRejectedValue({ code: 'NOT_FOUND', message: 'File not found' }),
+        fetchFileContent: vi.fn().mockRejectedValue({ code: 'FILE_NOT_FOUND', message: 'File not found' }),
         getVaultConfig: vi.fn().mockResolvedValue({ templatesDirectory: 'Templates', dailyNotesDirectory: '', dailyNoteTemplate: '', dailyNoteFormat: '[../]YYYY-MM-DD' }),
       })
 
@@ -309,7 +309,7 @@ describe('dailyNoteService', () => {
 
     it('loads the template from the vault path in daily-notes.json, also outside the templates folder', async () => {
       const fetchFileContent = vi.fn()
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
         .mockResolvedValueOnce({ path: 'Meta/tag.md', name: 'tag.md', content: 'Tag {{title}}', size: 5, encoding: 'utf-8', isBinary: false, isTruncated: false })
       const apiClient = createMockApiClient({
         fetchFileContent,
@@ -326,7 +326,7 @@ describe('dailyNoteService', () => {
     })
 
     it('does not look for a template when the vault wants none', async () => {
-      const fetchFileContent = vi.fn().mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+      const fetchFileContent = vi.fn().mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
       const apiClient = createMockApiClient({
         fetchFileContent,
         getVaultConfig: vi.fn().mockResolvedValue({ templatesDirectory: 'Templates', dailyNotesDirectory: '', dailyNoteTemplate: '', dailyNoteFormat: null }),
@@ -344,9 +344,9 @@ describe('dailyNoteService', () => {
     it('creates empty file when no template exists', async () => {
       const fetchFileContent = vi.fn()
         // First call: daily note does not exist
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
         // Second call: template does not exist
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
 
       const apiClient = createMockApiClient({ fetchFileContent })
       const service = createDailyNoteService(apiClient)
@@ -363,8 +363,8 @@ describe('dailyNoteService', () => {
 
     it('uses dailyDir in file path when provided', async () => {
       const fetchFileContent = vi.fn()
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
 
       const apiClient = createMockApiClient({ fetchFileContent })
       const service = createDailyNoteService(apiClient)
@@ -406,8 +406,8 @@ describe('dailyNoteService', () => {
 
     it('propagates save errors from the API', async () => {
       const fetchFileContent = vi.fn()
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
-        .mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
 
       const saveFile = vi.fn().mockRejectedValue({ code: 'WRITE_ERROR', message: 'Permission denied' })
 
@@ -425,8 +425,30 @@ describe('dailyNoteService', () => {
       vi.useRealTimers()
     })
 
+    it('does not create the note when the existence check fails for another reason than "not found"', async () => {
+      const fetchFileContent = vi.fn().mockRejectedValueOnce({ code: 'INTERNAL_ERROR', message: 'boom' })
+      const saveFile = vi.fn()
+      const service = createDailyNoteService(createMockApiClient({ fetchFileContent, saveFile }))
+
+      await expect(service.openOrCreate('vault1', '', '2024-06-20')).rejects.toEqual({ code: 'INTERNAL_ERROR', message: 'boom' })
+      expect(saveFile).not.toHaveBeenCalled()
+    })
+
+    it('does not create a blank note when the template cannot be read for another reason than "not found"', async () => {
+      const fetchFileContent = vi.fn()
+        .mockRejectedValueOnce({ code: 'FILE_NOT_FOUND', message: 'File not found' })
+        .mockRejectedValueOnce({ code: 'INTERNAL_ERROR', message: 'boom' })
+      const saveFile = vi.fn()
+      const service = createDailyNoteService(createMockApiClient({
+        fetchFileContent, saveFile, getVaultConfig: vi.fn().mockResolvedValue({ dailyNoteTemplate: 'Templates/daily.md' }),
+      }))
+
+      await expect(service.openOrCreate('vault1', '', '2024-06-20')).rejects.toEqual({ code: 'INTERNAL_ERROR', message: 'boom' })
+      expect(saveFile).not.toHaveBeenCalled()
+    })
+
     it('uses the provided dateStr instead of today when given', async () => {
-      const fetchFileContent = vi.fn().mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'File not found' })
+      const fetchFileContent = vi.fn().mockRejectedValue({ code: 'FILE_NOT_FOUND', message: 'File not found' })
       const apiClient = createMockApiClient({ fetchFileContent })
       const service = createDailyNoteService(apiClient)
 

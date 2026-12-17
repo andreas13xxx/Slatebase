@@ -22,6 +22,7 @@ import {
   reportSyncFailure,
   reportSyncSuccess,
 } from './preferenceSync'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Data Models ─────────────────────────────────────────────────────────────
 
@@ -176,7 +177,8 @@ export async function initialize(client: IApiClient): Promise<void> {
 
     // A vault the old list does not mention has no entries to take over; its cache is replaced
     // by the vault's file when it is opened (and not wiped here, it may hold unsaved changes).
-  } catch {
+  } catch (err) {
+    warnFailure('favorites', err, 'the local list is used')
     // Server unavailable — continue with localStorage data.
   }
 }
@@ -384,7 +386,8 @@ async function syncToServer(): Promise<void> {
             order: written.length + index,
           }))]
         }
-      } catch {
+      } catch (err) {
+        warnFailure('favorites', err, 'written from this device only')
         // Unknown, not gone: write from what this device has, as before
       }
       const { items, ids } = entriesToItems(written, previous)
@@ -444,7 +447,8 @@ export async function loadVaultBookmarks(vaultId: string): Promise<boolean> {
   let config: Record<string, unknown>
   try {
     config = await client.getBookmarksConfig(vaultId)
-  } catch {
+  } catch (err) {
+    warnFailure('favorites', err, 'the cache stays')
     return false // unknown, not gone: the cache stays
   }
   if (dirtyVaults.has(vaultId)) return false // changed while the file was being read

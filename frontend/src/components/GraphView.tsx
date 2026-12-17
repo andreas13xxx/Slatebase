@@ -24,6 +24,7 @@ import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
 import { RefreshCw, Search, Minus, Plus, FileText, FolderOpen, Pencil, Trash2, Play, Pause, X } from 'lucide-react'
 import { useLongPress } from '../hooks/useLongPress'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Debounce delay for local-graph refetch triggered by remote vault changes. */
 const LOCAL_GRAPH_REFRESH_DEBOUNCE_MS = 1000
@@ -927,8 +928,8 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
     try {
       const data = await apiClient.getGraphMeta(vaultId)
       setMeta(data)
-    } catch {
-      // Silently ignore — meta is optional for the settings panel
+    } catch (err) {
+      warnFailure('graph', err, 'the settings panel lists no tags or properties')
     }
   }, [apiClient, vaultId, meta])
 

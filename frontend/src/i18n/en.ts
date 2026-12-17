@@ -23,6 +23,8 @@ export const en: TranslationShape = {
     search: 'Search',
     noSelection: 'No vault selected.',
     skipToContent: 'Skip to content',
+    actionFailed: 'The action failed: {message}',
+    clipboardDenied: 'The browser does not allow access to the clipboard.',
   },
 
   auth: {

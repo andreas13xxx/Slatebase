@@ -29,6 +29,7 @@ import {
   reportSyncSuccess,
 } from './preferenceSync'
 import { DEFAULT_COMPANION_SETTINGS, normalizeCompanionSettings } from '../companion/defaults'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -230,7 +231,8 @@ export async function setActiveVault(vaultId: string | null): Promise<void> {
     settings = normalize(remote)
     persistLocal()
     notify()
-  } catch {
+  } catch (err) {
+    warnFailure('vault-settings', err, 'the cached values stay')
     // Keep the cached values; the next switch or reload retries.
   }
 }
@@ -244,7 +246,8 @@ export async function refreshFromServer(vaultId: string): Promise<void> {
     settings = normalize(remote)
     persistLocal()
     notify()
-  } catch {
+  } catch (err) {
+    warnFailure('vault-settings', err, 'the refresh is skipped')
     // A missed refresh self-corrects on the next event or reload.
   }
 }

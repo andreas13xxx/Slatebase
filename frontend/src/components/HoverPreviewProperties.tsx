@@ -19,6 +19,7 @@ import { parseFrontmatter } from './context-panel/utils/parseFrontmatter'
 import { applyFrontmatterChange } from '../utils/frontmatterWriter'
 import type { IApiClient } from '../api'
 import type { PropertyType, PropertyTypeEntry } from '../state/propertyTypes'
+import { toastFailure } from '../utils/reportFailure'
 
 export interface HoverPreviewPropertiesProps {
   /** Full markdown content of the previewed note (including frontmatter). */
@@ -148,7 +149,7 @@ export function HoverPreviewProperties({
         }}
         onTypeChange={(key, type: PropertyType) => {
           if (!hasWriteAccess) return
-          void apiClient.setPropertyType(vaultId, key, type).catch(() => {})
+          void apiClient.setPropertyType(vaultId, key, type).catch((err: unknown) => toastFailure('property-type', err))
         }}
       />
     </div>

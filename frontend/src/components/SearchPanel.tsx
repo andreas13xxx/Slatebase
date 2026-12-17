@@ -19,6 +19,7 @@ import type { VaultInfo } from '../types'
 import type { ISearchApiClient } from '../state/searchActions'
 import { useLongPress } from '../hooks/useLongPress'
 import './SearchPanel.css'
+import { warnFailure } from '../utils/reportFailure'
 
 /**
  * Props for the SearchPanel component.
@@ -69,7 +70,7 @@ export function SearchPanel({
       if (cancelled) return
       setAcTags(meta.tags.map((t) => t.name))
       setAcPropertyKeys(meta.propertyKeys.map((p) => p.key))
-    }).catch(() => { /* non-critical */ })
+    }).catch((err: unknown) => warnFailure('search', err, 'no autocomplete for tags and properties'))
     return () => { cancelled = true }
   }, [selectedVaultId, apiClient])
 

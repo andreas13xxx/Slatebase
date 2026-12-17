@@ -3,6 +3,7 @@ import { useTranslation } from '../i18n'
 import { CheckCircle, ArrowUpCircle, Info, AlertTriangle, Loader } from 'lucide-react'
 import { compareSemver } from '../utils/semver'
 import { fetchReleaseList } from '../hooks/releaseApi'
+import { warnFailure } from '../utils/reportFailure'
 
 /**
  * Internal state for the version check logic.
@@ -75,8 +76,8 @@ export function VersionCheckCard() {
           latestVersion = release.tagName.startsWith('v') ? release.tagName.slice(1) : release.tagName
           latestReleaseUrl = release.htmlUrl
         }
-      } catch {
-        // Release lookup unavailable: silently continue without comparison
+      } catch (err) {
+        warnFailure('version', err, 'no comparison with the latest release')
       }
 
       if (!cancelled) {

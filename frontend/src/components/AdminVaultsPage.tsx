@@ -7,6 +7,7 @@ import { RefreshCw, Users, FileText, HardDrive, Trash2 } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
 import { usePaginatedResource, type PaginatedResult } from '../hooks/usePaginatedResource'
 import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
+import { warnFailure } from '../utils/reportFailure'
 
 interface VaultAdminEntry extends VaultInfo {
   fileCount?: number
@@ -53,14 +54,16 @@ export function AdminVaultsPage({ apiClient }: AdminVaultsPageProps) {
             node.children?.forEach(countFiles)
           }
           countFiles(tree)
-        } catch { /* ignore */ }
+        } catch (err) { warnFailure('admin-vaults', err, `no file count for "${v.name}"`) }
         try {
           const res = await fetch(`/api/v1/vaults/${v.id}/shares`)
           if (res.ok) {
             const shares: unknown[] = await res.json()
             shareCount = shares.length
+          } else {
+            warnFailure('admin-vaults', new Error(`HTTP ${res.status}`), `no share count for "${v.name}"`)
           }
-        } catch { /* ignore */ }
+        } catch (err) { warnFailure('admin-vaults', err, `no share count for "${v.name}"`) }
         return { ...v, fileCount, sizeBytes, shareCount }
       }),
     )

@@ -67,6 +67,7 @@ import { openExternalUrl } from '../utils/externalUrl'
 import { showToast } from '../components/ToastNotification'
 import { useTranslation } from '../i18n'
 import './live-preview/live-preview.css'
+import { clipboardFailure } from '../utils/reportFailure'
 
 /** MIME types accepted for clipboard-paste upload (screenshots and PDF files). */
 function isPasteableFile(file: File): boolean {
@@ -268,7 +269,7 @@ export function CodeMirrorEditor({
         x, y,
         items: [
           { id: 'open', label: 'Link öffnen', icon: <ExternalLink size={14} />, run: () => { openExternalUrl(link.url) } },
-          { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(link.url).catch(() => {}) } },
+          { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(link.url).catch(clipboardFailure) } },
           ...buildPluginMenuItems('url-menu', [link.url], 'editor-link-url-menu'),
         ],
       })
@@ -281,7 +282,7 @@ export function CodeMirrorEditor({
       items: [
         { id: 'open', label: 'Öffnen', icon: <FileText size={14} />, run: () => livePreviewOptions?.onInternalLinkClick?.(link.target) },
         { id: 'reveal', label: 'Im Explorer zeigen', icon: <FolderOpen size={14} />, run: () => revealInExplorer(link.target) },
-        { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(link.target).catch(() => {}) } },
+        { id: 'copy', label: 'Link kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(link.target).catch(clipboardFailure) } },
         ...buildPluginMenuItems('file-menu', [file, 'link-context-menu'], 'editor-link-file-menu'),
       ],
     })

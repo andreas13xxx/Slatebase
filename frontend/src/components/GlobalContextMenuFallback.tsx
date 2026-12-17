@@ -24,6 +24,7 @@
 import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
+import { clipboardFailure } from '../utils/reportFailure'
 
 /** Elements (and their descendants) whose native context menu is left alone. */
 const INTERACTIVE_SELECTOR = 'input, textarea, select, [contenteditable="true"], iframe, video, audio, embed, object, a[href]'
@@ -43,7 +44,7 @@ export function GlobalContextMenuFallback() {
       if (!selectedText) return
 
       const items: ContextMenuItem[] = [
-        { id: 'copy', label: 'Kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(selectedText).catch(() => {}) } },
+        { id: 'copy', label: 'Kopieren', icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(selectedText).catch(clipboardFailure) } },
       ]
       setMenu({ x: e.clientX, y: e.clientY, items })
     }

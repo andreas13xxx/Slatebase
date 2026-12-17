@@ -23,6 +23,7 @@ import {
   type Hotkey,
 } from '@slatebase/shared-contracts'
 import { reportSyncFailure, reportSyncSuccess } from './preferenceSync'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -152,7 +153,8 @@ export function disconnect(): void {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(CACHE_PREFIX)) localStorage.removeItem(key)
     }
-  } catch {
+  } catch (err) {
+    warnFailure('keybindings', err, 'the cache is not cleared')
     // Silently fail
   }
 }
@@ -191,7 +193,8 @@ export async function loadVaultHotkeys(vaultId: string): Promise<boolean> {
   let config: Record<string, unknown>
   try {
     config = await client.getHotkeysConfig(vaultId)
-  } catch {
+  } catch (err) {
+    warnFailure('keybindings', err, 'the cache stays')
     return false // unknown, not gone: the cache stays
   }
   if (currentVaultId !== vaultId || hasPendingWork(vaultId)) {
@@ -487,7 +490,8 @@ function loadCache(vaultId: string): Map<string, string[]> {
 function saveCache(vaultId: string): void {
   try {
     localStorage.setItem(CACHE_PREFIX + vaultId, JSON.stringify([...bindings.entries()]))
-  } catch {
+  } catch (err) {
+    warnFailure('keybindings', err, 'not cached for the next start')
     // Silently fail
   }
 }

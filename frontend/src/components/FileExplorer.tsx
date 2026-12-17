@@ -43,6 +43,8 @@ import { notifyPublicSharesChanged, openPublicShareDialog, PUBLIC_SHARES_CHANGED
 import { getAppConfigValue, useAppConfigValue, getAppConfigFileValue } from '../state/vaultAppConfigStore'
 import { filterUnsupportedFiles } from '../utils/supportedFiles'
 import { resolveNewNoteFolder } from '../utils/newNoteLocation'
+import { clipboardFailure } from '../utils/reportFailure'
+import { toastFailure, warnFailure } from '../utils/reportFailure'
 
 /**
  * Monotonic per-vault sequence counter used to discard out-of-order fetchVaultTree
@@ -221,9 +223,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
       if (!knownIds.has(vaultId)) continue
       if (!state.vaultTrees[vaultId] && apiClient && !state.vaultTreesLoading.has(vaultId)) {
         dispatch({ type: 'VAULT_TREE_LOADING', payload: vaultId })
-        refreshVaultTree(vaultId).catch(
-          () => { /* silently ignore — vault will show empty */ },
-        )
+        refreshVaultTree(vaultId).catch((err: unknown) => warnFailure('file-explorer', err, 'the vault shows empty'))
       }
     }
   }, [expandedVaults, state.vaults, state.vaultTrees, state.vaultTreesLoading, dispatch, refreshVaultTree])
@@ -687,9 +687,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
     // Lazy-load tree outside of setState updater (avoids dispatch-during-render warning)
     if (!wasExpanded && !state.vaultTrees[vaultId] && apiClient && !state.vaultTreesLoading.has(vaultId)) {
       dispatch({ type: 'VAULT_TREE_LOADING', payload: vaultId })
-      refreshVaultTree(vaultId).catch(
-        () => { /* silently ignore — vault will show empty */ },
-      )
+      refreshVaultTree(vaultId).catch((err: unknown) => toastFailure('file-explorer', err))
     }
   }
 
@@ -921,7 +919,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   /** "Copy path" submenu: vault-relative path or the path with the vault name in front. */
   function buildCopyPathItem(node: DirectoryTree, vaultId: string | null): ContextMenuItem {
     const vaultName = state.vaults.find((v) => v.id === vaultId)?.name ?? ''
-    const copy = (text: string) => { void navigator.clipboard.writeText(text).then(() => showToast('success', text)).catch(() => { /* clipboard denied */ }) }
+    const copy = (text: string) => { void navigator.clipboard.writeText(text).then(() => showToast('success', text)).catch(clipboardFailure) }
     return {
       id: 'copyPath',
       label: t('commonUi.c_fm_copyPath'),
@@ -947,7 +945,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
     // Open the created file in a tab
     openTab(tabDispatch, dispatch, apiClient, vaultId, filePath, fileName.endsWith('.md') ? fileName : `${fileName}.md`)
     // Refresh file tree
-    refreshVaultTree(vaultId).catch(() => { /* ignore */ })
+    refreshVaultTree(vaultId).catch((err: unknown) => warnFailure('file-explorer', err, 'the new file is not listed yet'))
   }
 
   function handleRename(node: DirectoryTree) {

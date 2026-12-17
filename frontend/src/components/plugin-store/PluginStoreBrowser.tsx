@@ -17,6 +17,7 @@ import { PluginStoreCard } from './PluginStoreCard'
 import { UpdateBanner } from './UpdateBanner'
 import { PluginDetailPanel } from './PluginDetailPanel'
 import './PluginStoreBrowser.css'
+import { warnFailure } from '../../utils/reportFailure'
 
 /** Props for the PluginStoreBrowser component. */
 export interface PluginStoreBrowserProps {
@@ -118,8 +119,8 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
       try {
         const result = await apiClient.getPluginStats()
         setPluginStats(result.stats)
-      } catch {
-        // Non-critical: stats are optional display data
+      } catch (err) {
+        warnFailure('plugin-store', err, 'download counts are not shown')
       }
     })()
   }, [apiClient])
@@ -352,8 +353,8 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
       try {
         const installedResult = await apiClient.listPlugins(vaultId)
         setInstalledPlugins(installedResult.plugins)
-      } catch {
-        // Non-critical: list refresh failed
+      } catch (err) {
+        warnFailure('plugin-store', err, 'the installed list may be out of date')
       }
       // Clear update check to reflect new state
       setUpdateCheck(null)
@@ -372,8 +373,8 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
     try {
       const result = await apiClient.checkPluginUpdates(vaultId)
       setUpdateCheck(result)
-    } catch {
-      // Silently fail — update check is non-critical
+    } catch (err) {
+      warnFailure('plugin-store', err, 'the update check is skipped')
     }
   }, [apiClient, vaultId])
 

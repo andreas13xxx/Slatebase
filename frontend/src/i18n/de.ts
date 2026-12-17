@@ -17,6 +17,8 @@ export const de = {
     search: 'Suchen',
     noSelection: 'Kein Vault ausgewählt.',
     skipToContent: 'Zum Inhalt springen',
+    actionFailed: 'Die Aktion ist fehlgeschlagen: {message}',
+    clipboardDenied: 'Der Browser erlaubt den Zugriff auf die Zwischenablage nicht.',
   },
 
   auth: {

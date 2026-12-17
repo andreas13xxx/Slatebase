@@ -19,6 +19,7 @@ import type { EntryDialogRequest } from './EntryDialog'
 import { dayNotePath } from './timelineTab'
 import type { TimelineDayInfo, TimelineEntryInfo, TimelineModeId, TimelineNewEntryInfo, TimelinePointInfo } from '../../api'
 import './timeline.css'
+import { warnFailure } from '../../utils/reportFailure'
 
 export interface TimelineDayViewProps {
   date: string
@@ -92,6 +93,7 @@ export function TimelineDayView({ date, onNavigate, onOpenNote }: TimelineDayVie
         setTick((n) => n + 1)
         setMessage(translateNow('timeline.conflictReloaded'))
       } else {
+        warnFailure('timeline', err)
         setMessage(extractErrorMessage(err, translateNow('timeline.changeFailed')))
       }
       throw err

@@ -8,6 +8,7 @@ import { extractErrorMessage } from '../utils/error'
 import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { ConnectedApps } from '../oauth/ConnectedApps'
 import './McpTokensPage.css'
+import { clipboardFailure } from '../utils/reportFailure'
 
 /** Props for the McpTokensPage component. */
 export interface McpTokensPageProps {
@@ -105,8 +106,9 @@ export function McpTokensPage({ apiClient }: McpTokensPageProps) {
       await navigator.clipboard.writeText(newToken.token)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Fallback: select text in the input
+    } catch (err) {
+      // The token stays visible in the input, so it can still be selected by hand.
+      clipboardFailure(err)
     }
   }
 
