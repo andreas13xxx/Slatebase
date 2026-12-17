@@ -236,6 +236,8 @@ export interface UserVaultSettings {
   webEmbedEnabled: boolean
   /** Whether the file explorer shows its name filter input above the file list (Obsidian 1.16 "Show search filter"). */
   explorerSearchFilter: boolean
+  /** Calendar view: keys (`accountId:calendarId`) of the Google calendars the user switched off. */
+  hiddenCalendars: string[]
   /** Companion (virtual creature) settings for this vault; replaced as a whole on write. */
   companion: CompanionSettings
 }
@@ -284,6 +286,7 @@ export const DEFAULT_VAULT_SETTINGS: UserVaultSettings = {
   activityRange: null,
   webEmbedEnabled: false,
   explorerSearchFilter: false,
+  hiddenCalendars: [],
   companion: DEFAULT_COMPANION_SETTINGS,
 }
 

@@ -880,6 +880,8 @@ export interface UserVaultSettings {
   webEmbedEnabled: boolean
   /** Whether the file explorer shows its name filter input (Obsidian 1.16 "Show search filter"; default off). */
   explorerSearchFilter: boolean
+  /** Calendar view: keys (`accountId:calendarId`) of the calendars the user switched off. */
+  hiddenCalendars: string[]
   /** Companion settings of this vault; written as a whole. */
   companion: CompanionSettings
 }

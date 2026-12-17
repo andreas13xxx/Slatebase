@@ -13,6 +13,7 @@ import { useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import type { CalendarAccountInfo, CalendarEventInfo, CalendarInfo, CalendarPartialErrorInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
+import { useVaultSetting, updateVaultSettings } from '../../state/vaultSettingsStore'
 import { CalendarSidebar } from './CalendarSidebar'
 import { calendarKey, colorOfCalendar } from './calendarColors'
 import { dayLong, monthYear, rangeText, viewTitle } from './calendarFormat'
@@ -58,7 +59,8 @@ export function CalendarView() {
   const [view, setView] = useState<CalendarViewKind>('month')
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
   const [now, setNow] = useState(() => new Date())
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const hiddenList = useVaultSetting('hiddenCalendars')
+  const hidden = useMemo<ReadonlySet<string>>(() => new Set(hiddenList), [hiddenList])
   const [tick, setTick] = useState(0)
   const [calendarsState, setCalendarsState] = useState<CalendarsState | null>(null)
   const [eventsState, setEventsState] = useState<EventsState | null>(null)
@@ -181,12 +183,12 @@ export function CalendarView() {
           calendars={calendars}
           hidden={hidden}
           colorOfCalendar={colorOfCalendar}
-          onToggle={(key) => setHidden((prev) => {
-            const next = new Set(prev)
+          onToggle={(key) => {
+            const next = new Set(hidden)
             if (next.has(key)) next.delete(key)
             else next.add(key)
-            return next
-          })}
+            updateVaultSettings({ hiddenCalendars: [...next] })
+          }}
         />
       </aside>
 

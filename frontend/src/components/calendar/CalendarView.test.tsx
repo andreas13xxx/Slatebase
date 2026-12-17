@@ -4,6 +4,7 @@ import { axe } from 'vitest-axe'
 import { useEffect } from 'react'
 import { AppProvider, useAppContext } from '../../state'
 import { CalendarView } from './CalendarView'
+import { setActiveVault, getVaultSettings, _reset as resetVaultSettings } from '../../state/vaultSettingsStore'
 import type { IApiClient } from '../../api'
 
 function VaultSeeder() {
@@ -51,11 +52,17 @@ function renderView(api: ReturnType<typeof createApi>) {
 }
 
 describe('CalendarView', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 7, 12, 0))
+    localStorage.clear()
+    resetVaultSettings()
+    await setActiveVault('v1')
   })
-  afterEach(() => { vi.useRealTimers() })
+  afterEach(() => {
+    vi.useRealTimers()
+    resetVaultSettings()
+  })
 
   it('shows a hint when no account is connected', async () => {
     renderView(createApi({ listCalendarAccounts: vi.fn(async () => ({ accounts: [] })) }))
@@ -175,6 +182,19 @@ describe('CalendarView', () => {
     expect(last[1].calendars).toEqual([{ accountId: ACCOUNT.id, calendarId: 'primary' }])
     fireEvent.click(screen.getByRole('checkbox', { name: 'Kalender Privat anzeigen' }))
     expect(await screen.findByText('Kein Kalender ausgewählt.')).toBeInTheDocument()
+  })
+
+  it('remembers hidden calendars per vault and restores them on the next visit', async () => {
+    const first = renderView(createApi())
+    await screen.findByText('Zahnarzt')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kalender Arbeit anzeigen' }))
+    expect(getVaultSettings().hiddenCalendars).toEqual([`${ACCOUNT.id}:work`])
+    first.unmount()
+
+    renderView(createApi())
+    await screen.findByText('Zahnarzt')
+    expect(screen.getByRole('checkbox', { name: 'Kalender Arbeit anzeigen' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Kalender Privat anzeigen' })).toBeChecked()
   })
 
   it('names the reason when events cannot be loaded and retries', async () => {

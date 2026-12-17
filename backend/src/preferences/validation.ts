@@ -177,5 +177,6 @@ export const saveVaultSettingsSchema = z.object({
   activityRange: z.string().max(16).nullable().optional(),
   webEmbedEnabled: z.boolean().optional(),
   explorerSearchFilter: z.boolean().optional(),
+  hiddenCalendars: z.array(z.string().max(512)).max(200).optional(),
   companion: companionSettingsSchema.optional(),
 })
