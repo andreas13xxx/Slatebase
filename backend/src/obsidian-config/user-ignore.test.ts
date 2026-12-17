@@ -40,4 +40,20 @@ describe('createUserIgnoreResolver', () => {
     await resolve('v1')
     expect(log.warn).toHaveBeenCalledOnce()
   })
+
+  it('matches a catastrophic pattern in linear time (RE2) instead of blocking the event loop', async () => {
+    const log = logger()
+    const resolve = createUserIgnoreResolver(() => '/v', appConfig(async () => ({ userIgnoreFilters: ['/(a+)+$/'] })), log)
+    const ignored = await resolve('v1')
+    const started = Date.now()
+    expect(ignored(`${'a'.repeat(40)}!`)).toBe(false)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('reports a pattern RE2 cannot run (lookahead) and excludes nothing for it', async () => {
+    const log = logger()
+    const resolve = createUserIgnoreResolver(() => '/v', appConfig(async () => ({ userIgnoreFilters: ['/a(?=b)/'] })), log)
+    expect((await resolve('v1'))('ab.md')).toBe(false)
+    expect(log.warn).toHaveBeenCalledOnce()
+  })
 })

@@ -21,10 +21,13 @@ export type InvalidFilterReporter = (filter: string, error: unknown) => void
  *
  * @param filters - The `userIgnoreFilters` value (empty or missing: nothing is excluded)
  * @param onInvalid - Called once for each regular expression that does not compile
+ * @param compile - Builds the regular expressions. The server passes a linear-time engine (RE2), because
+ *   the filters are vault content and a backtracking pattern would block the event loop. Defaults to `RegExp`.
  */
 export function createUserIgnoreMatcher(
   filters: readonly string[] | null | undefined,
   onInvalid?: InvalidFilterReporter,
+  compile: (source: string) => RegExp = (source) => new RegExp(source),
 ): (path: string) => boolean {
   const prefixes: string[] = []
   const patterns: RegExp[] = []
@@ -34,7 +37,7 @@ export function createUserIgnoreMatcher(
       const source = filter.slice(1, -1)
       try {
         if (source.length > MAX_FILTER_REGEX_LENGTH) throw new Error(`regex longer than ${MAX_FILTER_REGEX_LENGTH} characters`)
-        patterns.push(new RegExp(source))
+        patterns.push(compile(source))
       } catch (error) {
         onInvalid?.(filter, error)
       }

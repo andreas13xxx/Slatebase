@@ -3,6 +3,7 @@
 // vault's app.json and applies them. Used to keep excluded files out of search and the graph, as Obsidian does.
 
 import { createUserIgnoreMatcher } from '@slatebase/shared-contracts'
+import { re2RegexFactory } from '../mcp/regex-engine.js'
 import type { ILogger } from '../logger/index.js'
 import type { IAppConfigService } from './app-config.js'
 
@@ -37,7 +38,7 @@ export function createUserIgnoreResolver(
         logger.warn('Invalid regular expression in "Excluded files"; it excludes nothing', {
           vaultId, filter, error: error instanceof Error ? error.message : String(error),
         })
-      })
+      }, (source) => re2RegexFactory(source, ''))
     } catch (error) {
       logger.warn('Could not read userIgnoreFilters from app.json; nothing is excluded', {
         vaultId, error: error instanceof Error ? error.message : String(error),
