@@ -14,6 +14,7 @@ import {
   reportSyncFailure,
   reportSyncSuccess,
 } from './preferenceSync'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -69,7 +70,8 @@ export async function initialize(client: IApiClient): Promise<void> {
     entries = response.entries.slice(0, MAX_ENTRIES)
     persistLocal()
     markSyncedBefore(SYNC_STORE_KEY)
-  } catch {
+  } catch (err) {
+    warnFailure('recent-files', err, 'the local list is used')
     // Server unavailable — continue with localStorage data. No marker is set,
     // so a later successful init can still seed from this cache.
   }

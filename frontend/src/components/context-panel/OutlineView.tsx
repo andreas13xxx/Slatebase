@@ -16,6 +16,7 @@ import { useLongPress } from '../../hooks/useLongPress'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 import { foldForSearch, foldQuery } from '../../utils/searchFold'
 import './OutlineView.css'
+import { clipboardFailure } from '../../utils/reportFailure'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
@@ -88,8 +89,8 @@ export function OutlineView({ headings, activeAnchor, onHeadingClick, onHeadingJ
    */
   function buildHeadingMenuItems(heading: OutlineHeading): ContextMenuItem[] {
     return [
-      { id: 'copy-text', label: translateNow('commonUi.c_ov_copyHeading'), icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(heading.text).catch(() => {}) } },
-      { id: 'copy-link', label: translateNow('commonUi.c_ov_copyHeadingLink'), icon: <Link2 size={14} />, run: () => { void navigator.clipboard.writeText(`#${heading.anchor}`).catch(() => {}) } },
+      { id: 'copy-text', label: translateNow('commonUi.c_ov_copyHeading'), icon: <Copy size={14} />, run: () => { void navigator.clipboard.writeText(heading.text).catch(clipboardFailure) } },
+      { id: 'copy-link', label: translateNow('commonUi.c_ov_copyHeadingLink'), icon: <Link2 size={14} />, run: () => { void navigator.clipboard.writeText(`#${heading.anchor}`).catch(clipboardFailure) } },
     ]
   }
 

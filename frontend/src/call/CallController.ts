@@ -12,6 +12,7 @@
  */
 
 import type { IncomingCallSignal } from '../state/callBridge'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -365,8 +366,9 @@ export class CallController {
   private async trySendFor(conversationId: string, signal: OutgoingCallSignal): Promise<void> {
     try {
       await this.env.sendSignal(conversationId, signal)
-    } catch {
-      // The other side learns from its own timeout.
+    } catch (err) {
+      // The other side learns from its own timeout; the console says why the signal did not arrive.
+      warnFailure('call', err, 'the signal was not sent')
     }
   }
 

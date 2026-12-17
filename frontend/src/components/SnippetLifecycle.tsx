@@ -13,6 +13,7 @@ import { useAppContext } from '../state'
 import { onRealtimeVaultChange } from '../state/realtimeVaultBridge'
 import { snippetStore } from '../state/snippetStore'
 import { snippetInjector } from '../plugins/appearance/snippet-injector'
+import { warnFailure } from '../utils/reportFailure'
 
 const APPEARANCE_PATH = '.obsidian/appearance.json'
 const SNIPPETS_PREFIX = '.obsidian/snippets/'
@@ -51,7 +52,8 @@ export function SnippetLifecycle(): null {
         snippetInjector.removeAll()
         for (const { id, css } of contents) snippetInjector.apply(id, css)
         appliedVaultRef.current = vaultId
-      } catch {
+      } catch (err) {
+        warnFailure('snippets', err, 'the applied snippets stay')
         // Snippet application is best-effort cosmetic enhancement — a failed
         // load must never block the vault from opening, and the snippets that
         // are currently applied stay ("unknown", not "gone").

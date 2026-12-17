@@ -12,6 +12,7 @@ import type { ActivityAction, ActivityRange } from './activityState'
 import { HEATMAP_WEEKS, HEATMAP_MAX_PAGES } from './activityState'
 
 import { extractErrorMessage } from '../utils/error'
+import { warnFailure } from '../utils/reportFailure'
 
 const PAGE_LIMIT = 50
 
@@ -101,8 +102,9 @@ export async function refreshRecentActivity(
       ...(pathPrefix ? { pathPrefix } : {}),
     })
     dispatch({ type: 'PREPEND_RECENT', events: page.items })
-  } catch {
-    // Silent — a failed background refresh must not disturb the loaded view.
+  } catch (err) {
+    // A failed background refresh must not disturb the loaded view, but it leaves a trace.
+    warnFailure('activity', err, 'the list is not refreshed')
   }
 }
 
@@ -131,7 +133,7 @@ export async function loadActivityHeatmap(
       cursor = page.nextCursor
     }
     dispatch({ type: 'HEATMAP_LOADED', events: items })
-  } catch {
-    // Silent — the heatmap is a secondary panel; a failed load leaves it empty.
+  } catch (err) {
+    warnFailure('activity', err, 'the heatmap stays empty')
   }
 }

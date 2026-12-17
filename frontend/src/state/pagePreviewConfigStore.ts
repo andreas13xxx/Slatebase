@@ -17,6 +17,7 @@ import { useSyncExternalStore } from 'react'
 import type { IApiClient } from '../api'
 import { getHoverLinkSources } from '../plugins/compat/hover-link-bus'
 import { PAGE_PREVIEW_SOURCES } from './pagePreviewSources'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Path of the file, as reported by `vault:change` events. */
 export const PAGE_PREVIEW_CONFIG_PATH = '.obsidian/page-preview.json'
@@ -116,8 +117,9 @@ export async function refreshPagePreviewConfig(vaultId: string): Promise<void> {
   try {
     const fields = await apiClient.getPagePreviewConfig(vaultId)
     if (activeVaultId === vaultId && mine === generation) apply(fields)
-  } catch {
+  } catch (err) {
     // Keep the current values; the next change event or vault switch retries.
+    warnFailure('page-preview', err, 'the current values stay')
   }
 }
 

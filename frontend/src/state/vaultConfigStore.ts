@@ -16,6 +16,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { IApiClient } from '../api'
+import { warnFailure } from '../utils/reportFailure'
 
 export interface VaultConfigStoreOptions<V extends object> {
   /** Name for console messages, e.g. `appearance.json`. */
@@ -128,8 +129,9 @@ export function createVaultConfigStore<V extends object>(options: VaultConfigSto
         reportDeviations(vaultId, fields)
         apply(fields)
       }
-    } catch {
+    } catch (err) {
       // Keep the current values; the next change event or vault switch retries.
+      warnFailure('vault-config', err, 'the current values stay')
     }
   }
 

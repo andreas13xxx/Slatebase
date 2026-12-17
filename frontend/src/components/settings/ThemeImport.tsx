@@ -15,6 +15,7 @@ import { extractErrorMessage } from '../../utils/error'
 import { ConfirmModal } from '../ConfirmModal'
 import { deriveThemeId, pickThemeFiles, readManifestFields } from './themeImportUtils'
 import './ThemeManager.css'
+import { warnFailure } from '../../utils/reportFailure'
 
 type Manifest = Awaited<ReturnType<typeof readManifestFields>>
 
@@ -58,8 +59,9 @@ export function ThemeImport() {
     try {
       const { activeThemeId } = await apiClient.listThemes(vaultId)
       if (activeThemeId === themeId && vaultRef.current === vaultId) themeInjector.apply(themeId, css)
-    } catch {
+    } catch (err) {
       // The theme is saved; the screen follows on the next load.
+      warnFailure('themes', err, 'the new theme is applied on the next load')
     }
   }, [vaultId, apiClient])
 

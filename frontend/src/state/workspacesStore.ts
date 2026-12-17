@@ -24,6 +24,7 @@ import { parsePersistedPaneTree } from './paneTreeState'
 import type { PersistedPanelLayout } from '../components/side-panel/utils/persistence'
 import { obsidianToPaneTree, paneTreeToObsidian } from './obsidianLayout'
 import { reportSyncFailure, reportSyncSuccess } from './preferenceSync'
+import { warnFailure } from '../utils/reportFailure'
 
 export { MAX_WORKSPACES }
 
@@ -239,7 +240,8 @@ export async function loadVaultWorkspaces(vaultId: string): Promise<boolean> {
   let config: Record<string, unknown>
   try {
     config = await client.getWorkspacesConfig(vaultId)
-  } catch {
+  } catch (err) {
+    warnFailure('workspaces', err, 'the cached layouts stay')
     return false // unknown, not gone: the cache stays
   }
   if (currentVaultId !== vaultId || pendingWrites > 0) {
@@ -282,7 +284,8 @@ function write(vaultId: string, patch: Record<string, unknown>): void {
           try {
             applyFile(await client.getWorkspacesConfig(vaultId))
             notify()
-          } catch {
+          } catch (err) {
+            warnFailure('workspaces', err, 'the cache is not corrected')
             // The cache stays; the next read corrects it
           }
         }

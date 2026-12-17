@@ -27,6 +27,7 @@ import {
   type StoreFilters,
 } from './themeStoreFilter'
 import './ThemeStoreBrowser.css'
+import { warnFailure } from '../../utils/reportFailure'
 
 /** Browser-side memory that the third-party-CSS notice was shown once. A cache, not a setting. */
 const NOTICE_SEEN_KEY = 'slatebase.themeStore.noticeSeen'
@@ -117,8 +118,9 @@ export function ThemeStoreBrowser() {
         setInstalled(result.themes)
         setActiveId(result.activeThemeId)
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         // Without the list every card offers "Installieren"; the server answers 409 for one that exists.
+        warnFailure('theme-store', err, 'installed themes are not marked')
       })
     return () => { cancelled = true }
   }, [vaultId, apiClient])

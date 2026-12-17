@@ -16,6 +16,7 @@ import { getAppConfigValue } from '../../state/vaultAppConfigStore'
 import type { IApiClient } from '../../api'
 import { getActiveEditorView } from '../plugin-extensions'
 import { DictationRecorder, DictationRecorderError, type IDictationRecorder } from './dictation-recorder'
+import { toastFailure } from '../../utils/reportFailure'
 
 /** State of the dictation session. */
 export type DictationStatus = 'idle' | 'recording' | 'processing' | 'error'
@@ -127,7 +128,7 @@ export class DictationController {
       let embed: string | null = null
       if (ctx.saveAudio) {
         // Best-effort: a failed attachment save must not lose the transcript.
-        embed = await this.saveAttachment(ctx, blob, contentType).catch(() => null)
+        embed = await this.saveAttachment(ctx, blob, contentType).catch((err: unknown) => { toastFailure('dictation', err); return null })
       }
 
       insertIntoEditor(result.text, embed)

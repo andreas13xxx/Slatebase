@@ -49,6 +49,7 @@ import type { DeepLinkAnchor } from '../deep-link/deepLink'
 import { dateOfTimelineTab } from './timeline/timelineTab'
 import { openTimelineDay } from './timeline/openTimelineDay'
 import './TabContent.css'
+import { toastFailure } from '../utils/reportFailure'
 
 /**
  * The note's file name shown as an inline title above the document (app.json `showInlineTitle`).
@@ -197,7 +198,7 @@ export function TabContent() {
     if (!activeTabVaultId || !apiClient) return
     apiClient.setPropertyType(activeTabVaultId, key, type).then((registry) => {
       setTypeRegistry(registry.entries)
-    }).catch(() => { /* non-critical: the value still renders via inference */ })
+    }).catch((err: unknown) => toastFailure('property-type', err))
   }, [activeTabVaultId, apiClient])
 
   // Determine if the active tab's content matches a plugin file view

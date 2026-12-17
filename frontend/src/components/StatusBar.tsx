@@ -30,6 +30,7 @@ import { useCursorPosition, goToLine } from '../hooks/useCursorPosition'
 import { useAppContext } from '../state'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import './StatusBar.css'
+import { warnFailure } from '../utils/reportFailure'
 
 /**
  * Formats the current time as HH:MM.
@@ -141,7 +142,7 @@ function ThemeItem() {
         const name = themes.find((theme) => theme.id === themeId)?.manifest.name
         if (!cancelled && name) setResolved({ vaultId, themeId, name })
       })
-      .catch(() => { /* cosmetic: keep showing the id */ })
+      .catch((err: unknown) => warnFailure('status-bar', err, 'the theme id is shown instead of its name'))
     return () => { cancelled = true }
   }, [visible, themeId, vaultId, apiClient, builtinName])
 

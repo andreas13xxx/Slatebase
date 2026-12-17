@@ -13,6 +13,7 @@ import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
 import { PasswordInput } from '../PasswordInput'
 import { SettingSection, SettingRow, Button } from './ui'
+import { warnFailure } from '../../utils/reportFailure'
 
 export function TimelineSection() {
   const { t } = useTranslation()
@@ -147,7 +148,7 @@ export function TimelineSection() {
       // `vault:change` skips the writer, so the new files are fetched here.
       await reloadVaultTree(dispatch, apiClient, vaultId)
       // With a service chosen the import has started naming; pick up its progress.
-      setNaming(await apiClient.getTimelineNaming(vaultId).catch(() => null))
+      setNaming(await apiClient.getTimelineNaming(vaultId).catch((err: unknown) => { warnFailure('timeline', err, 'the naming progress is not shown'); return null }))
     } catch (err: unknown) {
       setImportError(extractErrorMessage(err, translateNow('timeline.importFailed')))
     } finally {

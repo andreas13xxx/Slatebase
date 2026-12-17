@@ -22,6 +22,7 @@ import {
   type AppConfigValues,
 } from '@slatebase/shared-contracts'
 import type { IApiClient } from '../api'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -167,8 +168,9 @@ export async function refreshAppConfig(vaultId: string): Promise<void> {
       reportDeviations(vaultId, fields)
       apply(fields)
     }
-  } catch {
+  } catch (err) {
     // Keep the current values; the next change event or vault switch retries.
+    warnFailure('app-config', err, 'the current values stay')
   }
 }
 

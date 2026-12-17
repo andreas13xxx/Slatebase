@@ -862,7 +862,7 @@ export class CompanionController {
           this.scheduler.snooze('daily', this.env.now())
           this.saveRuntime()
         }
-      }).catch(() => undefined)
+      }).catch((err: unknown) => console.warn(`[companion] The daily note check failed (${err instanceof Error ? err.message : String(err)}); no reminder this time`))
       return
     }
     let exerciseId: string | undefined

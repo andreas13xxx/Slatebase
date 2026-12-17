@@ -1,5 +1,6 @@
 import type { IApiClient } from '../api'
 import { dailyNoteName } from './dailyNoteFormat'
+import { warnFailure } from '../utils/reportFailure'
 
 /** localStorage key pattern for daily notes config per vault (cache). */
 const STORAGE_KEY_PREFIX = 'slatebase:dailyNotes:'
@@ -35,6 +36,11 @@ export function validateDirectoryPath(directory: string): void {
   }
 }
 
+/** True when the server answered `FILE_NOT_FOUND`: the only answer that proves a file is absent. */
+function isFileNotFound(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'FILE_NOT_FOUND'
+}
+
 const FORMAT_KEY_PREFIX = 'slatebase:dailyNoteFormat:'
 
 /** Remembers the vault's daily note format for the case that the config cannot be loaded next time. */
@@ -42,8 +48,8 @@ export function rememberDailyNoteFormat(vaultId: string, format: string | null):
   try {
     if (format === null) localStorage.removeItem(`${FORMAT_KEY_PREFIX}${vaultId}`)
     else localStorage.setItem(`${FORMAT_KEY_PREFIX}${vaultId}`, format)
-  } catch {
-    // Silently fail
+  } catch (err) {
+    warnFailure('daily-note', err, 'the setting is not cached for the next start')
   }
 }
 
@@ -79,8 +85,8 @@ export function getDailyNotesConfig(vaultId: string): string {
 export function cacheDailyNotesConfig(vaultId: string, directory: string): void {
   try {
     localStorage.setItem(`${STORAGE_KEY_PREFIX}${vaultId}`, JSON.stringify({ directory }))
-  } catch {
-    // Silently fail
+  } catch (err) {
+    warnFailure('daily-note', err, 'the setting is not cached for the next start')
   }
 }
 
@@ -179,8 +185,10 @@ export function createDailyNoteService(apiClient: IApiClient): IDailyNoteService
         await apiClient.fetchFileContent(vaultId, filePath)
         // File exists — return path so caller can open it in a tab
         return filePath
-      } catch {
-        // File does not exist (404) — proceed to create
+      } catch (err) {
+        // Only an explicit "not found" lets us create the note. Any other answer (network, 5xx, no access)
+        // says nothing about the file, and writing then could overwrite an existing note.
+        if (!isFileNotFound(err)) throw err
       }
 
       let templateContent = ''
@@ -188,8 +196,9 @@ export function createDailyNoteService(apiClient: IApiClient): IDailyNoteService
         try {
           const templateFile = await apiClient.fetchFileContent(vaultId, templatePath)
           templateContent = templateFile.content
-        } catch {
-          // No template found — use empty content
+        } catch (err) {
+          // A missing template means an empty note; a failed read must not silently produce a blank one.
+          if (!isFileNotFound(err)) throw err
         }
       }
 

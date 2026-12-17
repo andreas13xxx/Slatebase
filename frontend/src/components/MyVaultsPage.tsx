@@ -7,6 +7,7 @@ import { Database, Eye, Pencil, Trash2, Users, RefreshCw, X, ArrowRightLeft, Dow
 import { ConfirmModal } from './ConfirmModal'
 import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { PageLoadingFallback } from './PageLoadingFallback'
+import { toastFailure, warnFailure } from '../utils/reportFailure'
 
 // Only rendered inside a modal overlay when a vault delete hits active shares
 // — code-split so the workflow's own bundle isn't paid for on every MyVaultsPage view.
@@ -62,8 +63,10 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
           if (res.ok) {
             const data: ShareInfo[] = await res.json()
             map.set(vault.id, data)
+          } else {
+            warnFailure('shares', new Error(`HTTP ${res.status}`), `the shares of "${vault.name}" are not shown`)
           }
-        } catch { /* ignore */ }
+        } catch (err) { warnFailure('shares', err, `the shares of "${vault.name}" are not shown`) }
       }),
     )
     setSharesMap(map)
@@ -88,7 +91,7 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
           }
           countFiles(tree)
           stats.set(vault.id, { fileCount, sizeBytes })
-        } catch { /* ignore */ }
+        } catch (err) { warnFailure('vault-stats', err, `no file count for "${vault.name}"`) }
       }),
     )
     setVaultStats(stats)
@@ -131,9 +134,10 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
     const headers: Record<string, string> = {}
     if (csrf) headers['X-CSRF-Token'] = csrf
     try {
-      await fetch(`/api/v1/vaults/${vaultId}/shares/${userId}`, { method: 'DELETE', headers })
+      const res = await fetch(`/api/v1/vaults/${vaultId}/shares/${userId}`, { method: 'DELETE', headers })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       await loadAllShares()
-    } catch { /* ignore */ }
+    } catch (err) { toastFailure('shares', err) }
   }
 
   async function handleChangePermission(vaultId: string, userId: string, newPermission: 'read' | 'write'): Promise<void> {
@@ -141,11 +145,12 @@ export function MyVaultsPage({ apiClient }: MyVaultsPageProps) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (csrf) headers['X-CSRF-Token'] = csrf
     try {
-      await fetch(`/api/v1/vaults/${vaultId}/shares/${userId}`, {
+      const res = await fetch(`/api/v1/vaults/${vaultId}/shares/${userId}`, {
         method: 'PUT', headers, body: JSON.stringify({ permission: newPermission }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       await loadAllShares()
-    } catch { /* ignore */ }
+    } catch (err) { toastFailure('shares', err) }
   }
 
   async function handleTransfer(vaultId: string, newOwnerId: string): Promise<void> {

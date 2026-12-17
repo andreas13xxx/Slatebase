@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { compareSemver } from '../utils/semver'
 import { fetchReleaseList } from './releaseApi'
+import { warnFailure } from '../utils/reportFailure'
 
 interface VersionInfo {
   installed: string | null
@@ -42,8 +43,8 @@ export function useVersionInfo(): VersionInfo {
           const data = await res.json() as { version?: string }
           installed = data.version ?? null
         }
-      } catch {
-        // Backend unreachable — leave as null
+      } catch (err) {
+        warnFailure('version', err, 'the installed version is unknown')
       }
 
       // Compare against this frontend bundle's own build-time version (baked in by
@@ -74,8 +75,8 @@ export function useVersionInfo(): VersionInfo {
               latestUrl = release.htmlUrl
             }
           }
-        } catch {
-          // Release lookup unavailable — no update info
+        } catch (err) {
+          warnFailure('version', err, 'no update information')
         }
       }
 

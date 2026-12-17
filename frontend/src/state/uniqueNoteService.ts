@@ -1,4 +1,5 @@
 import type { IApiClient } from '../api'
+import { warnFailure } from '../utils/reportFailure'
 
 /**
  * Unique Note (Zettelkasten) service — creates a new note whose name is a
@@ -47,8 +48,9 @@ export async function createUniqueNote(apiClient: IApiClient, vaultId: string, c
   try {
     const config = await apiClient.getVaultConfig(vaultId)
     directory = config.uniqueNoteDirectory ?? ''
-  } catch {
-    // Config unavailable — fall back to the vault root.
+  } catch (err) {
+    // Config unavailable — fall back to the vault root, and say so.
+    warnFailure('unique-note', err, 'the note is created in the vault root')
   }
 
   const stamp = formatUniqueNoteStamp(new Date())

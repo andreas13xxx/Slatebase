@@ -17,6 +17,7 @@ import {
   type ExplorerSortOrder,
 } from '@slatebase/shared-contracts'
 import type { IApiClient } from '../api'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Path of the layout file, as reported by `vault:change` events. */
 export const EXPLORER_SORT_CONFIG_PATH = '.obsidian/workspace.json'
@@ -101,7 +102,8 @@ export async function refreshExplorerSort(vaultId: string): Promise<void> {
   try {
     const fields = await apiClient.getExplorerSortConfig(vaultId)
     if (activeVaultId === vaultId && mine === generation) apply(fromConfig(fields))
-  } catch {
+  } catch (err) {
+    warnFailure('explorer-sort', err, 'the current order stays')
     // Keep the current order; the next change event or vault switch retries.
   }
 }

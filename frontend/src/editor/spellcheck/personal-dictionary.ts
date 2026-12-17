@@ -17,6 +17,7 @@
  */
 import type { IApiClient } from '../../api'
 import { showToast } from '../../components/ToastNotification'
+import { warnFailure } from '../../utils/reportFailure'
 
 /** The slice of the API client this module needs. */
 type DictionaryApi = Pick<IApiClient, 'getSpellcheckWords' | 'addSpellcheckWords' | 'removeSpellcheckWord'>
@@ -136,8 +137,9 @@ export async function setActivePersonalDictionaryVault(vaultId: string | null): 
     words = [...new Set([...remote, ...session.added])].filter((word) => !session.removed.has(word)).slice(0, MAX_WORDS)
     writeCache(vaultId, words)
     notify()
-  } catch {
+  } catch (err) {
     // Keep the cached words; the next vault switch or reload asks again.
+    warnFailure('spellcheck', err, 'the cached personal words are used')
   } finally {
     if (loadWindow === session) loadWindow = null
   }

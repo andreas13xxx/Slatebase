@@ -25,6 +25,7 @@ import {
   reportSyncFailure,
   reportSyncSuccess,
 } from './preferenceSync'
+import { warnFailure } from '../utils/reportFailure'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -210,7 +211,8 @@ export async function initialize(client: IApiClient): Promise<void> {
     persistLocal()
     notify()
     markSyncedBefore(SYNC_STORE_KEY)
-  } catch {
+  } catch (err) {
+    warnFailure('user-settings', err, 'the cached settings stay')
     // Server unreachable — keep the cache and set no marker, so a later
     // successful init can still seed from it.
   }
@@ -229,7 +231,8 @@ export async function refreshFromServer(): Promise<void> {
     settings = normalize(remote)
     persistLocal()
     notify()
-  } catch {
+  } catch (err) {
+    warnFailure('user-settings', err, 'the refresh is skipped')
     // A missed refresh self-corrects on the next event or reload.
   }
 }

@@ -18,6 +18,7 @@ import { mountSettingTab, waitForElement } from '../plugins/compat/setting-tab-m
 import { useVaultPluginChanges } from '../hooks/useVaultPluginChanges'
 import { subscribeSettingsReveal, takePluginRevealRequest } from '../state/settingsSearchTarget'
 import { revealSettingText } from './settings/revealSettingText'
+import { toastFailure, warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -136,8 +137,8 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
         update.compatibilityLevel = report.level
         update.compatibilityReasons = report.reasons
         update.compatibilityApiCalls = report.apiCalls
-      } catch {
-        // Bundle load failed — leave as unknown
+      } catch (err) {
+        warnFailure('plugins', err, `compatibility of "${manifest.id}" stays unknown`)
       }
 
       // 2. Settings icon: show it only when the plugin actually has something to configure —
@@ -149,8 +150,8 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
           const data = await apiClient.loadSettings(vaultId, manifest.id)
           hasSettings = data !== null && data !== undefined &&
             !(typeof data === 'object' && Object.keys(data as object).length === 0)
-        } catch {
-          // Settings load failed — leave as no settings
+        } catch (err) {
+          warnFailure('plugins', err, `no settings button for "${manifest.id}"`)
         }
       }
       update.hasSettings = hasSettings
@@ -192,7 +193,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     try {
       const [manifestsResult, registry] = await Promise.all([
         apiClient.listPlugins(vaultId),
-        apiClient.loadRegistry(vaultId).catch(() => null),
+        apiClient.loadRegistry(vaultId).catch((err: unknown) => { warnFailure('plugins', err, 'the plugin registry is treated as empty'); return null }),
       ])
 
       const manifests: PluginManifest[] = manifestsResult.plugins ?? []
@@ -280,7 +281,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     const id = openSettingsPluginRef.current
     if (id === null) return
     const tab = pluginContextRef.current?.settingTabRegistry.get(id)
-    if (tab) { try { tab.hide() } catch { /* ignore */ } }
+    if (tab) { try { tab.hide() } catch (err) { warnFailure('plugins', err, 'the settings tab did not close cleanly') } }
   }, [])
 
   // Check for available updates on mount (for badge on "Verfügbare Plugins" tab)
@@ -295,8 +296,8 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
         setUpdateInfo(map)
         setUpdateCount(map.size)
         setHasCheckedUpdates(true)
-      } catch {
-        // Non-critical: update check failure doesn't affect page functionality
+      } catch (err) {
+        warnFailure('plugins', err, 'the update check is skipped')
       }
     })()
   }, [apiClient, vaultId])
@@ -318,8 +319,8 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
       setUpdateInfo(map)
       setUpdateCount(count)
       setHasCheckedUpdates(true)
-    } catch {
-      // Silently fail
+    } catch (err) {
+      toastFailure('plugin-updates', err)
     } finally {
       setCheckingUpdates(false)
     }
@@ -632,7 +633,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
           plugins: { ...registryData.plugins },
         }
         delete updatedRegistry.plugins[pluginId]
-        await apiClient.saveRegistry(vaultId, updatedRegistry).catch(() => { /* non-critical */ })
+        await apiClient.saveRegistry(vaultId, updatedRegistry).catch((err: unknown) => warnFailure('plugins', err, 'the registry still lists the removed plugin'))
         setRegistryData(updatedRegistry)
       }
 
@@ -760,7 +761,7 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
     const hasNativeTab = pluginContext?.settingTabRegistry.has(settingsModal.pluginId) === true
     const closeSettings = (): void => {
       const tab = pluginContext?.settingTabRegistry.get(settingsModal.pluginId)
-      if (tab) { try { tab.hide() } catch { /* ignore */ } }
+      if (tab) { try { tab.hide() } catch (err) { warnFailure('plugins', err, 'the settings tab did not close cleanly') } }
       setSettingsModal(null)
     }
     return (

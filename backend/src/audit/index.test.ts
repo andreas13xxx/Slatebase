@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { AuditLogger, AuditService } from './index.js'
 import type { AuditEntry, AuditFilter, IAuditLogger } from './index.js'
 import type { PaginatedResult } from '../user/index.js'
+import type { ILogger } from '../logger/index.js'
+import { vi } from 'vitest'
 
 describe('AuditLogger', () => {
   let dataDir: string
@@ -354,5 +356,24 @@ describe('AuditService', () => {
       expect(result.pageSize).toBe(10)
       expect(result.totalPages).toBe(1)
     })
+  })
+})
+
+describe('AuditLogger reporting of damaged files', () => {
+  it('warns about lines that are not valid JSON and still returns the valid ones', async () => {
+    const dataDir = await mkdtemp(path.join(tmpdir(), 'audit-damaged-'))
+    const warn = vi.fn()
+    const log: ILogger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }
+    const auditLogger = new AuditLogger(dataDir, log)
+    await auditLogger.append({
+      timestamp: '2025-01-15T10:30:00.000Z', userId: 'u', action: 'LOGIN_SUCCESS', target: 'u', ipAddress: '1.1.1.1', success: true,
+    })
+    const { appendFile } = await import('node:fs/promises')
+    await appendFile(path.join(dataDir, 'audit', '2025-01-15.jsonl'), 'not json\n')
+
+    const result = await auditLogger.read({ page: 1, pageSize: 50 } as AuditFilter)
+    expect(result.items).toHaveLength(1)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('not valid JSON'), expect.objectContaining({ damagedLines: 1 }))
+    await rm(dataDir, { recursive: true, force: true })
   })
 })

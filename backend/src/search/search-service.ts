@@ -155,8 +155,11 @@ export class SearchService implements ISearchService {
           await this._vaultAccessControl.checkReadAccess(vId, userId)
           const info = allVaults.find((v) => v.id === vId)
           if (info) vaultsToSearch.push({ id: info.id, name: info.name })
-        } catch {
-          // No access or no such vault — skip silently
+        } catch (error) {
+          // A vault the user asked for but cannot read is left out of the search; the log says which one.
+          this.logger.warn('Search skipped a requested vault (no access or unknown vault)', {
+            vaultId: vId, userId, error: error instanceof Error ? error.message : String(error),
+          })
         }
       }
     }

@@ -15,6 +15,7 @@ import {
   signInWithPasskey,
 } from '../account/passkeyClient'
 import '../account/account.css'
+import { warnFailure } from '../utils/reportFailure'
 
 /** Props for the LoginPage component. */
 export interface LoginPageProps {
@@ -83,7 +84,7 @@ export function LoginPage({ apiClient }: LoginPageProps) {
     let cancelled = false
     accountApi.getCapabilities()
       .then((caps) => { if (!cancelled) setCapabilities(caps) })
-      .catch(() => { /* capabilities are optional: without them the page offers the password login only */ })
+      .catch((err: unknown) => warnFailure('login', err, 'the page offers the password login only'))
     return () => { cancelled = true }
   }, [accountApi])
 
@@ -116,9 +117,7 @@ export function LoginPage({ apiClient }: LoginPageProps) {
           setVersion(result.version)
         }
       })
-      .catch(() => {
-        // Silently ignore — version display is non-critical
-      })
+      .catch((err: unknown) => warnFailure('login', err, 'no version shown'))
     return () => { controller.abort() }
   }, [apiClient])
 

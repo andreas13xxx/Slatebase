@@ -202,8 +202,11 @@ export class VersionService implements IVersionService {
     try {
       await fs.rm(versionDir, { recursive: true, force: true })
       this.logger.debug('Versions deleted', { vaultId, relativePath })
-    } catch {
-      // Ignore errors (directory may not exist)
+    } catch (error) {
+      // `force: true` already ignores a missing directory, so what lands here is a real failure (EPERM, EBUSY).
+      this.logger.warn('Could not delete the versions of a file', {
+        vaultId, relativePath, error: error instanceof Error ? error.message : String(error),
+      })
     }
   }
 
