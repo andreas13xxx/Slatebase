@@ -43,8 +43,7 @@ import { notifyPublicSharesChanged, openPublicShareDialog, PUBLIC_SHARES_CHANGED
 import { getAppConfigValue, useAppConfigValue, getAppConfigFileValue } from '../state/vaultAppConfigStore'
 import { filterUnsupportedFiles } from '../utils/supportedFiles'
 import { resolveNewNoteFolder } from '../utils/newNoteLocation'
-import { clipboardFailure } from '../utils/reportFailure'
-import { toastFailure, warnFailure } from '../utils/reportFailure'
+import { clipboardFailure, toastFailure, warnFailure } from '../utils/reportFailure'
 
 /**
  * Monotonic per-vault sequence counter used to discard out-of-order fetchVaultTree
