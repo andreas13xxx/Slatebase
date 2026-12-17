@@ -20,7 +20,7 @@ import type { IApiClient } from '../../api'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import type { PropertyType } from '../../state/propertyTypes'
 import { runBaseQuery } from '../../bases/query-engine'
-import { durationMs, evaluateFormulaColumn, formatFormulaValue, isDuration, rowValueKey, type FormulaValue } from '@slatebase/shared-contracts'
+import { computeSummaries, durationMs, evaluateFormulaColumn, formatFormulaValue, isDuration, rowValueKey, type FormulaValue } from '@slatebase/shared-contracts'
 import { groupRows, UNGROUPED } from '../../components/bases/base-groups'
 import { onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
 import { extractErrorMessage } from '../../utils/error'
@@ -110,6 +110,9 @@ function resolveEntryFile(row: BaseRow): unknown {
   return treeNodeToTFile({ name, path: row.path, type: 'file' } as unknown as DirectoryTree, null)
 }
 
+/** Computes a summary over a subset of a result's entries (installed by the controller). */
+export type SummaryResolver = (entries: unknown[], prop: string, summaryKey: string) => unknown
+
 /**
  * Drives a plugin Bases view. Call `start()` once (runs the first query and
  * subscribes to live updates); call `stop()` on teardown. The controller
@@ -124,6 +127,8 @@ export class BasesQueryController {
   private readonly hostPath: string | undefined
   private readonly target: DrivableBasesView
   private readonly onError: (message: string) => void
+  /** The row each published entry was built from, so a summary can be computed over a subset of entries. */
+  private readonly entryRows = new WeakMap<object, BaseRow>()
   private unsubscribe: (() => void) | null = null
   private declaredTypes: Map<string, PropertyType> = new Map()
   private stopped = false
@@ -207,9 +212,9 @@ export class BasesQueryController {
       const entries = rows.map((row) => this.buildEntry(row, thisRow))
       const columns = this.view.order ?? Object.keys(this.doc.properties ?? {})
       this.target.allProperties = columns
-      const QueryResult = window.obsidian?.['BasesQueryResult'] as unknown as (new (e: unknown[], g?: unknown[], p?: string[]) => unknown) | undefined
+      const QueryResult = window.obsidian?.['BasesQueryResult'] as unknown as (new (e: unknown[], g?: unknown[], p?: string[], s?: SummaryResolver) => unknown) | undefined
       const groups = this.buildGroups(rows, entries)
-      this.target.data = QueryResult ? new QueryResult(entries, groups, columns) : entries
+      this.target.data = QueryResult ? new QueryResult(entries, groups, columns, (subset, prop, key) => this.summaryValue(subset, prop, key)) : entries
       this.notifyDataUpdated()
       void this.prefetchContent(rows)
     } catch (err) {
@@ -350,7 +355,22 @@ export class BasesQueryController {
     // left. Bare keys, formulas and `file.*` excluded — those are not frontmatter.
     ;(entry as { properties?: Record<string, unknown> }).properties = this.rawProperties(row)
 
+    this.entryRows.set(entry, row)
     return entry
+  }
+
+  /**
+   * `BasesQueryResult.getSummaryValue()`: the summary `summaryKey` (a built-in such as `Sum`, or a custom one
+   * from the base's `summaries:` map) of property `prop` over `entries`. `NullValue` if it is not computable.
+   */
+  private summaryValue(entries: unknown[], prop: string, summaryKey: string): Value {
+    const rows: BaseRow[] = []
+    for (const entry of entries) {
+      const row = typeof entry === 'object' && entry !== null ? this.entryRows.get(entry) : undefined
+      if (row) rows.push(row)
+    }
+    const computed = computeSummaries(rows, { ...this.view, summaries: { [prop]: summaryKey } }, this.doc)
+    return toTypedValue(computed[prop]?.value ?? null)
   }
 
   /**

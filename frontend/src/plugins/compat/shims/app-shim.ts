@@ -613,9 +613,9 @@ export class AppShim implements IAppShim {
    * setting — Obsidian's Settings modal controller (undocumented but used by
    * plugins to steer users to their own settings tab, e.g. Excalidraw calls
    * `app.setting.open()` / `openTabById(id)` on a version mismatch to prompt
-   * reconfiguration). Slatebase's settings UI isn't reachable from the shim
-   * layer, so these are safe no-ops — they let plugins continue instead of
-   * crashing on `app.setting.open is not a function`.
+   * reconfiguration). `open()`/`openTabById()` open Slatebase's settings through
+   * the `app:open-settings` command (no jump to one tab); `close()` and the
+   * tab registration methods cannot be honoured and warn.
    */
   readonly setting = {
     /** No settings tab is ever open from a plugin's point of view. */
@@ -624,11 +624,21 @@ export class AppShim implements IAppShim {
     pluginTabs: pluginSettingTabs,
     /** Core settings tabs (Obsidian: `app.setting.settingTabs`). Slatebase has none, so plugins always see an empty list. */
     settingTabs: [] as unknown[],
-    open: (): void => { warnNoOp('app.setting', 'open', 'The settings dialog cannot be opened from a plugin; use Settings in the app.') },
-    close: (): void => { warnNoOp('app.setting', 'close') },
+    /** Opens Slatebase's settings (the `app:open-settings` command). */
+    open: (): void => {
+      if (!this.commands.executeCommandById('app:open-settings')) {
+        warnNoOp('app.setting', 'open', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
+      }
+    },
+    close: (): void => { warnNoOp('app.setting', 'close', 'The settings close with Escape or their close button; a plugin cannot close them.') },
+    /**
+     * Opens the settings. Slatebase cannot jump to one tab by id from here, so the settings open
+     * where the user left them; the return value says whether they opened.
+     */
     openTabById: (_id: string): boolean => {
-      warnNoOp('app.setting', 'openTabById', 'Plugin settings tabs open from Settings > Plugins.')
-      return false
+      const opened = this.commands.executeCommandById('app:open-settings')
+      if (!opened) warnNoOp('app.setting', 'openTabById', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
+      return opened
     },
     addSettingTab: (_tab: unknown): void => {
       warnNoOp('app.setting', 'addSettingTab', 'Only Plugin.addSettingTab() registers a tab; app-level tabs are not shown.')

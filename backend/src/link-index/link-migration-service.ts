@@ -117,6 +117,8 @@ export class LinkMigrationService implements ILinkMigrationService {
           query: baseName,
           // A note name is not a search query: "-draft" or "A OR B" must match as written.
           literal: true,
+          // Links in an excluded note must be rewritten too: "excluded" hides a file from search, it does not freeze it.
+          includeExcluded: true,
           caseSensitive: false,
           regex: false,
           contextLines: 0,

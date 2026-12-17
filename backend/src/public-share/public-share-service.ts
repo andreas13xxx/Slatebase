@@ -101,6 +101,11 @@ export interface PublicShareServiceDeps {
    * access). A link is served only while this holds; it fails closed on any error. Omitted: always true.
    */
   isCreatorAuthorized?: (vaultId: string, userId: string) => Promise<boolean>
+  /**
+   * Called when the "last access" bookkeeping write fails. A read never fails because of it, but the failure is
+   * reported so a store that cannot be written does not go unnoticed. Omitted: a console warning.
+   */
+  onTouchError?: (error: unknown) => void
   /** Clock, injectable for tests. */
   now?: () => Date
   /** Token generator, injectable for tests. */
@@ -322,7 +327,10 @@ export function createPublicShareService(deps: PublicShareServiceDeps): IPublicS
     if (now().getTime() - last < LAST_ACCESS_GRANULARITY_MS) return
     const stamp = now().toISOString()
     // Best effort: a failed bookkeeping write must never fail a read.
-    void mutate((all) => all.map((s) => (s.id === share.id ? { ...s, lastAccessAt: stamp } : s))).catch(() => undefined)
+    void mutate((all) => all.map((s) => (s.id === share.id ? { ...s, lastAccessAt: stamp } : s))).catch((error: unknown) => {
+      if (deps.onTouchError) deps.onTouchError(error)
+      else console.warn('[public-share] Could not store the last access time of a link', error)
+    })
   }
 
   /** Reads the shared note; a missing or unreadable file reads as "not found". */

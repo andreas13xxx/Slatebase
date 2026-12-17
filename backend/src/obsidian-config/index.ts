@@ -9,3 +9,5 @@ export type { ConfigDeviation, IDeviationReporter } from './deviation-reporter.j
 export { AppConfigService, appConfigRequestSchema } from './app-config.js'
 export type { INoteConfigService, NoteConfig, NoteConfigPatch } from './note-config.js'
 export { NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT } from './note-config.js'
+export type { UserIgnoreMatcher, UserIgnoreResolver } from './user-ignore.js'
+export { createUserIgnoreResolver } from './user-ignore.js'

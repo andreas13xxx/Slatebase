@@ -8,13 +8,15 @@ import type {
 } from '../types';
 import { parseBlocks } from '../block-cache';
 import { parseMetadata } from '../metadata-parser';
-import { EventSystem } from '../event-system';
+import { EventSystem, tryTriggerRef } from '../event-system';
 import type { DirectoryTree } from '../../../types';
 import { resolveWikilinkTarget, collectFilesSorted } from '../../link-resolver';
 import { computeLinkpath } from '../link-text';
 import { treeNodeToTFile } from './vault-shim';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import { warnOnce } from '../log';
+import { getAppConfigValue } from '../../../state/vaultAppConfigStore';
+import { createUserIgnoreMatcher } from '@slatebase/shared-contracts';
 
 /**
  * File-name lookup behind `uniqueFileLookup`. Closes over its map instead of using `this`, so a
@@ -391,13 +393,25 @@ export class MetadataCacheShim implements IMetadataCacheShim {
     };
   }
 
+  /** The compiled "Excluded files" matcher for the filter list it was built from (rebuilt when the list changes). */
+  private ignoreMatcher: { filters: readonly string[]; matches: (path: string) => boolean } | null = null;
+
   /**
-   * Whether `path` matches the user's configured "Excluded files" filters.
-   * Slatebase has no equivalent setting yet, so nothing is ever excluded —
-   * the same behavior Obsidian has by default with an empty filter list.
+   * Whether `path` matches the vault's "Excluded files" filters (`userIgnoreFilters` in
+   * `.obsidian/app.json`): a path prefix or a `/regex/`, like Obsidian. An invalid regex ignores
+   * nothing and is reported once.
    */
-  isUserIgnored(_path: string): boolean {
-    return false;
+  isUserIgnored(path: string): boolean {
+    const filters = getAppConfigValue('userIgnoreFilters');
+    if (this.ignoreMatcher?.filters !== filters) {
+      this.ignoreMatcher = {
+        filters,
+        matches: createUserIgnoreMatcher(filters, (filter, err) => {
+          warnOnce(`MetadataCache.userIgnoreFilters::${filter}`, `[MetadataCache] Ignoring invalid regex in "Excluded files": ${filter}`, err);
+        }),
+      };
+    }
+    return this.ignoreMatcher.matches(path);
   }
 
   // ─── Event methods ─────────────────────────────────────────────────────────
@@ -420,6 +434,11 @@ export class MetadataCacheShim implements IMetadataCacheShim {
   /** Remove an event listener. */
   off(event: string, callback: (...args: unknown[]) => void): void {
     this.events.off(event, callback);
+  }
+
+  /** Calls the listener behind `evt` with `args`, logging instead of throwing (Obsidian's internal safe-call). */
+  tryTrigger(evt: EventRef, args: unknown[]): void {
+    tryTriggerRef(evt, args);
   }
 
   /** Trigger an event. */
@@ -679,6 +698,7 @@ export class MetadataCacheShim implements IMetadataCacheShim {
       'off',
       'offref',
       'trigger',
+      'tryTrigger',
       'updateFileCache',
       'refreshFileCache',
       'buildInitialCache',

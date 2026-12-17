@@ -456,11 +456,67 @@ export class VaultAdapterShim implements IVaultAdapter {
     }
   }
 
+  /** Name of the vault folder on the desktop; here the vault id, which is what identifies it. */
+  getName(): string {
+    return this.vaultId
+  }
+
+  /** Real Obsidian returns the absolute path on disk; the vault has none a browser could use, so this is the vault path. */
+  getFullPath(path: string): string {
+    return toVaultPath(path)
+  }
+
+  /** Like {@link getFullPath}: the vault path, since no `file://` location exists for a server-side vault. */
+  getFilePath(path: string): string {
+    return toVaultPath(path)
+  }
+
+  /**
+   * Reads the file, passes its text through `fn` and writes the result back; resolves with the new text.
+   * Calls for the same path run one after the other (shared queue with {@link append}), so two
+   * read-modify-write cycles never lose an update.
+   * @throws Error if the file cannot be read, or if `fn` throws (nothing is written then)
+   */
+  async process(path: string, fn: (data: string) => string): Promise<string> {
+    path = toVaultPath(path)
+    let next = ''
+    await this.serialized(path, async () => {
+      const current = (await this.apiClient.fetchFileContent(this.vaultId, path)).content
+      next = fn(current)
+      await this.write(path, next)
+    })
+    return next
+  }
+
+  /**
+   * Removes a folder. Without `recursive` a folder that still has content is refused, like
+   * `fs.rmdir`; with it the folder and everything in it goes to the Slatebase trash.
+   */
+  async rmdir(path: string, recursive: boolean): Promise<void> {
+    path = toVaultPath(path)
+    if (!recursive) {
+      const { files, folders } = await this.list(path)
+      if (files.length > 0 || folders.length > 0) {
+        throw new Error(`adapter.rmdir failed for "${path}": the folder is not empty`)
+      }
+    }
+    await this.remove(path)
+  }
+
+  /** Slatebase has no operating-system trash to move a file to; `false` tells the caller to fall back to {@link trashLocal}. */
+  async trashSystem(_path: string): Promise<boolean> {
+    return false
+  }
+
+  /** Moves the file or folder into the vault's own trash (`.slatebase/trash`, restorable), what `remove` does here. */
+  async trashLocal(path: string): Promise<void> {
+    await this.remove(path)
+  }
+
   /**
    * Wraps a VaultAdapterShim instance with a Proxy for non-emulated API
    * interception. Real Obsidian's DataAdapter has methods this class doesn't
-   * implement (`trashSystem`, `trashLocal`,
-   * `process`, `getFullPath`, ...) — without this, reading one of
+   * implement (`readLocalFile`, ...) — without this, reading one of
    * those off the raw instance is `undefined`, and calling `undefined()` is
    * an uncaught TypeError. Mirrors VaultShim/WorkspaceShim's pattern: a
    * non-emulated method/property gets a warned no-op instead.
@@ -468,6 +524,13 @@ export class VaultAdapterShim implements IVaultAdapter {
   static wrapWithProxy(instance: VaultAdapterShim): VaultAdapterShim & Record<string, unknown> {
     const emulatedProperties = new Set<string | symbol>([
       'insensitive',
+      'getName',
+      'getFullPath',
+      'getFilePath',
+      'process',
+      'rmdir',
+      'trashSystem',
+      'trashLocal',
       'getResourcePath',
       'getBasePath',
       'exists',

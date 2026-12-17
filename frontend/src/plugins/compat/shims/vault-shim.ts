@@ -12,7 +12,7 @@ import { getAppearanceRaw, onAppearanceChange } from '../../../state/vaultAppear
 import type { IApiClient } from '../../../api/index';
 import type { DirectoryTree } from '../../../types';
 import type { DataWriteOptions, EventRef, IVaultShim, TAbstractFile, TFile, TFolder } from '../types';
-import { EventSystem } from '../event-system';
+import { EventSystem, tryTriggerRef } from '../event-system';
 import { dispatchRealtimeVaultChange } from '../../../state/realtimeVaultBridge';
 import { getCsrfToken } from '../../../state/authContext';
 import { markPluginWrite } from '../plugin-event-bridge';
@@ -882,6 +882,11 @@ export class VaultShim implements IVaultShim {
     this.events.offref(ref);
   }
 
+  /** Calls the listener behind `evt` with `args`, logging instead of throwing (Obsidian's internal safe-call). */
+  tryTrigger(evt: EventRef, args: unknown[]): void {
+    tryTriggerRef(evt, args);
+  }
+
   /**
    * Trigger an event.
    */
@@ -1242,6 +1247,7 @@ export class VaultShim implements IVaultShim {
       'off',
       'offref',
       'trigger',
+      'tryTrigger',
       'config',
       'getAvailablePathForAttachments',
       'exists',

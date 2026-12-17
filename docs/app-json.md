@@ -33,7 +33,7 @@ no function yet), **durchgereicht** (kept for Obsidian and plugins, no function 
 | `showLineNumber` | boolean | `false` | yes | wirkt |
 | `showUnsupportedFiles` | boolean | `false` | yes (name) | wirkt: nur ein **explizites** `false` blendet Dateien mit unbekannter Endung aus dem Datei-Explorer aus (Ordner bleiben). Ein fehlender Schlüssel zeigt weiter alles — Slatebase hat immer alles gezeigt und übernimmt Obsidians Ausblenden-per-Default bewusst nicht. Frontend-Filter, keine Serveränderung |
 | `promptDelete` | boolean | `true` | yes (name) | wirkt: off deletes without asking (the item still goes to the trash) |
-| `userIgnoreFilters` | list of strings | `[]` | yes (name) | gespeichert |
+| `userIgnoreFilters` | list of strings | `[]` | yes (name) | wirkt (Suche und Graph lassen passende Dateien weg; Plugin-API `metadataCache.isUserIgnored`). Schnellwechsler und Link-Vorschläge zeigen sie weiter, wie in Obsidian (geprüft in Obsidian 1.15.1) |
 | `spellcheck` | boolean | `true` | no | wirkt |
 | `livePreview` | boolean | `true` | no | wirkt |
 | `newFileLocation` | `root` `current` `folder` | `root` | no | wirkt: the folder a new note is created in (the vault root, the open note's folder, or `newFileFolderPath`; a missing folder falls back to the root); also Plugin-API |

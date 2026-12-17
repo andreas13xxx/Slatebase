@@ -199,6 +199,24 @@ describe('getNote', () => {
     expect(await service.verifyPassword(token, 'wrong-password-1')).toBe(false)
   })
 
+  it('reports a failed last-access write instead of dropping it, and still serves the note', async () => {
+    const errors: unknown[] = []
+    const store = createMockStore()
+    const service = createPublicShareService({
+      store,
+      vault: createMockVaultAccess({ 'Note.md': '# Hi' }),
+      generateToken: () => 'token-1-abcd',
+      onTouchError: (error) => { errors.push(error) },
+    })
+    const { token } = await service.create(input)
+    // From now on every write fails, as with a store on a locked file.
+    store.mutate = async () => { throw new Error('EPERM') }
+    await expect(service.getNote(token)).resolves.toBeDefined()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(errors).toHaveLength(1)
+    expect((errors[0] as Error).message).toBe('EPERM')
+  })
+
   it('records the last access, at most once per minute', async () => {
     const { service, store, clock } = setup()
     const { token } = await service.create(input)

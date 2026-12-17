@@ -108,17 +108,17 @@ describe('proxy gap recording', () => {
     it('records a non-emulated read instead of returning undefined', () => {
       const adapter = createProxiedAdapter()
 
-      void adapter['getFullPath']
+      void adapter['someFutureMethod']
 
       expect(getApiGaps()).toEqual([
-        { shim: 'VaultAdapter', property: 'getFullPath', pluginId: 'unknown', reads: 1, calls: 0 },
+        { shim: 'VaultAdapter', property: 'someFutureMethod', pluginId: 'unknown', reads: 1, calls: 0 },
       ])
     })
 
     it('returns a safe no-op instead of throwing when the gap is called', () => {
       const adapter = createProxiedAdapter()
 
-      const trash = adapter['trashSystem'] as () => unknown
+      const trash = adapter['someFutureMethod'] as () => unknown
 
       expect(trash).toBeTypeOf('function')
       expect(() => trash()).not.toThrow()

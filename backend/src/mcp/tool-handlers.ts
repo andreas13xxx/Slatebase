@@ -17,6 +17,7 @@ import {
   FileConflictError,
   InvalidNameError,
 } from '../business/index.js'
+import type { UserIgnoreResolver } from '../obsidian-config/user-ignore.js'
 import type { DirectoryTree } from '../vault/index.js'
 import { PathTraversalError, isBinaryContent } from '../vault/index.js'
 import { getMediaTypeFromExtension } from '../vault/mime.js'
@@ -59,23 +60,24 @@ function countFiles(tree: DirectoryTree): number {
  * Collects all file relative paths from a DirectoryTree, sorted alphabetically.
  * Stops at maxFiles to prevent resource exhaustion.
  */
-function collectFilePaths(tree: DirectoryTree, maxFiles: number): string[] {
+function collectFilePaths(tree: DirectoryTree, maxFiles: number, isExcluded: (path: string) => boolean = () => false): string[] {
   const paths: string[] = []
-  collectFilePathsRecursive(tree, paths, maxFiles)
+  collectFilePathsRecursive(tree, paths, maxFiles, isExcluded)
   paths.sort((a, b) => a.localeCompare(b))
   return paths.slice(0, maxFiles)
 }
 
-function collectFilePathsRecursive(node: DirectoryTree, paths: string[], maxFiles: number): void {
+function collectFilePathsRecursive(node: DirectoryTree, paths: string[], maxFiles: number, isExcluded: (path: string) => boolean): void {
   if (paths.length >= maxFiles) return
   if (node.type === 'file') {
-    paths.push(node.path)
+    // Files the vault lists under "Excluded files" stay out of the count too, so they cannot crowd out real hits.
+    if (!isExcluded(node.path)) paths.push(node.path)
     return
   }
   if (node.children) {
     for (const child of node.children) {
       if (paths.length >= maxFiles) return
-      collectFilePathsRecursive(child, paths, maxFiles)
+      collectFilePathsRecursive(child, paths, maxFiles, isExcluded)
     }
   }
 }
@@ -135,6 +137,8 @@ function writeScopeError(deps: ToolHandlerDeps): ReturnType<typeof mcpToolError>
  */
 export interface ToolHandlerDeps {
   vaultService: IVaultService
+  /** The vault's "Excluded files" (app.json `userIgnoreFilters`); `search_vault` leaves matching files out. */
+  userIgnore?: UserIgnoreResolver
   vaultAccessControl: IVaultAccessControl
   logger: ILogger
   mcpConfig: McpConfig
@@ -243,8 +247,11 @@ function registerListVaults(server: McpServer, deps: ToolHandlerDeps): void {
           try {
             const tree = await deps.vaultService.getVaultTree(vault.id)
             fileCount = countFiles(tree)
-          } catch {
-            // Vault tree not available — report 0 files
+          } catch (error) {
+            // Report 0 files rather than failing the whole listing, but say why.
+            deps.logger.warn('list_vaults: the vault tree is not available; reporting 0 files', {
+              vaultId: vault.id, error: error instanceof Error ? error.message : String(error),
+            })
           }
 
           return {
@@ -355,7 +362,8 @@ function registerSearchVault(server: McpServer, deps: ToolHandlerDeps): void {
         }
 
         // Collect file paths (max 1000, alphabetical)
-        const filePaths = collectFilePaths(tree, MAX_SEARCH_FILES)
+        const isExcluded = (await deps.userIgnore?.(args.vaultId)) ?? (() => false)
+        const filePaths = collectFilePaths(tree, MAX_SEARCH_FILES, isExcluded)
 
         // Perform search with timeout
         const results = await searchFiles(

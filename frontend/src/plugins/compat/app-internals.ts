@@ -201,10 +201,15 @@ export function createAppInternals(): Record<string, unknown> {
     importAttachments: desktopOnly('importAttachments', 'Use the upload route (drag & drop / paste) instead.', undefined),
     importDirectory: desktopOnly('importDirectory', 'Use the vault import (Settings → Import) instead.', undefined),
     fixFileLinks: desktopOnly('fixFileLinks', 'Link migration runs on the server when a file is renamed or moved.', undefined),
-    garbleText: (text: string): string => {
-      warnNoOp('App', 'garbleText', 'Text obfuscation for screenshots is not available; the text is returned unchanged.')
-      return text
-    },
+    // Obsidian scrambles text for screenshots: letters stay letters (case kept), digits stay digits,
+    // whitespace and punctuation stay put, so the layout is unchanged. Deterministic per character.
+    garbleText: (text: string): string =>
+      text.replace(/\p{L}|\p{N}/gu, (ch) => {
+        if (/\p{N}/u.test(ch)) return String((ch.codePointAt(0)! * 7 + 3) % 10)
+        const offset = (ch.codePointAt(0)! * 13 + 5) % 26
+        const letter = String.fromCharCode(97 + offset)
+        return ch === ch.toUpperCase() && ch !== ch.toLowerCase() ? letter.toUpperCase() : letter
+      }),
 
     // ── Desktop-only: the browser cannot do this ──
     openWithDefaultApp: desktopOnly('openWithDefaultApp', 'A web app cannot open files in a desktop application.', undefined),

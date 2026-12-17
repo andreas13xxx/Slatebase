@@ -161,8 +161,10 @@ export class TemplateService implements ITemplateService {
     if (this.vaultConfigService) {
       try {
         return await this.vaultConfigService.getTemplatesDirectory(vaultId)
-      } catch {
-        // Fall back to default on error
+      } catch (error) {
+        this.logger.warn('Could not read the templates directory from the vault config; using the default', {
+          vaultId, error: error instanceof Error ? error.message : String(error),
+        })
       }
     }
     return this.defaultTemplatesDirectory

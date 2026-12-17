@@ -190,6 +190,34 @@ describe('search_vault', () => {
   })
 })
 
+describe('search_vault and "Excluded files"', () => {
+  it('leaves files the vault excludes out of the results', async () => {
+    await fs.mkdir(path.join(vaultDir, 'Private'), { recursive: true })
+    await fs.writeFile(path.join(vaultDir, 'Private', 'secret.md'), 'NEEDLE in private', 'utf-8')
+    await fs.writeFile(path.join(vaultDir, 'Public.md'), 'NEEDLE in public', 'utf-8')
+    const handlers = new Map<string, (args: Record<string, unknown>) => Promise<CallToolResult>>()
+    const server = { tool: (...a: unknown[]) => { handlers.set(a[0] as string, a[a.length - 1] as never) } }
+    const tree = {
+      name: 'vault', type: 'directory', path: '',
+      children: [
+        { name: 'Private', type: 'directory', path: 'Private', children: [{ name: 'secret.md', type: 'file', path: 'Private/secret.md' }] },
+        { name: 'Public.md', type: 'file', path: 'Public.md' },
+      ],
+    }
+    registerToolHandlers(server as never, {
+      vaultService: { ...vaultService(), getVaultTree: vi.fn().mockResolvedValue(tree) } as unknown as IVaultService,
+      vaultAccessControl: { checkReadAccess: vi.fn().mockResolvedValue(undefined), checkWriteAccess: vi.fn() } as unknown as IVaultAccessControl,
+      logger,
+      mcpConfig: { maxFileSize: 1024 * 1024 } as McpConfig,
+      getUserId: () => 'user-1',
+      userIgnore: async () => (p: string) => p.startsWith('Private/'),
+    })
+    const out = text(await handlers.get('search_vault')!({ vaultId: 'v1', query: 'NEEDLE', maxResults: 10 }))
+    expect(out).toContain('Public.md')
+    expect(out).not.toContain('Private/secret.md')
+  })
+})
+
 describe('query_base', () => {
   it('refuses a symlinked .base file pointing outside the vault', async () => {
     await fs.writeFile(path.join(outsideDir, 'x.base'), 'views: []\n', 'utf-8')

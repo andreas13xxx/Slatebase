@@ -21,6 +21,12 @@ export interface ISearchOptions {
    * For internal callers that search for a name (link migration), never set by the HTTP route.
    */
   literal?: boolean | undefined
+  /**
+   * Also search files the vault lists under "Excluded files" (app.json `userIgnoreFilters`).
+   * For internal callers that must see every file (link migration rewrites links in excluded notes too),
+   * never set by the HTTP route.
+   */
+  includeExcluded?: boolean | undefined
 }
 
 // ─── Search Response Models ──────────────────────────────────────────────────

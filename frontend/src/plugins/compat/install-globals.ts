@@ -29,7 +29,7 @@ import { registerProtocolHandler, type ProtocolHandler } from './protocol-handle
 import { createVimAdapter } from './vim-adapter'
 import { registerBasesView as registerBasesViewInRegistry, type BasesViewRegistration } from './bases-view-registry'
 import { BASES_VALUE_CLASSES } from './bases-values'
-import { containAsyncLoad, containAsyncUnload } from './async-lifecycle'
+import { containAsyncUnload } from './async-lifecycle'
 import { forgetResolvedIcon, getBuiltInIconIds, getLucideIconElement, renderLucideIconInto } from './lucide-icons'
 import { clearSizedIconCache, getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import { sanitizeSvg } from './sanitize-rendered-html'
@@ -78,6 +78,7 @@ import './global-extensions'
 // doc for why that used to be two disconnected copies.
 import {
   PluginSettingTab,
+  SettingTab,
   Setting,
   SettingGroup,
   BaseComponent,
@@ -100,6 +101,8 @@ import {
 // A deferred registration would let a plugin observe an incomplete namespace.
 import { MarkdownRenderer } from './markdown-renderer'
 import { EditorShim } from './editor-shim'
+import { Component } from './component'
+import { createDailyNotesInterface } from './daily-notes-interface'
 import { Menu, MenuItem, MenuSeparator } from './menu'
 // Registered on the namespace under their Obsidian names, so plugin prototype
 // patches and `instanceof` checks act on the classes actually in use.
@@ -131,8 +134,7 @@ import { getActiveWorkspaceShim } from './active-workspace-shim'
 import { installApiGapInspector } from './api-gap-registry'
 import { debugOnce, warnNoOp, warnOnce } from './log'
 import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from './internal-plugin-stubs'
-import { createEventSurface, isOwnedEventRef, offrefAtOwner } from './event-system'
-import type { EventRef } from './types'
+import { createEventSurface } from './event-system'
 import { createEmbedRegistryShim } from './embed-registry'
 import { getMetadataTypeManager } from './metadata-type-manager'
 import { createMetadataEditorShim, type MetadataEditorHost } from './metadata-editor-shim'
@@ -881,116 +883,7 @@ export function installObsidianGlobals(): void {
   // Views, Plugins, and other managed objects extend Component.
   // Provides: load, unload, addChild, removeChild, register, registerEvent, registerInterval, registerDomEvent.
   if (!window.obsidian.Component) {
-    window.obsidian.Component = class Component {
-      private _children: unknown[] = []
-      private _loaded: boolean = false
-      private _events: Array<{ target: EventTarget; event: string; handler: EventListenerOrEventListenerObject }> = []
-      private _intervals: number[] = []
-      private _cleanups: Array<() => void> = []
-      private _eventRefs: EventRef[] = []
-
-      load(): void {
-        this._loaded = true
-        containAsyncLoad(this.constructor?.name || 'Component', this.onload())
-      }
-      /**
-       * Host-only: marks the component as loaded without running `onload()` (double-underscore name so it cannot clash
-       * with a plugin's own members, and is not part of Obsidian's API). PluginLoader calls `onload()` itself (it needs the
-       * returned promise, a timeout and the plugin execution context), so it uses this to give `addChild` Obsidian's
-       * semantics: a child added during or after `onload()` is loaded at once. Without it a plugin's `_loaded` stays
-       * false and its children (Style Settings' markup tree, views, settings tabs) are never loaded.
-       */
-      __markLoadedByHost(): void {
-        this._loaded = true
-      }
-      onload(): void {}
-      unload(): void {
-        this._loaded = false
-        // Clean up registered intervals
-        for (const id of this._intervals) clearInterval(id)
-        this._intervals = []
-        // Clean up registered DOM events
-        for (const { target, event, handler } of this._events) {
-          target.removeEventListener(event, handler)
-        }
-        this._events = []
-        // Deregister listeners handed to registerEvent()
-        for (const ref of this._eventRefs) offrefAtOwner(ref)
-        this._eventRefs = []
-        // Run cleanup callbacks
-        for (const fn of this._cleanups) { try { fn() } catch { /* ignore */ } }
-        this._cleanups = []
-        // Unload children
-        for (const child of this._children) {
-          if (child && typeof child === 'object' && 'unload' in child) {
-            // A child whose unload() is async (or whose onunload() is, for a
-            // child that isn't one of ours) must not leak an uncaught rejection.
-            containAsyncUnload(undefined, 'child component', (child as { unload: () => unknown }).unload())
-          }
-        }
-        this._children = []
-        // Parked on the instance so PluginLoader.deactivatePlugin() can await an
-        // async onunload() before the sandbox is torn down underneath it.
-        containAsyncUnload(this, this.constructor?.name || 'Component', this.onunload())
-      }
-      onunload(): void {}
-      addChild<T>(child: T): T {
-        this._children.push(child)
-        if (this._loaded && child && typeof child === 'object' && 'load' in child) {
-          (child as { load: () => void }).load()
-        }
-        return child
-      }
-      removeChild<T>(child: T): T {
-        const idx = this._children.indexOf(child)
-        if (idx >= 0) this._children.splice(idx, 1)
-        if (child && typeof child === 'object' && 'unload' in child) {
-          containAsyncUnload(undefined, 'child component', (child as { unload: () => unknown }).unload())
-        }
-        return child
-      }
-      register(cb: unknown): void {
-        if (typeof cb === 'function') this._cleanups.push(cb as () => void)
-      }
-      /**
-       * Hold an event subscription for the lifetime of this component.
-       * Refs from a foreign emitter cannot be deregistered here, so they are
-       * reported rather than dropped — the listener would survive unload.
-       */
-      registerEvent(ref: unknown): void {
-        if (!ref || typeof ref !== 'object') return
-        if (!isOwnedEventRef(ref)) {
-          debugOnce(
-            'no-op::Component::registerEvent',
-            '[PluginCompat] A component registered an event ref that did not come from a Slatebase emitter; it cannot be deregistered on unload.',
-          )
-          return
-        }
-        this._eventRefs.push(ref)
-      }
-      registerInterval(id: number): number {
-        this._intervals.push(id)
-        return id
-      }
-      registerDomEvent(el: EventTarget, event: string, handler: EventListenerOrEventListenerObject): void {
-        // Capture the owning plugin at registration time and re-enter that
-        // context when the DOM event actually fires — otherwise any
-        // setTimeout/setInterval the handler schedules (e.g. Excalidraw's
-        // forceSave -> resetAutosaveTimer) runs with no current plugin id,
-        // so trackPluginTimer() never records it and sandbox.cleanup() can't
-        // cancel it on unload: it fires later against a torn-down plugin and
-        // throws (same crash class as the setTimeout wrapper above).
-        const pluginId = getCurrentPluginId()
-        const wrapped: EventListenerOrEventListenerObject = pluginId
-          ? (evt: Event) => withPluginContext(pluginId, () => {
-              if (typeof handler === 'function') handler(evt)
-              else handler.handleEvent(evt)
-            })
-          : handler
-        el.addEventListener(event, wrapped)
-        this._events.push({ target: el, event, handler: wrapped })
-      }
-    } as unknown as Record<string, unknown>
+    window.obsidian.Component = Component as unknown as Record<string, unknown>
   }
 
   // ─── Bases plugin API (Obsidian API since 1.10.0) ──────────────────────────
@@ -1160,10 +1053,29 @@ export function installObsidianGlobals(): void {
       data: unknown[] = []
       private readonly groups: unknown[] | undefined
       private readonly visible: string[]
-      constructor(entries?: unknown[], groups?: unknown[], properties?: string[]) {
+      private readonly summarize: ((entries: unknown[], prop: string, summaryKey: string) => unknown) | undefined
+      constructor(
+        entries?: unknown[],
+        groups?: unknown[],
+        properties?: string[],
+        summarize?: (entries: unknown[], prop: string, summaryKey: string) => unknown,
+      ) {
         if (entries) this.data = entries
         this.groups = groups
         this.visible = properties ?? []
+        this.summarize = summarize
+      }
+      /**
+       * Summary (`Sum`, `Average`, a custom one from the base, …) of one property over `entries`.
+       * `queryController` is Obsidian's own handle and unused here. Without a host (a result built by a
+       * plugin) nothing can be computed: that warns and yields the null value.
+       */
+      getSummaryValue(_queryController: unknown, entries: unknown[], prop: string, summaryKey: string): unknown {
+        if (!this.summarize) {
+          warnNoOp('BasesQueryResult', 'getSummaryValue', 'This result was not produced by a Slatebase query, so no summary can be computed.')
+          return nullValue()
+        }
+        return this.summarize(entries, prop, summaryKey)
       }
       /**
        * Visible properties as `BasesPropertyId`s (`note.x`, `file.x`, `formula.x`)
@@ -1254,8 +1166,9 @@ export function installObsidianGlobals(): void {
        * the rendered rows, so it has to exist as a real method. Rendering happens before the call.
        */
       showSuggestions(_items: unknown[]): void {}
-      /** Cosmetic no-op, like SuggestModal.setInstructions() — no popover renders here to attach instructions to. */
-      setInstructions(_instructions: unknown[]): void {}
+      /** Key hints shown as a footer under the suggestions (`.prompt-instructions`), from the next render on. */
+      instructions: Array<{ command: string; purpose: string }> = []
+      setInstructions(instructions: Array<{ command: string; purpose: string }>): void { this.instructions = instructions }
     } as unknown as Record<string, unknown>
   }
 
@@ -1436,8 +1349,22 @@ export function installObsidianGlobals(): void {
           )
           return false
         },
-        findCommand: (): undefined => undefined,
-        listCommands: (): unknown[] => [],
+        findCommand: (id?: string): undefined => {
+          warnOnce(
+            'bootstrap-commands::findCommand',
+            `[PluginCompat] window.app.commands.findCommand("${id ?? ''}") ran against the bootstrap stub, ` +
+              `before the command registry was wired up, and found nothing. Move the call into onload() or later.`,
+          )
+          return undefined
+        },
+        listCommands: (): unknown[] => {
+          warnOnce(
+            'bootstrap-commands::listCommands',
+            '[PluginCompat] window.app.commands.listCommands() ran against the bootstrap stub, ' +
+              'before the command registry was wired up, and returned an empty list. Move the call into onload() or later.',
+          )
+          return []
+        },
       },
     }
     // foldManager, dragManager, getObsidianUrl, … — shared with every AppShim (app-internals.ts).
@@ -1758,11 +1685,19 @@ export function installObsidianGlobals(): void {
         await this.__slatebaseSaveData?.(data)
       }
 
-      addCommand(_cmd: unknown): void {}
+      // Replaced per instance by PluginProvider (plugin-context.ts); reaching these means the plugin
+      // was constructed outside it, so nothing is registered anywhere.
+      addCommand(_cmd: unknown): void {
+        warnNoOp('Plugin', 'addCommand', 'The plugin was created outside PluginProvider; the command is not registered.')
+      }
 
-      addSettingTab(_tab: unknown): void {}
+      addSettingTab(_tab: unknown): void {
+        warnNoOp('Plugin', 'addSettingTab', 'The plugin was created outside PluginProvider; the settings tab is not shown.')
+      }
 
-      registerView(_viewType: string, _creator: unknown): void {}
+      registerView(_viewType: string, _creator: unknown): void {
+        warnNoOp('Plugin', 'registerView', 'The plugin was created outside PluginProvider; the view type is not registered.')
+      }
       addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement {
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         return registerRibbonIcon(pluginId, icon, title, callback)
@@ -1871,9 +1806,9 @@ export function installObsidianGlobals(): void {
 
   window.obsidian.PluginSettingTab = makeExtendable(PluginSettingTab)
   window.obsidian.Setting = Setting
-  // SettingTab — base class (PluginSettingTab extends it in Obsidian)
+  // SettingTab — the base class PluginSettingTab extends (same prototype object, see makeExtendable)
   if (!window.obsidian.SettingTab) {
-    window.obsidian.SettingTab = window.obsidian.PluginSettingTab
+    window.obsidian.SettingTab = makeExtendable(SettingTab)
   }
 
   // BaseComponent — abstract base for all setting UI components.
@@ -1916,42 +1851,75 @@ export function installObsidianGlobals(): void {
     window.obsidian.SettingGroup = makeExtendable(SettingGroup)
   }
 
-  // FileSystemAdapter — exists for `instanceof` checks, not for use.
-  // LiveSync uses `vault.adapter instanceof FileSystemAdapter` to detect desktop.
-  //
-  // The adapter a plugin actually receives is `vault.adapter` (vault-adapter-shim),
-  // which is backed by the real vault. This class is what a plugin gets if it
-  // constructs one itself, and it is disconnected from any storage: every method
-  // is a stub. Reads returning empty and writes discarding data are equally
-  // dangerous silently, so both warn — a plugin down this path is broken either
-  // way, and the warning is the only trace of why.
+  // FileSystemAdapter — exists for `instanceof` checks (LiveSync uses
+  // `vault.adapter instanceof FileSystemAdapter` to detect desktop) and for plugins that construct one
+  // themselves. Its methods forward to the open vault's adapter (`app.vault.adapter`,
+  // vault-adapter-shim), so such a plugin still reads and writes the vault; only with no vault open
+  // does a call warn and answer empty.
   if (!window.obsidian.FileSystemAdapter) {
-    const detachedAdapter = (method: string): void => {
-      warnNoOp('FileSystemAdapter', method, 'This adapter is a bare `instanceof` stub with no vault behind it — use `vault.adapter` instead.')
+    type AdapterCall = (...args: unknown[]) => unknown
+    /** The vault's real adapter (`app.vault.adapter`), if a vault is open; this class's own instances never count. */
+    const liveAdapter = (self: object): Record<string, AdapterCall> | null => {
+      const adapter = (window as unknown as { app?: { vault?: { adapter?: unknown } } }).app?.vault?.adapter
+      return adapter && adapter !== self ? (adapter as Record<string, AdapterCall>) : null
     }
-    window.obsidian.FileSystemAdapter = class FileSystemAdapter {
-      getName(): string { return 'slatebase' }
-      getBasePath(): string { return '/' }
-      getFullPath(path: string): string { return path }
-      getFilePath(path: string): string { return path }
-      getResourcePath(path: string): string { return path }
-      async exists(_path: string): Promise<boolean> { detachedAdapter('exists'); return false }
-      async stat(_path: string): Promise<unknown> { detachedAdapter('stat'); return null }
-      async list(_path: string): Promise<{ files: string[]; folders: string[] }> { detachedAdapter('list'); return { files: [], folders: [] } }
-      async read(_path: string): Promise<string> { detachedAdapter('read'); return '' }
-      async readBinary(_path: string): Promise<ArrayBuffer> { detachedAdapter('readBinary'); return new ArrayBuffer(0) }
-      async write(_path: string, _data: string): Promise<void> { detachedAdapter('write') }
-      async writeBinary(_path: string, _data: ArrayBuffer): Promise<void> { detachedAdapter('writeBinary') }
-      async append(_path: string, _data: string): Promise<void> { detachedAdapter('append') }
-      async remove(_path: string): Promise<void> { detachedAdapter('remove') }
-      async rename(_path: string, _newPath: string): Promise<void> { detachedAdapter('rename') }
-      async copy(_path: string, _newPath: string): Promise<void> { detachedAdapter('copy') }
-      async mkdir(_path: string): Promise<void> { detachedAdapter('mkdir') }
-      async rmdir(_path: string, _recursive: boolean): Promise<void> { detachedAdapter('rmdir') }
-      async trashSystem(_path: string): Promise<boolean> { detachedAdapter('trashSystem'); return false }
-      async trashLocal(_path: string): Promise<void> { detachedAdapter('trashLocal') }
-      async process(_path: string, fn: (data: string) => string): Promise<string> { detachedAdapter('process'); return fn('') }
-    } as unknown as Record<string, unknown>
+    /**
+     * Forwards to the open vault's adapter, so code that builds its own `FileSystemAdapter` or checks
+     * `instanceof` and then calls it still reads and writes the vault. Without a vault there is nothing
+     * to forward to: that warns and answers with an empty result.
+     */
+    const forward = <T,>(self: object, method: string, args: unknown[], fallback: T): Promise<T> => {
+      const target = liveAdapter(self)
+      const fn = target?.[method]
+      if (typeof fn !== 'function') {
+        warnNoOp('FileSystemAdapter', method, 'No vault is open, so this adapter has nothing to read or write.')
+        return Promise.resolve(fallback)
+      }
+      return Promise.resolve(fn.apply(target, args) as T)
+    }
+    const forwardSync = (self: object, method: string, args: unknown[], fallback: string): string => {
+      const target = liveAdapter(self)
+      const fn = target?.[method]
+      return typeof fn === 'function' ? String(fn.apply(target, args)) : fallback
+    }
+    /** One adapter class body shared by `FileSystemAdapter` (desktop) and `CapacitorAdapter` (mobile). */
+    const createAdapterClass = (): new () => object => class {
+      getName(): string { return forwardSync(this, 'getName', [], 'slatebase') }
+      getBasePath(): string { return forwardSync(this, 'getBasePath', [], '/') }
+      getFullPath(path: string): string { return forwardSync(this, 'getFullPath', [path], path) }
+      getFilePath(path: string): string { return forwardSync(this, 'getFilePath', [path], path) }
+      getResourcePath(path: string): string { return forwardSync(this, 'getResourcePath', [path], path) }
+      exists(path: string, sensitive?: boolean): Promise<boolean> { return forward(this, 'exists', [path, sensitive], false) }
+      stat(path: string): Promise<unknown> { return forward(this, 'stat', [path], null) }
+      list(path: string): Promise<{ files: string[]; folders: string[] }> { return forward(this, 'list', [path], { files: [], folders: [] }) }
+      read(path: string): Promise<string> { return forward(this, 'read', [path], '') }
+      readBinary(path: string): Promise<ArrayBuffer> { return forward(this, 'readBinary', [path], new ArrayBuffer(0)) }
+      write(path: string, data: string, options?: unknown): Promise<void> { return forward(this, 'write', [path, data, options], undefined) }
+      writeBinary(path: string, data: ArrayBuffer, options?: unknown): Promise<void> { return forward(this, 'writeBinary', [path, data, options], undefined) }
+      append(path: string, data: string, options?: unknown): Promise<void> { return forward(this, 'append', [path, data, options], undefined) }
+      appendBinary(path: string, data: ArrayBuffer, options?: unknown): Promise<void> { return forward(this, 'appendBinary', [path, data, options], undefined) }
+      remove(path: string): Promise<void> { return forward(this, 'remove', [path], undefined) }
+      rename(path: string, newPath: string): Promise<void> { return forward(this, 'rename', [path, newPath], undefined) }
+      copy(path: string, newPath: string): Promise<void> { return forward(this, 'copy', [path, newPath], undefined) }
+      mkdir(path: string): Promise<void> { return forward(this, 'mkdir', [path], undefined) }
+      rmdir(path: string, recursive: boolean): Promise<void> { return forward(this, 'rmdir', [path, recursive], undefined) }
+      trashSystem(path: string): Promise<boolean> { return forward(this, 'trashSystem', [path], false) }
+      trashLocal(path: string): Promise<void> { return forward(this, 'trashLocal', [path], undefined) }
+      process(path: string, fn: (data: string) => string, options?: unknown): Promise<string> { return forward(this, 'process', [path, fn, options], '') }
+    }
+    const FileSystemAdapterClass = createAdapterClass()
+    // Static helpers read a path that is not inside the vault (a desktop file). A browser has no such files.
+    Object.assign(FileSystemAdapterClass, {
+      readLocalFile(path: string): Promise<ArrayBuffer> {
+        return Promise.reject(new Error(`FileSystemAdapter.readLocalFile("${path}"): a web app cannot read files outside the vault.`))
+      },
+      mkdir(path: string): Promise<void> {
+        return Promise.reject(new Error(`FileSystemAdapter.mkdir("${path}"): a web app cannot create folders outside the vault.`))
+      },
+    })
+    window.obsidian.FileSystemAdapter = FileSystemAdapterClass as unknown as Record<string, unknown>
+    // The mobile adapter of the same API (no base path or file path; plugins mostly use it for `instanceof`).
+    if (!window.obsidian.CapacitorAdapter) window.obsidian.CapacitorAdapter = createAdapterClass() as unknown as Record<string, unknown>
   }
 
   // ─── Platform detection (used by Kanban, many others) ──────────────────
@@ -2111,6 +2079,18 @@ export function installObsidianGlobals(): void {
     // active-leaf-change handler, Mind Map's activeLeafPath) — without a default
     // here, any plugin view that doesn't override it throws for unrelated plugins.
     window.obsidian.View = class View extends (ComponentClass as unknown as { new (): object }) {
+      icon = ''
+      navigation = true
+      scope: unknown = null
+      app: unknown = null
+      leaf: unknown = null
+      // Obsidian's `View` has these as (protected or overridable) defaults; ItemView and the plugin's own
+      // subclass override them. A plugin that extends `View` directly would otherwise lack them.
+      async onOpen(): Promise<void> {}
+      async onClose(): Promise<void> {}
+      getIcon(): string { return this.icon }
+      onResize(): void {}
+      onPaneMenu(_menu: unknown, _source: string): void {}
       getState(): Record<string, unknown> { return {} }
       async setState(_state: Record<string, unknown>, _result: unknown): Promise<void> {}
       getEphemeralState(): Record<string, unknown> { return {} }
@@ -3025,10 +3005,11 @@ export function installObsidianGlobals(): void {
     window.obsidian.HoverParent = {} as unknown as Record<string, unknown>
   }
   if (!window.obsidian.HoverPopover) {
-    window.obsidian.HoverPopover = class HoverPopover {
+    // Obsidian: `HoverPopover extends Component`, so a plugin's popover can register events and children.
+    window.obsidian.HoverPopover = class HoverPopover extends Component {
       hoverEl: HTMLElement = document.createElement('div')
       state: number = 0
-      constructor() {}
+      /** Hides the popover. Slatebase shows its own hover preview, so there is nothing to hide here. */
       hide(): void {}
     } as unknown as Record<string, unknown>
   }
@@ -3326,181 +3307,8 @@ export function installObsidianGlobals(): void {
   window.obsidian.livePreviewState = livePreviewState
 
   if (!(window as unknown as { __obsidianDailyNotesInterface?: unknown }).__obsidianDailyNotesInterface) {
-    /**
-     * Helper: get current daily-notes settings from the internalPlugins stub.
-     * The `folder` field is updated dynamically by PluginProvider when vault config loads.
-     */
-    const getDailyNoteSettings = (): { format: string; folder: string; template: string } => {
-      try {
-        const app = (window as unknown as { app?: { internalPlugins?: { getPluginById?: (id: string) => { instance?: { options?: { format?: string; folder?: string; template?: string } } } | undefined } } }).app
-        const plugin = app?.internalPlugins?.getPluginById?.('daily-notes')
-        const opts = plugin?.instance?.options
-        return {
-          format: opts?.format || 'YYYY-MM-DD',
-          folder: opts?.folder || '',
-          template: opts?.template || '',
-        }
-      } catch {
-        return { format: 'YYYY-MM-DD', folder: '', template: '' }
-      }
-    }
-
-    /** A minimal TFile shape, as returned by vault.getMarkdownFiles() / getAbstractFileByPath(). */
-    type DailyNotesTFile = { path: string; name: string; basename: string; extension: string; stat: { mtime: number; ctime: number; size: number }; parent: unknown }
-
-    /**
-     * Helper: get the vault shim from window.app.
-     */
-    const getVault = (): {
-      create: (path: string, content?: string) => Promise<unknown>
-      getMarkdownFiles: () => Array<DailyNotesTFile>
-      read: (file: DailyNotesTFile) => Promise<string>
-    } | null => {
-      try {
-        const app = (window as unknown as { app?: { vault?: unknown } }).app
-        return app?.vault as ReturnType<typeof getVault> ?? null
-      } catch {
-        return null
-      }
-    }
-
-    /**
-     * Helper: resolve the configured daily-note template file, if any.
-     * Mirrors dailyNoteService.ts's placeholder substitution so both note-creation
-     * paths (native UI and community plugins like Calendar) produce identical content.
-     */
-    const readDailyNoteTemplate = async (templatePath: string, date: { format: (fmt: string) => string }): Promise<string> => {
-      if (!templatePath.trim()) return ''
-      try {
-        const app = (window as unknown as { app?: { metadataCache?: { getFirstLinkpathDest: (linkpath: string, sourcePath: string) => DailyNotesTFile | null } } }).app
-        const templateFile = app?.metadataCache?.getFirstLinkpathDest?.(templatePath, '')
-        if (!templateFile) return ''
-
-        const vault = getVault()
-        if (!vault) return ''
-        const raw = await vault.read(templateFile)
-
-        const now = new Date()
-        const dateStr = date.format('YYYY-MM-DD')
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-
-        return raw
-          .replace(/\{\{date\}\}/g, dateStr)
-          .replace(/\{\{time\}\}/g, timeStr)
-          .replace(/\{\{title\}\}/g, dateStr)
-      } catch {
-        return ''
-      }
-    }
-
-    /**
-     * Helper: build a date UID string for a given moment date (day granularity).
-     * Format: "day-YYYY-MM-DD"
-     */
-    const getDateUID = (date: { format: (fmt: string) => string }, granularity?: string): string => {
-      const gran = granularity || 'day'
-      return `${gran}-${date.format('YYYY-MM-DD')}`
-    }
-
-    (window as unknown as { __obsidianDailyNotesInterface: Record<string, unknown> }).__obsidianDailyNotesInterface = {
-      getDailyNoteSettings,
-
-      /**
-       * getAllDailyNotes — scans vault for files matching the daily note pattern.
-       * Returns Record<dateUID, TFile>.
-       */
-      getAllDailyNotes: (): Record<string, unknown> => {
-        const vault = getVault()
-        if (!vault) return {}
-
-        const settings = getDailyNoteSettings()
-        const format = settings.format || 'YYYY-MM-DD'
-        const folder = settings.folder || ''
-        const m = (window as unknown as { moment: typeof moment }).moment
-
-        const result: Record<string, unknown> = {}
-        const files = vault.getMarkdownFiles()
-
-        for (const file of files) {
-          // Check if file is in the daily notes folder
-          if (folder) {
-            if (!file.path.startsWith(folder + '/')) continue
-          }
-          // If no folder configured, scan all files (any depth).
-          // This matches Obsidian's behavior where daily notes without a configured
-          // folder can exist anywhere, and Calendar shows dots for all matching files.
-
-          // Try to parse the basename as a date with the configured format
-          const date = m(file.basename, format, true)
-          if (date.isValid()) {
-            const uid = getDateUID(date, 'day')
-            result[uid] = file
-          }
-        }
-
-        return result
-      },
-
-      /**
-       * getDailyNote — finds an existing daily note for the given date.
-       * @param date - A moment instance
-       * @param allDailyNotes - Record from getAllDailyNotes()
-       */
-      getDailyNote: (date: { format: (fmt: string) => string }, allDailyNotes: Record<string, unknown>): unknown => {
-        const uid = getDateUID(date, 'day')
-        return allDailyNotes[uid] ?? null
-      },
-
-      /**
-       * createDailyNote — creates a new daily note file for the given date.
-       * @param date - A moment instance
-       * @returns The created TFile
-       */
-      createDailyNote: async (date: { format: (fmt: string) => string }): Promise<unknown> => {
-        const vault = getVault()
-        if (!vault) {
-          console.error('[obsidian-daily-notes-interface] No vault available')
-          return null
-        }
-
-        const settings = getDailyNoteSettings()
-        const format = settings.format || 'YYYY-MM-DD'
-        const folder = settings.folder || ''
-        const fileName = date.format(format) + '.md'
-        const filePath = folder ? `${folder}/${fileName}` : fileName
-        const content = await readDailyNoteTemplate(settings.template, date)
-
-        try {
-          const tFile = await vault.create(filePath, content)
-          return tFile
-        } catch (err) {
-          console.error('[obsidian-daily-notes-interface] Failed to create daily note:', err)
-          return null
-        }
-      },
-
-      /**
-       * getDateFromFile — extracts a moment date from a TFile's basename.
-       * @param file - A TFile object
-       * @param granularity - 'day' | 'week' | 'month' (default: 'day')
-       * @returns A moment instance or null
-       */
-      getDateFromFile: (file: { basename: string } | null, granularity?: string): unknown => {
-        if (!file) return null
-        const settings = getDailyNoteSettings()
-        const format = settings.format || 'YYYY-MM-DD'
-        const m = (window as unknown as { moment: typeof moment }).moment
-
-        // Only support 'day' granularity for now
-        if (granularity && granularity !== 'day') return null
-
-        const date = m(file.basename, format, true)
-        return date.isValid() ? date : null
-      },
-
-      getDateUID,
-      appHasDailyNotesPluginLoaded: () => true,
-    }
+    // What `require('obsidian-daily-notes-interface')` returns (plugin-loader.ts): all five periods, see the module.
+    ;(window as unknown as { __obsidianDailyNotesInterface: Record<string, unknown> }).__obsidianDailyNotesInterface = createDailyNotesInterface()
   }
 
   // ─── SuggestModal / FuzzySuggestModal ──────────────────────────────────────
@@ -3555,8 +3363,27 @@ export function installObsidianGlobals(): void {
       }
 
       setPlaceholder(placeholder: string): void { this.inputEl.placeholder = placeholder }
-      /** Instruction hints (e.g. "↵ to select"). Cosmetic only — not rendered. */
-      setInstructions(_instructions: Array<{ command: string; purpose: string }>): void { /* no-op */ }
+      /**
+       * Instruction hints under the result list (e.g. "↵ to select"), one `.prompt-instruction`
+       * row per entry — the markup Obsidian's own CSS (and plugin CSS) targets. Replaces earlier hints.
+       */
+      setInstructions(instructions: Array<{ command: string; purpose: string }>): void {
+        this.instructionsEl?.remove()
+        const box = document.createElement('div')
+        box.className = 'prompt-instructions'
+        for (const { command, purpose } of instructions) {
+          const row = box.appendChild(document.createElement('div'))
+          row.className = 'prompt-instruction'
+          const cmd = row.appendChild(document.createElement('span'))
+          cmd.className = 'prompt-instruction-command'
+          cmd.textContent = command
+          const text = row.appendChild(document.createElement('span'))
+          text.textContent = purpose
+        }
+        this.modalEl.insertBefore(box, this.contentEl)
+        this.instructionsEl = box
+      }
+      private instructionsEl: HTMLElement | null = null
 
       onNoSuggestion(): void {
         this.resultContainerEl.innerHTML = ''

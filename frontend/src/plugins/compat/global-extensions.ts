@@ -139,7 +139,11 @@ if (!('square' in Math)) {
 
 // ─── Object Extensions ───────────────────────────────────────────────────────
 
-if (!('isEmpty' in Object)) {
+// Checked through a loose view of `Object`: with the official `obsidian` typings in the program these two
+// are declared on `ObjectConstructor`, and `'x' in Object` would narrow it to `never`.
+const objectConstructor = Object as unknown as Record<string, unknown>
+
+if (!('isEmpty' in objectConstructor)) {
   Object.defineProperty(Object, 'isEmpty', {
     value: function (object: Record<string, unknown>): boolean {
       for (const _key in object) return false
@@ -150,7 +154,7 @@ if (!('isEmpty' in Object)) {
   })
 }
 
-if (!('each' in Object)) {
+if (!('each' in objectConstructor)) {
   Object.defineProperty(Object, 'each', {
     value: function <T>(
       object: { [key: string]: T },

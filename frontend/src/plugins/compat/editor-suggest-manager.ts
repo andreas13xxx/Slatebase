@@ -52,6 +52,8 @@ export interface EditorSuggestInstance {
   renderSuggestion(value: unknown, el: HTMLElement): void
   /** Hook called after the popover rendered the items (plugins wrap it to decorate rows). */
   showSuggestions?(items: unknown[]): void
+  /** Key hints from `EditorSuggest.setInstructions()`, shown under the suggestions. */
+  instructions?: Array<{ command: string; purpose: string }>
   selectSuggestion(value: unknown, evt: MouseEvent | KeyboardEvent): void
   close(): void
   open(): void
