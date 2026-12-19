@@ -13,6 +13,8 @@ import { EditMode } from './EditMode'
 import { getLeafEditors, subscribeLeafEditors, type LeafEditorRequest } from '../plugins/compat/leaf-editor-bridge'
 import { onRealtimeVaultChange } from '../state/realtimeVaultBridge'
 import { removeEditorState } from '../editor/state-store'
+import { resolveWikilinkTarget } from '../plugins/link-resolver'
+import { warnLog } from '../plugins/compat/log'
 import { extractErrorMessage } from '../utils/error'
 import { useTranslation } from '../i18n'
 import type { DirectoryTree, FileContent } from '../types'
@@ -144,7 +146,12 @@ function LeafEditor({ request, vaultId, apiClient, directoryTree }: LeafEditorPr
         livePreviewOptions={{
           vaultId,
           directoryTree,
-          onInternalLinkClick: (target) => request.onOpenLink(target),
+          onInternalLinkClick: (target) => {
+            // The editor reports the link text; the leaf needs the note's path.
+            const resolved = resolveWikilinkTarget(target, directoryTree, filePath)
+            if (resolved) request.onOpenLink(resolved)
+            else warnLog(`[PluginLeafEditors] The link "${target}" matches no note in the vault; nothing opened.`)
+          },
         }}
       />
     </div>
