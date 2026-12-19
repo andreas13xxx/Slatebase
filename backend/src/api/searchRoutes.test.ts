@@ -201,6 +201,31 @@ describe('Search Routes', () => {
       expect(capturedOptions!.maxResults).toBe(100)
     })
 
+    it('reads the string "false" as false, not as a non-empty string', async () => {
+      let capturedOptions: ISearchOptions | undefined
+      const searchService = createMockSearchService({
+        search: async (_vaultId, options) => {
+          capturedOptions = options
+          return { results: [], totalHits: 0, filesSearched: 0, truncated: false, skippedFiles: [], durationMs: 5 }
+        },
+      })
+      const app = createTestApp({ searchService })
+
+      const res = await app.request('/api/v1/vaults/vault-1/search?query=test&caseSensitive=false&regex=false')
+
+      expect(res.status).toBe(200)
+      expect(capturedOptions!.caseSensitive).toBe(false)
+      expect(capturedOptions!.regex).toBe(false)
+    })
+
+    it('returns 400 for a boolean parameter that is neither true nor false', async () => {
+      const app = createTestApp({ searchService: createMockSearchService() })
+
+      const res = await app.request('/api/v1/vaults/vault-1/search?query=test&caseSensitive=maybe')
+
+      expect(res.status).toBe(400)
+    })
+
     it('uses default values for optional parameters', async () => {
       let capturedOptions: ISearchOptions | undefined
       const searchService = createMockSearchService({

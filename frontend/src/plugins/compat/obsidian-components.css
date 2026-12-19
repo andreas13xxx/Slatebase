@@ -464,6 +464,12 @@ button.mod-warning:hover {
   padding-inline-end: var(--size-4-6, 24px);
 }
 
+/* The view draws its own clear button, so hide the browser's. */
+.search-input-container > input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+
 .search-input-clear-button {
   position: absolute;
   inset-inline-end: var(--size-2-2, 4px);
@@ -493,4 +499,128 @@ button.mod-warning:hover {
   content: "\00d7";
   font-size: var(--font-ui-medium);
   line-height: 1;
+}
+
+/* ─── Search view (plugin-owned split) ────────────────────────────────────
+   The `search` view of a leaf a plugin built itself (`search-view.ts`), e.g. the modal of
+   Floating Search. Obsidian's class names, so plugin CSS and themes reach it. */
+.workspace-leaf-content[data-type="search"] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* The search view has no title bar in Obsidian either. */
+.workspace-leaf-content[data-type="search"] > .view-header {
+  display: none;
+}
+
+.workspace-leaf-content[data-type="search"] > .view-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--size-4-2, 8px);
+}
+
+.search-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-4-1, 4px);
+  margin-bottom: var(--size-4-2, 8px);
+}
+
+.search-row > .search-input-container {
+  flex: 1 1 auto;
+}
+
+.search-results-container {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.search-results-info {
+  flex: 0 0 auto;
+  padding: var(--size-2-2, 4px) var(--size-4-1, 4px);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.search-results-children {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.search-results-children .tree-item-self {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2, 4px);
+  padding: var(--size-2-2, 4px) var(--size-4-1, 4px);
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  cursor: var(--cursor);
+}
+
+.search-results-children .tree-item-self:hover,
+.search-results-children .tree-item-self.is-selected,
+.search-result-file-match:hover,
+.search-result-file-match.is-selected {
+  background-color: var(--background-modifier-hover);
+}
+
+.search-results-children .tree-item-icon {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.search-results-children .tree-item-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.search-results-children .tree-item.is-collapsed .collapse-icon {
+  transform: rotate(-90deg);
+}
+
+.search-results-children .tree-item-inner {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-results-children .tree-item-flair {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.search-result-file-matches {
+  margin-inline-start: var(--size-4-4, 16px);
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.search-result-file-match {
+  padding: var(--size-2-2, 4px) var(--size-4-2, 8px);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  cursor: var(--cursor);
+}
+
+.search-result-file-match-context {
+  color: var(--text-faint);
+}
+
+.search-result-file-matched-text {
+  background-color: var(--text-highlight-bg);
+  color: var(--text-normal);
 }

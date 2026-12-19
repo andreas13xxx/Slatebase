@@ -5185,16 +5185,16 @@
 .checkbox-container.is-enabled::after { transform: translateX(16px); }
 
 /* Obsidian modal classes used by plugin-spawned modals */
+/* Obsidian only dims behind a modal; it does not blur (a blurred page behind a plugin's search modal is not what Obsidian shows). */
 .modal-bg {
   position: absolute; inset: 0; background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(2px);
 }
 .modal-container {
   position: fixed; inset: 0; z-index: 9999;
   display: flex; align-items: center; justify-content: center;
 }
 /* Plugins may replace the card's class list (Omnisearch: `omnisearch-modal prompt`, no `modal`),
-   so every non-backdrop child must sit above `.modal-bg` or it gets blurred by it. */
+   so every non-backdrop child must sit above `.modal-bg` or the backdrop covers it. */
 .modal-container > :not(.modal-bg) { position: relative; z-index: 1; }
 /* The dialog card itself — Obsidian's `.modal`; plugin CSS sizes it via `container > .modal`. */
 .modal-container > .modal {
