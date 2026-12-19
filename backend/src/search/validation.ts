@@ -3,8 +3,18 @@ import { z } from 'zod'
 // ─── Search Validation Schemas ───────────────────────────────────────────────
 
 /**
+ * A boolean query parameter: only the strings `true` and `false` (or a real boolean) are valid.
+ * `z.coerce.boolean()` is not usable here: it turns every non-empty string into `true`,
+ * so `caseSensitive=false` searched case-sensitively.
+ */
+const queryBoolean = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((value) => value === true || value === 'true')
+  .default(false)
+
+/**
  * Schema for validating single-vault search query parameters.
- * Query params come as strings from HTTP, so booleans use z.coerce.boolean()
+ * Query params come as strings from HTTP, so booleans use `queryBoolean`
  * and numbers use z.coerce.number().
  */
 export const searchQuerySchema = z.object({
@@ -16,8 +26,8 @@ export const searchQuerySchema = z.object({
       (s) => s.trim().length > 0,
       { message: 'Query must not be whitespace-only' },
     ),
-  caseSensitive: z.coerce.boolean().default(false),
-  regex: z.coerce.boolean().default(false),
+  caseSensitive: queryBoolean,
+  regex: queryBoolean,
   contextLines: z.coerce.number().int().min(0).max(10).default(2),
   maxResults: z.coerce.number().int().min(1).max(500).default(500),
 })

@@ -71,6 +71,7 @@ import type { SlashLocale } from '../../editor/slash/slash-command-i18n'
 import { registerMarkdownRendererGlobal } from './shims/markdown-renderer-shim'
 import { usePluginEventBridge } from './plugin-event-bridge'
 import { ViewRegistry } from './view-registry'
+import type { SearchVaultResponse } from './search-view'
 import { createEmbedRegistryShim } from './embed-registry'
 import type { ItemView, WorkspaceLeaf } from './view-registry'
 import type { TabState } from '../../state/tabState'
@@ -506,6 +507,8 @@ export function PluginProvider({
     // Create a fresh ViewRegistry for this vault and wire it to the WorkspaceShim
     const newViewRegistry = new ViewRegistry()
     viewRegistryRef.current = newViewRegistry
+    // The `search` view of a plugin-owned split (Floating Search's modal) reads the vault's server search.
+    newViewRegistry.setSearchProvider(async (params) => (await apiClient.searchVault(newVaultId, params)) as SearchVaultResponse)
 
     // Built-in "markdown" view type — real Obsidian's core view. Plugins switch a
     // leaf to it directly (Kanban's "Open as Markdown" menu item calls

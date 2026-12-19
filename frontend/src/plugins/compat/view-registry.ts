@@ -28,6 +28,7 @@ import { buildTFileFromPath } from './plugin-event-bridge'
 import { addRibbonIcon } from './ribbon-icon-registry'
 import { getCurrentPluginId } from './plugin-execution-context'
 import { getSidedockController, type SidedockSide } from './sidedock-bridge'
+import { createSearchView, type SearchProvider } from './search-view'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -962,6 +963,10 @@ export class WorkspaceLeaf extends WorkspaceItem {
         else warnOnce('workspace-leaf::plugin-split::no-file', '[WorkspaceLeaf] setViewState({ type: "markdown" }) without state.file in a plugin split: no note to open.')
         return
       }
+      if (viewType === 'search' && this.location === 'plugin-split') {
+        await this.openSearchHere(state.state)
+        return
+      }
       if (viewType === 'markdown') {
         // "markdown" isn't a plugin view — it's Slatebase's native editor, which
         // lives outside the ViewRegistry entirely. Plugins call this to implement
@@ -1300,6 +1305,48 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   /**
+   * Opens Obsidian's search view in this leaf itself (a leaf in a plugin's own split, such as the
+   * modal of Floating Search). A leaf in the main area or a sidebar opens Slatebase's search panel
+   * instead (`native-views.ts`). The results come from the server search the registry was given.
+   */
+  private async openSearchHere(state: Record<string, unknown> | undefined): Promise<void> {
+    const provider = this.registry?.getSearchProvider()
+    if (!provider) {
+      console.warn('[WorkspaceLeaf] Cannot open a search view in a plugin split: no vault search is connected yet.')
+      return
+    }
+    this.releaseNoteEditor()
+    if (this.view) {
+      const oldView = this.view
+      this.view = null
+      try {
+        await oldView.onClose()
+      } catch (err) {
+        console.error(`[WorkspaceLeaf] Error closing view "${oldView.getViewType()}":`, err)
+      }
+      this.runViewUnload(oldView, oldView.getViewType())
+      oldView.containerEl.remove()
+    }
+    const view = createSearchView(this, { search: provider, resolveFile: (path) => this.resolveNoteFile(path) })
+    if (!view) {
+      console.warn('[WorkspaceLeaf] Cannot open a search view in a plugin split: the plugin API is not installed.')
+      return
+    }
+    const itemView = view as unknown as ItemView
+    view.containerEl.dataset['type'] = 'search'
+    this.containerEl.appendChild(view.containerEl)
+    this.view = itemView
+    this.runViewLoad(itemView, 'search')
+    try {
+      await itemView.onOpen()
+      await (view as unknown as { setState(state: Record<string, unknown>, result: { history?: boolean }): Promise<void> }).setState(state ?? {}, { history: false })
+    } catch (err) {
+      console.error('[WorkspaceLeaf] Error in onOpen for the search view in a plugin split:', err)
+    }
+    this.workspaceEvents()?.trigger?.('layout-change')
+  }
+
+  /**
    * Open a file in this leaf (Obsidian API).
    * Plugins (e.g. Calendar) call this to open a newly created file.
    * Delegates to the workspace shim's onOpenFile callback via the app reference.
@@ -1591,6 +1638,19 @@ export class ViewRegistry {
   private onLeftSidebarViewActivated: LeftSidebarViewActivatedCallback | null = null
   /** Callback for UI updates when a left-sidebar view is deactivated */
   private onLeftSidebarViewDeactivated: LeftSidebarViewDeactivatedCallback | null = null
+
+  /** Search of the vault the plugins run in; backs the `search` view of a plugin-owned split. */
+  private searchProvider: SearchProvider | null = null
+
+  /** Connects the vault search that the `search` view of a plugin-owned split reads its results from. */
+  setSearchProvider(provider: SearchProvider | null): void {
+    this.searchProvider = provider
+  }
+
+  /** The vault search connected with `setSearchProvider()`, or `null` before the plugin system has one. */
+  getSearchProvider(): SearchProvider | null {
+    return this.searchProvider
+  }
 
   /**
    * Register a view type with its factory function.

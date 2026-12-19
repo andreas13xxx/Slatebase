@@ -495,6 +495,11 @@ Die ES5-Downlevel-Basisklassen-Kompatibilität (`_super.call(this, …)`-Aufruff
 | 99 | [Agent Client](https://github.com/rait-09/obsidian-agent-client) (`agent-client`) | 224.225 | rait-09 | Ja | Nein (Store blockiert Install-Button) | Nicht unterstützt | Aktiv | – Nur statische Analyse | Desktop-only (`manifest.json`: `isDesktopOnly: true`) — Node.js/Electron-APIs nicht im Browser verfügbar. Installation über den Plugin Store ist blockiert (kein Install-Button). |
 | 100 | [Dictionary](https://github.com/phibr0/obsidian-dictionary) (`obsidian-dictionary-plugin`) | 223.158 | phibr0 | Nein | Ja | Voll kompatibel | ⚠️ Verwaist | – Nur statische Analyse | Statische Analyse: alle erkannten API-Zugriffe vollständig emuliert. |
 
+### Suchansicht in einem Plugin-eigenen Split (Floating Search)
+
+`leaf.setViewState({ type: 'search' })` auf einem Leaf in einem Plugin-eigenen Split (Modal, Popover) öffnet eine echte `search`-Ansicht (`search-view.ts`): Suchfeld (`searchComponent.inputEl`), Ergebnisbaum (`dom.vChildren`, `focusedItem`, `changeFocusedItem()`), `getState()`/`setState()`, `onKeyEnterInFocus()`, Umschalt+Pfeil für mehr Kontext. Die Treffer kommen von der Server-Suche (`ViewRegistry.setSearchProvider()`, in `plugin-context.ts` verdrahtet). Ein Leaf im Hauptbereich oder in einer Seitenleiste öffnet weiter das Suchpanel (`native-views.ts`). Lücken: keine Live-Aktualisierung bei Vault-Änderungen, „Suchbegriffe erklären“ wird nicht gezeichnet (Warnung), ein Treffer öffnet die Notiz, springt aber nicht zur Zeile; das Plugin patcht die Seitenleisten-Suchansicht nicht (Slatebase hat keine), Floating Search läuft damit ohne die dort angehängten Zusatzeinstellungen. Der Hintergrund hinter einem Plugin-Modal wird nur abgedunkelt, nicht verwischt (wie in Obsidian).
+
+
 ---
 
 ## Wartungsstatus der Top-100-Plugins (Upstream-Pflege)
