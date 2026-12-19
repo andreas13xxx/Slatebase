@@ -3410,5 +3410,6 @@ export const en: TranslationShape = {
   },
   pluginUnsupported: {
     feature: 'The plugin "{plugin}" uses "{feature}". It does not exist in the browser, so this feature will not work.',
+    processes: 'The plugin "{plugin}" wants to start programs ("{feature}"). A browser cannot do that, so this plugin cannot work here.',
   },
 } as const

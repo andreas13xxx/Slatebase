@@ -3404,5 +3404,6 @@ export const de = {
   },
   pluginUnsupported: {
     feature: 'Das Plugin „{plugin}“ nutzt „{feature}“. Das gibt es im Browser nicht, diese Funktion geht deshalb nicht.',
+    processes: 'Das Plugin „{plugin}“ will Programme starten („{feature}“). Ein Browser darf das nicht, deshalb kann dieses Plugin hier nicht arbeiten.',
   },
 } as const
