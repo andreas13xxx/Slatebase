@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import dynamicIconImports from 'lucide-react/dynamicIconImports'
-import { getBuiltInIconIds, getCachedLucideIconNode, preloadAllBuiltInIcons, resolveLucideIconNode } from './lucide-icons'
+import { getBuiltInIconIds, getCachedLucideIconNode, getLucideIconElement, isBuiltInIconId, preloadAllBuiltInIcons, resolveLucideIconNode } from './lucide-icons'
 
 const lucideNames = new Set(Object.keys(dynamicIconImports as Record<string, unknown>))
 
@@ -52,6 +52,21 @@ describe('lucide-icons', () => {
     // Obsidian resolves `gear` to Lucide's `settings`, and plugin/theme CSS
     // targets the resolved name rather than the Obsidian alias.
     expect(icon?.lucideName).toBe('settings')
+  })
+
+  it('resolves Lucide\'s old size spelling, with and without the lucide- prefix', async () => {
+    expect((await resolveLucideIconNode('lucide-grid-2x-2'))?.lucideName).toBe('grid-2x2')
+    expect((await resolveLucideIconNode('grid-2x-2'))?.lucideName).toBe('grid-2x2')
+  })
+
+  it('getIcon answers null for a non-built-in id, so plugins can addIcon() their own', () => {
+    for (const id of ['obsidian', 'obsidian-logo', 'obsidian-new', 'definitely-not-an-icon']) {
+      expect(isBuiltInIconId(id)).toBe(false)
+      expect(getLucideIconElement(id)).toBeNull()
+    }
+    expect(getLucideIconElement('lucide-grid-2x-2')).not.toBeNull()
+    expect(getLucideIconElement('gear')).not.toBeNull()
+    expect(getLucideIconElement('github')).not.toBeNull()
   })
 
   it('falls back to the placeholder glyph for a name that is not an icon at all', async () => {
