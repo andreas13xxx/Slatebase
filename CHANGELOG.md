@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.114.0](https://github.com/andreas13xxx/Slatebase/compare/v0.113.0...v0.114.0) (2026-12-19)
+
+
+### Features
+
+* **activity:** log OwnTracks day writes in the activity timeline ([#646](https://github.com/andreas13xxx/Slatebase/issues/646)) ([007f521](https://github.com/andreas13xxx/Slatebase/commit/007f521519e26a95876a3de12b034da3f7cc6c13))
+* **compat:** file explorer sort interface for plugins ([#647](https://github.com/andreas13xxx/Slatebase/issues/647)) ([38d8ce7](https://github.com/andreas13xxx/Slatebase/commit/38d8ce7a901e4378c122b5757a1d4dc5e2e59648))
+
+
+### Bugfixes
+
+* **compat:** add app.locale, real app.setting tabs, no false electron alarm ([#662](https://github.com/andreas13xxx/Slatebase/issues/662)) ([62060a2](https://github.com/andreas13xxx/Slatebase/commit/62060a22e011846dc63a0ca826f189c07ac0ab58))
+* **compat:** add app.viewRegistry.getViewCreatorByType ([#642](https://github.com/andreas13xxx/Slatebase/issues/642)) ([aba1a42](https://github.com/andreas13xxx/Slatebase/commit/aba1a4234be2ceb6485cd4acfc6ac101d07fc69d))
+* **compat:** apply plugin :root/body custom properties globally ([#645](https://github.com/andreas13xxx/Slatebase/issues/645)) ([df95033](https://github.com/andreas13xxx/Slatebase/commit/df950338f75463f0598667ae14068574f304c52c))
+* **compat:** attach plugin CM6 extensions after the view knows itself ([#665](https://github.com/andreas13xxx/Slatebase/issues/665)) ([a7129b6](https://github.com/andreas13xxx/Slatebase/commit/a7129b626f390f2d95087474920444527170d0bf))
+* **compat:** fail adapter reads of missing files with ENOENT without a 404 ([#666](https://github.com/andreas13xxx/Slatebase/issues/666)) ([c555d76](https://github.com/andreas13xxx/Slatebase/commit/c555d76e085079da23c4b8afc45de81c32fdf265))
+* **compat:** getIcon returns null for unknown ids, resolve grid-2x-2 spelling ([#663](https://github.com/andreas13xxx/Slatebase/issues/663)) ([9b903f9](https://github.com/andreas13xxx/Slatebase/commit/9b903f9c0e2e4db3b628ba711614b4c4c7050299))
+* **compat:** give dragManager and foldManager their own prototype ([#648](https://github.com/andreas13xxx/Slatebase/issues/648)) ([f34229d](https://github.com/andreas13xxx/Slatebase/commit/f34229dadc64c574f57ac601659605560bf94d72))
+* **compat:** give every layout node an id, groups use the pane id ([#667](https://github.com/andreas13xxx/Slatebase/issues/667)) ([dbc2819](https://github.com/andreas13xxx/Slatebase/commit/dbc2819dfbd10b7dfb0ab10935daa0ba1c885f13))
+* **compat:** give leaves a parent and expose sidebar toggle buttons ([#656](https://github.com/andreas13xxx/Slatebase/issues/656)) ([d9ecd5c](https://github.com/andreas13xxx/Slatebase/commit/d9ecd5c306c28c00c19e5534b0f43e0d339c4f2f))
+* **compat:** give plugin manifests a dir and add enablePlugin/disablePlugin ([#657](https://github.com/andreas13xxx/Slatebase/issues/657)) ([c779817](https://github.com/andreas13xxx/Slatebase/commit/c779817c32cf5646c6cc5d00670e5f441d8ac8ff))
+* **compat:** honour createEl callbacks on fragments and nodes ([#664](https://github.com/andreas13xxx/Slatebase/issues/664)) ([ed2e4e4](https://github.com/andreas13xxx/Slatebase/commit/ed2e4e4cd0c02520e03b161bee45bb63b5e78471))
+* **compat:** implement app.viewRegistry register/unregister API ([#643](https://github.com/andreas13xxx/Slatebase/issues/643)) ([e4b9f41](https://github.com/andreas13xxx/Slatebase/commit/e4b9f4179731d7a1d08c12155cad6b0bdb6ab0eb))
+* **compat:** name the plugin that owns a require() stub in notices ([#668](https://github.com/andreas13xxx/Slatebase/issues/668)) ([2234514](https://github.com/andreas13xxx/Slatebase/commit/22345143b2687e5b90e38484ec61e13c2d12e880))
+* **compat:** provide window.require and toast unsupported Node features ([#654](https://github.com/andreas13xxx/Slatebase/issues/654)) ([48e7d3a](https://github.com/andreas13xxx/Slatebase/commit/48e7d3aeb81c49cf64fea8a450a633164a963375))
+* **compat:** read plugin-owned leaf fields as undefined, not as gaps ([#661](https://github.com/andreas13xxx/Slatebase/issues/661)) ([30d67d9](https://github.com/andreas13xxx/Slatebase/commit/30d67d91512e3f69b1910c66b543dab1091e5dfd))
+* **compat:** real folder stat/list and writeExclusive for vault.adapter ([#658](https://github.com/andreas13xxx/Slatebase/issues/658)) ([760e73d](https://github.com/andreas13xxx/Slatebase/commit/760e73db19b7df560df3a0a5f5bffc9cee27278c))
+* **compat:** resolve @replit/codemirror-vim for plugin require ([#655](https://github.com/andreas13xxx/Slatebase/issues/655)) ([2549590](https://github.com/andreas13xxx/Slatebase/commit/254959078d39f2c355909168162c0a6f41cc0e8f))
+* **compat:** search view for Floating Search, no backdrop blur, boolean query params ([#653](https://github.com/andreas13xxx/Slatebase/issues/653)) ([7297a57](https://github.com/andreas13xxx/Slatebase/commit/7297a57bcee6a9771b5b5011efce38e22bb96b43))
+* **compat:** set manifest.dir on the plugin's own manifest ([#660](https://github.com/andreas13xxx/Slatebase/issues/660)) ([3482a6f](https://github.com/andreas13xxx/Slatebase/commit/3482a6f0188b5a2a9ab524d9dc3d9fcc7c1ad0d7))
+* **compat:** show the plugin's own ribbon element in the toolbar ([#652](https://github.com/andreas13xxx/Slatebase/issues/652)) ([f2f818d](https://github.com/andreas13xxx/Slatebase/commit/f2f818da0a0cef0965e11fe9223e618eedad6026))
+* **compat:** vault.root and a complete file-explorer view for Flexplorer ([#659](https://github.com/andreas13xxx/Slatebase/issues/659)) ([31c95cb](https://github.com/andreas13xxx/Slatebase/commit/31c95cb0faccd7a0cbaefc05ecdeccb55ab5611b))
+* **compat:** wire Plugin methods before the plugin constructor runs ([#651](https://github.com/andreas13xxx/Slatebase/issues/651)) ([2a9db83](https://github.com/andreas13xxx/Slatebase/commit/2a9db835cb03e813f45db405c4590f0f90892cbf))
+
+
+### Sonstige Änderungen
+
+* Kanban is a built-in Obsidian Bases view since 1.14 ([#649](https://github.com/andreas13xxx/Slatebase/issues/649)) ([03d409c](https://github.com/andreas13xxx/Slatebase/commit/03d409cf0b121a8c209c3081a0288c888de44c83))
+* run coverage only after merge and on the release PR ([#650](https://github.com/andreas13xxx/Slatebase/issues/650)) ([276f676](https://github.com/andreas13xxx/Slatebase/commit/276f67607bdb33655b8332db35dde20bedb704eb))
+
 ## [0.113.0](https://github.com/andreas13xxx/Slatebase/compare/v0.112.0...v0.113.0) (2026-12-19)
 
 
