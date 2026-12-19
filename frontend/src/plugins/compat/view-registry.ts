@@ -46,6 +46,13 @@ export class ItemView {
   titleEl: HTMLElement
   /** The parent of {@link titleEl} in the header */
   titleParentEl: HTMLElement
+  /** The view header (`.view-header`), `containerEl.children[0]`. Plugins add UI via `headerEl.createDiv()`. */
+  headerEl: HTMLElement
+  /**
+   * Header icon. Deliberately NOT created here: Hover Editor patches `load()` and only
+   * builds its draggable icon when `iconEl` is unset.
+   */
+  iconEl?: HTMLElement
   /** Reference to the app instance */
   app: unknown
   /** The leaf this view is attached to */
@@ -84,6 +91,7 @@ export class ItemView {
     // obsidian-day-planner's Timeline/TimeTracker views).
     const headerEl = document.createElement('div')
     headerEl.className = 'view-header'
+    this.headerEl = headerEl
     // `titleParentEl`/`titleEl` (Obsidian 1.1+): plugins write the view title with `this.titleEl.setText(...)`.
     this.titleParentEl = document.createElement('div')
     this.titleParentEl.className = 'view-header-title-parent'
@@ -173,8 +181,7 @@ export class ItemView {
     if (!actionsEl) {
       actionsEl = document.createElement('div')
       actionsEl.className = 'view-actions'
-      const headerEl = this.containerEl.querySelector('.view-header') ?? this.containerEl
-      headerEl.appendChild(actionsEl)
+      this.headerEl.appendChild(actionsEl)
     }
 
     const button = document.createElement('button')

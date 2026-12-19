@@ -2107,6 +2107,10 @@ export function installObsidianGlobals(): void {
       contentEl: HTMLElement
       titleEl: HTMLElement
       titleParentEl: HTMLElement
+      /** `.view-header`, `containerEl.children[0]` (Hover Editor's `load()` patch calls `headerEl.createDiv()`). */
+      headerEl: HTMLElement
+      /** Not created here: Hover Editor builds its draggable icon only while `iconEl` is unset. */
+      iconEl?: HTMLElement
       app: unknown
       leaf: unknown
       constructor(leaf: unknown) {
@@ -2135,6 +2139,7 @@ export function installObsidianGlobals(): void {
         // undefined, throwing before the view could render.
         const headerEl = document.createElement('div')
         headerEl.className = 'view-header'
+        this.headerEl = headerEl
         // `titleParentEl`/`titleEl` (Obsidian 1.1+): plugins write the view title with `this.titleEl.setText(...)`.
         this.titleParentEl = document.createElement('div')
         this.titleParentEl.className = 'view-header-title-parent'
@@ -2168,8 +2173,7 @@ export function installObsidianGlobals(): void {
         if (!actionsEl) {
           actionsEl = document.createElement('div')
           actionsEl.className = 'view-actions'
-          const headerEl = this.containerEl.querySelector('.view-header') ?? this.containerEl
-          headerEl.appendChild(actionsEl)
+          this.headerEl.appendChild(actionsEl)
         }
 
         const button = document.createElement('button')
