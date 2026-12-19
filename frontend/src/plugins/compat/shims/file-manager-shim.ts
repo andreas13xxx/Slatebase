@@ -547,5 +547,8 @@ function parseFrontmatterYaml(yamlStr: string): Record<string, unknown> {
  */
 function serializeFrontmatter(frontmatter: Record<string, unknown>): string {
   if (Object.keys(frontmatter).length === 0) return '';
-  return stringifyYamlDoc(frontmatter);
+  // lineWidth 0: never fold long values. Obsidian writes them on one line, and a
+  // folded rewrite makes a plugin's own file differ from the text it wrote (TaskNotes
+  // then reports "Preserved customized mdbase support resource").
+  return stringifyYamlDoc(frontmatter, { lineWidth: 0 });
 }

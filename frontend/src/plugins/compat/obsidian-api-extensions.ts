@@ -605,7 +605,8 @@ export function parseYaml(yaml: string): unknown {
  * like Day Planner write into frontmatter for structured data.
  */
 export function stringifyYaml(obj: unknown): string {
-  return stringifyYamlDoc(obj);
+  // lineWidth 0: no folding of long values, as in Obsidian (see file-manager-shim).
+  return stringifyYamlDoc(obj, { lineWidth: 0 });
 }
 
 /**
