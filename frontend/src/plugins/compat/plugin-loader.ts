@@ -137,6 +137,26 @@ function notifyUnsupportedFeature(pluginId: string, feature: string): void {
  *
  * Tracks plugin state internally and delegates resource cleanup to the PluginSandbox.
  */
+/** Blob URL of each evaluated bundle -> plugin id, so a call stack can be traced back to its plugin. */
+const bundleOwners = new Map<string, string>();
+
+/** Remember which plugin a bundle's blob URL belongs to. */
+export function registerBundleUrl(url: string, pluginId: string): void {
+  bundleOwners.set(url, pluginId);
+}
+
+/**
+ * Plugin that called the shared `window.require`. Reads the call stack for bundle blob URLs: that
+ * stays right after an await, where the ambient context is already gone or names another plugin.
+ * The first bundle frame is `window.require` itself (installed by whichever bundle ran first), so
+ * it is skipped. Falls back to the ambient context when no bundle frame is on the stack.
+ */
+export function getCallingPluginId(): string | null {
+  const urls = (new Error().stack ?? '').match(/blob:[^\s)]+?(?=:\d+:\d+)/g) ?? [];
+  const caller = urls[1];
+  return (caller ? bundleOwners.get(caller) : undefined) ?? getCurrentPluginId();
+}
+
 export class PluginLoader implements IPluginLoader {
   private readonly plugins: Map<string, PluginRecord> = new Map();
   private readonly deps: PluginLoaderDeps;
@@ -603,7 +623,7 @@ export class PluginLoader implements IPluginLoader {
     // We wrap the bundle in a CJS-to-ESM adapter that provides require() and module.exports.
     (window as unknown as { __slatebaseScopedCmView?: unknown }).__slatebaseScopedCmView = getScopedCmView;
     (window as unknown as { __slatebaseUnsupportedNotice?: unknown }).__slatebaseUnsupportedNotice = notifyUnsupportedFeature;
-    (window as unknown as { __slatebaseCurrentPluginId?: unknown }).__slatebaseCurrentPluginId = getCurrentPluginId;
+    (window as unknown as { __slatebaseCurrentPluginId?: unknown }).__slatebaseCurrentPluginId = getCallingPluginId;
     const wrappedBundle = `
 var __slatebasePluginId = ${JSON.stringify(pluginId)};
 if (typeof process === 'undefined') {
@@ -1119,6 +1139,7 @@ export default module.exports.default || module.exports;
 `;
     const blob = new Blob([wrappedBundle], { type: 'application/javascript' });
     const url = URL.createObjectURL(blob);
+    registerBundleUrl(url, pluginId);
     try {
       const module = await import(/* @vite-ignore */ url);
       return module as Record<string, unknown>;
