@@ -347,7 +347,7 @@ describe('installObsidianGlobals', () => {
       const plugins = (window as unknown as {
         app: {
           plugins: {
-            manifests: Record<string, { version?: string }>
+            manifests: Record<string, { version?: string; dir?: string }>
             registerPlugin(id: string, instance: unknown): void
             unregisterPlugin(id: string): void
           }
@@ -359,9 +359,12 @@ describe('installObsidianGlobals', () => {
       })
 
       expect(plugins.manifests['some-plugin']?.version).toBe('2.26.4')
+      // Hot Reload reads `dir` of every manifest (Obsidian sets it).
+      expect(plugins.manifests['some-plugin']?.dir).toBe('.obsidian/plugins/some-plugin')
 
+      // The manifest of an installed plugin outlives its disabling.
       plugins.unregisterPlugin('some-plugin')
-      expect(plugins.manifests['some-plugin']).toBeUndefined()
+      expect(plugins.manifests['some-plugin']?.version).toBe('2.26.4')
     })
   })
 

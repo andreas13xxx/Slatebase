@@ -138,6 +138,8 @@ import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGra
 import { createEventSurface } from './event-system'
 import { createEmbedRegistryShim } from './embed-registry'
 import { getMetadataTypeManager } from './metadata-type-manager'
+import { getPluginFolder, withPluginDir } from './plugin-dir'
+import type { PluginManifestData } from './types'
 import { createMetadataEditorShim, type MetadataEditorHost } from './metadata-editor-shim'
 import { closingMarkType } from '../../editor/token-class-node-prop'
 // Aliased: the Plugin methods below carry the same names and would read as
@@ -1269,6 +1271,7 @@ export function installObsidianGlobals(): void {
         // `.version` is undefined (an instance carries `.manifest.version`).
         manifests: {} as Record<string, unknown>,
         enabledPlugins: new Set<string>(),
+        getPluginFolder: () => getPluginFolder(),
         getPlugin(id: string) {
           return (this as { plugins: Record<string, unknown> }).plugins[id]
         },
@@ -1277,13 +1280,14 @@ export function installObsidianGlobals(): void {
           ;(this as { enabledPlugins: Set<string> }).enabledPlugins.add(id)
           const manifest = (instance as { manifest?: unknown } | null)?.manifest
           if (manifest) {
-            (this as { manifests: Record<string, unknown> }).manifests[id] = manifest
+            (this as { manifests: Record<string, unknown> }).manifests[id] = withPluginDir(manifest as PluginManifestData)
           }
           pluginEvents.trigger('changed')
         },
         unregisterPlugin(id: string) {
           delete (this as { plugins: Record<string, unknown> }).plugins[id]
-          delete (this as { manifests: Record<string, unknown> }).manifests[id]
+          // `manifests` keeps every installed plugin (as in Obsidian), also
+          // disabled ones; Hot Reload re-enables a plugin it just disabled.
           ;(this as { enabledPlugins: Set<string> }).enabledPlugins.delete(id)
           pluginEvents.trigger('changed')
         },
