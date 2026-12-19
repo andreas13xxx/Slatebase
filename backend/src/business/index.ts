@@ -530,6 +530,20 @@ export class VaultService implements IVaultService {
     return fileContent
   }
 
+  /** True when `entryPath` fails validation only because of its git segments (not `..`, absolute or NUL). */
+  private isOnlyGitBlocked(vaultRoot: string, entryPath: string): boolean {
+    const neutral = decodeURIComponent(entryPath)
+      .split(/[\\/]/)
+      .map((segment) => (isGitMetadataPath(segment) ? 'git-dir' : segment))
+      .join('/')
+    try {
+      validateFilePath(vaultRoot, neutral)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   async getEntry(vaultId: string, entryPath: string): Promise<VaultEntry> {
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -537,7 +551,24 @@ export class VaultService implements IVaultService {
     }
     // The vault root itself is a valid folder to list; validateFilePath only accepts paths below it.
     const isRoot = entryPath === '' || entryPath === '.'
-    const resolvedPath = isRoot ? vault.info.path : validateFilePath(vault.info.path, entryPath)
+    let resolvedPath: string
+    if (isRoot) {
+      resolvedPath = vault.info.path
+    } else {
+      try {
+        resolvedPath = validateFilePath(vault.info.path, entryPath)
+      } catch (error) {
+        // The git directory is the Git-Sync working tree: its contents (config, hooks) stay unreadable and the
+        // folder listing below already leaves it out. A plugin probing it (Obsidian Git stats `.git/HEAD`) is
+        // told "absent", the same answer the listing gives, instead of a path-traversal error. Anything else
+        // wrong with the path (`..`, absolute, NUL) still fails: only a path that is valid once its git
+        // segments are neutralised gets this answer.
+        if (error instanceof PathTraversalError && isGitMetadataPath(entryPath) && this.isOnlyGitBlocked(vault.info.path, entryPath)) {
+          return { exists: false }
+        }
+        throw error
+      }
+    }
     await assertRealPathInsideVault(vault.info.path, resolvedPath, {
       vaultId,
       requestedPath: entryPath,
