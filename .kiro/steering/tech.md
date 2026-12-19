@@ -71,7 +71,7 @@ npm run test:e2e       # Playwright
 npm run lint           # ESLint
 ```
 
-CI runs `test:coverage`, not `test` — a coverage-threshold miss fails the build like a failing
+CI runs `test` on every PR and `test:coverage` on every push to `master` and on the release-please PR — a coverage-threshold miss fails the build like a failing
 test. Config: `backend/vitest.config.ts` and the `test.coverage` block in `frontend/vite.config.ts`.
 Threshold rules live in `quality.md`.
 
