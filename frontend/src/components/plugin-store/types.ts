@@ -47,6 +47,8 @@ export interface PluginStoreDisplayEntry {
   /** Release notes URL */
   /** Release notes URL */
   releaseUrl?: string
+  /** Listed among the 100 most popular plugins of the Obsidian community */
+  isPopular?: boolean
   /** Total download count of the latest release */
   downloads?: number
   /** ISO 8601 timestamp of last release publication */

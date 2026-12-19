@@ -1470,6 +1470,7 @@ export const de = {
     active: 'Aktiv',
     updateAvailable: 'Update verfügbar',
     desktopOnly: 'Nur Desktop',
+    popular: 'Beliebt: unter den 100 beliebtesten Plugins der Obsidian-Community',
     releaseNotes: 'Release Notes',
     updatesAvailable: '{count} Updates verfügbar',
     updateAll: 'Alle aktualisieren',

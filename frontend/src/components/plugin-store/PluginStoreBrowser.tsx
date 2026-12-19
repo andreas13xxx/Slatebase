@@ -15,6 +15,7 @@ import type { PluginStoreDisplayEntry, PluginStoreStatus, PluginStoreSortField, 
 import { PluginStoreSearch } from './PluginStoreSearch'
 import { PluginStoreCard } from './PluginStoreCard'
 import { UpdateBanner } from './UpdateBanner'
+import { POPULAR_PLUGIN_IDS } from './popularPlugins'
 import { PluginDetailPanel } from './PluginDetailPanel'
 import './PluginStoreBrowser.css'
 import { warnFailure } from '../../utils/reportFailure'
@@ -225,6 +226,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
         status,
         error: pluginError,
         releaseUrl: updateInfo?.releaseUrl,
+        isPopular: POPULAR_PLUGIN_IDS.has(p.id),
         downloads: stats?.downloads,
         updatedAt: stats?.updatedAt,
       }

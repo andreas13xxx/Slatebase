@@ -5,7 +5,7 @@
  * status badges, and action buttons (install/update). Handles loading
  * states and error display.
  */
-import { ExternalLink, Loader2, Check, Download, Clock } from 'lucide-react'
+import { ExternalLink, Loader2, Check, Download, Clock, Flame } from 'lucide-react'
 import { useTranslation, type TranslateFn } from '../../i18n'
 import { Button } from '../settings/ui'
 import type { PluginStoreDisplayEntry } from './types'
@@ -52,6 +52,11 @@ export function PluginStoreCard({ plugin, onInstall, onUpdate, onClick, onEnable
     <div className={cardClassName} onClick={() => onClick?.(plugin)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onClick?.(plugin) }}>
       <div className="plugin-store-card__header">
         <span className="plugin-store-card__name">{plugin.name}</span>
+        {plugin.isPopular === true && (
+          <span className="plugin-store-card__popular" role="img" aria-label={t('pluginStore.popular')} title={t('pluginStore.popular')}>
+            <Flame size={14} aria-hidden="true" />
+          </span>
+        )}
         <span className="plugin-store-card__version">{renderVersion(plugin)}</span>
       </div>
 
