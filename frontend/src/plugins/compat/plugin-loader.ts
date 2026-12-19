@@ -796,12 +796,17 @@ const __requireWarnedModules = new Set();
 const __requireStubGapsWarned = new Set();
 // The console warning alone leaves the user wondering why nothing happens, so every
 // "this will not work in a browser" stub also reports once per feature on screen.
-// window.require is one function shared by all plugins, so the stubs it creates cannot rely on
-// the id of the bundle that installed it: the plugin running right now is named when known.
-function __notifyUnsupported(feature) {
-  if (typeof window.__slatebaseUnsupportedNotice !== 'function') return;
-  var current = typeof window.__slatebaseCurrentPluginId === 'function' ? window.__slatebaseCurrentPluginId() : null;
-  window.__slatebaseUnsupportedNotice(current || __slatebasePluginId, String(feature).replace('::', '.'));
+// Each stub is created inside one plugin's require(), so it names that plugin from a closure
+// (owner). The plugin running "right now" cannot be used for this: activations overlap, and an
+// ambient context held across an await names whichever plugin started first. Only window.require
+// is one function shared by all plugins; there the ambient plugin is the best information left,
+// and null (unknown) is reported as such instead of guessing the plugin that installed it.
+var __ownIdOrNull = typeof __slatebasePluginId !== 'undefined' ? __slatebasePluginId : null;
+var __requireOwner = __ownIdOrNull;
+function __ownerLabel(owner) { return owner || 'unknown plugin'; }
+function __notifyUnsupported(feature, owner) {
+  if (typeof window.__slatebaseUnsupportedNotice !== 'function' || !owner) return;
+  window.__slatebaseUnsupportedNotice(owner, String(feature).replace('::', '.'));
 }
 // A plain {} for an unrecognized require() target is a crash trap: the first
 // method call a plugin makes on it (e.g. require('fs').readFileSync(...))
@@ -810,14 +815,15 @@ function __notifyUnsupported(feature) {
 // same way, so an unavailable module degrades like everything else instead
 // of being the one way a plugin can crash outright.
 function __unknownModuleStub(id) {
+  var owner = __requireOwner;
   return new Proxy({}, {
     get: function(target, prop) {
       if (typeof prop === 'symbol' || prop === 'then' || prop === '__esModule') return target[prop];
       var key = id + '::' + String(prop);
       if (!__requireStubGapsWarned.has(key)) {
         __requireStubGapsWarned.add(key);
-        console.warn('[PluginLoader] Plugin accessed "' + String(prop) + '" on unavailable module "' + id + '" — returning a no-op. Plugin features depending on this module will not work.');
-        __notifyUnsupported(key);
+        console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" accessed "' + String(prop) + '" on unavailable module "' + id + '" — returning a no-op. Plugin features depending on this module will not work.');
+        __notifyUnsupported(key, owner);
       }
       return function() { return undefined; };
     }
@@ -829,10 +835,11 @@ function __unknownModuleStub(id) {
 // changes are not listed here: they keep the generic stub (warning, returns undefined), so a
 // plugin that writes a cache file at startup does not start to throw.
 function __fsStub(id) {
+  var owner = __requireOwner;
   function enoent(name, args) {
     var p = args && args.length > 0 ? String(args[0]) : '';
     var key = id + '::' + name;
-    if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — browsers have no filesystem, so it reports "file not found". Plugin features depending on local files will not work.'); __notifyUnsupported(key); }
+    if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" calls "' + id + '.' + name + '" — browsers have no filesystem, so it reports "file not found". Plugin features depending on local files will not work.'); __notifyUnsupported(key, owner); }
     var err = new Error("ENOENT: no such file or directory, " + name + " '" + p + "'");
     err.code = 'ENOENT';
     err.errno = -2;
@@ -871,12 +878,13 @@ function __fsStub(id) {
   return withFallback(stub);
 }
 function __netStub(id) {
+  var owner = __requireOwner;
   function warnOnce(what) {
     var key = id + '::' + what;
     if (__requireWarnedModules.has(key)) return;
     __requireWarnedModules.add(key);
-    console.warn('[PluginLoader] A plugin uses "' + id + '.' + what + '" — browsers cannot open ports or make raw HTTP calls. This plugin feature will NOT work (local server / API stays inactive).');
-    __notifyUnsupported(id + '.' + what);
+    console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" uses "' + id + '.' + what + '" — browsers cannot open ports or make raw HTTP calls. This plugin feature will NOT work (local server / API stays inactive).');
+    __notifyUnsupported(id + '.' + what, owner);
   }
   function inertServer() {
     warnOnce('createServer');
@@ -901,15 +909,16 @@ function __netStub(id) {
   };
 }
 function __electronStub(id) {
+  var owner = __requireOwner;
   // Electron's clipboard is synchronous; navigator.clipboard is async. Writes go through
   // the async API, reads cannot be served and return an empty string (with a warning).
   function warnOnce(what, msg) {
     var key = id + '::' + what;
     if (__requireWarnedModules.has(key)) return;
     __requireWarnedModules.add(key);
-    console.warn('[PluginLoader] A plugin calls "' + id + '.' + what + '" — ' + msg);
+    console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" calls "' + id + '.' + what + '" — ' + msg);
     // Nested paths (shell.openExternal) would toast once per level: report the first level only.
-    if (what.indexOf('.') < 0 || what.indexOf('clipboard.') === 0) __notifyUnsupported(id + '.' + what);
+    if (what.indexOf('.') < 0 || what.indexOf('clipboard.') === 0) __notifyUnsupported(id + '.' + what, owner);
   }
   function write(name) {
     return function(text) {
@@ -949,10 +958,11 @@ function __electronStub(id) {
   });
 }
 function __zlibStub(id) {
+  var owner = __requireOwner;
   function unsupported(name) {
     return function() {
       var key = id + '::' + name;
-      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — compression is not available synchronously in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key); }
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" calls "' + id + '.' + name + '" — compression is not available synchronously in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key, owner); }
       throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
     };
   }
@@ -1009,12 +1019,13 @@ function __osStub() {
   };
 }
 function __cryptoStub(id) {
+  var owner = __requireOwner;
   var wc = window.crypto;
   function bytes(n) { var a = new Uint8Array(n); wc.getRandomValues(a); return window.Buffer ? window.Buffer.from(a) : a; }
   function unsupported(name) {
     return function() {
       var key = id + '::' + name;
-      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — only randomBytes, randomUUID, randomInt and getRandomValues exist in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key); }
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" calls "' + id + '.' + name + '" — only randomBytes, randomUUID, randomInt and getRandomValues exist in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key, owner); }
       throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
     };
   }
@@ -1033,7 +1044,12 @@ function __cryptoStub(id) {
     scryptSync: unsupported('scryptSync')
   };
 }
-function require(id) {
+function require(id) { return __requireFor(id, __ownIdOrNull); }
+function __requireFor(id, owner) {
+  __requireOwner = owner;
+  return __resolveRequire(id);
+}
+function __resolveRequire(id) {
   if (id === 'obsidian') {
     // The namespace is fully populated by the compat layer before any plugin
     // evaluates (see setting-tab.ts, which ends with registerFallbackShims()).
@@ -1069,21 +1085,21 @@ function require(id) {
   // Folded into @codemirror/commands during the CM6 beta; the shim re-exports
   // the real history API under the legacy module name.
   if (id === '@codemirror/history') return window.__codemirrorHistory || {};
-  if (id.startsWith('@codemirror/')) { if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Module "' + id + '" is not available — returning a safe stub. Plugin features using this module may not work.'); } return __unknownModuleStub(id); }
+  if (id.startsWith('@codemirror/')) { if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Plugin "' + __ownerLabel(__requireOwner) + '" requires module "' + id + '", which is not available — returning a safe stub. Plugin features using this module may not work.'); } return __unknownModuleStub(id); }
   if (id === '@lezer/common') return window.__lezerCommon || {};
   if (id === '@lezer/lr') return window.__lezerLr || {};
   if (id === '@lezer/highlight') return window.__lezerHighlight || {};
-  if (id.startsWith('@lezer/')) { if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Module "' + id + '" is not available — returning a safe stub.'); } return __unknownModuleStub(id); }
+  if (id.startsWith('@lezer/')) { if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Plugin "' + __ownerLabel(__requireOwner) + '" requires module "' + id + '", which is not available — returning a safe stub.'); } return __unknownModuleStub(id); }
   if (id.startsWith('./locale/')) {
     // A plugin that bundles its OWN moment copy asks for its locale file this way. The
     // locale file would have to register itself on that private copy, which cannot be
     // done from outside the bundle, so it stays English. Plugins using the shared moment
     // (require('moment') / import from 'obsidian') get every locale. Not a plugin
     // malfunction, so debug level instead of a warning.
-    if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.debug('[PluginLoader] Plugin bundles its own moment and requested "' + id + '" — dates stay English for that plugin (the shared moment has all locales).'); }
+    if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.debug('[PluginLoader] Plugin "' + __ownerLabel(__requireOwner) + '" bundles its own moment and requested "' + id + '" — dates stay English for that plugin (the shared moment has all locales).'); }
     return __unknownModuleStub(id);
   }
-  if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Unknown module "' + id + '" — returning a safe stub. Plugin features using this module will not work.'); }
+  if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Plugin "' + __ownerLabel(__requireOwner) + '" requires unknown module "' + id + '" — returning a safe stub. Plugin features using this module will not work.'); }
   return __unknownModuleStub(id);
 }
 // Obsidian runs in Electron, where window.require is the Node loader. Plugins call it directly
@@ -1093,7 +1109,7 @@ function require(id) {
 if (typeof window.require !== 'function') {
   window.require = function(id) {
     if (id === '@codemirror/view') return window.__codemirrorView || {};
-    return require(id);
+    return __requireFor(id, typeof window.__slatebaseCurrentPluginId === 'function' ? window.__slatebaseCurrentPluginId() : null);
   };
 }
 if (!window.CodeMirror) { window.CodeMirror = { defineMode: function(){}, defineMIME: function(){}, defineExtension: function(){}, defineOption: function(){}, registerHelper: function(){}, registerGlobalHelper: function(){}, modes: {}, mimeModes: {}, resolveMode: function(){return {};}, getMode: function(){return {token:function(){return null;}};}, Pass: {} }; }
