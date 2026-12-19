@@ -159,6 +159,13 @@ export function getCallingPluginId(): string | null {
 
 export class PluginLoader implements IPluginLoader {
   private readonly plugins: Map<string, PluginRecord> = new Map();
+  /**
+   * Loads and activations that are still running, per plugin. A second caller (Lazy Loader's
+   * `enablePlugin`, a double toggle, the startup load) joins the running one instead of starting its own:
+   * two instances would register everything twice and the first one would never be unloaded.
+   */
+  private readonly loading: Map<string, Promise<PluginInstance>> = new Map();
+  private readonly activating: Map<string, Promise<void>> = new Map();
   private readonly deps: PluginLoaderDeps;
 
   constructor(deps: PluginLoaderDeps) {
@@ -182,6 +189,20 @@ export class PluginLoader implements IPluginLoader {
    * @throws BundleEvaluationError if the bundle cannot be evaluated or has invalid exports
    */
   async loadPlugin(pluginId: string, bundle: string, manifest: PluginManifest): Promise<PluginInstance> {
+    const running = this.loading.get(pluginId);
+    if (running) return running;
+    const existing = this.plugins.get(pluginId);
+    if (existing && !existing.deactivating && (existing.status === 'loaded' || existing.status === 'active')) return existing.instance;
+    const started = this.loadPluginOnce(pluginId, bundle, manifest);
+    this.loading.set(pluginId, started);
+    try {
+      return await started;
+    } finally {
+      this.loading.delete(pluginId);
+    }
+  }
+
+  private async loadPluginOnce(pluginId: string, bundle: string, manifest: PluginManifest): Promise<PluginInstance> {
     let module: Record<string, unknown>;
 
     try {
@@ -279,6 +300,18 @@ export class PluginLoader implements IPluginLoader {
    * @throws LifecycleError if onload() times out or throws (after marking as error)
    */
   async activatePlugin(pluginId: string): Promise<void> {
+    const running = this.activating.get(pluginId);
+    if (running) return running;
+    const started = this.activatePluginOnce(pluginId);
+    this.activating.set(pluginId, started);
+    try {
+      await started;
+    } finally {
+      this.activating.delete(pluginId);
+    }
+  }
+
+  private async activatePluginOnce(pluginId: string): Promise<void> {
     const record = this.plugins.get(pluginId);
     if (!record) {
       throw new LifecycleError(pluginId, 'onload', 'Plugin not loaded');

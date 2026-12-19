@@ -134,6 +134,22 @@ function publishInstalledManifests(manifests: PluginManifestData[]): void {
 }
 
 /**
+ * Make `app.plugins.enabledPlugins` hold the plugins this vault enables, before they start, as
+ * Obsidian does from community-plugins.json. Ids from another vault are dropped; running plugins
+ * stay listed.
+ */
+function seedEnabledPlugins(enabledIds: string[]): void {
+  const plugins = getWindowApp()?.plugins as { enabledPlugins?: Set<string>; plugins?: Record<string, unknown> } | undefined
+  const target = plugins?.enabledPlugins
+  if (!target) return
+  const keep = new Set(enabledIds)
+  for (const id of [...target]) {
+    if (!keep.has(id) && !plugins?.plugins?.[id]) target.delete(id)
+  }
+  for (const id of enabledIds) target.add(id)
+}
+
+/**
  * Plugin IDs that cannot reinitialize within the same session after being
  * unloaded, so disabling them must be followed by a full page reload rather
  * than the normal in-session unload path.
@@ -1200,6 +1216,11 @@ export function PluginProvider({
 
       // Find active plugins and load their bundles
       const activePlugins = registry.listPlugins().filter(p => p.status === 'active')
+      // Obsidian fills `app.plugins.enabledPlugins` from community-plugins.json before any plugin
+      // starts. Plugin managers read it in their onload (Lazy Loader: "not enabled and not running"
+      // means "enable it now"); an empty set made them start a plugin the startup loop was about to
+      // load, and the plugin ran its onload() twice (Maps registered its Bases view "map" twice).
+      seedEnabledPlugins(activePlugins.map(p => p.pluginId))
       // Fill metadataCache with every note while the bundles load, so plugins
       // start with a cache that covers the vault, as in Obsidian.
       const primed = activePlugins.length > 0 ? ensureMetadataCachePrimed(targetVaultId, isCurrentContext) : null
