@@ -902,6 +902,8 @@ export const de = {
       empty: 'Keine Tags gefunden.',
       filter: 'Tags filtern …',
       sortBy: 'Sortieren nach',
+      clearFilter: 'Filter leeren',
+      toolbar: 'Sortierung und Ansicht',
       viewMode: 'Ansicht',
       noMatches: 'Keine passenden Tags.',
       sort: {
@@ -3393,5 +3395,11 @@ export const de = {
     resultSkippedDays: 'Diese Tage wurden nicht verändert:',
     resultOverviewSkipped: 'Übersicht nicht geschrieben: {reason}',
     resultSkippedDay: '{date}: {reason}',
+  },
+  pluginLeafEditor: {
+    loading: 'Notiz wird geladen …',
+    loadFailed: 'Die Notiz konnte nicht geladen werden.',
+    saveFailed: 'Die Notiz konnte nicht gespeichert werden.',
+    binary: 'Diese Datei ist keine Textnotiz und kann hier nicht bearbeitet werden.',
   },
 } as const

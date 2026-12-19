@@ -6,7 +6,7 @@ import { goToLine } from '../../../hooks/useCursorPosition';
 import { resolveWikilinkTarget } from '../../link-resolver';
 import type { DirectoryTree } from '../../../types';
 import type { EventRef, IWorkspaceShim, TFile, Side } from '../types';
-import { registerMainWindowContainer, ViewRegistry, WorkspaceLeaf, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock } from '../view-registry';
+import { registerMainWindowContainer, ViewRegistry, WorkspaceItem, WorkspaceLeaf, WorkspaceParent, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock, WorkspaceFloating } from '../view-registry';
 import { buildLayoutJson, mirrorPaneTree, paneLayoutSignature, VIEW_TAB_PREFIX } from '../pane-layout';
 import type { TabEntry } from '../../../state/tabState';
 import { EditorShim } from '../editor-shim';
@@ -1061,15 +1061,29 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
-   * @deprecated Legacy pre-refactor Obsidian API, superseded by
-   * iterateAllLeaves()/iterateRootLeaves(). Slatebase has no split tree to
-   * recurse into (flat tab system), so this is a thin wrapper that calls back
-   * for every leaf — it does not honor the original's `item` scoping
-   * parameter or its truthy-return early-exit, since neither has a meaningful
-   * equivalent here.
+   * Calls `callback` for every leaf below `item` (all leaves without one) and stops at the first
+   * truthy return, which it passes on as `true`. Obsidian swapped the parameters over time
+   * (`(callback, item)` before 0.15, `(item, callback)` since); both orders work, as Hover Editor
+   * relies on. `item` may be a plugin's own split (`createLeafInParent()`), walked by its children.
    */
-  iterateLeaves(callback: (leaf: WorkspaceLeaf) => unknown, _item?: unknown): void {
-    this.iterateAllLeaves(callback as (leaf: WorkspaceLeaf) => void);
+  iterateLeaves(a: unknown, b?: unknown): boolean {
+    const callback = (typeof a === 'function' ? a : b) as ((leaf: WorkspaceLeaf) => unknown) | undefined;
+    const item = typeof a === 'function' ? b : a;
+    if (typeof callback !== 'function') {
+      warnOnce('WorkspaceShim.iterateLeaves.noCallback', '[WorkspaceShim] iterateLeaves() called without a callback; nothing iterated.');
+      return false;
+    }
+    if (!item) {
+      for (const leaf of this.viewRegistry?.getAllLeaves() ?? []) if (callback(leaf)) return true;
+      return false;
+    }
+    const walk = (node: unknown): boolean => {
+      if (node instanceof WorkspaceLeaf) return Boolean(callback(node));
+      const children = (node as { children?: unknown }).children;
+      if (Array.isArray(children)) for (const child of children) if (walk(child)) return true;
+      return false;
+    };
+    return walk(item);
   }
 
   /**
@@ -1467,6 +1481,11 @@ export class WorkspaceShim implements IWorkspaceShim {
    * section lists, not tab groups).
    */
   readonly rootSplit = registerMainWindowContainer(new WorkspaceRoot());
+  /**
+   * Container of popout windows. Slatebase has none, so `children` stays empty; plugins read
+   * `floatingSplit.children` unguarded (@ophidian/core's `allContainers()`).
+   */
+  readonly floatingSplit = new WorkspaceFloating();
   readonly leftSplit = new WorkspaceSidedock('left');
   readonly rightSplit = new WorkspaceSidedock('right');
 
@@ -1588,13 +1607,35 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
-   * Create a leaf in a parent split at a given index. The layout tree is a
-   * read-only mirror of the pane tree, so this opens a new tab in the active
-   * pane instead.
+   * Create a leaf in a parent split at a given index.
+   *
+   * Two cases. A split of Slatebase's own layout (`rootSplit` and the sidebars, a read-only
+   * mirror of the pane tree) cannot take a leaf, so a new tab opens in the active pane instead.
+   * A split the plugin built itself and placed in its own DOM (Hover Editor's popover:
+   * `new WorkspaceSplit(app.workspace, 'vertical')`) gets a real leaf: it becomes a child of the
+   * split, its element goes into the split's element, and a note opened in it is edited right
+   * there (`leaf-editor-bridge.ts`).
    */
-  createLeafInParent(_parent: unknown, _index: number): WorkspaceLeaf {
+  createLeafInParent(parent: unknown, index: number): WorkspaceLeaf {
+    if (parent instanceof WorkspaceParent && !this.isInSlatebaseLayout(parent) && this.viewRegistry) {
+      const leaf = this.viewRegistry.createLeaf(this.app, 'plugin-split');
+      const at = Math.max(0, Math.min(Number.isInteger(index) ? index : parent.children.length, parent.children.length));
+      parent.children.splice(at, 0, leaf);
+      leaf.parent = parent;
+      const parentEl = (parent as { containerEl?: HTMLElement }).containerEl;
+      if (parentEl) parentEl.insertBefore(leaf.containerEl, parentEl.children[at] ?? null);
+      this.events.trigger('layout-change');
+      return leaf;
+    }
     debugOnce('WorkspaceShim.createLeafInParent', '[WorkspaceShim] createLeafInParent: the layout tree is read-only — created a new tab in the active pane instead.');
     return this.getLeaf(true);
+  }
+
+  /** Whether `item` hangs below `rootSplit` or a sidebar (Slatebase's layout), not a plugin's own split. */
+  private isInSlatebaseLayout(item: WorkspaceItem): boolean {
+    let node: WorkspaceItem | null = item;
+    while (node.parent) node = node.parent;
+    return node === this.rootSplit || node === this.leftSplit || node === this.rightSplit;
   }
 
   /**

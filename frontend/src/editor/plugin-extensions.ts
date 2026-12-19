@@ -137,6 +137,15 @@ export function getActiveEditorContainerEl(): HTMLElement | null {
 }
 
 /**
+ * The plugin-facing container of a mounted editor: the parent of the element marked
+ * `.markdown-source-view` (see CodeMirrorEditor). `null` when the view is not mounted that way.
+ */
+export function editorContainerElFor(view: EditorView): HTMLElement | null {
+  const area = view.dom.closest('.markdown-source-view')
+  return area instanceof HTMLElement ? area.parentElement ?? area : null
+}
+
+/**
  * Validate whether a value is a real CM6 Extension or a fake stub object.
  *
  * Real CM6 extensions are:

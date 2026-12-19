@@ -908,6 +908,8 @@ export const en: TranslationShape = {
       empty: 'No tags found.',
       filter: 'Filter tags …',
       sortBy: 'Sort by',
+      clearFilter: 'Clear filter',
+      toolbar: 'Sort and view',
       viewMode: 'View',
       noMatches: 'No matching tags.',
       sort: {
@@ -3399,5 +3401,11 @@ export const en: TranslationShape = {
     resultSkippedDays: 'These days were not changed:',
     resultOverviewSkipped: 'Overview not written: {reason}',
     resultSkippedDay: '{date}: {reason}',
+  },
+  pluginLeafEditor: {
+    loading: 'Loading note …',
+    loadFailed: 'The note could not be loaded.',
+    saveFailed: 'The note could not be saved.',
+    binary: 'This file is not a text note and cannot be edited here.',
   },
 } as const

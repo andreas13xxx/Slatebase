@@ -12,38 +12,44 @@ import { getActiveVaultShimRef } from './shims/vault-shim'
 import { entriesToItems } from '../../state/bookmarksFile'
 import { favoritesStore, onFavoritesChange, type FavoriteEntry } from '../../state/favoritesStore'
 import { createEventSurface } from './event-system'
+import { createGraphViewHandle, getGraphPluginOptions, writeGraphOptions } from './graph-engine'
+
+type CommandApp = { commands?: { executeCommandById?: (id: string) => boolean } }
+
+/** Runs a core command through the real command registry; warns when it is not registered. */
+function runCoreCommand(commandId: string): boolean {
+  const app = (window as unknown as { app?: CommandApp }).app
+  const ran = app?.commands?.executeCommandById?.(commandId) === true
+  if (!ran) warnOnce(`graph::command::${commandId}`, `[graph] Core command "${commandId}" is not registered yet; nothing opened.`)
+  return ran
+}
 
 /**
- * Engine class of Obsidian's graph view. Hover Editor patches
- * `localgraph(leaf).engine.constructor.prototype.onNodeHover` to open a popover for
- * unresolved nodes; Slatebase draws its own graph, so nothing ever calls these.
+ * `internalPlugins.plugins.graph`. `views.graph(leaf)` / `views.localgraph(leaf)` return a view
+ * whose `engine` routes the node events of Slatebase's real graph (see `graph-engine.ts`), so
+ * prototype patches such as Hover Editor's `onNodeHover` reach it. `instance.openGraphView()` /
+ * `openLocalGraph()` run the core commands.
  */
-class GraphEngineStub {
-  onNodeHover(): void {
-    warnNoOp('graph', 'engine.onNodeHover', 'Slatebase has no Obsidian graph engine; hovering does nothing.')
-  }
-
-  onNodeUnhover(): void {
-    warnNoOp('graph', 'engine.onNodeUnhover', 'Slatebase has no Obsidian graph engine.')
-  }
-}
-
-function createGraphViewStub(kind: 'graph' | 'localgraph'): Record<string, unknown> {
-  // `renderer` is optional in Obsidian's own shape (plugins use `renderer?.worker`).
-  warnNoOp(kind, 'views.' + kind + '()', 'Slatebase returns an inert view; the Obsidian graph is not available to plugins.')
-  return { engine: new GraphEngineStub() }
-}
-
-/** `internalPlugins.plugins.graph`: `views.graph(leaf)` / `views.localgraph(leaf)` return an inert view. */
 export function createGraphInternalPluginStub(): Record<string, unknown> {
+  const app = (): unknown => (window as unknown as { app?: unknown }).app
+  const options = getGraphPluginOptions()
   return {
-    enabled: false,
+    enabled: true,
     _loaded: true,
     load: () => {},
-    instance: { options: {} },
+    instance: {
+      options,
+      saveOptions: () => { void writeGraphOptions(options) },
+      openGraphView: (_newLeaf?: boolean) => { runCoreCommand('graph:open') },
+      openLocalGraph: (checking?: boolean): true | undefined => {
+        if (checking) return true
+        runCoreCommand('graph:open-local')
+        return undefined
+      },
+    },
     views: {
-      graph: (_leaf: unknown) => createGraphViewStub('graph'),
-      localgraph: (_leaf: unknown) => createGraphViewStub('localgraph'),
+      graph: (leaf: unknown) => createGraphViewHandle('graph', app(), leaf),
+      localgraph: (leaf: unknown) => createGraphViewHandle('localgraph', app(), leaf),
     },
   }
 }

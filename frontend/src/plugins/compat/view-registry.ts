@@ -14,6 +14,7 @@ import { renderLucideIconInto } from './lucide-icons'
 import { setMarkdownOverride, clearMarkdownOverride } from './file-view-registry'
 import { Scope } from './obsidian-api-extensions'
 import { Events } from './events'
+import { Component } from './component'
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import { EventSystem } from './event-system'
 import { openNativeView } from './native-views'
@@ -21,6 +22,9 @@ import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom
 import type { EventRef } from './types'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from './api-gap-registry'
 import { debugOnce, warnOnce } from './log'
+import { EditorShim } from './editor-shim'
+import { mountLeafEditor, unmountLeafEditor } from './leaf-editor-bridge'
+import { buildTFileFromPath } from './plugin-event-bridge'
 import { addRibbonIcon } from './ribbon-icon-registry'
 import { getCurrentPluginId } from './plugin-execution-context'
 import { getSidedockController, type SidedockSide } from './sidedock-bridge'
@@ -195,8 +199,12 @@ export class ItemView {
   }
 }
 
-/** Location of a WorkspaceLeaf within the Slatebase UI */
-export type LeafLocation = 'main' | 'right-sidebar' | 'left-sidebar'
+/**
+ * Location of a WorkspaceLeaf within the Slatebase UI. `plugin-split`: a leaf in a split the
+ * plugin built and placed in its own DOM (`workspace.createLeafInParent()`), e.g. a Hover
+ * Editor popover. It is no main-area leaf, so `getLeaf(false)` never reuses it.
+ */
+export type LeafLocation = 'main' | 'right-sidebar' | 'left-sidebar' | 'plugin-split'
 
 // ─── TextFileView ────────────────────────────────────────────────────────────
 
@@ -467,6 +475,32 @@ export class TextFileView extends ItemView {
 export class WorkspaceItem extends Events {
   /** The enclosing split or tab group; `null` at the root of an area. */
   parent: WorkspaceParent | null = null
+  /**
+   * Lifecycle owner of what plugins attach to this item (Obsidian: unloaded with the item).
+   * Plugins call `item.component.addChild(...)`; @ophidian/core (Hover Editor) does it on
+   * `container.component` for its per-window components.
+   */
+  readonly component = new Component()
+  /** Last size set through `setDimension()` (Obsidian: flex-grow share in its split), `null` = auto. */
+  dimension: number | null = null
+
+  /** Legacy name of `parent` (Obsidian < 1.6.6); plugins such as Hover Editor still use it. */
+  get parentSplit(): WorkspaceParent | null { return this.parent }
+  set parentSplit(parent: WorkspaceParent | null) { this.parent = parent }
+
+  /** Sets the enclosing parent, as Obsidian's `setParent()` does. */
+  setParent(parent: WorkspaceParent): void {
+    this.parent = parent
+  }
+
+  /**
+   * Records the item's size share. Slatebase's pane sizes belong to its own pane tree, so the
+   * value is kept for plugins that read it back but does not resize anything on screen.
+   */
+  setDimension(dimension: number | null): void {
+    if (dimension !== null) debugOnce('workspace-item::setDimension', '[WorkspaceItem] setDimension() is recorded but does not resize panes; Slatebase sizes its panes itself.')
+    this.dimension = dimension
+  }
 
   /** Walks up to the root of this item's area (`rootSplit`, `leftSplit`, `rightSplit`). */
   getRoot(): WorkspaceItem {
@@ -529,11 +563,33 @@ export class WorkspaceParent extends WorkspaceItem {
 export class WorkspaceSplit extends WorkspaceParent {
   readonly type: string = 'split'
   direction: 'vertical' | 'horizontal' = 'vertical'
+  /** The split's element (Obsidian: `.workspace-split`). Plugins insert it into their own DOM. */
+  readonly containerEl: HTMLElement = document.createElement('div')
+
+  /**
+   * Obsidian's constructor takes `(workspace, direction)`; Hover Editor builds its popover's
+   * root split as `new WorkspaceSplit(app.workspace, 'vertical')`. Both are optional here
+   * because Slatebase's own mirror classes construct splits without them.
+   */
+  constructor(_workspace?: unknown, direction?: 'vertical' | 'horizontal') {
+    super()
+    this.containerEl.className = 'workspace-split'
+    this.setDirection(direction ?? 'vertical')
+  }
+
+  /** Sets the divider direction and the matching `mod-vertical`/`mod-horizontal` class. */
+  setDirection(direction: 'vertical' | 'horizontal'): void {
+    this.direction = direction
+    this.containerEl.classList.toggle('mod-vertical', direction === 'vertical')
+    this.containerEl.classList.toggle('mod-horizontal', direction === 'horizontal')
+  }
 }
 
 /** A tab group — one Slatebase pane. `children` are its leaves. */
 export class WorkspaceTabs extends WorkspaceParent {
   readonly type: string = 'tabs'
+  /** The tab group's element (Obsidian: `.workspace-tabs`). */
+  readonly containerEl: HTMLElement = Object.assign(document.createElement('div'), { className: 'workspace-tabs' })
   /** Index of the active tab within `children`. */
   currentTab = 0
 }
@@ -542,6 +598,11 @@ export class WorkspaceTabs extends WorkspaceParent {
 export class WorkspaceContainer extends WorkspaceSplit {
   get win(): Window { return window }
   get doc(): Document { return document }
+
+  /** Focuses the container's window (Obsidian: brings a popout window to front). */
+  focus(): void {
+    this.win.focus()
+  }
 }
 
 /** The main editing area's root split (`workspace.rootSplit`). */
@@ -621,10 +682,12 @@ export class WorkspaceMobileDrawer extends WorkspaceParent {
 }
 
 /**
- * Floating (popout) layout group. Slatebase has no popout windows, so no
- * instance is ever created; the class exists for `instanceof` and `extends`.
+ * Floating (popout) layout group. Slatebase has no popout windows: its one
+ * instance, `workspace.floatingSplit`, always has no children.
  */
-export class WorkspaceFloating extends WorkspaceParent {}
+export class WorkspaceFloating extends WorkspaceParent {
+  readonly type: string = 'floating'
+}
 
 /**
  * A popout window root. Slatebase has no popout windows, so no instance is
@@ -886,6 +949,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
     }
     const creator = this.registry.getViewCreator(viewType)
     if (!creator) {
+      if (viewType === 'markdown' && this.location === 'plugin-split') {
+        const filePath = typeof state.state?.file === 'string' ? state.state.file : null
+        if (filePath) await this.openNoteHere(filePath)
+        else warnOnce('workspace-leaf::plugin-split::no-file', '[WorkspaceLeaf] setViewState({ type: "markdown" }) without state.file in a plugin split: no note to open.')
+        return
+      }
       if (viewType === 'markdown') {
         // "markdown" isn't a plugin view — it's Slatebase's native editor, which
         // lives outside the ViewRegistry entirely. Plugins call this to implement
@@ -932,6 +1001,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
     // Close existing view if any (Req 2.6: onClose before DOM removal before new view)
     // Capture reference before async call to prevent race condition if onClose nullifies this.view
+    this.releaseNoteEditor()
     if (this.view) {
       const oldView = this.view
       this.view = null
@@ -1056,8 +1126,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   /** Get the current view type */
-  getViewState(): { type: string } {
-    return { type: this.view?.getViewType() ?? '' }
+  getViewState(): { type: string; state?: Record<string, unknown> } {
+    const type = this.view?.getViewType() ?? ''
+    if (this.location !== 'plugin-split') return { type }
+    // Obsidian's shape `{ type, state: view.getState() }`; plugins reopen a leaf's note from it.
+    const state = (this.view as unknown as { getState?: () => Record<string, unknown> } | null)?.getState?.() ?? {}
+    return { type, state }
   }
 
   /**
@@ -1097,6 +1171,9 @@ export class WorkspaceLeaf extends WorkspaceItem {
     if (this.location === 'left-sidebar') {
       return workspace?.leftSplit ?? this
     }
+    // A leaf in a plugin's own split belongs to whatever that split reports as its root
+    // (Hover Editor makes its popover split answer `workspace.rootSplit`).
+    if (this.location === 'plugin-split') return super.getRoot()
     return workspace?.rootSplit ?? this
   }
 
@@ -1120,6 +1197,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
   /** Detach the leaf (close view) */
   async detach(): Promise<void> {
+    this.releaseNoteEditor()
     if (this.view) {
       const view = this.view
       this.view = null
@@ -1135,6 +1213,83 @@ export class WorkspaceLeaf extends WorkspaceItem {
     }
     // A detached leaf (`new WorkspaceLeaf(app)`) was never registered.
     this.registry?.removeLeaf(this)
+    if (this.location === 'plugin-split') {
+      // Leave the plugin's split (Obsidian does the same), so the plugin sees the leaf gone.
+      const siblings = this.parent?.children
+      const i = siblings ? siblings.findIndex((child) => child === this || (child instanceof WorkspaceLeaf && child.id === this.id)) : -1
+      if (siblings && i >= 0) siblings.splice(i, 1)
+      this.parent = null
+      this.containerEl.remove()
+      this.workspaceEvents()?.trigger?.('layout-change')
+    }
+  }
+
+  private workspaceEvents(): { trigger?: (name: string, ...args: unknown[]) => void } | null {
+    return (this.app as { workspace?: { trigger?: (name: string, ...args: unknown[]) => void } } | null)?.workspace ?? null
+  }
+
+  /** The vault's `TFile` for `filePath`; a file object built from the path while the vault has none yet. */
+  private resolveNoteFile(filePath: string): unknown {
+    const vault = (this.app as { vault?: { getAbstractFileByPath?: (path: string) => unknown } } | null)?.vault
+    return vault?.getAbstractFileByPath?.(filePath) ?? buildTFileFromPath(filePath)
+  }
+
+  /** Editor view of the note open in this leaf (plugin split only). */
+  private noteEditorView: import('@codemirror/view').EditorView | null = null
+
+  /** Stops drawing the note editor into this leaf. */
+  private releaseNoteEditor(): void {
+    if (this.location !== 'plugin-split') return
+    unmountLeafEditor(this.id)
+    this.noteEditorView = null
+  }
+
+  /**
+   * Opens a note in this leaf itself (a leaf in a plugin's own split): a `MarkdownView` whose
+   * `contentEl` gets Slatebase's editor (`leaf-editor-bridge.ts`), whose `editor` is that editor,
+   * and whose `file` is the note. Links clicked in it open in the same leaf.
+   */
+  private async openNoteHere(filePath: string): Promise<void> {
+    const MarkdownViewClass = (window as unknown as { obsidian?: { MarkdownView?: new (leaf: unknown) => ItemView } }).obsidian?.MarkdownView
+    if (!MarkdownViewClass) {
+      console.warn(`[WorkspaceLeaf] Cannot open "${filePath}" in a plugin split: the plugin API is not installed.`)
+      return
+    }
+    this.releaseNoteEditor()
+    if (this.view) {
+      const oldView = this.view
+      this.view = null
+      try {
+        await oldView.onClose()
+      } catch (err) {
+        console.error(`[WorkspaceLeaf] Error closing view "${oldView.getViewType()}":`, err)
+      }
+      this.runViewUnload(oldView, oldView.getViewType())
+      oldView.containerEl.remove()
+    }
+    const view = new MarkdownViewClass(this)
+    const viewAny = view as unknown as Record<string, unknown>
+    viewAny.file = this.resolveNoteFile(filePath)
+    const editor = EditorShim.create(null, () => this.noteEditorView)
+    Object.defineProperty(view, 'editor', { get: () => editor, configurable: true })
+    view.containerEl.dataset.type = 'markdown'
+    this.containerEl.appendChild(view.containerEl)
+    this.view = view
+    this.runViewLoad(view, 'markdown')
+    try {
+      await view.onOpen()
+    } catch (err) {
+      console.error('[WorkspaceLeaf] Error in onOpen for a note in a plugin split:', err)
+    }
+    mountLeafEditor({
+      leafId: this.id,
+      el: view.contentEl,
+      filePath,
+      onViewChange: (editorView) => { this.noteEditorView = editorView },
+      onOpenLink: (target) => { void this.openNoteHere(target) },
+    })
+    this.workspaceEvents()?.trigger?.('file-open', viewAny.file)
+    this.workspaceEvents()?.trigger?.('layout-change')
   }
 
   /**
@@ -1142,8 +1297,15 @@ export class WorkspaceLeaf extends WorkspaceItem {
    * Plugins (e.g. Calendar) call this to open a newly created file.
    * Delegates to the workspace shim's onOpenFile callback via the app reference.
    */
-  async openFile(file: { path: string }): Promise<void> {
+  async openFile(file: { path: string }, _openState?: unknown): Promise<void> {
     if (!file?.path) return
+    if (this.location === 'plugin-split') {
+      if (file.path.toLowerCase().endsWith('.md')) {
+        await this.openNoteHere(file.path)
+        return
+      }
+      warnOnce(`workspace-leaf::plugin-split::non-note::${file.path.split('.').pop() ?? ''}`, `[WorkspaceLeaf] "${file.path}" is not a note; a plugin split can only edit notes, so it opens as a tab instead.`)
+    }
     try {
       const workspace = (this.app as { workspace?: { openFileDirectly?: (filePath: string) => void; trigger?: (event: string, ...args: unknown[]) => void } })?.workspace
       // Use the direct file-open method if available (bypasses wikilink resolution)
@@ -1179,6 +1341,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
       'parent',
       'group',
       'getContainer',
+      'parentSplit',
+      'component',
+      'dimension',
+      'setParent',
+      'setDimension',
       'on',
       'off',
       'offref',

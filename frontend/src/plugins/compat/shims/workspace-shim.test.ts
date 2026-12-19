@@ -143,6 +143,25 @@ describe('WorkspaceShim', () => {
   });
 
   describe('rootSplit / leftSplit / rightSplit', () => {
+    it('containers own a lifecycle component and floatingSplit lists no popout windows', () => {
+      // @ophidian/core (Hover Editor) calls container.component.addChild() and reads floatingSplit.children unguarded
+      const child = { load: vi.fn(), unload: vi.fn() } as never;
+      expect(() => workspace.rootSplit.component.addChild(child)).not.toThrow();
+      expect(workspace.floatingSplit.children).toEqual([]);
+    });
+
+    it('layout items carry the Obsidian members plugins use (parentSplit, setDimension, split constructor)', () => {
+      const split = new WorkspaceSplit({}, 'horizontal');
+      expect(split.direction).toBe('horizontal');
+      expect(split.containerEl.classList.contains('mod-horizontal')).toBe(true);
+      const tabs = new WorkspaceTabs();
+      tabs.setParent(split);
+      expect(tabs.parentSplit).toBe(split);
+      expect(tabs.containerEl.className).toBe('workspace-tabs');
+      tabs.setDimension(null);
+      expect(tabs.dimension).toBeNull();
+    });
+
     it('is a real instance of WorkspaceSplit, not a plain object literal', () => {
       expect(workspace.rootSplit).toBeInstanceOf(WorkspaceSplit);
       expect(workspace.leftSplit).toBeInstanceOf(WorkspaceSplit);
@@ -321,8 +340,8 @@ describe('WorkspaceShim', () => {
     });
   });
 
-  describe('iterateLeaves() — legacy alias for iterateAllLeaves()', () => {
-    it('invokes the callback for every leaf, ignoring the item parameter', async () => {
+  describe('iterateLeaves()', () => {
+    it('without an item, invokes the callback for every leaf', async () => {
       const registry = new ViewRegistry();
       registry.registerView('test-view', (leaf) => new ItemView(leaf), 'test-plugin');
       workspace.setViewRegistry(registry, {});
@@ -332,9 +351,46 @@ describe('WorkspaceShim', () => {
       await leaf2.setViewState({ type: 'test-view' });
 
       const seen: WorkspaceLeaf[] = [];
-      workspace.iterateLeaves((leaf) => seen.push(leaf), undefined);
+      workspace.iterateLeaves((leaf: WorkspaceLeaf) => { seen.push(leaf) }, undefined);
 
       expect(seen).toEqual(expect.arrayContaining([leaf1, leaf2]));
+    });
+
+    it('walks only the given item, takes both parameter orders and stops at a truthy return', () => {
+      workspace.setViewRegistry(new ViewRegistry(), {});
+      const split = new WorkspaceSplit({}, 'vertical');
+      const a = workspace.createLeafInParent(split, 0);
+      const b = workspace.createLeafInParent(split, 1);
+      const seen: WorkspaceLeaf[] = [];
+      expect(workspace.iterateLeaves(split, (leaf: WorkspaceLeaf) => { seen.push(leaf) })).toBe(false);
+      expect(seen.map((l) => l.id)).toEqual([a.id, b.id]);
+      const first: WorkspaceLeaf[] = [];
+      expect(workspace.iterateLeaves((leaf: WorkspaceLeaf) => { first.push(leaf); return true }, split)).toBe(true);
+      expect(first).toHaveLength(1);
+    });
+  });
+
+  describe('createLeafInParent() on a plugin-owned split', () => {
+    it('puts a real leaf into the split and its element into the split element; detach takes it out', async () => {
+      workspace.setViewRegistry(new ViewRegistry(), {});
+      const layoutChange = vi.fn();
+      workspace.on('layout-change', layoutChange);
+      const split = new WorkspaceSplit({}, 'vertical');
+      const leaf = workspace.createLeafInParent(split, 0);
+      expect(split.children).toEqual([leaf]);
+      expect(leaf.parent).toBe(split);
+      expect(leaf.parentSplit).toBe(split);
+      expect(split.containerEl.contains(leaf.containerEl)).toBe(true);
+      expect(layoutChange).toHaveBeenCalled();
+      await leaf.detach();
+      expect(split.children).toEqual([]);
+      expect(split.containerEl.contains(leaf.containerEl)).toBe(false);
+    });
+
+    it('a split of Slatebase\'s own layout still opens a tab instead', () => {
+      workspace.setViewRegistry(new ViewRegistry(), {});
+      const leaf = workspace.createLeafInParent(workspace.rootSplit, 0);
+      expect(workspace.rootSplit.children).not.toContain(leaf);
     });
   });
 

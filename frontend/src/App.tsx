@@ -1,3 +1,4 @@
+import { PluginLeafEditors } from './components/PluginLeafEditors'
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, lazy, Suspense } from 'react'
 import { AppProvider, useAppContext, loadVaults, importFile, importFolder, exportVault, reloadVaultTree } from './state'
 import { ApiClient } from './api'
@@ -1746,6 +1747,7 @@ function AppContent() {
         {isEnabled('voice-transcription') && (
           <DictationIndicator vaultId={state.selectedVaultId} apiClient={apiClient} />
         )}
+        <PluginLeafEditors vaultId={state.selectedVaultId} apiClient={apiClient} directoryTree={state.directoryTree} />
       </main>
     </div>
     </PluginProvider>
