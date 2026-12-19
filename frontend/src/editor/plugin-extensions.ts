@@ -401,35 +401,58 @@ export function removePluginExtensions(pluginId: string): void {
 }
 
 /**
+ * The valid, wrapped extensions a plugin's compartment should hold right now
+ * (empty when the plugin has none, or only invalid ones).
+ */
+function effectiveWrappedExtensions(entry: PluginCompartmentEntry): Extension {
+  const validExtensions = buildEffectiveExtensions(entry).filter(ext => isValidCM6Extension(ext))
+  if (validExtensions.length === 0) return []
+  return wrapExtensionSafe(entry.pluginId, validExtensions)
+}
+
+/**
  * Get all currently active plugin extensions (flattened).
  * Returns array of `compartment.of(extension)` for all registered plugins.
- * Used by CodeMirrorEditor when building initial extensions array.
  *
- * Skips plugins whose extensions are empty or invalid to prevent editor crashes.
+ * Always includes every plugin's compartment in the EditorState, even if
+ * currently empty: if it were skipped, later reconfigure() dispatches would
+ * not work. Plugins like Dataview register an empty array first and fill it
+ * later via workspace.updateOptions(). Plugins whose extensions are empty or
+ * invalid get an empty compartment, which prevents editor crashes.
  */
 export function getActivePluginExtensions(): Extension[] {
-  const extensions: Extension[] = []
-  for (const entry of pluginCompartments.values()) {
-    // Build effective list including mutable refs
-    const effective = buildEffectiveExtensions(entry)
+  return [...pluginCompartments.values()].map(entry => entry.compartment.of(effectiveWrappedExtensions(entry)))
+}
 
-    // Always include the compartment in the EditorState — even if currently empty.
-    // This is critical: if we skip it, later reconfigure() dispatches won't work
-    // because the compartment was never part of the state. Plugins like Dataview
-    // register an empty array first and fill it later via workspace.updateOptions().
-    if (effective.length === 0) {
-      extensions.push(entry.compartment.of([]))
-      continue
-    }
-    // Filter out any invalid extensions from the accumulated list
-    const validExtensions = effective.filter(ext => isValidCM6Extension(ext))
-    if (validExtensions.length === 0) {
-      extensions.push(entry.compartment.of([]))
-      continue
-    }
-    extensions.push(entry.compartment.of(wrapExtensionSafe(entry.pluginId, validExtensions)))
+/**
+ * Like {@link getActivePluginExtensions}, but every compartment starts empty.
+ *
+ * A ViewPlugin constructor runs inside `new EditorView(...)`, before the editor
+ * can receive the Obsidian state fields (`editorEditorField`, `editorInfoField`)
+ * that name the view. Plugins read those in their constructors
+ * (`state.field(editorEditorField).defaultCharacterWidth`), so the real
+ * extensions are applied afterwards with {@link attachPluginExtensions}.
+ */
+export function getEmptyPluginExtensionSlots(): Extension[] {
+  return [...pluginCompartments.values()].map(entry => entry.compartment.of([]))
+}
+
+/**
+ * Fill the compartments created by {@link getEmptyPluginExtensionSlots}.
+ * Call once the view exists and its Obsidian state fields are populated, so that
+ * plugin ViewPlugins are constructed with a complete editor context, as in Obsidian.
+ */
+export function attachPluginExtensions(view: EditorView): void {
+  const effects = [...pluginCompartments.values()]
+    .map(entry => ({ entry, extensions: effectiveWrappedExtensions(entry) }))
+    .filter(({ extensions }) => !Array.isArray(extensions) || extensions.length > 0)
+    .map(({ entry, extensions }) => entry.compartment.reconfigure(extensions))
+  if (effects.length === 0) return
+  try {
+    view.dispatch({ effects })
+  } catch (err) {
+    console.error('[PluginExtensionManager] Failed to attach plugin extensions to a new editor:', err)
   }
-  return extensions
 }
 
 /**

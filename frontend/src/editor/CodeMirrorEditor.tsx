@@ -41,7 +41,7 @@ import { applyFormatting as applyFormattingAction } from './formatting'
 import { inlineTitleExtension, type InlineTitleOptions } from './inline-title'
 import { createLivePreviewCompartmentExtension, createLivePreviewField, createLivePreviewClickHandler, createLinkContextMenuHandler, createLinkHoverPreviewHandler, type LivePreviewOptions } from './live-preview'
 import { warnOnce } from '../plugins/compat/log'
-import { setActiveEditorView, clearActiveEditorView, setActiveEditorContainerEl, getActiveEditorContainerEl, getActiveEditorView, editorContainerElFor, getActivePluginExtensions, getActivePluginCompletions } from './plugin-extensions'
+import { setActiveEditorView, clearActiveEditorView, setActiveEditorContainerEl, getActiveEditorContainerEl, getActiveEditorView, editorContainerElFor, getEmptyPluginExtensionSlots, attachPluginExtensions, getActivePluginCompletions } from './plugin-extensions'
 import { editorInfoField, editorEditorField, editorLivePreviewField, livePreviewStateTracker } from './editor-state-fields'
 import { setEditorInfo, setEditorEditor, setEditorLivePreview, type EditorFileInfo } from './editor-state-fields'
 import { EditorShim } from '../plugins/compat/editor-shim'
@@ -504,8 +504,10 @@ export function CodeMirrorEditor({
         buildLivePreviewOptionsWithMenu(),
         effectiveLivePreview
       ),
-      // Plugin-provided CM6 extensions (each in its own Compartment)
-      ...getActivePluginExtensions(),
+      // Plugin-provided CM6 extensions (each in its own Compartment). The slots start
+      // empty and are filled by attachPluginExtensions() once the view knows itself
+      // (editorEditorField), because plugin ViewPlugin constructors read it.
+      ...getEmptyPluginExtensionSlots(),
       // Core key bindings (Enter, Backspace, Tab, undo/redo shortcuts, etc.).
       // Placed after plugin extensions so a plugin's own keymap gets first
       // chance to handle a key and can fall through to these defaults.
@@ -695,6 +697,7 @@ export function CodeMirrorEditor({
         setEditorLivePreview.of(livePreview),
       ],
     })
+    attachPluginExtensions(view)
 
     // Restore scroll position if available
     if (stored) {
