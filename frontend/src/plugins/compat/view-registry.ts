@@ -709,6 +709,19 @@ export class WorkspaceFloating extends WorkspaceParent {
 export class WorkspaceWindow extends WorkspaceContainer {}
 
 /**
+ * Fields community plugins attach to leaves themselves; they are not Obsidian API.
+ * Real Obsidian leaves are plain objects, so an unset one reads `undefined` and
+ * plugins rely on that (`leaf.guessedCreationTime || (leaf.guessedCreationTime = now)`,
+ * `{ ...leaf.openTabSettings }`). The gap proxy's truthy no-op would send them down the
+ * wrong branch and log a false gap. A plugin's own assignment is stored on the leaf
+ * and read back normally.
+ * - `isFlowBlock`: make-md flag on the leaves it creates.
+ * - `guessedCreationTime`: Vertical Tabs creation timestamp, set in its `setParent` patch.
+ * - `openTabSettings`: Open Tab Settings per-leaf state (`isPreview`, `openedTime`, `openInfo`).
+ */
+const PLUGIN_OWNED_LEAF_FIELDS: readonly string[] = ['isFlowBlock', 'guessedCreationTime', 'openTabSettings']
+
+/**
  * WorkspaceLeaf — Stub for Obsidian's WorkspaceLeaf.
  *
  * In Obsidian, a leaf is a slot in the workspace that holds a view.
@@ -1432,9 +1445,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       'activeTime',
       'pinned',
       'isVisible',
-      // Not Obsidian API: a flag make-md sets on the leaves it creates and reads on every
-      // leaf. Unset it must read `undefined`; a truthy no-op sends make-md down the flow-block path.
-      'isFlowBlock',
+      ...PLUGIN_OWNED_LEAF_FIELDS,
     ]);
 
     return new Proxy(instance, {
