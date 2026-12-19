@@ -3408,4 +3408,7 @@ export const en: TranslationShape = {
     saveFailed: 'The note could not be saved.',
     binary: 'This file is not a text note and cannot be edited here.',
   },
+  pluginUnsupported: {
+    feature: 'The plugin "{plugin}" uses "{feature}". It does not exist in the browser, so this feature will not work.',
+  },
 } as const
