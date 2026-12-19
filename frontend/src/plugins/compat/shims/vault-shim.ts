@@ -774,6 +774,14 @@ export class VaultShim implements IVaultShim {
   }
 
   /**
+   * The vault's root folder as a property. Not in `obsidian.d.ts`, but real Obsidian's Vault has it
+   * and plugins that walk the whole tree read it (Flexplorer: `vault.root.children`).
+   */
+  get root(): TFolder {
+    return this.getRoot();
+  }
+
+  /**
    * Get the vault name, as Obsidian does: the plain display name. Plugins show it
    * (Notebook Navigator's root folder), so it must not carry the vault id.
    */
@@ -1239,6 +1247,7 @@ export class VaultShim implements IVaultShim {
       'getAllLoadedFiles',
       'getAllFolders',
       'getRoot',
+      'root',
       'getName',
       'getUniqueName',
       'getConfig',
