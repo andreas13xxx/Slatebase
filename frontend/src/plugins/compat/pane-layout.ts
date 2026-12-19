@@ -69,6 +69,7 @@ export function mirrorPaneTree(
 
   const buildTabs = (node: Extract<PaneTreeNode, { kind: 'pane' }>, parent: WorkspaceParent): WorkspaceTabs => {
     const group = new WorkspaceTabs()
+    group.id = node.id
     group.parent = parent
     group.isStacked = node.stacked === true
     const isActivePane = node.id === tree.activePaneId
@@ -87,6 +88,7 @@ export function mirrorPaneTree(
   const build = (node: PaneTreeNode, parent: WorkspaceParent): WorkspaceItem => {
     if (node.kind === 'pane') return buildTabs(node, parent)
     const split = new WorkspaceSplit()
+    split.id = node.id
     split.parent = parent
     split.direction = paneToObsidianDirection(node.direction)
     split.children = node.children.map((child) => build(child, split))

@@ -481,6 +481,11 @@ export class TextFileView extends ItemView {
 
 /** Base of every layout node. */
 export class WorkspaceItem extends Events {
+  /**
+   * Stable id of the item (undocumented `id` on every Obsidian layout node, leaves included;
+   * plugins use it as a map key, Vertical Tabs keys its groups by `leaf.parent.id`).
+   */
+  id: string = Math.random().toString(16).slice(2, 18).padEnd(16, '0')
   /** The enclosing split or tab group; `null` at the root of an area. */
   parent: WorkspaceParent | null = null
   /**
@@ -787,8 +792,6 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return el.isConnected && el.getClientRects().length > 0
   }
 
-  /** Stable leaf id (undocumented `leaf.id` in Obsidian; plugins use it as a map key). */
-  readonly id: string = Math.random().toString(16).slice(2, 18).padEnd(16, '0')
   /** Epoch ms of the last activation (`leaf.activeTime`), 0 = never active. */
   activeTime = 0
   private pinnedState = false

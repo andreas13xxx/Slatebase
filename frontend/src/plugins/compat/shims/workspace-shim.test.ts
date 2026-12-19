@@ -947,6 +947,15 @@ describe('WorkspaceShim', () => {
         expect((side.parent as WorkspaceTabs).isStacked).toBe(false);
       });
 
+      it('gives every layout node a string id (Vertical Tabs keys groups by leaf.parent.id)', () => {
+        const side = workspace.getRightLeaf();
+        const main = workspace.getLeaf(true);
+        for (const node of [side, side.parent, main.parent, workspace.rootSplit, workspace.leftSplit]) {
+          expect(typeof node?.id).toBe('string');
+          expect(node?.id).not.toBe('');
+        }
+      });
+
       it('reveals a sidebar leaf with a parent already set (Vertical Tabs reads leaf.parent.isStacked)', () => {
         const seen: unknown[] = [];
         workspace.on('active-leaf-change', (leaf: unknown) => {
