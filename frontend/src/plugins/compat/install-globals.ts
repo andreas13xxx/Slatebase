@@ -24,7 +24,7 @@ import { installDelegatedEvents } from './delegated-events'
 import { getCsrfToken } from '../../state/authContext'
 import { addRibbonIcon as registerRibbonIcon } from './ribbon-icon-registry'
 import { addStatusBarItem as registerStatusBarItem } from './status-bar-registry'
-import { getCurrentPluginId, trackPluginTimer, withPluginContext } from './plugin-execution-context'
+import { applyPluginConstructionWiring, getCurrentPluginId, trackPluginTimer, withPluginContext } from './plugin-execution-context'
 import { registerProtocolHandler, type ProtocolHandler } from './protocol-handlers'
 import { createVimAdapter } from './vim-adapter'
 import { registerBasesView as registerBasesViewInRegistry, type BasesViewRegistration } from './bases-view-registry'
@@ -1677,6 +1677,10 @@ export function installObsidianGlobals(): void {
         super()
         this.app = app
         this.manifest = manifest ?? {}
+        // Plugins call addCommand()/registerView() from their constructor or class
+        // fields, which run right after this. The loader's wiring has to be on the
+        // instance by then, not only once `new` has returned.
+        applyPluginConstructionWiring(this, (this.manifest as { id?: string }).id)
       }
       async loadData(): Promise<unknown> {
         return this.__slatebaseLoadData ? this.__slatebaseLoadData() : null
@@ -1686,18 +1690,23 @@ export function installObsidianGlobals(): void {
         await this.__slatebaseSaveData?.(data)
       }
 
-      // Replaced per instance by PluginProvider (plugin-context.ts); reaching these means the plugin
-      // was constructed outside it, so nothing is registered anywhere.
+      // Replaced per instance by PluginProvider (plugin-context.ts), already during construction.
+      // Reaching these means the plugin object was built without the loader, so nothing is
+      // registered anywhere.
       addCommand(_cmd: unknown): void {
-        warnNoOp('Plugin', 'addCommand', 'The plugin was created outside PluginProvider; the command is not registered.')
+        warnNoOp(this.pluginLabel(), 'addCommand', 'The plugin was created outside PluginProvider; the command is not registered.')
       }
 
       addSettingTab(_tab: unknown): void {
-        warnNoOp('Plugin', 'addSettingTab', 'The plugin was created outside PluginProvider; the settings tab is not shown.')
+        warnNoOp(this.pluginLabel(), 'addSettingTab', 'The plugin was created outside PluginProvider; the settings tab is not shown.')
       }
 
       registerView(_viewType: string, _creator: unknown): void {
-        warnNoOp('Plugin', 'registerView', 'The plugin was created outside PluginProvider; the view type is not registered.')
+        warnNoOp(this.pluginLabel(), 'registerView', 'The plugin was created outside PluginProvider; the view type is not registered.')
+      }
+
+      private pluginLabel(): string {
+        return (this.manifest as { id?: string })?.id ?? 'Plugin'
       }
       addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement {
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
