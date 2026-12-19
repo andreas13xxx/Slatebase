@@ -1537,7 +1537,12 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         <p className="file-explorer-empty">{t('vault.noVaults')}</p>
       ) : (
         <>
-          <nav className="file-explorer" aria-label={t('commonUi.c_fe_explorer')}>
+          {/* data-type="file-explorer" mirrors Obsidian's `.workspace-leaf-content`
+              of the file-explorer view. Plugin and theme CSS scopes its rules
+              with `[data-type="file-explorer"] .tree-item ...` (Flexplorer's
+              sort button, for one); without it those rules never match and
+              the controls fall back to default white browser buttons. */}
+          <nav className="file-explorer" data-type="file-explorer" aria-label={t('commonUi.c_fe_explorer')}>
           {/* nav-files-container: real Obsidian has one vault, so this class
               wraps its whole tree, and its top-level folders/files sit
               directly inside one inner <div> (`.nav-files-container > div >

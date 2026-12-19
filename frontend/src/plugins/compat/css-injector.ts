@@ -283,11 +283,21 @@ function splitHostPrefix(selector: string): { hostPrefix: string; rest: string }
   return { hostPrefix: prefix, rest };
 }
 
+/** A selector led by the host file-explorer view container, e.g. `[data-type="file-explorer"] .tree-item`. */
+const HOST_EXPLORER_LEAD = /^\[data-type=(["']?)file-explorer\1\](?=[\s>+~])/;
+
 /**
  * Scope a single selector (no commas).
  */
 function scopeSingleSelector(selector: string, scope: string): string {
   if (!selector) return scope;
+
+  // `[data-type="file-explorer"] …` addresses Slatebase's own explorer rows, which no
+  // plugin tagged and which sit outside every plugin subtree, so a scoped copy could
+  // never match. Obsidian applies such a rule to the file explorer view as written
+  // (Flexplorer's sort button, folder badges), so it stays unscoped like the host
+  // marker classes above. Only the explorer is listed: other views are plugin-owned.
+  if (HOST_EXPLORER_LEAD.test(selector)) return selector;
 
   // Host marker classes (theme-dark, is-mobile, …) stay in front of the scope:
   // they describe <body>, not the plugin's element. See splitHostPrefix().
