@@ -158,3 +158,38 @@ export function scopeForPlugin<T extends object>(
     },
   })
 }
+
+/**
+ * Wiring that must already be in place while a plugin's constructor runs.
+ * Plugins call `addCommand()`, `registerView()` and friends from their
+ * constructor or class fields, which is before the loader gets the finished
+ * instance back. The loader sets this around `new Plugin(...)`; the `Plugin`
+ * base constructor applies it to `this` before any subclass code runs.
+ */
+let constructionWiring: { pluginId: string; wire: (instance: object) => void } | null = null
+
+/** Runs `construct` with `wire` registered for the plugin `pluginId`. */
+export function withPluginConstructionWiring<T>(
+  pluginId: string,
+  wire: (instance: object) => void,
+  construct: () => T,
+): T {
+  const previous = constructionWiring
+  constructionWiring = { pluginId, wire }
+  try {
+    return construct()
+  } finally {
+    constructionWiring = previous
+  }
+}
+
+/**
+ * Called by the `Plugin` base constructor. Wires `instance` only when its
+ * manifest id is the plugin being constructed, so a plugin that builds some
+ * other Plugin object inside its constructor does not get wired as itself.
+ */
+export function applyPluginConstructionWiring(instance: object, manifestId: string | undefined): void {
+  if (constructionWiring && manifestId === constructionWiring.pluginId) {
+    constructionWiring.wire(instance)
+  }
+}

@@ -34,7 +34,7 @@ import { Scope } from './obsidian-api-extensions';
 // relied upon transitively, so the namespace is guaranteed complete no matter
 // which entry point reaches the loader first. Idempotent.
 import { installObsidianGlobals } from './install-globals';
-import { withPluginContextAsync, getScopedCmView } from './plugin-execution-context';
+import { withPluginContextAsync, getScopedCmView, withPluginConstructionWiring } from './plugin-execution-context';
 import { containAsyncUnload, takePendingUnload } from './async-lifecycle';
 import { createBrowserPathShim } from './browser-path-shim';
 import { bundleUsesBrotli, loadBrotliDecoder } from './brotli-decoder';
@@ -188,7 +188,17 @@ export class PluginLoader implements IPluginLoader {
       // the manifest here (not just assigning it afterwards) is what makes it
       // visible to class-field initializers and constructor bodies, which is
       // where plugins commonly capture their own version.
-      instance = new (PluginClass as new (app: IAppShim, manifest: PluginManifestData) => PluginInstance)(app, manifestData);
+      // The wiring (addCommand, registerView, ...) is applied inside the Plugin base
+      // constructor, so a plugin that registers from its constructor or class fields works.
+      let wiredDuringConstruction = false;
+      instance = withPluginConstructionWiring(
+        pluginId,
+        (early) => {
+          wiredDuringConstruction = true;
+          this.deps.onPluginInstantiated?.(pluginId, early as PluginInstance);
+        },
+        () => new (PluginClass as new (app: IAppShim, manifest: PluginManifestData) => PluginInstance)(app, manifestData),
+      );
       // Re-assert it: a subclass constructor that skips `super(app, manifest)`
       // (or a bundler shim that drops the second argument) would otherwise
       // leave the instance without one.
@@ -198,7 +208,8 @@ export class PluginLoader implements IPluginLoader {
       // to reach `.settings` (e.g. Excalidraw does this during its own onload).
       (app as unknown as { registerPlugin?: (id: string, inst: PluginInstance) => void }).registerPlugin?.(pluginId, instance);
       // Call post-instantiation hook (e.g. to wire addCommand to CommandRegistry)
-      if (this.deps.onPluginInstantiated) {
+      // Skipped when the Plugin base constructor already wired it.
+      if (this.deps.onPluginInstantiated && !wiredDuringConstruction) {
         this.deps.onPluginInstantiated(pluginId, instance);
       }
     } catch (err) {
