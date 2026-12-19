@@ -156,6 +156,18 @@ export function listBasesViewRegistrations(): Array<{ viewId: string; name: stri
   })
 }
 
+/** All registered view-type ids, in registration order. */
+export function listBasesViewIds(): string[] {
+  return Array.from(registrations.keys())
+}
+
+/** Remove one registration (a plugin deleting its entry from `bases.registrations`). Returns whether it existed. */
+export function unregisterBasesView(viewId: string): boolean {
+  const removed = registrations.delete(viewId)
+  if (removed) notify()
+  return removed
+}
+
 /** Remove every registration owned by one plugin (on plugin deactivation). */
 export function clearForPlugin(pluginId: string): void {
   let changed = false

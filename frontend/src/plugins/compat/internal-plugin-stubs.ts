@@ -12,6 +12,15 @@ import { getActiveVaultShimRef } from './shims/vault-shim'
 import { entriesToItems } from '../../state/bookmarksFile'
 import { favoritesStore, onFavoritesChange, type FavoriteEntry } from '../../state/favoritesStore'
 import { createEventSurface } from './event-system'
+import { getCurrentPluginId } from './plugin-execution-context'
+import { requestReveal } from '../../state/revealFileBridge'
+import {
+  getBasesViewRegistration,
+  listBasesViewIds,
+  registerBasesView,
+  unregisterBasesView,
+  type BasesViewRegistration,
+} from './bases-view-registry'
 import { createGraphViewHandle, getGraphPluginOptions, writeGraphOptions } from './graph-engine'
 
 type CommandApp = { commands?: { executeCommandById?: (id: string) => boolean } }
@@ -117,15 +126,117 @@ export const CORE_PLUGIN_ENABLED: Readonly<Record<string, boolean>> = {
   'webviewer': true,
 }
 
+/** Built-in Bases view types of Obsidian (+ Kanban since 1.14) with the names its view picker shows. */
+const BUILT_IN_BASES_VIEWS: ReadonlyArray<{ id: string; name: string; icon: string }> = [
+  { id: 'table', name: 'Table', icon: 'lucide-table' },
+  { id: 'cards', name: 'Cards', icon: 'lucide-layout-grid' },
+  { id: 'list', name: 'List', icon: 'lucide-list' },
+  { id: 'kanban', name: 'Kanban', icon: 'lucide-columns-3' },
+]
+
 /**
- * One plain `{ enabled, instance: { options } }` entry per id of {@link CORE_PLUGIN_ENABLED}.
- * Spread it first, then add the richer stubs (graph, switcher, bookmarks, canvas, ...) so they win.
+ * A built-in registration entry. Obsidian's `bases.registrations.table` etc. hold `{ name, icon,
+ * factory, options }` and plugins patch `factory` to wrap every table view (Advanced Canvas, Pretty
+ * Properties). Slatebase draws these four types with its own React components, so there is no
+ * factory call to wrap: the entry exists with the real shape, but changing it, or calling its
+ * `factory`, has no effect on the rendered view and says so.
  */
-export function createCoreInternalPlugins(): Record<string, { enabled: boolean; instance: { options: Record<string, unknown> } }> {
-  const plugins: Record<string, { enabled: boolean; instance: { options: Record<string, unknown> } }> = {}
+function createBuiltInBasesRegistration(id: string, name: string, icon: string): BasesViewRegistration {
+  const warnIgnored = (what: string): void => warnNoOp(
+    'bases.registrations.' + id, what,
+    'Slatebase draws the built-in Bases views itself, so patching them does not change how they render.',
+  )
+  const entry: BasesViewRegistration = {
+    name,
+    icon,
+    factory: () => {
+      warnIgnored('factory')
+      throw new Error(`The built-in Bases view "${id}" is drawn by Slatebase and cannot be created through its factory.`)
+    },
+    options: () => [],
+  }
+  return new Proxy(entry, {
+    // Plain assignment reaches this trap too (the proxy is the receiver), so one trap covers both.
+    defineProperty(target, prop, descriptor) {
+      warnIgnored('change ' + String(prop))
+      return Reflect.defineProperty(target, prop, descriptor)
+    },
+  })
+}
+
+let builtInBasesRegistrations: Map<string, BasesViewRegistration> | null = null
+function builtIns(): Map<string, BasesViewRegistration> {
+  builtInBasesRegistrations ??= new Map(BUILT_IN_BASES_VIEWS.map((v) => [v.id, createBuiltInBasesRegistration(v.id, v.name, v.icon)]))
+  return builtInBasesRegistrations
+}
+
+/**
+ * `bases.instance.registrations`: Obsidian's id -> `{ name, icon, factory, options }` map of Bases
+ * view types. It is a live view of the registry behind `Plugin.registerBasesView()`, plus the
+ * built-in types. Assigning an entry registers the view for the calling plugin, deleting one
+ * removes it (TaskNotes unregisters this way).
+ */
+function createBasesRegistrations(): Record<string, BasesViewRegistration> {
+  const ids = (): string[] => [...builtIns().keys(), ...listBasesViewIds().filter((id) => !builtIns().has(id))]
+  const lookup = (id: string): BasesViewRegistration | undefined => builtIns().get(id) ?? getBasesViewRegistration(id) ?? undefined
+  return new Proxy({} as Record<string, BasesViewRegistration>, {
+    get: (_t, prop) => (typeof prop === 'string' ? lookup(prop) : undefined),
+    has: (_t, prop) => typeof prop === 'string' && lookup(prop) !== undefined,
+    ownKeys: () => ids(),
+    getOwnPropertyDescriptor: (_t, prop) => {
+      const value = typeof prop === 'string' ? lookup(prop) : undefined
+      return value === undefined ? undefined : { value, writable: true, enumerable: true, configurable: true }
+    },
+    set(_t, prop, value) {
+      if (typeof prop !== 'string') return false
+      if (builtIns().has(prop)) {
+        warnNoOp('bases.registrations.' + prop, 'replace', 'Slatebase draws the built-in Bases views itself, so the replacement is ignored.')
+        return true
+      }
+      registerBasesView(prop, value as BasesViewRegistration, getCurrentPluginId() ?? 'unknown')
+      return true
+    },
+    deleteProperty(_t, prop) {
+      if (typeof prop !== 'string') return true
+      if (builtIns().has(prop)) {
+        warnNoOp('bases.registrations.' + prop, 'delete', 'Slatebase draws the built-in Bases views itself, so they cannot be removed.')
+        return true
+      }
+      unregisterBasesView(prop)
+      return true
+    },
+  })
+}
+
+/** `file-explorer.instance.revealInFolder(file)`: selects the file or folder in Slatebase's explorer. */
+function revealInFolder(file: { path?: string; children?: unknown } | null | undefined): void {
+  if (!file || typeof file.path !== 'string') {
+    warnOnce('file-explorer.revealInFolder.arg', '[file-explorer] revealInFolder() needs a file or folder; nothing was revealed.')
+    return
+  }
+  const vaultId = activeVaultId()
+  requestReveal(file.path, Array.isArray(file.children) ? 'folder' : 'file', vaultId ?? undefined)
+}
+
+type CoreEntry = { enabled: boolean; instance?: Record<string, unknown> }
+
+/**
+ * One `{ enabled, instance }` entry per id of {@link CORE_PLUGIN_ENABLED}; `instance` carries
+ * the fields real plugins read. Spread it first, then add the richer stubs (graph, switcher,
+ * bookmarks, canvas, ...) so they win.
+ * - `bases`: `registrations` (see {@link createBasesRegistrations}).
+ * - `file-explorer`: `revealInFolder`.
+ * - `sync`: Slatebase has no Obsidian Sync; the instance reports that and is never syncing
+ *   (Smart Connections reads `syncStatus.startsWith(...)` and `syncing`).
+ */
+export function createCoreInternalPlugins(): Record<string, CoreEntry> {
+  const plugins: Record<string, CoreEntry> = {}
   for (const [id, enabled] of Object.entries(CORE_PLUGIN_ENABLED)) {
     plugins[id] = { enabled, instance: { options: {} } }
   }
+  plugins['bases'] = { enabled: true, instance: { options: {}, registrations: createBasesRegistrations() } }
+  plugins['file-explorer'] = { enabled: true, instance: { options: {}, revealInFolder } }
+  plugins['sync'] = { enabled: false, instance: { options: {}, syncStatus: 'Sync is not available in Slatebase', syncing: false } }
   return plugins
 }
 
