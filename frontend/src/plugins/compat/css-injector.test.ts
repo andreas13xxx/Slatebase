@@ -153,6 +153,22 @@ describe('scopeCss()', () => {
     });
   });
 
+  describe('host file-explorer container', () => {
+    // Flexplorer: `[data-type="file-explorer"] .tree-item { & .sort-indicator { ... } }`.
+    // Scoped, it never matched the explorer rows, so the sort button kept the
+    // browser's default white button look.
+    it('keeps a leading [data-type="file-explorer"] rule unscoped', () => {
+      const css = '[data-type="file-explorer"] .tree-item { & .x { opacity: 0; } }';
+      const result = scopeCss(css, pluginId);
+      expect(result.startsWith('[data-type="file-explorer"] .tree-item')).toBe(true);
+      expect(result).not.toContain('data-plugin-id');
+    });
+
+    it('still scopes other data-type containers', () => {
+      expect(scopeCss('[data-type="other"] .a { color: red; }', pluginId)).toContain('data-plugin-id');
+    });
+  });
+
   describe('host marker classes', () => {
     // Regression: theme/platform classes live on <body>, never on a plugin's
     // own element. Folding them into the scope produced
