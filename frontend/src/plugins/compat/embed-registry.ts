@@ -385,13 +385,20 @@ export function seedKanbanMarkdownEmbed(): void {
       }
     }
     const editMode = Object.create(Object.create(FakeEditor.prototype))
-    return {
+    // Thino (like Kanban) only uses this embed to reach the MarkdownEditor class via `editMode`'s
+    // prototype chain: it flips `editable`, calls `set('')` to give the embed (a MarkdownView-like
+    // that has no file here) its data, then `showEditor()`. Nothing reads the data back, so storing
+    // it is the whole of `set` — there is no file to render.
+    const embed: EmbedComponent = {
       load: () => {},
       unload: () => {},
       editable: false,
+      data: '',
+      set: (data: string) => { embed['data'] = data },
       showEditor: () => {},
       editMode,
     }
+    return embed
   })
 }
 seedKanbanMarkdownEmbed()

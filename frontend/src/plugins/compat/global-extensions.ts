@@ -13,7 +13,7 @@
  * - Math: clamp, square
  * - Object: isEmpty, each
  * - Element: find, findAll, findAllSelf, matchParent, getCssPropertyValue, isActiveElement
- * - HTMLElement: isShown, show, hide, toggle, toggleVisibility, trigger
+ * - HTMLElement (SVGElement too, except isShown): isShown, show, hide, toggle, toggleVisibility, trigger
  * - Node, Event: instanceOf (Node also: insertAfter, indexOf, setChildrenInPlace)
  * - Global: createSvg, fish, fishAll
  *
@@ -256,40 +256,35 @@ if (!('isShown' in HTMLElement.prototype)) {
   })
 }
 
-if (!('toggle' in HTMLElement.prototype)) {
-  Object.defineProperty(HTMLElement.prototype, 'toggle', {
-    value: function (this: HTMLElement, show: boolean): void {
-      this.style.display = show ? '' : 'none'
-    },
-    writable: true,
-    configurable: true,
-  })
+// Obsidian types show/hide/toggle/toggleVisibility/isShown on HTMLElement, but plugins call
+// them on whatever element they hold (Iconic: the SVG that setIcon() returns), so they are
+// defined on SVGElement too. Both have `style`; a bare Element does not and stays unpatched.
+const visibilityMethods: Record<string, (this: HTMLElement | SVGElement, ...args: boolean[]) => unknown> = {
+  toggle(show?: boolean) {
+    this.style.display = show ? '' : 'none'
+  },
+  show() {
+    this.style.display = ''
+  },
+  hide() {
+    this.style.display = 'none'
+  },
+  toggleVisibility(visible?: boolean) {
+    this.style.display = visible ? '' : 'none'
+  },
+}
+for (const proto of [HTMLElement.prototype, SVGElement.prototype]) {
+  for (const [name, fn] of Object.entries(visibilityMethods)) {
+    if (!(name in proto)) {
+      Object.defineProperty(proto, name, { value: fn, writable: true, configurable: true })
+    }
+  }
 }
 
-if (!('show' in HTMLElement.prototype)) {
-  Object.defineProperty(HTMLElement.prototype, 'show', {
-    value: function (this: HTMLElement): void {
-      this.style.display = ''
-    },
-    writable: true,
-    configurable: true,
-  })
-}
-
-if (!('hide' in HTMLElement.prototype)) {
-  Object.defineProperty(HTMLElement.prototype, 'hide', {
-    value: function (this: HTMLElement): void {
-      this.style.display = 'none'
-    },
-    writable: true,
-    configurable: true,
-  })
-}
-
-if (!('toggleVisibility' in HTMLElement.prototype)) {
-  Object.defineProperty(HTMLElement.prototype, 'toggleVisibility', {
-    value: function (this: HTMLElement, visible: boolean): void {
-      this.style.display = visible ? '' : 'none'
+if (!('isShown' in SVGElement.prototype)) {
+  Object.defineProperty(SVGElement.prototype, 'isShown', {
+    value: function (this: SVGElement): boolean {
+      return this.getClientRects().length > 0
     },
     writable: true,
     configurable: true,

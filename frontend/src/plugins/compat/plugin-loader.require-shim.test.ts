@@ -189,6 +189,20 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('clipboard.readText'))
   })
 
+  it('gives electron.clipboard.readImage an empty image and warns', () => {
+    const req = loadRequireShim({})
+    const electron = req('electron') as {
+      clipboard: { readImage: () => { isEmpty(): boolean; toDataURL(): string; getSize(): { width: number } } }
+    }
+
+    const img = electron.clipboard.readImage()
+
+    expect(img.isEmpty()).toBe(true)
+    expect(img.toDataURL()).toBe('')
+    expect(img.getSize().width).toBe(0)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('clipboard.readImage'))
+  })
+
   it('does not report the bundler interop probe electron.__esModule as an unsupported feature', () => {
     const req = loadRequireShim({})
     const electron = req('electron') as Record<string, unknown>
