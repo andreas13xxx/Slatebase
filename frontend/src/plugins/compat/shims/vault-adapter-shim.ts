@@ -206,11 +206,28 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
+   * Fails with `ENOENT` (as Obsidian's adapter does) when the path is provably absent, without sending a read
+   * request for it: a 404 from the file endpoint would show up in the browser console as a network error, although
+   * the plugin only wanted to know whether the file is there (first-start reads of `data.json`, caches, hash maps).
+   * Own writes and the directory snapshot answer first; only a path neither knows is asked of the server's entry
+   * endpoint. A failed probe is an error for the caller, never "absent".
+   * @throws Error with `code` `ENOENT` when the path does not exist
+   */
+  private async assertPresent(path: string, operation: string): Promise<void> {
+    const own = this.overlayEntry(path)
+    if (own?.present || (!own && this.findInSnapshot(path))) return
+    if (own || !(await this.statOnServer(this.snapshotPath(path)))) {
+      throw adapterError(`adapter.${operation} failed for "${path}": ENOENT: no such file or directory`, 'ENOENT')
+    }
+  }
+
+  /**
    * Read a file's content as a string.
    * @throws Error if the file doesn't exist
    */
   async read(path: string): Promise<string> {
     path = toVaultPath(path)
+    await this.assertPresent(path, 'read')
     try {
       const result = await this.apiClient.fetchFileContent(this.vaultId, path)
       return result.content
@@ -268,11 +285,12 @@ export class VaultAdapterShim implements IVaultAdapter {
     path = toVaultPath(path)
     return this.serialized(path, async () => {
       let existing = ''
-      try {
-        existing = (await this.apiClient.fetchFileContent(this.vaultId, path)).content
-      } catch (err: unknown) {
-        // A failed read is not "file gone": only a file that does not exist starts empty.
-        if (await this.exists(path)) {
+      // Only an existing file is read; a missing one starts empty (and sends no read request that would answer 404).
+      if (await this.exists(path)) {
+        try {
+          existing = (await this.apiClient.fetchFileContent(this.vaultId, path)).content
+        } catch (err: unknown) {
+          // A failed read of a file that exists must not be mistaken for "file gone": never overwrite it.
           const appErr = err as { message?: string }
           throw new Error(`adapter.append failed for "${path}": ${appErr.message ?? 'unknown error'}`, { cause: err })
         }
@@ -417,6 +435,7 @@ export class VaultAdapterShim implements IVaultAdapter {
    */
   async readBinary(path: string): Promise<ArrayBuffer> {
     path = toVaultPath(path)
+    await this.assertPresent(path, 'readBinary')
     try {
       const response = await fetch(`/api/v1/vaults/${this.vaultId}/files?path=${encodeURIComponent(path)}&raw=true`)
       if (!response.ok) {
@@ -494,6 +513,7 @@ export class VaultAdapterShim implements IVaultAdapter {
     path = toVaultPath(path)
     let next = ''
     await this.serialized(path, async () => {
+      await this.assertPresent(path, 'process')
       const current = (await this.apiClient.fetchFileContent(this.vaultId, path)).content
       next = fn(current)
       await this.write(path, next)

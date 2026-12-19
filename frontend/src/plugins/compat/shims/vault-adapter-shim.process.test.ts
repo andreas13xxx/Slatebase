@@ -13,6 +13,7 @@ describe('VaultAdapterShim process / rmdir / trash', () => {
     const saveFile = vi.fn(async (_v: string, path: string, content: string) => { files.set(path, content); return {} })
     const deleteContent = vi.fn(async () => ({}))
     const fetchEntry = vi.fn(async (_v: string, path: string) => {
+      if (files.has(path)) return { exists: true, type: 'file', size: 1, mtime: 1, ctime: 1 }
       const prefix = `${path}/`
       const children = [...files.keys()].filter((f) => f.startsWith(prefix)).map((f) => ({ name: f.slice(prefix.length), path: f, type: 'file' }))
       return children.length > 0 ? { exists: true, type: 'folder', size: 0, mtime: 1, ctime: 1, children } : { exists: false }
