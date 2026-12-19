@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppShim } from './app-shim';
 import { getApiGaps } from '../api-gap-registry';
+import { ViewRegistry } from '../view-registry';
 import type {
   IVaultShim,
   IWorkspaceShim,
@@ -421,6 +422,44 @@ describe('AppShim', () => {
 
       expect(app.loadLocalStorage('any')).toBeNull();
       expect(() => app.saveLocalStorage('any', null)).not.toThrow();
+    });
+  });
+
+  describe('viewRegistry view creators', () => {
+    it('getViewCreatorByType returns the creator a plugin registered, undefined otherwise', () => {
+      const registry = new ViewRegistry();
+      const creator = (): unknown => ({});
+      registry.registerView('kanban', creator, 'kanban-plugin');
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin', viewRegistry: registry });
+
+      expect(app.viewRegistry.getViewCreatorByType('kanban')).toBe(creator);
+      expect(app.viewRegistry.getViewCreatorByType('unknown')).toBeUndefined();
+      expect(app.viewRegistry.isViewTypeRegistered('kanban')).toBe(true);
+      expect(app.viewRegistry.isViewTypeRegistered('unknown')).toBe(false);
+    });
+
+    it('prefers a creator a plugin patched into viewByType', () => {
+      const registry = new ViewRegistry();
+      registry.registerView('canvas', () => ({}), 'p');
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin', viewRegistry: registry });
+      const patched = (): unknown => ({});
+      app.viewRegistry.viewByType['canvas'] = patched;
+
+      expect(app.viewRegistry.getViewCreatorByType('canvas')).toBe(patched);
+    });
+
+    it('does not report Object.prototype members as view types', () => {
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin', viewRegistry: new ViewRegistry() });
+
+      expect(app.viewRegistry.getViewCreatorByType('constructor')).toBeUndefined();
+      expect(app.viewRegistry.isViewTypeRegistered('toString')).toBe(false);
+    });
+
+    it('answers undefined for every type when no view registry is attached', () => {
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
+
+      expect(app.viewRegistry.getViewCreatorByType('kanban')).toBeUndefined();
+      expect(app.viewRegistry.isViewTypeRegistered('kanban')).toBe(false);
     });
   });
 
