@@ -24,7 +24,11 @@ export interface RibbonIconEntry {
   title: string
   /** Callback invoked when the icon is clicked */
   callback: (evt: MouseEvent) => void
-  /** The HTMLElement returned to the plugin (for compatibility) */
+  /**
+   * The ribbon element returned to the plugin. SidebarToolbar mounts this very
+   * element inside its button, so what the plugin does to it later (hide it with
+   * a class, swap its icon, spin its SVG) shows on screen as in Obsidian.
+   */
   element: HTMLElement
 }
 
@@ -43,13 +47,14 @@ const listeners = new Set<RibbonIconChangeListener>()
 
 /**
  * Register a ribbon icon for a plugin.
- * Returns the HTMLElement stub (for Obsidian API compatibility).
+ * Returns the ribbon element, built like Obsidian's (`side-dock-ribbon-action
+ * clickable-icon` with the icon SVG as its first child). The toolbar mounts it.
  *
  * @param pluginId - The plugin registering the icon
  * @param icon - Icon name (Lucide/Obsidian icon identifier)
  * @param title - Tooltip text
  * @param callback - Click handler
- * @returns HTMLElement (stub for compat, not rendered in DOM)
+ * @returns The ribbon element; SidebarToolbar renders it inside its button
  */
 export function addRibbonIcon(
   pluginId: string,
@@ -57,8 +62,17 @@ export function addRibbonIcon(
   title: string,
   callback: (evt: MouseEvent) => void,
 ): HTMLElement {
+  // The label stays on the toolbar button that hosts this element, so the
+  // control is announced and tooltipped once rather than twice.
   const element = document.createElement('div')
-  element.setAttribute('aria-label', title)
+  element.className = 'side-dock-ribbon-action clickable-icon'
+  element.setAttribute('data-plugin-id', pluginId)
+  const setIcon = (window as unknown as { obsidian?: { setIcon?: (el: HTMLElement, id: string) => void } }).obsidian?.setIcon
+  if (setIcon) {
+    setIcon(element, icon)
+  } else {
+    console.warn(`[RibbonIconRegistry] window.obsidian.setIcon is not installed; the ribbon icon "${icon}" of "${pluginId}" has no glyph.`)
+  }
 
   // Wrapped once here so every consumer (PluginRibbonIcon's onClick,
   // FileExplorer's synthetic click, ...) gets correct plugin-execution
