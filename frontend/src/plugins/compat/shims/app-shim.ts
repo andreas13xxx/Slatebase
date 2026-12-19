@@ -187,6 +187,14 @@ export function createCommandManager(commandRegistry: ICommandRegistry | undefin
       return out
     },
     findCommand: (id: string): Command | undefined => commandRegistry?.getCommand(id),
+    /** Obsidian's `app.commands.removeCommand(id)`: takes the command (and its hotkeys) out of the registry. */
+    removeCommand: (id: string): void => {
+      if (!commandRegistry) {
+        warnNoOp('commands', 'removeCommand', `No command registry is wired, so "${id}" was not removed.`)
+        return
+      }
+      commandRegistry.removeCommand(id)
+    },
     listCommands: (): Command[] => commandRegistry?.getCommands() ?? [],
     executeCommand: (command: { id: string }): boolean => {
       if (!commandRegistry?.getCommand(command.id)) return false
@@ -451,7 +459,10 @@ export class AppShim implements IAppShim {
     // createEl()'s data-plugin-id, regardless of how much async work the
     // plugin's onload() does first. See plugin-execution-context.ts — ambient
     // "currently executing plugin" tracking alone doesn't survive `await`.
-    this.workspace = scopeForPlugin(options.workspace, options.pluginId, ['on', 'onLayoutReady']);
+    this.workspace = scopeForPlugin(options.workspace, options.pluginId, ['on', 'onLayoutReady'], {
+      leftRibbon: ['addRibbonItemButton'],
+      rightRibbon: ['addRibbonItemButton'],
+    });
     this.metadataCache = options.metadataCache;
     this.fileManager = FileManagerShim.wrapWithProxy(new FileManagerShim(options.vault));
     this.pluginId = options.pluginId;

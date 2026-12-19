@@ -670,6 +670,33 @@ if (typeof process === 'undefined') {
   // (e.g. "Cannot read properties of undefined (reading 'from')") instead of falling
   // back to their universal/browser-safe implementation.
   var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], execPath: '/usr/bin/node', cwd: function() { return '/'; } };
+  // Real Node's process is an EventEmitter and plugins register 'exit'/'uncaughtException' handlers on it
+  // (Terminal calls process.addListener). The events never fire here (there is no process to exit), but
+  // registering, removing and emit() behave like EventEmitter so such plugins start.
+  (function(proc) {
+    var listeners = {};
+    function list(name) { return listeners[name] || (listeners[name] = []); }
+    proc.on = proc.addListener = function(name, fn) { list(name).push({ fn: fn, once: false }); return proc; };
+    proc.prependListener = function(name, fn) { list(name).unshift({ fn: fn, once: false }); return proc; };
+    proc.once = function(name, fn) { list(name).push({ fn: fn, once: true }); return proc; };
+    proc.off = proc.removeListener = function(name, fn) {
+      var l = list(name);
+      for (var i = l.length - 1; i >= 0; i--) { if (l[i].fn === fn) { l.splice(i, 1); break; } }
+      return proc;
+    };
+    proc.removeAllListeners = function(name) { if (name === undefined) listeners = {}; else delete listeners[name]; return proc; };
+    proc.emit = function(name) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      var l = list(name).slice();
+      for (var i = 0; i < l.length; i++) {
+        if (l[i].once) proc.removeListener(name, l[i].fn);
+        l[i].fn.apply(proc, args);
+      }
+      return l.length > 0;
+    };
+    proc.listeners = function(name) { return list(name).map(function(e) { return e.fn; }); };
+    proc.listenerCount = function(name) { return list(name).length; };
+  })(process);
 }
 // Emscripten output (sql.js in make-md) takes its Node branch because process.versions.node
 // is set, and then reads __dirname and process.argv.length at module load. Plugins that
