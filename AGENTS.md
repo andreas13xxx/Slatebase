@@ -49,7 +49,7 @@ Self-hosted Knowledge-Context-Server for Markdown vaults. Monorepo: `backend/` (
 - Backend: hand-written mock factories, no mocking lib
 - Frontend: `vi.fn()` for API client
 - Commands: `npm run test` (single), `npm run test:watch`, `npm run test:coverage`
-- CI runs `test:coverage` — thresholds are a regression baseline; raise them as coverage grows, never lower them to get a build through
+- CI runs `test` on PRs and `test:coverage` on pushes to `master` and the release PR — thresholds are a regression baseline; raise them as coverage grows, never lower them to get a build through
 
 ## Commands
 

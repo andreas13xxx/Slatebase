@@ -46,7 +46,15 @@ jobs:
         working-directory: backend
       - run: npm run lint
         working-directory: backend
-      - run: npm run test:coverage
+      # Plain tests on every PR; the slow coverage run (thresholds) only after a
+      # merge to master and on the release-please PR. See quality.md.
+      - name: Tests
+        if: ${{ !(github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) }}
+        run: npm run test
+        working-directory: backend
+      - name: Tests with coverage thresholds
+        if: ${{ github.event_name == 'push' || startsWith(github.head_ref, 'release-please--') }}
+        run: npm run test:coverage
         working-directory: backend
       - run: npm run build
         working-directory: backend
@@ -75,7 +83,15 @@ jobs:
         working-directory: frontend
       - run: npm run lint
         working-directory: frontend
-      - run: npm run test:coverage
+      # Plain tests on every PR; the slow coverage run (thresholds) only after a
+      # merge to master and on the release-please PR. See quality.md.
+      - name: Tests
+        if: ${{ !(github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) }}
+        run: npm run test
+        working-directory: frontend
+      - name: Tests with coverage thresholds
+        if: ${{ github.event_name == 'push' || startsWith(github.head_ref, 'release-please--') }}
+        run: npm run test:coverage
         working-directory: frontend
       - run: npm run build
         working-directory: frontend

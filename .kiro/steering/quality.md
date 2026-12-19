@@ -16,8 +16,8 @@ Keine Dateien modifizieren bevor der Nutzer den Fix bestätigt hat.
 Vor jedem `git push` MÜSSEN folgende Checks bestehen:
 1. **Backend**: `npx tsc --noEmit` — keine TypeScript-Fehler
 2. **Frontend**: `npm run build` (`tsc -b && vite build`) — keine TypeScript-Fehler
-3. **Backend Tests**: `npm run test:coverage` — alle grün, Coverage-Schwellen gehalten
-4. **Frontend Tests**: `npm run test:coverage` — alle grün, Coverage-Schwellen gehalten
+3. **Backend Tests**: `npm run test` — alle grün (Coverage prüft die CI nach dem Merge, nicht lokal)
+4. **Frontend Tests**: `npm run test` — alle grün (Coverage prüft die CI nach dem Merge, nicht lokal)
 5. **Frontend Lint**: `npx eslint . --quiet` — **0 Errors** (Warnings sind OK)
 6. **Code Review**: Den Diff gegen `master` wirklich lesen (`git diff origin/master...HEAD`) und reviewen (`/code-review` oder manuell). Lint/Build/Tests ersetzen kein Review. Funde beheben oder mit dem Nutzer klären, erst dann pushen. Im Bericht klar sagen, ob ein Review stattfand.
 
@@ -25,7 +25,7 @@ Wenn ein Check fehlschlägt: **erst fixen, dann pushen**. Kein `--no-verify` ohn
 
 ### Coverage-Schwellen
 
-CI fährt `test:coverage` (nicht `test`) — ein Unterschreiten der Schwellen bricht den Build wie ein roter Test. Die Werte in `backend/vitest.config.ts` bzw. `frontend/vite.config.ts` sind eine **Regressions-Baseline** (gemessener Stand minus kleiner Puffer), kein Zielwert.
+CI fährt `test` bei jedem PR und `test:coverage` bei jedem Push auf `master` sowie im release-please-PR — ein Unterschreiten der Schwellen bricht den Build wie ein roter Test (bei `master` also erst nach dem Merge: sofort beheben). Die Werte in `backend/vitest.config.ts` bzw. `frontend/vite.config.ts` sind eine **Regressions-Baseline** (gemessener Stand minus kleiner Puffer), kein Zielwert.
 
 - Schwellen nach oben nachziehen, wenn Coverage steigt. **Nie senken**, um einen Push durchzubekommen — dann fehlen Tests.
 - `include` explizit auf `src/**` lassen: v8 scannt sonst „all files" und zieht Backend-`data/` (installierte Plugin-Bundles) bzw. Frontend-`scripts/` mit rein, die im CI-Checkout gar nicht existieren.
