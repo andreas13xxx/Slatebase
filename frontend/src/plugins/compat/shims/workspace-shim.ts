@@ -6,7 +6,7 @@ import { goToLine } from '../../../hooks/useCursorPosition';
 import { resolveWikilinkTarget } from '../../link-resolver';
 import type { DirectoryTree } from '../../../types';
 import type { EventRef, IWorkspaceShim, TAbstractFile, TFile, Side } from '../types';
-import { registerMainWindowContainer, ViewRegistry, WorkspaceItem, WorkspaceLeaf, WorkspaceParent, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock, WorkspaceFloating } from '../view-registry';
+import { registerMainWindowContainer, ViewRegistry, WorkspaceItem, WorkspaceLeaf, WorkspaceParent, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock, WorkspaceFloating, WorkspaceTabs } from '../view-registry';
 import { buildLayoutJson, mirrorPaneTree, paneLayoutSignature, VIEW_TAB_PREFIX } from '../pane-layout';
 import type { TabEntry } from '../../../state/tabState';
 import { EditorShim } from '../editor-shim';
@@ -855,6 +855,7 @@ export class WorkspaceShim implements IWorkspaceShim {
 
   /** Stubs the built-in empty-state view onto `leaf` if it doesn't have a view yet. */
   private withEmptyView(leaf: WorkspaceLeaf): WorkspaceLeaf {
+    this.adoptOrphanLeaf(leaf);
     if (leaf.view !== null) return leaf;
     (leaf as unknown as EmptyLeafView).view = {
       leaf,
@@ -878,7 +879,7 @@ export class WorkspaceShim implements IWorkspaceShim {
    * Creates a leaf with location 'right-sidebar'.
    */
   getRightLeaf(_split?: boolean): WorkspaceLeaf {  
-    return this.leafRegistry().createLeaf(this.app, 'right-sidebar');
+    return this.adoptOrphanLeaf(this.leafRegistry().createLeaf(this.app, 'right-sidebar'));
   }
 
   /**
@@ -886,7 +887,7 @@ export class WorkspaceShim implements IWorkspaceShim {
    * Creates a leaf with location 'left-sidebar'.
    */
   getLeftLeaf(_split?: boolean): WorkspaceLeaf {
-    return this.leafRegistry().createLeaf(this.app, 'left-sidebar');
+    return this.adoptOrphanLeaf(this.leafRegistry().createLeaf(this.app, 'left-sidebar'));
   }
 
   /**
@@ -943,6 +944,7 @@ export class WorkspaceShim implements IWorkspaceShim {
       return;
     }
 
+    this.adoptOrphanLeaf(leaf);
     this.activeLeaf = leaf;
     // Sidebar leaves (e.g. a plugin revealing its own Context Panel toolbar)
     // must not steal "most recent main leaf" status — see the field doc comment.
@@ -1291,7 +1293,10 @@ export class WorkspaceShim implements IWorkspaceShim {
 
   /** Single place that makes a leaf the active (and most recent main) one and stamps `activeTime`. */
   private markActive(leaf: WorkspaceLeaf | null): void {
-    if (leaf) leaf.activeTime = Date.now();
+    if (leaf) {
+      this.adoptOrphanLeaf(leaf);
+      leaf.activeTime = Date.now();
+    }
     this.activeLeaf = leaf;
     this.mostRecentMainLeaf = leaf;
   }
@@ -1708,6 +1713,65 @@ export class WorkspaceShim implements IWorkspaceShim {
   readonly protocolHandlers = protocolHandlerMap;
   protocolHandler: ((params: Record<string, string>) => unknown) | null = null;
 
+  /** Tab groups that hold leaves outside the mirrored pane tree, one per area. */
+  private readonly orphanTabs: Partial<Record<'main' | 'left' | 'right', WorkspaceTabs>> = {};
+
+  /**
+   * Gives a leaf without a layout parent one, as every leaf has in Obsidian. Sidebar leaves
+   * and the shared empty/file leaf are created outside the mirrored pane tree, and plugins
+   * read `leaf.parent` without a check (Vertical Tabs: `leaf.parent.isStacked`). The group
+   * hangs below its area's root but is not listed in the root's `children`: Slatebase's pane
+   * tree owns that list and rebuilds it. Leaves the pane tree placed keep their own parent.
+   */
+  private adoptOrphanLeaf(leaf: WorkspaceLeaf): WorkspaceLeaf {
+    if (leaf.parent) return leaf;
+    const area = leaf.location === 'left-sidebar' ? 'left' : leaf.location === 'right-sidebar' ? 'right' : 'main';
+    let group = this.orphanTabs[area];
+    if (!group) {
+      group = new WorkspaceTabs();
+      group.parent = area === 'left' ? this.leftSplit : area === 'right' ? this.rightSplit : this.rootSplit;
+      this.orphanTabs[area] = group;
+    }
+    // Drop leaves the pane tree has placed elsewhere since, so the group does not grow forever.
+    group.children = group.children.filter((child) => child.parent === group);
+    if (!group.children.includes(leaf)) group.children.push(leaf);
+    leaf.parent = group;
+    return leaf;
+  }
+
+  private sidebarToggleTemplates: Partial<Record<'left' | 'right', HTMLElement>> = {};
+
+  /**
+   * Template for Obsidian's `workspace.leftSidebarToggleButtonEl` / `rightSidebarToggleButtonEl`.
+   * Obsidian's buttons sit in its title bar; Slatebase's toggles are positioned overlay buttons
+   * with other markup, so plugins that clone the button (Vertical Tabs puts clones in its own
+   * header) get a button with Obsidian's class names and icon instead. The clone's click is
+   * wired by the plugin (`leftSplit.toggle()`), which works.
+   */
+  private sidebarToggleButton(side: 'left' | 'right'): HTMLElement {
+    let button = this.sidebarToggleTemplates[side];
+    if (!button) {
+      button = document.createElement('div');
+      button.className = `clickable-icon sidebar-toggle-button mod-${side}`;
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '24', height: '24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: `svg-icon lucide-panel-${side}` })) svg.setAttribute(k, v);
+      const rect = document.createElementNS(ns, 'rect');
+      for (const [k, v] of Object.entries({ x: '3', y: '3', width: '18', height: '18', rx: '2' })) rect.setAttribute(k, v);
+      const divider = document.createElementNS(ns, 'path');
+      divider.setAttribute('d', side === 'left' ? 'M9 3v18' : 'M15 3v18');
+      svg.append(rect, divider);
+      button.appendChild(svg);
+      this.sidebarToggleTemplates[side] = button;
+    }
+    return button;
+  }
+
+  /** Obsidian's left sidebar toggle button element (see `sidebarToggleButton`). */
+  get leftSidebarToggleButtonEl(): HTMLElement { return this.sidebarToggleButton('left'); }
+  /** Obsidian's right sidebar toggle button element (see `sidebarToggleButton`). */
+  get rightSidebarToggleButtonEl(): HTMLElement { return this.sidebarToggleButton('right'); }
+
   /**
    * Ribbon (the vertical icon bar) — Slatebase's toolbar (`SidebarToolbar`) is
    * exactly that, so `hide()`/`show()`/`toggle()`/`collapsed` are real: a plugin
@@ -1865,6 +1929,8 @@ export class WorkspaceShim implements IWorkspaceShim {
       'rightSplit',
       'leftRibbon',
       'rightRibbon',
+      'leftSidebarToggleButtonEl',
+      'rightSidebarToggleButtonEl',
       'openPopoutLeaf',
       'getLayout',
       'getGroupLeaves',

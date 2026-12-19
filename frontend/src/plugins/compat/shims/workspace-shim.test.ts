@@ -933,6 +933,45 @@ describe('WorkspaceShim', () => {
       });
     });
 
+    describe('leaf parents and sidebar toggle buttons', () => {
+      beforeEach(() => {
+        workspace.setViewRegistry(registry, { workspace });
+      });
+
+      it('gives sidebar and new main leaves a tab group as parent, as Obsidian does', () => {
+        const side = workspace.getRightLeaf();
+        const main = workspace.getLeaf(true);
+        expect(side.parent).toBeInstanceOf(WorkspaceTabs);
+        expect(side.parent?.parent).toBe(workspace.rightSplit);
+        expect(main.parent?.parent).toBe(workspace.rootSplit);
+        expect((side.parent as WorkspaceTabs).isStacked).toBe(false);
+      });
+
+      it('reveals a sidebar leaf with a parent already set (Vertical Tabs reads leaf.parent.isStacked)', () => {
+        const seen: unknown[] = [];
+        workspace.on('active-leaf-change', (leaf: unknown) => {
+          seen.push((leaf as { parent: { isStacked: boolean } | null }).parent?.isStacked);
+        });
+        workspace.revealLeaf(workspace.getLeftLeaf());
+        expect(seen).toEqual([false]);
+      });
+
+      it('gives the empty active leaf a parent too', () => {
+        workspace.setActiveFile(null);
+        expect(workspace.getActiveLeaf()?.parent).toBeInstanceOf(WorkspaceTabs);
+      });
+
+      it('exposes cloneable sidebar toggle buttons', () => {
+        const left = workspace.leftSidebarToggleButtonEl;
+        expect(left.classList.contains('sidebar-toggle-button')).toBe(true);
+        expect(left.classList.contains('mod-left')).toBe(true);
+        expect(left.querySelector('svg')).not.toBeNull();
+        expect((left.cloneNode(true) as HTMLElement).querySelector('svg')).not.toBeNull();
+        expect(workspace.rightSidebarToggleButtonEl.classList.contains('mod-right')).toBe(true);
+        expect(workspace.rightSidebarToggleButtonEl).toBe(workspace.rightSidebarToggleButtonEl);
+      });
+    });
+
     describe('getRightLeaf()', () => {
       it('should create a leaf with location right-sidebar', () => {
         const leaf = workspace.getRightLeaf();
