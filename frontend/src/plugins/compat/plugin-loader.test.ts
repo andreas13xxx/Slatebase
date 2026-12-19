@@ -178,6 +178,12 @@ describe('PluginLoader', () => {
       expect(instance.manifest.isDesktopOnly).toBe(false);
     });
 
+    it('gives the plugin its own manifest with the plugin folder as dir', async () => {
+      const instance = await loader.loadPlugin('test-plugin', 'bundle-code', createValidManifest());
+
+      expect(instance.manifest.dir).toBe('.obsidian/plugins/test-plugin');
+    });
+
     it('should call appShimFactory with the plugin ID', async () => {
       const manifest = createValidManifest();
 

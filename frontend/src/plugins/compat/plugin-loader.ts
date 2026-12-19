@@ -44,6 +44,7 @@ import { loadAllMomentLocales } from '../../utils/momentLocales';
 // isomorphic-git dependency) reference it directly at module top level, not
 // just inside onload(), so it must exist before the bundle evaluates.
 import { Buffer } from 'buffer';
+import { withPluginDir } from './plugin-dir';
 import { showToast } from '../../components/ToastNotification';
 import { translateNow } from '../../i18n';
 
@@ -1153,11 +1154,13 @@ export default module.exports.default || module.exports;
    * specifically to keep those fields around for the plugin to read.
    */
   private toManifestData(manifest: PluginManifest): PluginManifestData {
-    return {
+    // Obsidian sets `dir` on every manifest a plugin sees (also its own `this.manifest`);
+    // plugins build file paths from it in onload (e.g. Fit's log file).
+    return withPluginDir({
       ...manifest,
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
-    };
+    });
   }
 }
