@@ -11,6 +11,14 @@
   gap: 12px;
 }
 
+/* "Mehr laden" spans the whole grid row; scrolling it into view loads the next page. */
+.plugin-store-browser__more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
+
 .plugin-store-browser__loading {
   display: flex;
   align-items: center;

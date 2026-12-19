@@ -13,7 +13,7 @@ import type { PluginStoreSortField, PluginStoreSortDirection } from './types'
 import './PluginStoreSearch.css'
 
 /** Debounce delay in milliseconds. */
-const DEBOUNCE_MS = 300
+const DEBOUNCE_MS = 200
 
 /** Props for the PluginStoreSearch component. */
 export interface PluginStoreSearchProps {
@@ -72,10 +72,14 @@ export function PluginStoreSearch({
   const { t } = useTranslation()
   const [localValue, setLocalValue] = useState(searchQuery)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The last value this field handed to the parent. When the parent's query comes back as exactly that value, it is
+  // our own echo: copying it into the field would overwrite letters typed since the debounce fired ("swallowed" keys).
+  const sentRef = useRef(searchQuery)
 
-  // Sync local value when parent resets the query externally
+  // Sync local value only when the parent changes the query itself (e.g. "Filter zurücksetzen")
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional sync of controlled prop to local state
+    if (searchQuery === sentRef.current) return
+    sentRef.current = searchQuery
     setLocalValue(searchQuery)
   }, [searchQuery])
 
@@ -98,6 +102,7 @@ export function PluginStoreSearch({
     }
 
     timerRef.current = setTimeout(() => {
+      sentRef.current = value
       onSearchChange(value)
       timerRef.current = null
     }, DEBOUNCE_MS)
@@ -109,6 +114,7 @@ export function PluginStoreSearch({
       timerRef.current = null
     }
     setLocalValue('')
+    sentRef.current = ''
     onSearchChange('')
   }, [onSearchChange])
 

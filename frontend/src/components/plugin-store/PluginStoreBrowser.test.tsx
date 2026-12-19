@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
-import { PluginStoreBrowser } from './PluginStoreBrowser'
+import { PluginStoreBrowser, PLUGIN_PAGE_SIZE } from './PluginStoreBrowser'
 import type { IApiClient, CommunityPluginEntry, PluginManifest } from '../../api'
 
 // ─── Test Data ────────────────────────────────────────────────────────────────
@@ -476,6 +476,35 @@ describe('PluginStoreBrowser', () => {
       await waitFor(() => {
         expect(screen.getByText('Download failed')).toBeInTheDocument()
       })
+    })
+  })
+
+  // ─── Paging ─────────────────────────────────────────────────────────────────
+
+  describe('Paging', () => {
+    const manyPlugins: CommunityPluginEntry[] = Array.from({ length: PLUGIN_PAGE_SIZE + 5 }, (_, i) => ({
+      id: `plugin-${i}`,
+      name: `Plugin ${i}`,
+      author: 'Someone',
+      description: 'A plugin',
+      repo: `someone/plugin-${i}`,
+    }))
+
+    it('renders only the first page and loads more on demand', async () => {
+      const api = createMockApiClient({
+        getStorePlugins: vi.fn().mockResolvedValue({ plugins: manyPlugins, cachedAt: '2026-01-01T00:00:00Z', total: manyPlugins.length }),
+      })
+
+      render(<PluginStoreBrowser vaultId={vaultId} apiClient={api} />)
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Installieren')).toHaveLength(PLUGIN_PAGE_SIZE)
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mehr laden' }))
+
+      expect(screen.getAllByText('Installieren')).toHaveLength(manyPlugins.length)
+      expect(screen.queryByRole('button', { name: 'Mehr laden' })).toBeNull()
     })
   })
 })
