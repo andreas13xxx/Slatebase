@@ -1386,6 +1386,13 @@ export function installObsidianGlobals(): void {
           )
           return undefined
         },
+        removeCommand: (id?: string): void => {
+          warnOnce(
+            'bootstrap-commands::removeCommand',
+            `[PluginCompat] window.app.commands.removeCommand("${id ?? ''}") ran against the bootstrap stub, ` +
+              'before the command registry was wired up, and removed nothing. Move the call into onload() or later.',
+          )
+        },
         listCommands: (): unknown[] => {
           warnOnce(
             'bootstrap-commands::listCommands',
@@ -2448,12 +2455,16 @@ export function installObsidianGlobals(): void {
   // In real Obsidian this represents the source/live-preview editing sub-view.
   // `MarkdownView.currentMode` is set to an instance of this class in source mode.
   if (!window.obsidian.MarkdownEditView) {
-    window.obsidian.MarkdownEditView = class MarkdownEditView {
+    // Extends Component like Obsidian's (MarkdownEditView -> ... -> Component): plugins walk the view's
+    // `currentMode` as a component tree (PDF++ iterates `_children`) and call addChild/registerEvent on it.
+    const EditViewBase = window.obsidian.Component as unknown as { new (): { load(): void } }
+    window.obsidian.MarkdownEditView = class MarkdownEditView extends EditViewBase {
       app: unknown
       hoverPopover: unknown = null
       private _view: unknown
 
       constructor(view: unknown) {
+        super()
         this._view = view
         this.app = (view as { app?: unknown })?.app ?? null
       }

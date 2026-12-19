@@ -139,11 +139,27 @@ export async function withPluginContextAsync<T>(pluginId: string | null, fn: () 
 export function scopeForPlugin<T extends object>(
   target: T,
   pluginId: string,
-  callbackWrappingMethods: readonly (keyof T)[]
+  callbackWrappingMethods: readonly (keyof T)[],
+  /**
+   * Object-valued properties that are scoped the same way, with the method names to wrap on each
+   * (`workspace.leftRibbon.addRibbonItemButton` carries the plugin even after an `await`). The scoped
+   * child is created once per property so `workspace.leftRibbon === workspace.leftRibbon` still holds.
+   */
+  scopedChildren: Readonly<Record<string, readonly string[]>> = {}
 ): T {
+  const children = new Map<PropertyKey, object>()
   return new Proxy(target, {
     get(obj, prop, receiver): unknown {
       const value = Reflect.get(obj, prop, receiver)
+      const childMethods = (typeof prop === 'string' ? scopedChildren[prop] : undefined)
+      if (childMethods && value && typeof value === 'object') {
+        let child = children.get(prop)
+        if (!child) {
+          child = scopeForPlugin(value as object, pluginId, childMethods as never)
+          children.set(prop, child)
+        }
+        return child
+      }
       if (typeof value !== 'function') return value
       const bound = value.bind(obj)
       if (!callbackWrappingMethods.includes(prop as keyof T)) return bound
