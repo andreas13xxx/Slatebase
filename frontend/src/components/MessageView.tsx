@@ -1,5 +1,8 @@
-import { useEffect, useRef, useCallback } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useEffect, useRef, useCallback, useState } from 'react'
+import { Loader2, Copy } from 'lucide-react'
+import { ContextMenu } from './ContextMenu'
+import { useLongPress } from '../hooks/useLongPress'
+import { copyChatMessage } from '../utils/copyChatMessage'
 import { useChatContext } from '../state/chatContext'
 import { useAppContext } from '../state/index'
 import { useAuthContext } from '../state/authContext'
@@ -31,6 +34,20 @@ export function MessageView() {
   const containerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef<number>(0)
+  const longPress = useLongPress({ dispatchOnTarget: true })
+  const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
+
+  /** Right-click or touch long-press on a bubble opens the copy menu for that message. */
+  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!(e.target instanceof Element)) return
+    const bubble = e.target.closest<HTMLElement>('.message-bubble[data-message-id]')
+    const id = bubble?.dataset['messageId']
+    if (!id) return
+    const message = state.messages.find(m => m.id === id)
+    if (!message) return
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY, text: message.content })
+  }, [state.messages])
 
   const currentUserId = authState.user?.userId ?? ''
   const conversationId = state.currentConversation
@@ -84,7 +101,7 @@ export function MessageView() {
   )
 
   return (
-    <div className="message-view" ref={containerRef} onScroll={handleScroll}>
+    <div className="message-view" ref={containerRef} onScroll={handleScroll} onContextMenu={handleContextMenu} {...longPress}>
       {state.isLoading && (
         <div className="message-view-loading">
           <Loader2 size={16} className="message-view-spinner" />
@@ -98,6 +115,7 @@ export function MessageView() {
         return (
           <div
             key={message.id}
+            data-message-id={message.id}
             className={`message-bubble ${isOwn ? 'message-bubble--own' : 'message-bubble--other'}`}
           >
             <span className="message-sender">{getSenderName(message.senderId)}</span>
@@ -107,6 +125,15 @@ export function MessageView() {
         )
       })}
       <div ref={bottomRef} />
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={[{ id: 'copy', label: t('chat.copyText'), icon: <Copy size={14} /> }]}
+          onClose={() => setMenu(null)}
+          onSelect={() => { void copyChatMessage(menu.text) }}
+        />
+      )}
     </div>
   )
 }
