@@ -108,6 +108,14 @@ describe('window.require for plugins that call it directly', () => {
     warn.mockRestore()
   })
 
+  it('resolves @replit/codemirror-vim to the Vim API the compat layer exposes', () => {
+    const vim = { defineAction: vi.fn() }
+    const win: Record<string, unknown> = { CodeMirrorAdapter: { Vim: vim } }
+    evaluatePrelude(win)
+    const mod = (win['require'] as (id: string) => { Vim: unknown })('@replit/codemirror-vim')
+    expect(mod.Vim).toBe(vim)
+  })
+
   it('keeps an existing window.require', () => {
     const existing = vi.fn()
     const win: Record<string, unknown> = { require: existing }
