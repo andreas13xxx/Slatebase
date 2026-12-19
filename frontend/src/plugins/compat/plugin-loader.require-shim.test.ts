@@ -116,14 +116,14 @@ describe('window.require for plugins that call it directly', () => {
     const start = source.indexOf('const __requireWarnedModules')
     const end = source.indexOf('if (!window.CodeMirror)')
     const req = new Function('window', 'console', `var __slatebasePluginId = 'operon';\n${source.slice(start, end)}\nreturn require;`)(win, console) as (id: string) => Record<string, unknown>
-    void req('node:fs')['constants']
+    void req('node:fs')['writeFile']
     void req('node:process')['platform']
-    expect(notice).toHaveBeenCalledWith('operon', 'node:fs.constants')
+    expect(notice).toHaveBeenCalledWith('operon', 'node:fs.writeFile')
     expect(notice).toHaveBeenCalledWith('operon', 'node:process.platform')
     expect(notice).not.toHaveBeenCalledWith('base-graph', expect.anything())
     const lines = warn.mock.calls.map((c) => String(c[0]))
     expect(lines.some((l) => l.includes('Plugin "operon"') && l.includes('unknown module "node:process"'))).toBe(true)
-    expect(lines.some((l) => l.includes('Plugin "operon"') && l.includes('"constants" on unavailable module "node:fs"'))).toBe(true)
+    expect(lines.some((l) => l.includes('Plugin "operon"') && l.includes('"writeFile" on unavailable module "node:fs"'))).toBe(true)
     warn.mockRestore()
   })
 
@@ -285,11 +285,16 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     expect(p.join()).toBe('joined')
   })
 
-  it('the returned stub is falsy-safe but always callable, mirroring the app/vault proxies', () => {
+  it('keeps write operations callable no-ops but hides names that only a real filesystem has', () => {
     const req = loadRequireShim({})
-    const fs = req('fs') as Record<string, unknown>
-
-    expect(fs.anything).toBeTypeOf('function')
+    for (const id of ['fs', 'fs/promises']) {
+      const fs = req(id) as Record<string, unknown>
+      expect(fs.writeFile).toBeTypeOf('function')
+      expect(fs.mkdir).toBeTypeOf('function')
+      // TaskNotes: typeof fs.promises.link === 'function' selects the native-path route (adapter.getBasePath()).
+      expect(fs.link).toBeUndefined()
+    }
+    expect((req('fs') as { promises: Record<string, unknown> }).promises.link).toBeUndefined()
   })
 
   it('gives node:url working file-URL helpers', () => {

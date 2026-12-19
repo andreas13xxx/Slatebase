@@ -946,10 +946,16 @@ function __fsStub(id) {
       stub.promises[k] = function() { return Promise.reject(enoent(k, arguments)); };
     }
   });
+  // Plugins feature-detect the real filesystem with typeof fs.promises.link === 'function' (TaskNotes) and then
+  // build native paths from adapter.getBasePath(). A truthy no-op for every unknown name made them take the
+  // native route in a browser. Only the common write operations stay no-ops (see above); names that exist
+  // only on a real filesystem (link, symlink, chmod, ...) are absent, as on a platform without Node.
+  var writeOps = /^(write|append|mkdir|mkdtemp|rm|rmdir|unlink|rename|copy|cp|truncate|utimes|watch|create)/;
   function withFallback(target) {
     return new Proxy(target, {
       get: function(t, prop) {
         if (typeof prop === 'symbol' || prop === 'then' || prop in t) return t[prop];
+        if (!writeOps.test(String(prop))) return undefined;
         return __unknownModuleStub(id)[prop];
       }
     });

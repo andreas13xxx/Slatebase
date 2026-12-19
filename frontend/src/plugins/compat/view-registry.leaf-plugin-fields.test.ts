@@ -4,7 +4,7 @@
  * `undefined`, and reading them records no API gap.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { WorkspaceLeaf } from './view-registry'
+import { WorkspaceLeaf, ItemView } from './view-registry'
 import { clearApiGaps, getApiGaps } from './api-gap-registry'
 
 afterEach(() => {
@@ -32,5 +32,30 @@ describe('plugin-owned leaf fields', () => {
     const leaf = WorkspaceLeaf.wrapWithProxy(new WorkspaceLeaf({}))
     void leaf['notAnObsidianMethod']
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('deferred leaf (view type not registered yet)', () => {
+  it('opens the view once the plugin registers the type, like Obsidian', async () => {
+    const { ViewRegistry } = await import('./view-registry')
+    const registry = new ViewRegistry()
+    const leaf = registry.createLeaf({}, 'right-sidebar')
+    vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await leaf.setViewState({ type: 'late-view', active: true })
+    expect(warn).not.toHaveBeenCalled()
+    expect(leaf.getViewState().type).toBe('late-view')
+    expect(leaf.view).toBeNull()
+
+    const onOpen = vi.fn(async () => {})
+    registry.registerView('late-view', (l) => {
+      const view = new ItemView(l)
+      view.getViewType = () => 'late-view'
+      view.onOpen = onOpen
+      return view
+    }, 'p')
+    await vi.waitFor(() => expect(onOpen).toHaveBeenCalled())
+    expect(leaf.view?.getViewType()).toBe('late-view')
   })
 })
