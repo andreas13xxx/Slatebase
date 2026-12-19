@@ -80,13 +80,17 @@ const markdownOverrides: Set<string> = new Set()
  * @param viewType - The registered view type (must match a workspace.registerView type)
  * @param pluginId - The owning plugin ID
  * @param match - Function that determines if this plugin handles a given file
+ * @param key - Registry key; defaults to `viewType`. A view type can have several matchers (one per
+ *   registered extension), so the key may differ from the view type — `registration.viewType` always
+ *   stays the real view type, which is what TabContent opens.
  */
 export function registerFileViewMatcher(
   viewType: string,
   pluginId: string,
-  match: FileViewMatcherFn
+  match: FileViewMatcherFn,
+  key: string = viewType
 ): void {
-  registrations.set(viewType, { viewType, pluginId, match })
+  registrations.set(key, { viewType, pluginId, match })
 }
 
 /**
@@ -210,7 +214,7 @@ export async function removeAllActiveFileViews(): Promise<void> {
 export async function removeActiveFileViewsForPlugin(pluginId: string): Promise<void> {
   const toRemove: string[] = []
   for (const [key, active] of activeFileViews) {
-    if (active.viewType && registrations.get(active.viewType)?.pluginId === pluginId) {
+    if (active.viewType && [...registrations.values()].some(r => r.viewType === active.viewType && r.pluginId === pluginId)) {
       toRemove.push(key)
     }
   }
@@ -285,14 +289,15 @@ export function registerExtensionsForPlugin(extensions: string[], viewType: stri
     // Also register a file view matcher using extension-based matching
     // This integrates with the existing findFileViewMatch system
     registerFileViewMatcher(
-      `${viewType}::ext::${normalized}`,
+      viewType,
       pluginId,
       (filePath: string) => {
         const lastDot = filePath.lastIndexOf('.')
         if (lastDot < 0) return false
         const fileExt = filePath.slice(lastDot + 1).toLowerCase()
         return fileExt === normalized
-      }
+      },
+      `${viewType}::ext::${normalized}`
     )
   }
 }
