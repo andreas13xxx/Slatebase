@@ -1676,6 +1676,8 @@ export const en: TranslationShape = {
     showInlineTitleHint: 'Shows the note\'s name as a heading above the document (showInlineTitle in app.json). Presentation only, not part of the content.',
     autoConvertHtml: 'Convert HTML to Markdown on paste',
     autoConvertHtmlHint: 'On: pasted rich text (HTML from the clipboard) is converted to Markdown. Off: the text is pasted unchanged (autoConvertHtml in app.json).',
+    ignoredFiles: 'Excluded files',
+    ignoredFilesHint: 'One entry per line: a folder path like Meta/ or /regex/. Matching files are left out of search and graph (userIgnoreFilters in app.json).',
     showUnsupportedFiles: 'Show unsupported files',
     showUnsupportedFilesHint: 'On: files with an unknown extension also appear in the file explorer (showUnsupportedFiles in app.json).',
     toggleInlineTitle: 'Editor: Toggle file name as title',

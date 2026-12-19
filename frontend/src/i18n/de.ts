@@ -1670,6 +1670,8 @@ export const de = {
     showInlineTitleHint: 'Zeigt den Namen der Notiz als Überschrift über dem Dokument (showInlineTitle in app.json). Reine Anzeige, nicht Teil des Inhalts.',
     autoConvertHtml: 'HTML beim Einfügen in Markdown umwandeln',
     autoConvertHtmlHint: 'An: eingefügter formatierter Text (HTML aus der Zwischenablage) wird in Markdown umgewandelt. Aus: der Text wird unverändert eingefügt (autoConvertHtml in app.json).',
+    ignoredFiles: 'Ausgeschlossene Dateien',
+    ignoredFilesHint: 'Ein Eintrag pro Zeile: Ordnerpfad wie Meta/ oder /Regex/. Passende Dateien fehlen in Suche und Graph (userIgnoreFilters in app.json).',
     showUnsupportedFiles: 'Nicht unterstützte Dateien anzeigen',
     showUnsupportedFilesHint: 'An: auch Dateien mit unbekannter Endung erscheinen im Datei-Explorer (showUnsupportedFiles in app.json).',
     toggleInlineTitle: 'Editor: Dateiname als Titel umschalten',
