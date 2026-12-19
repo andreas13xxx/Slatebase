@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { IApiClient } from '../api'
 import { useCompanionSettings } from '../hooks/useCompanionSettings'
 import { useTranslation } from '../i18n'
+import { useLongPress } from '../hooks/useLongPress'
 import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu'
 import { countWords } from '../hooks/useWordStats'
 import { getActiveEditorView } from '../editor/plugin-extensions'
@@ -87,6 +88,8 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   const toyRef = useRef<HTMLDivElement>(null)
   const dragOffset = useRef<{ moved: boolean } | null>(null)
   const lastStrokePoint = useRef<{ x: number; y: number } | null>(null)
+  const longPress = useLongPress()
+  const menuOpenedByPress = useRef(false)
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   const openDailyRef = useRef(onOpenDailyNote)
   const openNoteRef = useRef(onOpenNote)
@@ -264,12 +267,15 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
   }
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    menuOpenedByPress.current = false
+    longPress.onPointerDown(e)
     if (!snapshot.interactive || e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragOffset.current = { moved: false }
     controller.beginDrag()
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    longPress.onPointerMove(e)
     const drag = dragOffset.current
     if (drag === null) {
       // Moving over the resting creature without a drag strokes it (not over the speech bubble).
@@ -284,6 +290,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
     controller.dragTo({ x: e.clientX, y: e.clientY })
   }
   const onPointerLeave = () => {
+    longPress.onPointerLeave()
     lastStrokePoint.current = null
     controller.endStroke()
   }
@@ -291,6 +298,7 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
     if (!snapshot.interactive) return
     // Claims the event so the app-wide fallback does not swallow it, and the native menu stays away.
     e.preventDefault()
+    menuOpenedByPress.current = true
     openMenu(e.clientX, e.clientY)
   }
   const onMenuSelect = (id: string) => {
@@ -300,11 +308,13 @@ export function CompanionOverlay({ vaultId, apiClient, onOpenDailyNote, onOpenNo
     else if (id === 'off') update({ enabled: false })
   }
   const onPointerUp = () => {
+    longPress.onPointerUp()
     const drag = dragOffset.current
     if (drag === null) return
     dragOffset.current = null
     controller.endDrag()
-    if (!drag.moved) controller.click()
+    // A press that opened the menu (touch long-press) is not a click on the creature.
+    if (!drag.moved && !menuOpenedByPress.current) controller.click()
   }
 
   const position = controller.getPosition()

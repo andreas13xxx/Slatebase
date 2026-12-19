@@ -173,6 +173,11 @@ export const de = {
     noConversations: 'Noch keine Konversationen',
     noMessages: 'Noch keine Nachrichten',
     backToList: 'Zurück zur Konversationsliste',
+    copyText: 'Text kopieren',
+    copied: 'Nachricht kopiert',
+    copyFailed: 'Nachricht konnte nicht kopiert werden: {reason}',
+    copyNoClipboard: 'Dieser Browser bietet keine Zwischenablage.',
+    copyRefused: 'Der Browser hat den Zugriff auf die Zwischenablage verweigert.',
     call: {
       start: 'Videoanruf starten',
       incomingTitle: 'Eingehender Videoanruf',

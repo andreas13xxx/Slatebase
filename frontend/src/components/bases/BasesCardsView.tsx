@@ -15,6 +15,7 @@
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 import { memo, useCallback, useContext, useMemo } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { useLongPress } from '../../hooks/useLongPress'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import { formatFormulaValue, evaluateFormulaColumn } from '@slatebase/shared-contracts'
 import type { FormulaValue } from '@slatebase/shared-contracts'
@@ -48,6 +49,7 @@ function firstValue(row: BaseRow, key: string): string {
 
 export const BasesCardsView = memo(function BasesCardsView({ doc, view, rows, vaultId, readOnly, thisRow, onOpenNote }: BasesCardsViewProps) {
   const { openMenu, menu: cardMenu } = useCardContextMenu(vaultId, onOpenNote, readOnly)
+  const longPress = useLongPress()
   const tree = useContext(AppContext)?.state.directoryTree ?? null
   const formulaKeys = useMemo(() => new Set(Object.keys(doc.formulas ?? {})), [doc.formulas])
 
@@ -118,7 +120,7 @@ export const BasesCardsView = memo(function BasesCardsView({ doc, view, rows, va
         }
         return (
           <li key={row.path} className="bases-cards__item">
-            <button type="button" className="bases-cards__card" onClick={() => onOpenNote(row.path)} onContextMenu={(e) => openMenu(e, row.path)} {...hoverPreviewProps('bases', row.path)}>
+            <button type="button" className="bases-cards__card" onClick={() => onOpenNote(row.path)} onContextMenu={(e) => openMenu(e, row.path)} {...longPress} {...hoverPreviewProps('bases', row.path)}>
               {cover}
               <span className="bases-cards__body">
                 <span className="bases-list__title">{row.fileName}</span>

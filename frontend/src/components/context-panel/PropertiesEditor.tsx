@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2, Plus } from 'lucide-react'
+import { useLongPress } from '../../hooks/useLongPress'
 import { getMetadataTypeManager, fromWidgetType, toWidgetType, type MetadataTypeManager } from '../../plugins/compat/metadata-type-manager'
 import { registerRenderedProperty } from '../../plugins/compat/metadata-editor-bridge'
 import { renderComponentIcon } from '../../plugins/compat/obsidian-api-extensions'
@@ -385,6 +386,7 @@ function PropertyRow({
   // Obsidian 1.16 `property-menu`: plugins add items to a right-click menu on the property's key cell.
   // Without plugin items the browser's own menu stays, so the row behaves as before.
   const [propertyMenu, setPropertyMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
+  const longPress = useLongPress()
   const openPropertyMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     if (isEditingKey) return
     const pluginItems = buildPluginMenuItems('property-menu', [[propertyKey], 'property-editor'], 'property-menu')
@@ -442,7 +444,7 @@ function PropertyRow({
       data-plugin-id={kind.kind === 'widget' ? kind.pluginId ?? undefined : undefined}
       tabIndex={kind.kind === 'widget' ? -1 : undefined}
     >
-      <div className="properties-editor__key-cell metadata-property-key" onContextMenu={openPropertyMenu}>
+      <div className="properties-editor__key-cell metadata-property-key" onContextMenu={openPropertyMenu} {...longPress}>
         {readOnly ? (
           <span ref={iconRef} className="metadata-property-icon" aria-hidden="true" />
         ) : (

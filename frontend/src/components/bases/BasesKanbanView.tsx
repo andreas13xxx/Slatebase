@@ -18,6 +18,7 @@ import { hoverPreviewProps } from '../hoverPreviewTrigger'
 import { useTranslation } from '../../i18n'
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
+import { useLongPress } from '../../hooks/useLongPress'
 import { ChevronDown, ChevronRight, Plus, GripVertical } from 'lucide-react'
 import type { BaseDocument, BaseGroupValue, BaseRow, BaseView, ComputedSummaries } from '@slatebase/shared-contracts'
 import { computeSummaries, formatFormulaValue, rowValueKey } from '@slatebase/shared-contracts'
@@ -85,6 +86,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
 }: BasesKanbanViewProps) {
   const { t } = useTranslation()
   const { openMenu, menu: cardMenu } = useCardContextMenu(vaultId, onOpenNote, !onMoveCard)
+  const longPress = useLongPress({ suppressNativeDrag: true })
   const { coverFor } = useCardCovers(doc, view, vaultId ?? '')
   // A Kanban board takes its column width from `columnWidth` (what Obsidian writes); `cardSize`, which
   // older Slatebase versions wrote there, still counts when `columnWidth` is absent. Grouped cards laid
@@ -392,6 +394,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
                     onDragEnd={cardMovable(row.path) ? handleDragEnd : undefined}
                     onClick={() => onOpenNote(row.path)}
                     onContextMenu={(e) => openMenu(e, row.path)}
+                    {...longPress}
                     {...hoverPreviewProps('bases', row.path)}
                   >
                     {coverFor(row)}

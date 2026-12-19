@@ -179,6 +179,11 @@ export const en: TranslationShape = {
     noConversations: 'No conversations yet',
     noMessages: 'No messages yet',
     backToList: 'Back to the conversation list',
+    copyText: 'Copy text',
+    copied: 'Message copied',
+    copyFailed: 'Could not copy the message: {reason}',
+    copyNoClipboard: 'This browser has no clipboard access.',
+    copyRefused: 'The browser refused access to the clipboard.',
     call: {
       start: 'Start video call',
       incomingTitle: 'Incoming video call',
