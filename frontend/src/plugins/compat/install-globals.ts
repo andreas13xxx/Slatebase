@@ -821,18 +821,24 @@ export function installObsidianGlobals(): void {
   if (!window.obsidian.getIcon) {
     window.obsidian.getIcon = (iconId: string): SVGSVGElement | null => {
       const svg = customIconsRef.get(iconId)
-      if (svg) {
+      if (svg !== undefined) {
+        // addIcon() content is a full <svg> or bare inner markup for a 100x100 viewBox;
+        // sizeCustomIconSvg() normalizes both (and sanitizes) into one <svg> string.
         const container = document.createElement('div')
-        // Re-sanitized on read: plugins can write __obsidianCustomIcons directly.
-        container.innerHTML = sanitizeSvg(svg)
+        container.innerHTML = sizeCustomIconSvg(svg, 16)
         const svgEl = container.querySelector('svg')
-        // A registered custom icon whose content isn't a full <svg>...</svg>
-        // string (e.g. bare path data) has no element to return here. Obsidian
-        // guarantees getIcon() never returns null for an id getIconIds() listed
-        // (customIconsRef keys are included there), and plugins like Iconize's
-        // icon-pack scan rely on that — fall back to the Lucide-resolved icon
-        // instead of breaking that contract.
-        if (svgEl) return svgEl
+        if (svgEl) {
+          svgEl.classList.add('svg-icon')
+          return svgEl
+        }
+        // Obsidian's getIcon() never returns null for an id getIconIds() listed (customIconsRef
+        // keys are included there) and plugins such as Iconize dereference the result. The
+        // registered markup is unusable, so say so and hand back the generic fallback glyph.
+        warnOnce(
+          `custom-icon-unusable::${iconId}`,
+          `[PluginCompat] addIcon("${iconId}") content has no usable SVG after sanitizing; getIcon() returns a placeholder glyph.`,
+        )
+        return getLucideIconElement('circle-help')
       }
       return getLucideIconElement(iconId)
     }
@@ -2391,6 +2397,15 @@ export function installObsidianGlobals(): void {
       }
       /** Current edit mode: 'source' (editing) or 'preview' (reading). */
       getMode(): string { return 'source' }
+      /**
+       * Obsidian's markdown view state is `{ file, mode, source }`; plugins read `mode` unguarded
+       * (Banners: `getViewState().state.mode.includes('preview')`).
+       * shortcut: the mode mirrors getMode() and `source` (true = Source, false = Live Preview)
+       * is always false; the tab's real editor mode is not exposed to the compat layer yet.
+       */
+      getState(): Record<string, unknown> {
+        return { file: (this.file as { path?: string } | null)?.path ?? null, mode: this.getMode(), source: false }
+      }
       /**
        * Preview-mode sub-view. Will be replaced with a real MarkdownPreviewView instance.
        * Declared (not initialized) so the class doesn't emit an own instance property —

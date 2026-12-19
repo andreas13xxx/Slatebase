@@ -384,15 +384,27 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
-   * Create a directory at the given path.
-   * No-op: the Slatebase backend creates parent directories automatically
-   * when files are written via saveFile (fs.mkdir with recursive: true).
-   * LiveSync calls mkdir as a preparation step before writing files into it.
+   * Create a directory at the given path (and its parents), as Obsidian's `DataAdapter.mkdir()` does.
+   * The backend has no folder endpoint; it creates parent directories when a file is saved, so the
+   * folder is made by saving and deleting a placeholder file (as `VaultShim.createFolder` does).
+   * An existing folder is left alone. Plugins list a folder right after `mkdir` (Iconize's icon
+   * pack folder), so an empty folder has to exist on the server, not only in the local overlay.
+   * @throws Error when the folder cannot be created or the path is an existing file
    */
   async mkdir(path: string): Promise<void> {
     path = toVaultPath(path)
-    // The backend creates directories on file write; only remember the folder so `exists` agrees.
+    if (!path || path === '/') return
+    if (await this.exists(path)) return
+    const placeholder = `${path}/.slatebase-mkdir-placeholder`
+    try {
+      await this.apiClient.saveFile(this.vaultId, placeholder, '')
+      await this.apiClient.deleteContent(this.vaultId, placeholder)
+    } catch (err: unknown) {
+      const appErr = err as { message?: string }
+      throw new Error(`adapter.mkdir failed for "${path}": ${appErr.message ?? 'unknown error'}`, { cause: err })
+    }
     this.markOverlay(path, true, 'folder')
+    markPluginWrite(path)
   }
 
   /**

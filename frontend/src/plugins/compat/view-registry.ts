@@ -1179,10 +1179,10 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   /** Get the current view type */
-  getViewState(): { type: string; state?: Record<string, unknown> } {
+  getViewState(): { type: string; state: Record<string, unknown> } {
     const type = this.view?.getViewType() ?? ''
-    if (this.location !== 'plugin-split') return { type }
-    // Obsidian's shape `{ type, state: view.getState() }`; plugins reopen a leaf's note from it.
+    // Obsidian's shape `{ type, state: view.getState() }` for every leaf (an empty leaf has `{}`);
+    // plugins read `getViewState().state.mode` unguarded (Banners) and reopen a note from it.
     const state = (this.view as unknown as { getState?: () => Record<string, unknown> } | null)?.getState?.() ?? {}
     return { type, state }
   }
