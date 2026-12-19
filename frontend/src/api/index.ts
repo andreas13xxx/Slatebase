@@ -967,7 +967,30 @@ export interface MarkdownContentsResult {
 export interface SaveFileOptions {
   /** `'base64'`: `content` is the base64 form of a binary file's bytes. */
   encoding?: 'base64'
+  /** Exclusive create (`If-None-Match: *`): the server answers 409 `CONFLICT` instead of overwriting an existing file. */
+  createOnly?: boolean
 }
+
+/** One direct child of a folder in a {@link VaultEntry} listing. */
+export interface VaultEntryChild {
+  name: string
+  /** Path relative to the vault root. */
+  path: string
+  type: 'file' | 'folder'
+}
+
+/** Stat of any vault path, hidden ones included (`GET /vaults/:id/entries`). */
+export type VaultEntry =
+  | { exists: false }
+  | {
+      exists: true
+      type: 'file' | 'folder'
+      size: number
+      mtime: number
+      ctime: number
+      /** Direct children, only for a folder. */
+      children?: VaultEntryChild[]
+    }
 
 export interface IApiClient {
   /** Set the CSRF token for state-changing requests. */
@@ -986,6 +1009,11 @@ export interface IApiClient {
   fetchAllVaults(): Promise<VaultInfo[]>
   fetchVaultTree(vaultId: string): Promise<DirectoryTree>
   fetchFileContent(vaultId: string, filePath: string): Promise<FileContent>
+  /**
+   * Stats a path and, for a folder, lists its children. Unlike the directory tree it sees dot-prefixed entries
+   * (`.obsidian/...`); an empty path is the vault root. A missing path resolves to `{ exists: false }`.
+   */
+  fetchEntry(vaultId: string, entryPath: string): Promise<VaultEntry>
   /**
    * Text of every visible Markdown note of a vault in one request
    * (`GET /vaults/:vaultId/markdown-contents`). Fills the plugin compat
@@ -1505,6 +1533,10 @@ export class ApiClient implements IApiClient {
     return this.request<FileContent>('GET', `/api/v1/vaults/${vaultId}/files?path=${encodedPath}`)
   }
 
+  async fetchEntry(vaultId: string, entryPath: string): Promise<VaultEntry> {
+    return this.request<VaultEntry>('GET', `/api/v1/vaults/${vaultId}/entries?path=${encodeURIComponent(entryPath)}`)
+  }
+
   async fetchMarkdownContents(vaultId: string): Promise<MarkdownContentsResult> {
     return this.request<MarkdownContentsResult>('GET', `/api/v1/vaults/${vaultId}/markdown-contents`)
   }
@@ -1550,7 +1582,9 @@ export class ApiClient implements IApiClient {
   }
 
   async saveFile(vaultId: string, filePath: string, content: string, ifMatch?: string, options?: SaveFileOptions): Promise<FileSaveResult> {
-    const extraHeaders = ifMatch ? { 'If-Match': ifMatch } : undefined
+    const extraHeaders: Record<string, string> | undefined = ifMatch
+      ? { 'If-Match': ifMatch }
+      : options?.createOnly ? { 'If-None-Match': '*' } : undefined
     const body = options?.encoding ? { path: filePath, content, encoding: options.encoding } : { path: filePath, content }
     return this.request<FileSaveResult>('PUT', `/api/v1/vaults/${vaultId}/files`, body, extraHeaders)
   }

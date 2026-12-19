@@ -40,6 +40,7 @@ function createMockVaultService(overrides?: Partial<IVaultService>): IVaultServi
     initializeVaults: async () => {},
     getVaultList: () => [],
     getVaultTree: () => ({ name: '', type: 'directory' as const, path: '', children: [] }),
+    getEntry: async () => ({ exists: false as const }),
     getFileContent: async () => ({ path: '', name: '', content: '', isBinary: false, size: 0, encoding: 'utf-8' as const, isTruncated: false, etag: '' }),
     resolveFilePath: () => '',
     saveFile: async () => ({ path: '', name: '', size: 0, etag: '', created: false }),

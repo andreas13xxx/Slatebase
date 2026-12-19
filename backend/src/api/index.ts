@@ -134,6 +134,7 @@ export interface IVaultController {
   listVaults(c: Context): Promise<Response>
   getVaultTree(c: Context): Promise<Response>
   getFileContent(c: Context): Response | Promise<Response>
+  getEntry(c: Context): Promise<Response>
   saveFile(c: Context): Promise<Response>
   createVault(c: Context): Promise<Response>
   deleteVault(c: Context): Promise<Response>
@@ -303,6 +304,25 @@ export class VaultController implements IVaultController {
   }
 
   /**
+   * GET /vaults/:vaultId/entries?path=... — Stat (and, for a folder, the direct children) of any path in the
+   * vault, dot-prefixed ones included. Answers 200 `{ exists: false }` for a missing path, so a plugin probing
+   * with `adapter.exists()` does not fill the network log with errors. An empty `path` is the vault root.
+   */
+  async getEntry(c: Context): Promise<Response> {
+    const vaultId = c.req.param('vaultId') as string
+    const rawPath = c.req.query('path')
+    if (rawPath === undefined) {
+      return c.json(createApiError('VALIDATION_ERROR', 'Missing required query parameter: path'), 400)
+    }
+    try {
+      const entry = await this.vaultService.getEntry(vaultId, rawPath)
+      return c.json(entry, 200)
+    } catch (error) {
+      return this.handleError(c, error)
+    }
+  }
+
+  /**
    * PUT /vaults/:vaultId/files — Saves file content.
    * Parses JSON body { path, content }, validates required fields,
    * extracts optional If-Match header for ETag-based conflict detection,
@@ -341,12 +361,19 @@ export class VaultController implements IVaultController {
 
       // Extract optional If-Match header for ETag conflict detection
       const ifMatch = c.req.header('If-Match')
+      // `If-None-Match: *` = create only: fail with 409 when the file already exists
+      const createOnly = c.req.header('If-None-Match') === '*'
+      if (createOnly && ifMatch !== undefined) {
+        return c.json(createApiError('VALIDATION_ERROR', 'If-Match and If-None-Match cannot be combined'), 400)
+      }
 
       const result = await this.vaultService.saveFile(
         vaultId,
         filePath,
         isBinary ? Buffer.from(content, 'base64') : content,
         ifMatch,
+        undefined,
+        createOnly,
       )
 
       // Notify link index hook for markdown files (fire-and-forget)
@@ -979,6 +1006,7 @@ export class VaultRouteModule implements RouteModule {
     router.get('/vaults', (c) => this.controller.listVaults(c))
     router.get('/vaults/:vaultId/tree', (c) => this.controller.getVaultTree(c))
     router.get('/vaults/:vaultId/files', (c) => this.controller.getFileContent(c))
+    router.get('/vaults/:vaultId/entries', (c) => this.controller.getEntry(c))
 
     // PUT routes
     router.patch('/vaults/:vaultId', (c) => this.controller.renameVault(c))

@@ -12,7 +12,12 @@ describe('VaultAdapterShim process / rmdir / trash', () => {
     })
     const saveFile = vi.fn(async (_v: string, path: string, content: string) => { files.set(path, content); return {} })
     const deleteContent = vi.fn(async () => ({}))
-    const apiClient = { fetchFileContent, saveFile, deleteContent } as unknown as IApiClient
+    const fetchEntry = vi.fn(async (_v: string, path: string) => {
+      const prefix = `${path}/`
+      const children = [...files.keys()].filter((f) => f.startsWith(prefix)).map((f) => ({ name: f.slice(prefix.length), path: f, type: 'file' }))
+      return children.length > 0 ? { exists: true, type: 'folder', size: 0, mtime: 1, ctime: 1, children } : { exists: false }
+    })
+    const apiClient = { fetchFileContent, fetchEntry, saveFile, deleteContent } as unknown as IApiClient
     const instance = new VaultAdapterShim('v1', apiClient, () => tree as never)
     return { adapter: VaultAdapterShim.wrapWithProxy(instance), files, deleteContent }
   }
@@ -44,7 +49,7 @@ describe('VaultAdapterShim process / rmdir / trash', () => {
 
   it('rmdir() refuses a folder with content unless recursive', async () => {
     const tree = { name: '', path: '', type: 'directory', children: [{ name: 'd', path: 'd', type: 'directory', children: [{ name: 'f.md', path: 'd/f.md', type: 'file' }] }] }
-    const { adapter, deleteContent } = setup({}, tree)
+    const { adapter, deleteContent } = setup({ 'd/f.md': 'x' }, tree)
     await expect(adapter.rmdir('d', false)).rejects.toThrow('not empty')
     expect(deleteContent).not.toHaveBeenCalled()
     await adapter.rmdir('d', true)

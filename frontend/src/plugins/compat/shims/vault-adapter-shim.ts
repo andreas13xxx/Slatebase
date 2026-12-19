@@ -114,7 +114,7 @@ export class VaultAdapterShim implements IVaultAdapter {
     if (own) return own.present
     const node = this.findInSnapshot(path)
     if (node) return true
-    if (isHiddenPath(path)) return (await this.statHiddenFile(this.snapshotPath(path))) !== null
+    if (isHiddenPath(path)) return (await this.statOnServer(this.snapshotPath(path))) !== null
     return false
   }
 
@@ -184,28 +184,24 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
-   * Dot-prefixed paths are hidden from the directory tree, so the tree cannot answer for them.
-   * The file endpoint can read them; a failed request counts as "not found" here, never as proof
-   * of absence for anything but this one lookup. Folders cannot be probed this way.
+   * Dot-prefixed paths are hidden from the directory tree, so the tree cannot answer for them. The server's entry
+   * endpoint stats any vault path (files and folders alike, `.obsidian/...` included) and answers a missing one with
+   * `exists: false`. A failed request is an error for the caller, never "not found": only the server can say a path
+   * is absent. Answers are reused briefly so a plugin polling `exists`/`stat` does not hit the server on every call.
    */
-  private statHiddenFile(path: string): Promise<DataAdapterStat | null> {
+  private statOnServer(path: string): Promise<DataAdapterStat | null> {
     const cached = this.hiddenStats.get(path)
     if (cached && Date.now() - cached.at < HIDDEN_STAT_TTL_MS) return cached.stat
     const stat = (async (): Promise<DataAdapterStat | null> => {
-      try {
-        const result = await this.apiClient.fetchFileContent(this.vaultId, path)
-        const now = Date.now()
-        return { type: 'file', size: result.size ?? result.content.length, mtime: now, ctime: now }
-      } catch (err: unknown) {
-        // The server answers a folder with IS_A_DIRECTORY: it exists, it just is not a file.
-        if ((err as { code?: string } | null)?.code === 'IS_A_DIRECTORY') {
-          const now = Date.now()
-          return { type: 'folder', size: 0, mtime: now, ctime: now }
-        }
-        return null
-      }
+      const entry = await this.apiClient.fetchEntry(this.vaultId, path)
+      if (!entry.exists) return null
+      return { type: entry.type, size: entry.size, mtime: entry.mtime, ctime: entry.ctime }
     })()
     this.hiddenStats.set(path, { at: Date.now(), stat })
+    // Do not keep a failure: the next call must ask the server again.
+    stat.catch(() => {
+      if (this.hiddenStats.get(path)?.stat === stat) this.hiddenStats.delete(path)
+    })
     return stat
   }
 
@@ -237,6 +233,27 @@ export class VaultAdapterShim implements IVaultAdapter {
       const appErr = err as { message?: string }
       throw new Error(`adapter.write failed for "${path}": ${appErr.message ?? 'unknown error'}`, { cause: err })
     }
+  }
+
+  /**
+   * Creates the file with `data`, failing instead of overwriting when it already exists (Obsidian's internal
+   * `DataAdapter.writeExclusive`, used by plugins for lock files and crash-safe settings packages). The server
+   * decides atomically (`If-None-Match: *`), so two clients cannot both win.
+   * @throws Error with `code` `EEXIST` when the file exists
+   */
+  async writeExclusive(path: string, data: string): Promise<void> {
+    path = toVaultPath(path)
+    try {
+      await this.apiClient.saveFile(this.vaultId, path, data, undefined, { createOnly: true })
+    } catch (err: unknown) {
+      if ((err as { code?: string } | null)?.code === 'CONFLICT') {
+        throw adapterError(`adapter.writeExclusive failed for "${path}": the file already exists`, 'EEXIST', err)
+      }
+      const appErr = err as { message?: string }
+      throw new Error(`adapter.writeExclusive failed for "${path}": ${appErr.message ?? 'unknown error'}`, { cause: err })
+    }
+    this.markOverlay(path, true, 'file', new TextEncoder().encode(data).byteLength)
+    markPluginWrite(path)
   }
 
   /** Pending appends per path, so concurrent `append()` calls do not overwrite each other. */
@@ -296,31 +313,27 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
-   * List the contents of a directory.
-   * Returns { files: string[], folders: string[] } with full paths.
+   * List the contents of a directory: `{ files, folders }` with vault-relative paths, dot-prefixed entries included,
+   * as Obsidian's `DataAdapter.list()` does. The directory tree leaves hidden entries out, so the server answers.
+   * @throws Error with `code` `ENOENT` when the path does not exist and `ENOTDIR` when it is a file
    */
   async list(path: string): Promise<ListResult> {
-    path = toVaultPath(path)
-    const tree = this.getTree()
-    const targetNode = path === '' || path === '/' || path === '.' ? tree : findNodeByPath(tree, path)
-
-    if (!targetNode || targetNode.type !== 'directory') {
-      return { files: [], folders: [] }
+    path = toVaultPath(path).replace(/\/+$/, '')
+    if (path === '.') path = ''
+    const entry = await this.apiClient.fetchEntry(this.vaultId, path)
+    if (!entry.exists) {
+      throw adapterError(`adapter.list failed for "${path}": no such folder`, 'ENOENT')
+    }
+    if (entry.type !== 'folder') {
+      throw adapterError(`adapter.list failed for "${path}": not a folder`, 'ENOTDIR')
     }
 
     const files: string[] = []
     const folders: string[] = []
-
-    if (targetNode.children) {
-      for (const child of targetNode.children) {
-        if (child.type === 'file') {
-          files.push(child.path)
-        } else {
-          folders.push(child.path)
-        }
-      }
+    for (const child of entry.children ?? []) {
+      if (child.type === 'file') files.push(child.path)
+      else folders.push(child.path)
     }
-
     return { files, folders }
   }
 
@@ -342,7 +355,7 @@ export class VaultAdapterShim implements IVaultAdapter {
     }
 
     const node = this.findInSnapshot(path)
-    if (!node) return isHiddenPath(path) ? this.statHiddenFile(this.snapshotPath(path)) : null
+    if (!node) return isHiddenPath(path) ? this.statOnServer(this.snapshotPath(path)) : null
 
     return {
       type: node.type === 'file' ? 'file' : 'folder',
@@ -537,6 +550,7 @@ export class VaultAdapterShim implements IVaultAdapter {
       'read',
       'readBinary',
       'write',
+      'writeExclusive',
       'append',
       'appendBinary',
       'writeBinary',
@@ -597,6 +611,11 @@ const OVERLAY_TTL_MS = 30_000
 
 /** How long a probe of a hidden file is reused; the file endpoint has no cheaper way to ask than reading it. */
 const HIDDEN_STAT_TTL_MS = 3_000
+
+/** An `Error` carrying a Node-style `code`, which plugins branch on (`err.code === 'EEXIST'`). */
+function adapterError(message: string, code: string, cause?: unknown): Error {
+  return Object.assign(new Error(message, cause === undefined ? undefined : { cause }), { code })
+}
 
 /** True when any path segment starts with a dot (hidden from the directory tree). */
 /**
