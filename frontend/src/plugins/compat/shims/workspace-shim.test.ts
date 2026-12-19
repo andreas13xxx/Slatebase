@@ -1256,6 +1256,21 @@ describe('WorkspaceShim', () => {
           expect(items.map((i) => i.file.path)).toEqual(['notes/sub', 'notes/a.md', 'notes/b.md']);
         });
 
+        it('lets a plugin patch the view\'s prototype without touching Object.prototype', async () => {
+          const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
+          const view = getView();
+          const proto = Object.getPrototypeOf(view) as Record<string, unknown>;
+          expect(proto).not.toBe(Object.prototype);
+          const original = proto.getSortedFolderItems as ExplorerView['getSortedFolderItems'];
+          proto.getSortedFolderItems = function (this: unknown, folder: unknown) { return original.call(this, folder).reverse(); };
+          try {
+            expect(paths(sortExplorerChildren('v1', '', entries))).toEqual(['c.md', 'b.md', 'a.md']);
+            expect(Object.keys(Object.prototype)).not.toContain('getSortedFolderItems');
+          } finally {
+            proto.getSortedFolderItems = original;
+          }
+        });
+
         it('hands a plugin that wrapped getSortedFolderItems the rows of the folder being drawn and uses its order', async () => {
           const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
           const view = getView();

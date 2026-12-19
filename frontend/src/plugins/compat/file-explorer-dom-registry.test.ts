@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
   registerFileExplorerRow,
   unregisterFileExplorerRow,
   getFileExplorerItemsMap,
   createFileItemsProxy,
   clearFileExplorerDomRegistry,
+  getSelectedFileExplorerItems,
 } from './file-explorer-dom-registry'
 
 describe('file-explorer-dom-registry', () => {
@@ -83,5 +84,48 @@ describe('file-explorer-dom-registry', () => {
       expect('missing.md' in fileItems).toBe(false)
       expect(Object.keys(fileItems)).toEqual(['c.md'])
     })
+  })
+
+  it('gives a row el, coverEl and innerEl as Obsidian\'s FileItem does', () => {
+    const outer = document.createElement('div')
+    outer.className = 'tree-item'
+    const button = document.createElement('button')
+    const inner = document.createElement('span')
+    inner.className = 'tree-node-name-wrapper'
+    button.appendChild(inner)
+    outer.appendChild(button)
+    registerFileExplorerRow('a.md', 'a.md', 'file', button)
+
+    const item = getFileExplorerItemsMap().get('a.md')
+    expect(item?.el).toBe(outer)
+    expect(item?.coverEl).toBe(button)
+    expect(item?.innerEl).toBe(inner)
+    expect(item?.setCollapsed).toBeUndefined()
+  })
+
+  it('lets a folder row expand and collapse through its title, only when the state differs', () => {
+    const button = document.createElement('button')
+    button.setAttribute('aria-expanded', 'false')
+    const onClick = vi.fn(() => button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true')))
+    button.addEventListener('click', onClick)
+    registerFileExplorerRow('dir', 'dir', 'directory', button)
+    const item = getFileExplorerItemsMap().get('dir')
+
+    item?.setCollapsed?.(true)
+    expect(onClick).not.toHaveBeenCalled()
+    item?.setCollapsed?.(false)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    item?.setCollapsed?.(false)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the active row as the selected one', () => {
+    const a = document.createElement('button')
+    const b = document.createElement('button')
+    b.classList.add('is-active')
+    registerFileExplorerRow('a.md', 'a.md', 'file', a)
+    registerFileExplorerRow('b.md', 'b.md', 'file', b)
+    const selected = [...getSelectedFileExplorerItems()].map((item) => item.file.path)
+    expect(selected).toEqual(['b.md'])
   })
 })

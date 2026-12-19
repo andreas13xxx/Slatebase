@@ -13,7 +13,7 @@ import { EditorShim } from '../editor-shim';
 import type { IEditor } from '../editor-shim';
 import { refreshPluginExtensions, getActiveEditorContainerEl, setEditorContainerMountedListener } from '../../../editor/plugin-extensions';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
-import { createFileItemsProxy, getFileExplorerItemsMap, type FileExplorerFileItem } from '../file-explorer-dom-registry';
+import { createFileItemsProxy, getFileExplorerItemsMap, getSelectedFileExplorerItems, createFileForElementMap, getFileExplorerContentEl, type FileExplorerFileItem } from '../file-explorer-dom-registry';
 import { getToolbarPrefs, setToolbarVisible, toggleToolbarVisible, type ToolbarPosition } from '../../../state/toolbarStore';
 import {
   registerHoverLinkSource,
@@ -150,11 +150,15 @@ interface FileExplorerLeafView {
   setEphemeralState: () => void;
   readonly containerEl: HTMLElement;
   readonly fileItems: Record<string, FileExplorerFileItem | undefined>;
+  readonly files: Pick<WeakMap<HTMLElement, TAbstractFile>, 'get' | 'has'>;
+  readonly navFileContainerEl: HTMLElement | undefined;
+  /** Set by plugins that run their own drag and drop; nothing in Slatebase reads it. */
+  lastDropTargetEl: HTMLElement | null;
   readonly sortOrder: string;
   setSortOrder: (order: string) => void;
   getSortedFolderItems: (folder: FileExplorerFolderLike) => FileExplorerSortItem[];
   onHeaderMenu: (menu: Menu) => void;
-  readonly tree: { infinityScroll: { compute: () => void; invalidateAll: () => void } };
+  readonly tree: { selectedDoms: Set<FileExplorerFileItem>; infinityScroll: { compute: () => void; invalidateAll: () => void } };
   onOpen: () => Promise<void>;
   onClose: () => Promise<void>;
   sort: () => void;
@@ -181,6 +185,7 @@ function getFileExplorerContainerEl(): HTMLElement {
 const fileExplorerEmulatedProperties = new Set<string | symbol>([
   'getViewType', 'getDisplayText', 'getIcon', 'getState', 'setState',
   'getEphemeralState', 'setEphemeralState', 'containerEl', 'fileItems',
+  'files', 'navFileContainerEl', 'lastDropTargetEl',
   'sortOrder', 'setSortOrder', 'sort', 'requestSort', 'onOpen', 'onClose',
   'getSortedFolderItems', 'onHeaderMenu', 'tree',
 ]);
@@ -394,7 +399,11 @@ export function fillFileExplorerHeaderMenu(menu: Menu): boolean {
 
 /** Builds the (Proxy-wrapped) synthetic file-explorer view. */
 function createFileExplorerView(): FileExplorerLeafView {
-  const raw: FileExplorerLeafView = {
+  // Obsidian's view is an instance of a class and plugins patch the class's prototype
+  // (`Object.getPrototypeOf(view).getSortedFolderItems = …`, Flexplorer). So the methods live on a
+  // prototype of their own; with a plain object the patch would land on Object.prototype and show up
+  // as a property of every object in the page (React then reads it as a prop of each DOM element).
+  const prototype = {
     getViewType: () => 'file-explorer',
     getDisplayText: () => 'Files',
     getIcon: () => 'folder',
@@ -402,22 +411,30 @@ function createFileExplorerView(): FileExplorerLeafView {
     setState: syntheticViewSetState,
     getEphemeralState: () => ({}),
     setEphemeralState: syntheticViewSetEphemeralState,
-    get containerEl() { return getFileExplorerContainerEl(); },
-    get fileItems() { return createFileItemsProxy(); },
-    get sortOrder() { return getExplorerSortOrder(); },
     setSortOrder: setFileExplorerSortOrder,
     // The explorer sorts while it renders, so asking for a sort just renders it again.
     sort: resortExplorer,
     requestSort: resortExplorer,
     getSortedFolderItems: builtinGetSortedFolderItems,
     onHeaderMenu: builtinOnHeaderMenu,
-    // Obsidian lays its rows out with a virtual scroller and plugins poke it after changing the
-    // order. Slatebase's rows are plain DOM the browser lays out, so there is no layout to
-    // invalidate (`invalidateAll`); `compute` is how a plugin asks for a re-sort.
-    tree: { infinityScroll: { compute: resortExplorer, invalidateAll: () => undefined } },
     onOpen: () => syntheticExplorerLifecycle('onOpen'),
     onClose: () => syntheticExplorerLifecycle('onClose'),
   };
+  const raw = Object.create(prototype, Object.getOwnPropertyDescriptors({
+    get containerEl() { return getFileExplorerContainerEl(); },
+    get fileItems() { return createFileItemsProxy(); },
+    get files() { return createFileForElementMap(); },
+    get navFileContainerEl() { return getFileExplorerContentEl(); },
+    lastDropTargetEl: null,
+    get sortOrder() { return getExplorerSortOrder(); },
+    // Obsidian lays its rows out with a virtual scroller and plugins poke it after changing the
+    // order. Slatebase's rows are plain DOM the browser lays out, so there is no layout to
+    // invalidate (`invalidateAll`); `compute` is how a plugin asks for a re-sort.
+    tree: {
+      get selectedDoms() { return getSelectedFileExplorerItems(); },
+      infinityScroll: { compute: resortExplorer, invalidateAll: () => undefined },
+    },
+  })) as FileExplorerLeafView;
   explorerViewRaw = raw;
   setExplorerSortHooks({
     sortChildren: (folderPath, sorted) => sortWithPlugin(raw, folderPath, sorted),

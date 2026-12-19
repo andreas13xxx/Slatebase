@@ -187,6 +187,14 @@ describe('VaultShim', () => {
     });
   });
 
+  describe('root', () => {
+    it('is the root folder with its children, also through the proxy', () => {
+      const proxied = VaultShim.wrapWithProxy(vault) as unknown as { root: { isRoot: () => boolean; children: unknown[] } };
+      expect(proxied.root.isRoot()).toBe(true);
+      expect(Array.isArray(proxied.root.children)).toBe(true);
+    });
+  });
+
   describe('configDir', () => {
     it('reaches plugins through the proxy as a string, not the gap no-op', () => {
       const proxied = VaultShim.wrapWithProxy(vault) as unknown as { configDir: unknown };

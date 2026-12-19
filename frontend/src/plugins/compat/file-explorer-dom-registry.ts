@@ -57,6 +57,22 @@ export interface FileExplorerFileItem {
   titleInnerEl: HTMLElement | undefined
   /** The row's outer container element (its `<li>`). */
   selfEl: HTMLElement
+  /**
+   * The row's outermost element (`.tree-item`, wrapping the title and a folder's children) —
+   * Obsidian's `FileItem.el`. Flexplorer toggles its `fp-hidden` class and tests whether a drop
+   * target lies inside it.
+   */
+  el: HTMLElement
+  /** Where a plugin may add its own children to the row (Obsidian's `FileItem.coverEl`): the title element. */
+  coverEl: HTMLElement
+  /** Obsidian's `FileItem.innerEl`: same element as `titleInnerEl`. */
+  innerEl: HTMLElement | undefined
+  /**
+   * Folder rows only (Obsidian's `FolderItem.setCollapsed`): expands or collapses the folder by
+   * clicking its title, the one way that goes through the explorer's own state. A row already in
+   * the wanted state is left alone.
+   */
+  setCollapsed?: (collapsed: boolean, animate?: boolean) => void
 }
 
 const items = new Map<string, FileExplorerFileItem>()
@@ -71,12 +87,49 @@ export function registerFileExplorerRow(
   const selfEl = titleEl.closest('li') ?? titleEl
   const titleInnerEl = titleEl.querySelector<HTMLElement>('.tree-node-name-wrapper') ?? undefined
   const file: TAbstractFile = type === 'file' ? buildTFileFromPath(path) : buildTFolderFromPath(path, name)
-  items.set(path, { file, titleEl, titleInnerEl, selfEl })
+  const el = titleEl.closest<HTMLElement>('.tree-item') ?? titleEl
+  const item: FileExplorerFileItem = { file, titleEl, titleInnerEl, selfEl, el, coverEl: titleEl, innerEl: titleInnerEl }
+  if (type === 'directory') {
+    item.setCollapsed = (collapsed) => {
+      if ((titleEl.getAttribute('aria-expanded') !== 'true') !== collapsed) titleEl.click()
+    }
+  }
+  items.set(path, item)
 }
 
 /** Called by TreeNode when a file/folder row's title element unmounts. */
 export function unregisterFileExplorerRow(path: string): void {
   items.delete(path)
+}
+
+/**
+ * The rows of the currently selected file (Obsidian's `tree.selectedDoms`). Slatebase selects one
+ * file at a time, so this is zero or one row; the selected row is the one carrying `is-active`.
+ */
+export function getSelectedFileExplorerItems(): Set<FileExplorerFileItem> {
+  return new Set([...items.values()].filter((item) => item.titleEl.classList.contains('is-active')))
+}
+
+/**
+ * Obsidian's `view.files`: which file a row element (`FileItem.el`) stands for. Only `get` and
+ * `has` exist here; a row that is not mounted is unknown, as it is to `fileItems`.
+ */
+export function createFileForElementMap(): Pick<WeakMap<HTMLElement, TAbstractFile>, 'get' | 'has'> {
+  const find = (el: HTMLElement): TAbstractFile | undefined => {
+    for (const item of items.values()) if (item.el === el) return item.file
+    return undefined
+  }
+  return { get: find, has: (el) => find(el) !== undefined }
+}
+
+/**
+ * Obsidian's `view.navFileContainerEl`: the scrolling element that holds every row. Plugins hang
+ * listeners and observers on it, so it is the live `.file-explorer-tree`, not a placeholder (unlike
+ * `containerEl`, which a plugin may detach). `undefined` while the explorer is not mounted, which
+ * Obsidian also does while its content is not built yet and plugins wait for.
+ */
+export function getFileExplorerContentEl(): HTMLElement | undefined {
+  return document.querySelector<HTMLElement>('.file-explorer-tree') ?? undefined
 }
 
 /** Direct Map access for internal callers (view construction, tests). */
