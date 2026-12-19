@@ -129,7 +129,9 @@ function notifyUnsupportedFeature(pluginId: string, feature: string): void {
   const key = `${pluginId}::${feature}`;
   if (noticedUnsupported.has(key)) return;
   noticedUnsupported.add(key);
-  showToast('warning', translateNow('pluginUnsupported.feature', { plugin: pluginId, feature }));
+  // Starting programs is the reason a plugin such as Terminal cannot work at all; say that instead of the generic text.
+  const startsProcesses = /^(node:)?(child_process|worker_threads|cluster|node-pty)(\.|$)/.test(feature);
+  showToast('warning', translateNow(startsProcesses ? 'pluginUnsupported.processes' : 'pluginUnsupported.feature', { plugin: pluginId, feature }));
 }
 
 /**
@@ -946,6 +948,25 @@ function __fsStub(id) {
       stub.promises[k] = function() { return Promise.reject(enoent(k, arguments)); };
     }
   });
+  // Node's fs.constants on Linux (read at module load, e.g. tmp-promise uses O_CREAT | O_EXCL | O_RDWR).
+  // Plain numbers grant no capability; the operations that would use them still fail visibly above.
+  var fsConstants = {
+    UV_FS_SYMLINK_DIR: 1, UV_FS_SYMLINK_JUNCTION: 2, O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2,
+    UV_DIRENT_UNKNOWN: 0, UV_DIRENT_FILE: 1, UV_DIRENT_DIR: 2, UV_DIRENT_LINK: 3, UV_DIRENT_FIFO: 4,
+    UV_DIRENT_SOCKET: 5, UV_DIRENT_CHAR: 6, UV_DIRENT_BLOCK: 7,
+    S_IFMT: 61440, S_IFREG: 32768, S_IFDIR: 16384, S_IFCHR: 8192, S_IFBLK: 24576, S_IFIFO: 4096,
+    S_IFLNK: 40960, S_IFSOCK: 49152, O_CREAT: 64, O_EXCL: 128, UV_FS_O_FILEMAP: 0, O_NOCTTY: 256,
+    O_TRUNC: 512, O_APPEND: 1024, O_DIRECTORY: 65536, O_NOATIME: 262144, O_NOFOLLOW: 131072,
+    O_SYNC: 1052672, O_DSYNC: 4096, O_DIRECT: 16384, O_NONBLOCK: 2048,
+    S_IRWXU: 448, S_IRUSR: 256, S_IWUSR: 128, S_IXUSR: 64, S_IRWXG: 56, S_IRGRP: 32, S_IWGRP: 16,
+    S_IXGRP: 8, S_IRWXO: 7, S_IROTH: 4, S_IWOTH: 2, S_IXOTH: 1,
+    F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1,
+    UV_FS_COPYFILE_EXCL: 1, COPYFILE_EXCL: 1, UV_FS_COPYFILE_FICLONE: 2, COPYFILE_FICLONE: 2,
+    UV_FS_COPYFILE_FICLONE_FORCE: 4, COPYFILE_FICLONE_FORCE: 4
+  };
+  stub.constants = fsConstants;
+  stub.promises.constants = fsConstants;
+  stub.F_OK = 0; stub.R_OK = 4; stub.W_OK = 2; stub.X_OK = 1;
   // Plugins feature-detect the real filesystem with typeof fs.promises.link === 'function' (TaskNotes) and then
   // build native paths from adapter.getBasePath(). A truthy no-op for every unknown name made them take the
   // native route in a browser. Only the common write operations stay no-ops (see above); names that exist

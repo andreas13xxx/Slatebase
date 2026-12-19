@@ -229,6 +229,29 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     await expect(promises.readFile('/x')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
+  it('gives fs the real Node constants, so plugins reading fs.constants.O_CREAT at load start (Terminal / tmp-promise)', () => {
+    const req = loadRequireShim({})
+    for (const id of ['fs', 'node:fs']) {
+      const fs = req(id) as { constants: Record<string, number>; promises: { constants: Record<string, number> }; F_OK: number }
+      expect(fs.constants.O_CREAT).toBe(64)
+      expect(fs.constants.O_EXCL).toBe(128)
+      expect(fs.constants.O_RDWR).toBe(2)
+      expect(fs.constants.S_IFDIR).toBe(16384)
+      expect(fs.constants.R_OK).toBe(4)
+      expect(fs.F_OK).toBe(0)
+      expect(fs.promises.constants).toBe(fs.constants)
+    }
+    expect((req('fs/promises') as { constants: Record<string, number> }).constants.O_CREAT).toBe(64)
+  })
+
+  it('still fails visibly when a plugin then really opens a file', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const req = loadRequireShim({})
+    const fs = req('fs') as { open: (p: string) => Promise<unknown> }
+    await expect(fs.open('/tmp/x')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(warn).toHaveBeenCalled()
+  })
+
   it('keeps writes harmless: they warn and return undefined instead of throwing', () => {
     const req = loadRequireShim({})
     const fs = req('fs') as { writeFileSync: (p: string, d: string) => unknown; mkdirSync: (p: string) => unknown }

@@ -935,6 +935,37 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return (tab && findTabIconEl(tab)) ?? this.detachedTab().icon
   }
 
+  /**
+   * Refreshes the leaf's tab header from its view (Obsidian: `updateHeader()`, called
+   * from `setViewState()` and whenever a view's title or icon changes). Plugins patch it
+   * with monkey-around (Day Planner) and call the original, so it must exist.
+   * Only a header that Slatebase does not render is written here; the mounted tab strip is
+   * React-owned and derives its title and icon from the same view on its own render.
+   */
+  updateHeader(): void {
+    if (findTabHeaderEl(this.tabPath())) return
+    const tab = this.detachedTab()
+    tab.title.textContent = this.view?.getDisplayText() ?? ''
+    tab.header.setAttribute('aria-label', tab.title.textContent)
+    tab.icon.dataset.icon = this.view?.getIcon() ?? ''
+  }
+
+  /** Whether the leaf may navigate to another file (Obsidian: not while pinned). */
+  canNavigate(): boolean {
+    return !this.pinnedState
+  }
+
+  /** Layout node of the leaf as Obsidian stores it in `workspace.json`. */
+  serialize(): { id: string; type: 'leaf'; state: { type: string; state: Record<string, unknown> }; pinned?: boolean; group?: string } {
+    return {
+      id: this.id,
+      type: 'leaf',
+      state: this.getViewState(),
+      ...(this.pinnedState ? { pinned: true } : {}),
+      ...(this.group ? { group: this.group } : {}),
+    }
+  }
+
   /** Called by Obsidian when the leaf is resized. No layout to react to here. */
   onResize(): void {}
 
@@ -1141,6 +1172,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
     // Notify the registry that a view was activated
     this.registry?.notifyViewActivated(viewType, view)
+    // Obsidian refreshes the tab header once the view is open; plugins hook this call.
+    try {
+      this.updateHeader()
+    } catch (err) {
+      console.error(`[WorkspaceLeaf] Error in updateHeader for view "${viewType}":`, err)
+    }
   }
 
   /**
@@ -1182,6 +1219,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
     }
 
     this.registry?.notifyViewActivated(viewType, view)
+    // Obsidian refreshes the tab header once the view is open; plugins hook this call.
+    try {
+      this.updateHeader()
+    } catch (err) {
+      console.error(`[WorkspaceLeaf] Error in updateHeader for view "${viewType}":`, err)
+    }
     return view
   }
 
