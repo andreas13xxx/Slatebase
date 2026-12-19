@@ -154,3 +154,13 @@ describe('extractTags: spans without tags', () => {
     expect(extractTags('$5 and #tag and $6')).toEqual(['tag'])
   })
 })
+
+describe('extractTags: multi-line comments', () => {
+  it('ignores tags inside a comment that spans lines', () => {
+    expect(extractTags('a\n<!-- #one\n#two -->\n#three\n%% #four\n#five %%\n#six')).toEqual(['three', 'six'])
+  })
+
+  it('does not open a comment inside inline code or a fenced block', () => {
+    expect(extractTags('`%%` #kept\n```\n%%\n```\n#also')).toEqual(['kept', 'also'])
+  })
+})

@@ -36,6 +36,7 @@ export function extractInlineTags(content: string): string[] {
   let inFencedCodeBlock = false
   let fenceChar = ''
   let fenceLength = 0
+  let comment: CommentClose = null
 
   for (const rawLine of lines) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
@@ -57,7 +58,7 @@ export function extractInlineTags(content: string): string[] {
 
     if (isIndentedCodeLine(line)) continue
 
-    extractTagsFromLine(line, tags)
+    comment = extractTagsFromLine(line, tags, comment)
   }
 
   return Array.from(tags)
@@ -118,14 +119,13 @@ const TAG_REGEX = /(?<![a-zA-Z0-9])#([a-zA-Z\u00C0-\u024F\u1E00-\u1EFF][a-zA-Z0-
 
 /**
  * Spans of a line in which a `#` is never a tag, matching Obsidian: inline code,
- * HTML comments, `%%` comments, HTML tags (a `color="#e63946"` attribute),
+ * HTML tags (a `color="#e63946"` attribute),
  * wikilinks (`[[#Heading]]`), Markdown link targets (`](#anchor)`) and inline
- * math. Applied in this order; the blanked text keeps its length.
+ * math. Comments are handled apart (they span lines), see `blankComments`.
+ * Applied in this order; the blanked text keeps its length.
  */
 const NON_TAG_SPANS: readonly RegExp[] = [
   /`[^`]*`/g,
-  /<!--.*?-->/g,
-  /%%.*?%%/g,
   /<[A-Za-z/!][^>]*>/g,
   /\[\[[^\]]*\]\]/g,
   /\]\([^)]*\)/g,
@@ -133,11 +133,57 @@ const NON_TAG_SPANS: readonly RegExp[] = [
   /\$(?!\s)[^$]*?(?<!\s)\$(?!\d)/g,
 ]
 
-function extractTagsFromLine(line: string, tags: Set<string>): void {
-  // Blank out spans in which a `#` is not a tag, preserving offsets so the
-  // regex sees the same character positions.
-  let withoutInlineCode = line
-  for (const pattern of NON_TAG_SPANS) {
+/** A comment still open at the end of a line: the text that closes it. */
+type CommentClose = '-->' | '%%' | null
+
+/**
+ * Blanks HTML (`<!-- -->`) and Obsidian (`%% %%`) comments with spaces of the
+ * same length. The comment may span lines, so the open state is carried from
+ * one line to the next.
+ *
+ * @param line - The line to scan
+ * @param open - The closing text of a comment left open by an earlier line
+ * @returns The blanked line and the comment state at its end
+ */
+function blankComments(line: string, open: CommentClose): { text: string; open: CommentClose } {
+  let text = ''
+  let i = 0
+  let close = open
+  while (i < line.length) {
+    if (close !== null) {
+      const at = line.indexOf(close, i)
+      const end = at < 0 ? line.length : at + close.length
+      text += ' '.repeat(end - i)
+      i = end
+      if (at >= 0) close = null
+      continue
+    }
+    const html = line.indexOf('<!--', i)
+    const percent = line.indexOf('%%', i)
+    const useHtml = html >= 0 && (percent < 0 || html < percent)
+    const start = useHtml ? html : percent
+    if (start < 0) {
+      text += line.slice(i)
+      break
+    }
+    const opener = useHtml ? '<!--' : '%%'
+    text += line.slice(i, start) + ' '.repeat(opener.length)
+    i = start + opener.length
+    close = useHtml ? '-->' : '%%'
+  }
+  return { text, open: close }
+}
+
+/**
+ * Extracts the tags of one line and returns the comment state at its end.
+ * Spans in which a `#` is not a tag are blanked first, preserving offsets so
+ * the regex sees the same character positions.
+ */
+function extractTagsFromLine(line: string, tags: Set<string>, comment: CommentClose): CommentClose {
+  const code = line.replace(NON_TAG_SPANS[0] as RegExp, (match) => ' '.repeat(match.length))
+  const commentFree = blankComments(code, comment)
+  let withoutInlineCode = commentFree.text
+  for (const pattern of NON_TAG_SPANS.slice(1)) {
     withoutInlineCode = withoutInlineCode.replace(pattern, (match) => ' '.repeat(match.length))
   }
 
@@ -147,6 +193,7 @@ function extractTagsFromLine(line: string, tags: Set<string>): void {
     const tagName = match[1]
     if (tagName !== undefined) tags.add(tagName)
   }
+  return commentFree.open
 }
 
 function getOpeningFence(line: string): { char: string; length: number } | null {
