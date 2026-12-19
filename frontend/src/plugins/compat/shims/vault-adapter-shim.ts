@@ -17,7 +17,8 @@
  * @module vault-adapter-shim
  */
 
-import type { IApiClient } from '../../../api/index'
+import type { IApiClient, VaultEntry } from '../../../api/index'
+import { extractErrorMessage } from '../../../utils/error'
 import type { DirectoryTree } from '../../../types'
 import { markPluginWrite } from '../plugin-event-bridge'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry'
@@ -184,6 +185,18 @@ export class VaultAdapterShim implements IVaultAdapter {
   }
 
   /**
+   * Asks the server's entry endpoint. The API client rejects with a plain `{ code, message }` object, which a
+   * plugin turns into "[object Object]" when it formats the failure, so it is wrapped into a real `Error` here.
+   */
+  private async fetchEntry(path: string, operation: string): Promise<VaultEntry> {
+    try {
+      return await this.apiClient.fetchEntry(this.vaultId, path)
+    } catch (err: unknown) {
+      throw new Error(`adapter.${operation} failed for "${path}": ${extractErrorMessage(err, 'unknown error')}`, { cause: err })
+    }
+  }
+
+  /**
    * Dot-prefixed paths are hidden from the directory tree, so the tree cannot answer for them. The server's entry
    * endpoint stats any vault path (files and folders alike, `.obsidian/...` included) and answers a missing one with
    * `exists: false`. A failed request is an error for the caller, never "not found": only the server can say a path
@@ -193,7 +206,7 @@ export class VaultAdapterShim implements IVaultAdapter {
     const cached = this.hiddenStats.get(path)
     if (cached && Date.now() - cached.at < HIDDEN_STAT_TTL_MS) return cached.stat
     const stat = (async (): Promise<DataAdapterStat | null> => {
-      const entry = await this.apiClient.fetchEntry(this.vaultId, path)
+      const entry = await this.fetchEntry(path, 'stat')
       if (!entry.exists) return null
       return { type: entry.type, size: entry.size, mtime: entry.mtime, ctime: entry.ctime }
     })()
@@ -338,7 +351,7 @@ export class VaultAdapterShim implements IVaultAdapter {
   async list(path: string): Promise<ListResult> {
     path = toVaultPath(path).replace(/\/+$/, '')
     if (path === '.') path = ''
-    const entry = await this.apiClient.fetchEntry(this.vaultId, path)
+    const entry = await this.fetchEntry(path, 'list')
     if (!entry.exists) {
       throw adapterError(`adapter.list failed for "${path}": no such folder`, 'ENOENT')
     }

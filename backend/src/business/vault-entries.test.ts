@@ -68,11 +68,22 @@ describe('VaultService.getEntry and exclusive saveFile', () => {
     expect(await service.getEntry(VAULT_ID, 'note.md/below')).toEqual({ exists: false })
   })
 
-  it('leaves .git out of a listing and refuses it as a path', async () => {
+  it('leaves .git out of a listing and reports it as absent, even though it exists', async () => {
     await fs.mkdir(path.join(vaultDir, '.git'))
+    await fs.writeFile(path.join(vaultDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
     const entry = await service.getEntry(VAULT_ID, '')
     expect(entry.exists && entry.children?.map((c) => c.name)).not.toContain('.git')
-    await expect(service.getEntry(VAULT_ID, '.git')).rejects.toThrow(PathTraversalError)
+    expect(await service.getEntry(VAULT_ID, '.git')).toEqual({ exists: false })
+    expect(await service.getEntry(VAULT_ID, '.git/HEAD')).toEqual({ exists: false })
+    expect(await service.getEntry(VAULT_ID, 'sub/.GIT/config')).toEqual({ exists: false })
+    expect(await service.getEntry(VAULT_ID, 'GIT~1/HEAD')).toEqual({ exists: false })
+  })
+
+  it('still refuses traversal, absolute paths and NUL when a .git segment is present', async () => {
+    await expect(service.getEntry(VAULT_ID, '../.git/HEAD')).rejects.toThrow(PathTraversalError)
+    await expect(service.getEntry(VAULT_ID, '.git/../../outside')).rejects.toThrow(PathTraversalError)
+    await expect(service.getEntry(VAULT_ID, '/etc/.git/HEAD')).rejects.toThrow(PathTraversalError)
+    await expect(service.getEntry(VAULT_ID, '.git/HEAD\0')).rejects.toThrow(PathTraversalError)
   })
 
   it('refuses path traversal', async () => {
