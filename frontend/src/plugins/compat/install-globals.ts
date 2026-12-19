@@ -611,9 +611,15 @@ export function installObsidianGlobals(): void {
     Document.prototype.createElement = patchedCreateElement as typeof Document.prototype.createElement
   }
 
-  // Global createEl / createDiv / createSpan
+  // Global createEl / createDiv / createSpan — the ONE implementation. The
+  // Node.prototype / HTMLElement.prototype variants below build on it, so every
+  // Obsidian overload lives here: createEl(tag, cls | options | callback,
+  // callback?). A second, more complete copy used to sit further down behind an
+  // `if (!win.createEl)` guard; it never ran, and this one ignored the
+  // callback, so `fragment.createEl('strong', {}, el => el.createEl('code', ...))`
+  // produced empty elements (Notice text with missing names).
   if (!(window as unknown as { createEl?: unknown }).createEl) {
-    (window as unknown as { createEl: unknown }).createEl = function(tag: string, o?: unknown): HTMLElement {
+    (window as unknown as { createEl: unknown }).createEl = function(tag: string, o?: unknown, cb?: (el: HTMLElement) => void): HTMLElement {
       const el = document.createElement(tag)
       // Tag with the currently-executing plugin so CssInjector's [data-plugin-id]
       // ancestor scoping can still match — even when this element gets inserted
@@ -621,62 +627,73 @@ export function installObsidianGlobals(): void {
       // own view container, which has no such ancestor of its own.
       const pluginId = getCurrentPluginId()
       if (pluginId) el.setAttribute('data-plugin-id', pluginId)
+      let callback: ((el: HTMLElement) => void) | undefined = cb
       if (typeof o === 'string') { el.className = o }
+      else if (typeof o === 'function') { callback = o as (el: HTMLElement) => void }
       else if (o && typeof o === 'object') {
-        const opts = o as { cls?: string | string[]; text?: string | DocumentFragment; attr?: Record<string, string | number | boolean | null>; parent?: Node }
+        const opts = o as { cls?: string | string[]; text?: string | DocumentFragment; attr?: Record<string, string | number | boolean | null>; type?: string; href?: string; placeholder?: string; value?: string; title?: string; prepend?: boolean; parent?: Node }
         if (opts.cls) { if (Array.isArray(opts.cls)) el.className = opts.cls.join(' '); else el.className = opts.cls }
         if (opts.text) applyElementText(el, opts.text)
         if (opts.attr) { for (const [k, v] of Object.entries(opts.attr)) { if (v !== null) el.setAttribute(k, String(v)) } }
-        if (opts.parent) opts.parent.appendChild(el)
+        if (opts.type) (el as HTMLInputElement).type = opts.type
+        if (opts.href) (el as HTMLAnchorElement).href = opts.href
+        if (opts.placeholder) (el as HTMLInputElement).placeholder = opts.placeholder
+        if (opts.value) (el as HTMLInputElement).value = opts.value
+        if (opts.title) el.title = opts.title
+        if (opts.parent) { if (opts.prepend) opts.parent.insertBefore(el, opts.parent.firstChild); else opts.parent.appendChild(el) }
       }
+      if (callback) callback(el)
       return el
     }
   }
+  const globalCreateEl = (window as unknown as { createEl: (tag: string, o?: unknown, cb?: (el: HTMLElement) => void) => HTMLElement }).createEl
   if (!(window as unknown as { createDiv?: unknown }).createDiv) {
-    (window as unknown as { createDiv: unknown }).createDiv = function(o?: unknown): HTMLDivElement {
-      return (window as unknown as { createEl: (tag: string, o?: unknown) => HTMLElement }).createEl('div', o) as HTMLDivElement
+    (window as unknown as { createDiv: unknown }).createDiv = function(o?: unknown, cb?: (el: HTMLElement) => void): HTMLDivElement {
+      return globalCreateEl('div', o, cb) as HTMLDivElement
     }
   }
   if (!(window as unknown as { createSpan?: unknown }).createSpan) {
-    (window as unknown as { createSpan: unknown }).createSpan = function(o?: unknown): HTMLSpanElement {
-      return (window as unknown as { createEl: (tag: string, o?: unknown) => HTMLElement }).createEl('span', o) as HTMLSpanElement
+    (window as unknown as { createSpan: unknown }).createSpan = function(o?: unknown, cb?: (el: HTMLElement) => void): HTMLSpanElement {
+      return globalCreateEl('span', o, cb) as HTMLSpanElement
     }
+  }
+  // Node-level variants (Document, DocumentFragment, Element before the
+  // HTMLElement versions below take over). Obsidian appends the element to its
+  // parent FIRST and runs the callback afterwards, so the callback sees a
+  // mounted element — hence the callback is split off and invoked here.
+  const createInNode = (
+    node: Node,
+    tag: string,
+    o: unknown,
+    cb: ((el: HTMLElement) => void) | undefined,
+  ): HTMLElement => {
+    const callback = typeof o === 'function' ? (o as (el: HTMLElement) => void) : cb
+    const el = globalCreateEl(tag, typeof o === 'function' ? undefined : o)
+    // Guard: Document nodes cannot accept additional Element children via appendChild
+    if (node.nodeType !== 9) node.appendChild(el)
+    if (callback) callback(el)
+    return el
   }
   if (!('createEl' in Node.prototype)) {
     Object.defineProperty(Node.prototype, 'createEl', {
-      value: function (this: Node, tag: string, o?: unknown): HTMLElement {
-        const el = (window as unknown as { createEl: (tag: string, o?: unknown) => HTMLElement }).createEl(tag, o)
-        // Guard: Document nodes cannot accept additional Element children via appendChild
-        if (this.nodeType !== 9) {
-          this.appendChild(el)
-        }
-        return el
+      value: function (this: Node, tag: string, o?: unknown, cb?: (el: HTMLElement) => void): HTMLElement {
+        return createInNode(this, tag, o, cb)
       },
       writable: true, configurable: true,
     })
   }
   if (!('createDiv' in Node.prototype)) {
     Object.defineProperty(Node.prototype, 'createDiv', {
-      value: function (this: Node, o?: unknown): HTMLDivElement {
-        const el = (window as unknown as { createDiv: (o?: unknown) => HTMLDivElement }).createDiv(o)
-        // Guard: Document nodes cannot accept additional Element children via appendChild
-        if (this.nodeType !== 9) {
-          this.appendChild(el)
-        }
-        return el
+      value: function (this: Node, o?: unknown, cb?: (el: HTMLElement) => void): HTMLDivElement {
+        return createInNode(this, 'div', o, cb) as HTMLDivElement
       },
       writable: true, configurable: true,
     })
   }
   if (!('createSpan' in Node.prototype)) {
     Object.defineProperty(Node.prototype, 'createSpan', {
-      value: function (this: Node, o?: unknown): HTMLSpanElement {
-        const el = (window as unknown as { createSpan: (o?: unknown) => HTMLSpanElement }).createSpan(o)
-        // Guard: Document nodes cannot accept additional Element children via appendChild
-        if (this.nodeType !== 9) {
-          this.appendChild(el)
-        }
-        return el
+      value: function (this: Node, o?: unknown, cb?: (el: HTMLElement) => void): HTMLSpanElement {
+        return createInNode(this, 'span', o, cb) as HTMLSpanElement
       },
       writable: true, configurable: true,
     })
@@ -1586,61 +1603,6 @@ export function installObsidianGlobals(): void {
   // detached elements that are not appended to any parent.
 
   const win = window as unknown as Record<string, unknown>
-
-  if (!win.createEl) {
-    win.createEl = function createEl(tag: string, o?: unknown, cb?: (el: HTMLElement) => void): HTMLElement {
-      const el = document.createElement(tag)
-      let callback: ((el: HTMLElement) => void) | undefined = cb
-      if (typeof o === 'function') {
-        callback = o as (el: HTMLElement) => void
-      } else if (o && typeof o === 'object') {
-        const options = o as { cls?: string | string[]; text?: string | DocumentFragment; attr?: Record<string, string>; type?: string; href?: string; placeholder?: string; value?: string }
-        if (options.cls) el.className = Array.isArray(options.cls) ? options.cls.join(' ') : options.cls
-        if (options.text) applyElementText(el, options.text)
-        if (options.attr) {
-          for (const [k, v] of Object.entries(options.attr)) {
-            el.setAttribute(k, v)
-          }
-        }
-        if (options.type) (el as HTMLInputElement).type = options.type
-        if (options.href) (el as HTMLAnchorElement).href = options.href
-        if (options.placeholder) (el as HTMLInputElement).placeholder = options.placeholder
-        if (options.value) (el as HTMLInputElement).value = options.value
-      }
-      if (callback) callback(el)
-      return el
-    }
-  }
-
-  if (!win.createDiv) {
-    win.createDiv = function createDiv(o?: unknown, cb?: (el: HTMLElement) => void): HTMLElement {
-      let options: { cls?: string; text?: string | DocumentFragment } | undefined
-      let callback: ((el: HTMLElement) => void) | undefined = cb
-      if (typeof o === 'string') {
-        options = { cls: o }
-      } else if (typeof o === 'function') {
-        callback = o as (el: HTMLElement) => void
-      } else if (o && typeof o === 'object') {
-        options = o as { cls?: string; text?: string }
-      }
-      return (win.createEl as (tag: string, opts?: unknown, cb?: (el: HTMLElement) => void) => HTMLElement)('div', options, callback)
-    }
-  }
-
-  if (!win.createSpan) {
-    win.createSpan = function createSpan(o?: unknown, cb?: (el: HTMLElement) => void): HTMLElement {
-      let options: { cls?: string; text?: string | DocumentFragment } | undefined
-      let callback: ((el: HTMLElement) => void) | undefined = cb
-      if (typeof o === 'string') {
-        options = { cls: o }
-      } else if (typeof o === 'function') {
-        callback = o as (el: HTMLElement) => void
-      } else if (o && typeof o === 'object') {
-        options = o as { cls?: string; text?: string }
-      }
-      return (win.createEl as (tag: string, opts?: unknown, cb?: (el: HTMLElement) => void) => HTMLElement)('span', options, callback)
-    }
-  }
 
   if (!win.createFragment) {
     win.createFragment = function createFragment(cb?: (frag: DocumentFragment) => void): DocumentFragment {

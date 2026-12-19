@@ -69,6 +69,32 @@ describe('Notice', () => {
     expect(notice.messageEl.querySelector('strong')?.textContent).toBe('Wichtig')
   })
 
+  it('keeps text built through createEl callbacks on a fragment (code-block names)', () => {
+    // How Consistent Attachments builds its suggestion: element children are
+    // created on the fragment with the Obsidian `(tag, opts, callback)` form.
+    const frag = createFragment((f) => {
+      f.createEl('strong', { cls: 'a b' }, (strong) => {
+        strong.createEl('code', { text: 'Vault Caretaker' })
+      })
+      f.appendText(' replaced it.')
+      f.createSpan((span) => { span.textContent = 'x' })
+    })
+    const notice = new NoticeCtor(frag)
+    expect(notice.messageEl.textContent).toBe('Vault Caretaker replaced it.x')
+    expect(notice.messageEl.querySelector('strong.a.b > code')?.textContent).toBe('Vault Caretaker')
+  })
+
+  it('runs the createEl callback after the element is attached to its parent', () => {
+    const parent = document.createElement('div')
+    let attached = false
+    parent.createEl('p', {}, (p) => { attached = p.parentElement === parent })
+    const frag = document.createDocumentFragment()
+    let fragAttached = false
+    frag.createDiv((d) => { fragAttached = d.parentNode === frag })
+    expect(attached).toBe(true)
+    expect(fragAttached).toBe(true)
+  })
+
   it('hands the live noticeEl to the toast bridge, not a copy', () => {
     const show = vi.fn(() => 'toast-1')
     noticeWindow.__slatebaseShowNotice = show
