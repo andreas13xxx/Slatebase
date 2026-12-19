@@ -62,6 +62,14 @@ describe('mirrorPaneTree', () => {
     expect(left?.getContainer()).toBe(root)
   })
 
+  it('gives groups the id of their pane, stable across rebuilds', () => {
+    const root = new WorkspaceRoot()
+    mirrorPaneTree(root, sideBySide(), () => null, new Set())
+    expect(root.children.map((c) => c.id)).toEqual(['left', 'right'])
+    mirrorPaneTree(root, sideBySide(), () => null, new Set())
+    expect(root.children.map((c) => c.id)).toEqual(['left', 'right'])
+  })
+
   it('carries a pane\'s stacked flag to its tab group as isStacked', () => {
     const tree = sideBySide()
     if (tree.root.kind !== 'split') throw new Error('expected a split')
