@@ -1413,6 +1413,14 @@ const ownTracksService = new OwnTracksService({
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     changed: (vaultId, filePaths) => {
+      if (activityEnabled) {
+        // Day files and daily-note blocks are edits; the store folds rapid ones into one event per file.
+        for (const filePath of filePaths) {
+          void activityStore.record(vaultId, { type: 'note.edited', path: filePath, user: 'OwnTracks', origin: 'owntracks' }).catch((error: unknown) => {
+            logger.warn('Could not record the OwnTracks write in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
+          })
+        }
+      }
       void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
         for (const filePath of filePaths) {
           eventBus.publish({
