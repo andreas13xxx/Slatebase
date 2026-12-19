@@ -5,32 +5,47 @@ import { VaultAdapterShim } from './vault-adapter-shim'
 // Regression: TaskNotes writes a stage file below `.tasknotes/` and checks it with adapter.exists()/stat() right away.
 // Dot-prefixed paths are hidden from the directory tree, so the tree answered "missing" for a file that was there.
 describe('VaultAdapterShim hidden paths', () => {
-  function createAdapter(fetchFileContent: ReturnType<typeof vi.fn>): VaultAdapterShim & Record<string, unknown> {
-    const apiClient = { fetchFileContent } as unknown as IApiClient
+  function createAdapter(fetchEntry: ReturnType<typeof vi.fn>): VaultAdapterShim & Record<string, unknown> {
+    const apiClient = { fetchEntry } as unknown as IApiClient
     const instance = new VaultAdapterShim('v1', apiClient, () => ({ name: '', path: '', type: 'directory', children: [] }))
     return VaultAdapterShim.wrapWithProxy(instance)
   }
 
   it('finds a hidden file through the backend when the tree does not list it', async () => {
-    const fetchFileContent = vi.fn().mockResolvedValue({ path: '.tasknotes/a.json', content: '{}' })
-    const adapter = createAdapter(fetchFileContent)
+    const fetchEntry = vi.fn().mockResolvedValue({ exists: true, type: 'file', size: 2, mtime: 5, ctime: 4 })
+    const adapter = createAdapter(fetchEntry)
     expect(await adapter.exists('.tasknotes/a.json')).toBe(true)
     const stat = await adapter.stat('.tasknotes/a.json')
-    expect(stat?.type).toBe('file')
-    expect(fetchFileContent).toHaveBeenCalledWith('v1', '.tasknotes/a.json')
+    expect(stat).toEqual({ type: 'file', size: 2, mtime: 5, ctime: 4 })
+    expect(fetchEntry).toHaveBeenCalledWith('v1', '.tasknotes/a.json')
   })
 
   it('reports a missing hidden file as absent', async () => {
-    const adapter = createAdapter(vi.fn().mockRejectedValue(new Error('404')))
+    const adapter = createAdapter(vi.fn().mockResolvedValue({ exists: false }))
     expect(await adapter.exists('.tasknotes/none.json')).toBe(false)
     expect(await adapter.stat('.tasknotes/none.json')).toBeNull()
   })
 
+  it('finds a hidden folder (the .obsidian/plugins case) as a folder', async () => {
+    const adapter = createAdapter(vi.fn().mockResolvedValue({ exists: true, type: 'folder', size: 0, mtime: 5, ctime: 4, children: [] }))
+    expect(await adapter.exists('.obsidian/plugins/operon')).toBe(true)
+    expect((await adapter.stat('.obsidian/plugins/operon'))?.type).toBe('folder')
+  })
+
+  it('does not turn a failed request into "absent", and asks again next time', async () => {
+    const fetchEntry = vi.fn()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue({ exists: true, type: 'file', size: 1, mtime: 1, ctime: 1 })
+    const adapter = createAdapter(fetchEntry)
+    await expect(adapter.exists('.tasknotes/a.json')).rejects.toThrow('network down')
+    expect(await adapter.exists('.tasknotes/a.json')).toBe(true)
+  })
+
   it('does not call the backend for visible paths missing from the tree', async () => {
-    const fetchFileContent = vi.fn()
-    const adapter = createAdapter(fetchFileContent)
+    const fetchEntry = vi.fn()
+    const adapter = createAdapter(fetchEntry)
     expect(await adapter.exists('notes/none.md')).toBe(false)
-    expect(fetchFileContent).not.toHaveBeenCalled()
+    expect(fetchEntry).not.toHaveBeenCalled()
   })
 
   // Regression: TaskNotes stages `_mdbase/types/x.md.tasknotes-stage-*` (visible path), then reads it back. The tree

@@ -15,7 +15,9 @@ describe('VaultAdapterShim.append', () => {
       files.set(path, content)
       return {}
     })
-    const apiClient = { fetchFileContent, saveFile } as unknown as IApiClient
+    const fetchEntry = vi.fn(async (_v: string, path: string) =>
+      files.has(path) ? { exists: true, type: 'file', size: 0, mtime: 1, ctime: 1 } : { exists: false })
+    const apiClient = { fetchFileContent, fetchEntry, saveFile } as unknown as IApiClient
     const instance = new VaultAdapterShim('v1', apiClient, () => ({ name: '', path: '', type: 'directory', children: [] }))
     return { adapter: VaultAdapterShim.wrapWithProxy(instance), files, fetchFileContent }
   }
@@ -50,7 +52,11 @@ describe('VaultAdapterShim binary writes', () => {
   function setupBinary() {
     const saveFile = vi.fn(async () => ({}))
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2]).buffer, { status: 200 })))
-    const apiClient = { fetchFileContent: vi.fn(async (_v: string, path: string) => ({ path, content: 'x' })), saveFile } as unknown as IApiClient
+    const apiClient = {
+      fetchFileContent: vi.fn(async (_v: string, path: string) => ({ path, content: 'x' })),
+      fetchEntry: vi.fn(async () => ({ exists: true, type: 'file', size: 1, mtime: 1, ctime: 1 })),
+      saveFile,
+    } as unknown as IApiClient
     const adapter = VaultAdapterShim.wrapWithProxy(
       new VaultAdapterShim('v1', apiClient, () => ({ name: '', path: '', type: 'directory', children: [] })),
     )

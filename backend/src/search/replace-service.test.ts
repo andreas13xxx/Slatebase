@@ -43,6 +43,7 @@ function createMockVaultService(opts: MockVaultServiceOptions = {}): IVaultServi
     initializeVaults: async () => {},
     getVaultList: async () => [],
     getVaultTree: async () => tree,
+    getEntry: async () => ({ exists: false as const }),
     getFileContent: async (_vaultId: string, filePath: string) => {
       if (opts.readFileError?.[filePath]) {
         throw opts.readFileError[filePath]

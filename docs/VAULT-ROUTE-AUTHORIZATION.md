@@ -134,7 +134,7 @@ Registered via `routeModules` → `createRouter()` → `app.route('/api/v1', rou
 |---|---|---|
 | GET | `/vaults` | not vault-scoped — lists the caller's own vaults (`getVaultList(session.userId)`; admins may request all) |
 | POST | `/vaults` | not vault-scoped — creates a vault owned by the caller |
-| GET | `/vaults/:vaultId/tree`, `/files` | read |
+| GET | `/vaults/:vaultId/tree`, `/files`, `/entries` | read (`/entries` stats/lists any path incl. dot-prefixed ones; `.git` and symlinks are never shown; `PUT /files` with `If-None-Match: *` is create-only and stays `write`) |
 | PUT | `/vaults/:vaultId/files`, `/move`, `/rename` | write |
 | POST | `/vaults/:vaultId/import/file`, `/import/folder` | write |
 | DELETE | `/vaults/:vaultId/content` | write |

@@ -52,6 +52,7 @@ function createMockVaultService(opts: MockVaultServiceOptions = {}): IVaultServi
     initializeVaults: async () => {},
     getVaultList: async () => opts.vaults ?? [],
     getVaultTree: async () => tree,
+    getEntry: async () => ({ exists: false as const }),
     getFileContent: async (_vaultId: string, filePath: string): Promise<FileContent> => {
       const file = opts.files?.[filePath]
       if (!file) {

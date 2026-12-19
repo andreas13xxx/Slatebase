@@ -192,6 +192,30 @@ export { InvalidNameError, validateContentName } from './validation.js'
 
 // --- Types ---
 
+/** One direct child of a listed folder (see `IVaultService.getEntry`). */
+export interface VaultEntryChild {
+  name: string
+  /** Path relative to the vault root. */
+  path: string
+  type: 'file' | 'folder'
+}
+
+/** Result of `IVaultService.getEntry`. */
+export type VaultEntry =
+  | { exists: false }
+  | {
+      exists: true
+      type: 'file' | 'folder'
+      size: number
+      /** Last-modified time, unix ms. */
+      mtime: number
+      /** Creation time, unix ms (mtime on filesystems without birthtime). */
+      ctime: number
+      /** Direct children, only for `type === 'folder'`. */
+      children?: VaultEntryChild[]
+    }
+
+
 export interface FileSaveResult {
   path: string    // relative path from vault root
   name: string    // filename
@@ -208,7 +232,17 @@ export interface IVaultService {
   getVaultTree(vaultId: string): DirectoryTree | Promise<DirectoryTree>
   getFileContent(vaultId: string, filePath: string): Promise<FileContent>
   resolveFilePath(vaultId: string, filePath: string): string
-  saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number): Promise<FileSaveResult>
+  /**
+   * `createOnly` makes the write an exclusive create: it fails with `FileConflictError` when the path already
+   * exists (no check-then-write gap). Used for `If-None-Match: *` and the plugin `adapter.writeExclusive`.
+   */
+  saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly?: boolean): Promise<FileSaveResult>
+  /**
+   * Stats a path inside the vault and, for a folder, lists its direct children. Unlike the directory tree this
+   * sees dot-prefixed entries (`.obsidian/...`), which is what Obsidian's `DataAdapter` shows plugins. `.git` and
+   * symlinks are left out. A missing path answers `{ exists: false }` rather than throwing.
+   */
+  getEntry(vaultId: string, entryPath: string): Promise<VaultEntry>
   createVault(name: string, ownerId: string): Promise<VaultInfo>
   deleteVault(vaultId: string): Promise<void>
   /** Renames a vault (owner only, name unique among the owner's vaults). */
@@ -496,6 +530,65 @@ export class VaultService implements IVaultService {
     return fileContent
   }
 
+  async getEntry(vaultId: string, entryPath: string): Promise<VaultEntry> {
+    const vault = this.vaultManager.getVault(vaultId)
+    if (!vault) {
+      throw new VaultNotFoundError(vaultId)
+    }
+    // The vault root itself is a valid folder to list; validateFilePath only accepts paths below it.
+    const isRoot = entryPath === '' || entryPath === '.'
+    const resolvedPath = isRoot ? vault.info.path : validateFilePath(vault.info.path, entryPath)
+    await assertRealPathInsideVault(vault.info.path, resolvedPath, {
+      vaultId,
+      requestedPath: entryPath,
+      logger: this.logger,
+    })
+
+    let stats
+    try {
+      stats = await fs.lstat(resolvedPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        return { exists: false }
+      }
+      throw storageFailure('Failed to read path', error)
+    }
+    // Symlinks are never followed (they count as absent), like everywhere else in the vault.
+    if (stats.isSymbolicLink() || (!stats.isFile() && !stats.isDirectory())) {
+      return { exists: false }
+    }
+
+    const base = {
+      exists: true as const,
+      size: stats.isFile() ? stats.size : 0,
+      mtime: Math.round(stats.mtimeMs),
+      ctime: Math.round(stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs),
+    }
+    if (stats.isFile()) {
+      return { ...base, type: 'file' }
+    }
+
+    let dirents
+    try {
+      dirents = await fs.readdir(resolvedPath, { withFileTypes: true })
+    } catch (error) {
+      throw storageFailure('Failed to list folder', error)
+    }
+    const prefix = path.relative(vault.info.path, resolvedPath).replaceAll('\\', '/')
+    const children: VaultEntryChild[] = []
+    for (const dirent of dirents) {
+      if (isGitMetadataPath(dirent.name)) continue
+      if (!dirent.isFile() && !dirent.isDirectory()) continue
+      children.push({
+        name: dirent.name,
+        path: prefix ? `${prefix}/${dirent.name}` : dirent.name,
+        type: dirent.isDirectory() ? 'folder' : 'file',
+      })
+    }
+    children.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+    return { ...base, type: 'folder', children }
+  }
+
   /**
    * Saves file content to a vault.
    * 1. Validates vault exists (throws VaultNotFoundError if not)
@@ -514,7 +607,7 @@ export class VaultService implements IVaultService {
    * passes its own (larger) limit so binary attachments can be written back at
    * the same size they can be read.
    */
-  async saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number): Promise<FileSaveResult> {
+  async saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly = false): Promise<FileSaveResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -553,8 +646,8 @@ export class VaultService implements IVaultService {
       throw new FileTooLargeError(contentBytes, maxFileSize)
     }
 
-    // 4b. Create version of existing file before overwriting
-    if (this.versionService) {
+    // 4b. Create version of existing file before overwriting (an exclusive create never overwrites)
+    if (this.versionService && !createOnly) {
       const maxPerFile = this.configService.getVersionsConfig().maxPerFile
       if (maxPerFile > 0) {
         try {
@@ -590,13 +683,23 @@ export class VaultService implements IVaultService {
     const tempPath = `${resolvedPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
     try {
       await fs.writeFile(tempPath, contentBuffer)
-      await fs.rename(tempPath, resolvedPath)
+      if (createOnly) {
+        // link() fails with EEXIST when the target exists, so the check and the create are one step; the temp
+        // file keeps the content from showing up half written.
+        await fs.link(tempPath, resolvedPath)
+        await fs.unlink(tempPath)
+      } else {
+        await fs.rename(tempPath, resolvedPath)
+      }
     } catch (error) {
       // Clean up temp file on failure
       try {
         await fs.unlink(tempPath)
       } catch {
         // Temp file may not exist if writeFile failed
+      }
+      if (createOnly && (error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new FileConflictError(filePath)
       }
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to save file', { vaultId, filePath, error: message })
