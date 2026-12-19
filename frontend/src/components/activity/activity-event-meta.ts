@@ -69,6 +69,7 @@ export const ACTIVITY_ORIGIN_META: Record<Exclude<ActivityOrigin, 'web'>, Activi
   'git-sync': { icon: GitBranch, labelKey: 'activity.origin.gitSync' },
   'mail-import': { icon: Mail, labelKey: 'activity.origin.mailImport' },
   timeline: { icon: MapPin, labelKey: 'activity.origin.timeline' },
+  owntracks: { icon: MapPin, labelKey: 'activity.origin.owntracks' },
 }
 
 /** Badge meta for an event's origin, or null for `web`/undefined (no badge). */
