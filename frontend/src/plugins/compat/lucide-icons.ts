@@ -265,7 +265,24 @@ function candidateNames(iconId: string): string[] {
   if (iconId.endsWith('-glyph')) names.push(iconId.slice(0, -'-glyph'.length))
   const headerMatch = /^header-(\d)$/.exec(iconId)
   if (headerMatch) names.push(`heading-${headerMatch[1]}`)
+  // Lucide's old size spelling `grid-2x-2` is `grid-2x2` today (also `lucide-grid-3x-3`, ...).
+  // Applied to every candidate so the `lucide-` prefix form resolves as well.
+  for (const name of [...names]) {
+    const compact = name.replace(/(\d)x-(\d)/g, '$1x$2')
+    if (compact !== name) names.push(compact.startsWith('lucide-') ? compact.slice('lucide-'.length) : compact)
+  }
   return names
+}
+
+/**
+ * Whether `iconId` is a built-in icon, decided without loading anything.
+ *
+ * Real Obsidian's `getIcon()` returns null for an unknown id, and plugins use that
+ * (`getIcon(id) || addIcon(id, svg)` registers their own artwork). Answering with a
+ * placeholder shell here made them skip `addIcon()` and show the placeholder instead.
+ */
+export function isBuiltInIconId(iconId: string): boolean {
+  return candidateNames(iconId).some((name) => iconImports[name] !== undefined) || iconId in BRAND_ICON_PATHS
 }
 
 /** Synchronous lookup of a previously-resolved icon. Use before falling back to the async path. */
@@ -478,10 +495,11 @@ export function resolveIconMarkupSync(iconId: string, sizePx: number): string | 
  * an empty shell that fills itself in keeps the signature and gets the icon on
  * screen; the element the caller inserted is the one that gets the paths.
  *
- * Returns null only when the icon genuinely does not exist *and* that is already
- * known, since answering that question is what needs the await.
+ * Returns null when the id is not a built-in icon, as Obsidian does (see
+ * {@link isBuiltInIconId}).
  */
 export function getLucideIconElement(iconId: string): SVGSVGElement | null {
+  if (!isBuiltInIconId(iconId)) return null
   const cached = getCachedLucideIconNode(iconId)
   if (cached === null) return null
   if (cached) return renderLucideIconNode(cached)
