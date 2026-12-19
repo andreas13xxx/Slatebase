@@ -89,3 +89,32 @@ describe('extractTags', () => {
     expect(extractTags(content).sort()).toEqual(['Rezepte/Nachtisch', 'neu', 'rezept'])
   })
 })
+
+describe('extractInlineTags: spans without tags', () => {
+  it.each([
+    '<font color="#e63946">x</font>',
+    '<mark style="background: #ffd166;">x</mark>',
+    '<a href="#top">x</a>',
+    '[[#Heading]]',
+    '[[Note|#alias]]',
+    '[text](#anchor)',
+    '<!-- #hidden -->',
+    '%% #hidden %%',
+    '$a #b$',
+    '$$a #b$$',
+  ])('ignores the # in %s', (text) => {
+    expect(extractInlineTags(text)).toEqual([])
+  })
+
+  it('still finds a tag next to such spans', () => {
+    expect(extractInlineTags('<font color="#e63946">#real</font> and [[#H]]')).toEqual(['real'])
+  })
+
+  it('keeps a plain hex color as a tag, like Obsidian', () => {
+    expect(extractInlineTags('color #e63946')).toEqual(['e63946'])
+  })
+
+  it('does not treat two prices as math', () => {
+    expect(extractInlineTags('$5 and #tag and $6')).toEqual(['tag'])
+  })
+})

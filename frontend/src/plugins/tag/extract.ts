@@ -22,7 +22,8 @@ import { parseFrontmatter } from '../../components/context-panel/utils/parseFron
  * - Tags start with `#` followed by a letter (Unicode-aware)
  * - Tags may contain letters, digits, underscores, hyphens, and slashes
  * - Nested tags like `#rezepte/hauptspeise` are returned as a single tag name
- * - Tags inside fenced, indented, and inline code are ignored
+ * - Tags inside fenced, indented, and inline code, HTML tags/comments, `%%`
+ *   comments, wikilinks, link targets and inline math are ignored
  * - Duplicates are removed
  *
  * @param content - The markdown content to extract tags from
@@ -115,10 +116,30 @@ export function extractTags(content: string): string[] {
 /** Matches `#` + a Unicode letter, then tag characters — see the port note above. */
 const TAG_REGEX = /(?<![a-zA-Z0-9])#([a-zA-Z\u00C0-\u024F\u1E00-\u1EFF][a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF_\-/]*)/g
 
+/**
+ * Spans of a line in which a `#` is never a tag, matching Obsidian: inline code,
+ * HTML comments, `%%` comments, HTML tags (a `color="#e63946"` attribute),
+ * wikilinks (`[[#Heading]]`), Markdown link targets (`](#anchor)`) and inline
+ * math. Applied in this order; the blanked text keeps its length.
+ */
+const NON_TAG_SPANS: readonly RegExp[] = [
+  /`[^`]*`/g,
+  /<!--.*?-->/g,
+  /%%.*?%%/g,
+  /<[A-Za-z/!][^>]*>/g,
+  /\[\[[^\]]*\]\]/g,
+  /\]\([^)]*\)/g,
+  /\$\$.*?\$\$/g,
+  /\$(?!\s)[^$]*?(?<!\s)\$(?!\d)/g,
+]
+
 function extractTagsFromLine(line: string, tags: Set<string>): void {
-  // Blank out inline code spans, preserving offsets so the regex sees the same
-  // character positions.
-  const withoutInlineCode = line.replace(/`[^`]*`/g, (match) => ' '.repeat(match.length))
+  // Blank out spans in which a `#` is not a tag, preserving offsets so the
+  // regex sees the same character positions.
+  let withoutInlineCode = line
+  for (const pattern of NON_TAG_SPANS) {
+    withoutInlineCode = withoutInlineCode.replace(pattern, (match) => ' '.repeat(match.length))
+  }
 
   TAG_REGEX.lastIndex = 0
   let match: RegExpExecArray | null

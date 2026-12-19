@@ -17,7 +17,8 @@
  * - Nested tags like `#projekt/alpha` are returned as a single tag name
  * - Tags inside fenced code blocks (``` or ~~~) are ignored
  * - Tags inside indented code blocks (4 spaces or 1 tab) are ignored
- * - Tags inside inline code (backticks) are ignored
+ * - Tags inside inline code, HTML tags/comments, `%%` comments, wikilinks,
+ *   link targets and inline math are ignored
  * - Heading `#` characters are not recognized as tags
  * - Duplicates are deduplicated
  * - Returns tag names without the `#` prefix
@@ -66,8 +67,8 @@ export function extractTags(content: string): string[] {
  * Extracts tags from a single line, skipping content inside inline code spans.
  */
 function extractTagsFromLine(line: string, tags: Set<string>): void {
-  // Remove inline code spans before extracting tags
-  const withoutInlineCode = removeInlineCode(line)
+  // Blank out spans in which a `#` is not a tag before extracting
+  const withoutInlineCode = blankNonTagSpans(line)
 
   // Match tags: # followed by a letter, then word chars + hyphens + slashes
   // Must not be preceded by a word character (avoids matching "C#", URLs with "#")
@@ -83,12 +84,32 @@ function extractTagsFromLine(line: string, tags: Set<string>): void {
 }
 
 /**
- * Removes inline code spans from a line, replacing them with spaces
+ * Spans of a line in which a `#` is never a tag, matching Obsidian: inline code,
+ * HTML comments, `%%` comments, HTML tags (a `color="#e63946"` attribute),
+ * wikilinks (`[[#Heading]]`), Markdown link targets (`](#anchor)`) and inline
+ * math. Applied in this order; the blanked text keeps its length.
+ */
+const NON_TAG_SPANS: readonly RegExp[] = [
+  /`[^`]*`/g,
+  /<!--.*?-->/g,
+  /%%.*?%%/g,
+  /<[A-Za-z/!][^>]*>/g,
+  /\[\[[^\]]*\]\]/g,
+  /\]\([^)]*\)/g,
+  /\$\$.*?\$\$/g,
+  /\$(?!\s)[^$]*?(?<!\s)\$(?!\d)/g,
+]
+
+/**
+ * Replaces every span of {@link NON_TAG_SPANS} with spaces of the same length
  * (to preserve character positions for the tag regex).
  */
-function removeInlineCode(line: string): string {
-  // Replace all inline code spans with spaces of same length
-  return line.replace(/`[^`]*`/g, (match) => ' '.repeat(match.length))
+function blankNonTagSpans(line: string): string {
+  let result = line
+  for (const pattern of NON_TAG_SPANS) {
+    result = result.replace(pattern, (match) => ' '.repeat(match.length))
+  }
+  return result
 }
 
 /**

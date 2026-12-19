@@ -32,7 +32,12 @@ interface LinkIndexJsonV2 {
   embeds?: Record<string, string[]>
   /** Keys written as a YAML list per file (even with one element). Absent in older indexes → rebuild on load. */
   listProperties?: Record<string, string[]>
+  /** Version of the tag extraction rules the `tags` were built with. Older or absent → rebuild on load. */
+  tagRules?: number
 }
+
+/** Bump when `tag-extractor.ts` changes what it extracts, so persisted indexes are rebuilt once. */
+const TAG_RULES_VERSION = 2
 
 /** The persisted schema. Files with any other version are rebuilt. */
 type LinkIndexJson = LinkIndexJsonV2
@@ -1135,6 +1140,15 @@ export class LinkIndexService implements ILinkIndex {
         await this.rebuild()
         return
       }
+      if (data.tagRules !== TAG_RULES_VERSION) {
+        // Built with older tag rules (hex colors in HTML attributes, link anchors): one rebuild corrects them.
+        this.logger.info('Link index built with outdated tag rules, triggering rebuild', {
+          vaultId: this.vaultId,
+          vaultName: this.vaultName,
+        })
+        await this.rebuild()
+        return
+      }
       if (data.listProperties === undefined) {
         // Written before list syntax was tracked: one rebuild fills it.
         this.logger.info('Link index without list properties detected, triggering rebuild', {
@@ -1535,6 +1549,7 @@ export class LinkIndexService implements ILinkIndex {
         tags: this.serializeTags(),
         properties: this.serializeProperties(),
         embeds: Object.fromEntries(Array.from(this.fileEmbeds, ([k, v]) => [k, Array.from(v)])),
+        tagRules: TAG_RULES_VERSION,
         listProperties: Object.fromEntries(
           Array.from(this.fileListKeys)
             .filter(([k]) => this.fileProperties.has(k))
