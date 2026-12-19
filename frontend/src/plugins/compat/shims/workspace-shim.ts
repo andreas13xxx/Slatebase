@@ -5,7 +5,7 @@ import { debugOnce, warnOnce } from '../log';
 import { goToLine } from '../../../hooks/useCursorPosition';
 import { resolveWikilinkTarget } from '../../link-resolver';
 import type { DirectoryTree } from '../../../types';
-import type { EventRef, IWorkspaceShim, TFile, Side } from '../types';
+import type { EventRef, IWorkspaceShim, TAbstractFile, TFile, Side } from '../types';
 import { registerMainWindowContainer, ViewRegistry, WorkspaceItem, WorkspaceLeaf, WorkspaceParent, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock, WorkspaceFloating } from '../view-registry';
 import { buildLayoutJson, mirrorPaneTree, paneLayoutSignature, VIEW_TAB_PREFIX } from '../pane-layout';
 import type { TabEntry } from '../../../state/tabState';
@@ -13,7 +13,7 @@ import { EditorShim } from '../editor-shim';
 import type { IEditor } from '../editor-shim';
 import { refreshPluginExtensions, getActiveEditorContainerEl, setEditorContainerMountedListener } from '../../../editor/plugin-extensions';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
-import { createFileItemsProxy, type FileExplorerFileItem } from '../file-explorer-dom-registry';
+import { createFileItemsProxy, getFileExplorerItemsMap, type FileExplorerFileItem } from '../file-explorer-dom-registry';
 import { getToolbarPrefs, setToolbarVisible, toggleToolbarVisible, type ToolbarPosition } from '../../../state/toolbarStore';
 import {
   registerHoverLinkSource,
@@ -29,8 +29,10 @@ import { getFoldVault } from '../../../editor/foldPersistence';
 import { getActiveVaultShimRef } from './vault-shim';
 import { getRecent as getRecentFiles } from '../../../state/recentFilesStore';
 import { flush as flushWorkspaceState } from '../../../state/workspaceStore';
-import { isExplorerSortOrder } from '@slatebase/shared-contracts';
-import { getExplorerSortOrder, resortExplorer, setExplorerSortOrder } from '../../../state/explorerSortStore';
+import { EXPLORER_SORT_ORDERS, isExplorerSortOrder, sortExplorerEntries, type ExplorerSortOrder } from '@slatebase/shared-contracts';
+import { getExplorerSortOrder, resortExplorer, setExplorerSortHooks, setExplorerSortOrder } from '../../../state/explorerSortStore';
+import { Menu } from '../menu';
+import { buildTFileFromPath, buildTFolderFromPath } from '../plugin-event-bridge';
 import type { PaneTree, SplitDirection } from '../../../state/paneTreeState';
 
 /**
@@ -121,13 +123,23 @@ function createMarkdownSourceViewPlaceholder(): HTMLElement {
 
 /**
  * Shape of the synthetic `view` object attached to the file-explorer leaf
- * (`getLeavesOfType('file-explorer')[0].view`). Only `fileItems` and
- * `containerEl` are real, plus the sort order (`sortOrder`, `setSortOrder()`, `sort()`,
- * `requestSort()`, backed by `state/explorerSortStore.ts`); everything else a plugin might
- * reach for (`createFolderDom`, `getSortedFolderItems`, …) falls through the
- * Proxy in `wrapFileExplorerView()` to the standard no-op-with-warning gap
- * mechanism, same as `WorkspaceLeaf.wrapWithProxy`.
+ * (`getLeavesOfType('file-explorer')[0].view`). Real: `fileItems` and `containerEl`; the sort
+ * order (`sortOrder`, `setSortOrder()`, `sort()`, `requestSort()`, backed by
+ * `state/explorerSortStore.ts`); and the sort interface plugins patch (`getSortedFolderItems()`,
+ * `onHeaderMenu()`, `tree.infinityScroll`), see `createFileExplorerView()`. Everything else a
+ * plugin might reach for (`createFolderDom`, …) falls through the Proxy in
+ * `wrapFileExplorerView()` to the standard no-op-with-warning gap mechanism, same as
+ * `WorkspaceLeaf.wrapWithProxy`.
  */
+/** What `getSortedFolderItems()` is given: a `TFolder` (only its path and children are read). */
+interface FileExplorerFolderLike {
+  path?: string;
+  children?: ReadonlyArray<{ path: string; name?: string; children?: unknown; stat?: { mtime?: number; ctime?: number } }>;
+}
+
+/** One row of a folder in explorer order. A mounted row is the live `fileItems` entry, any other only names its file. */
+type FileExplorerSortItem = FileExplorerFileItem | { file: TAbstractFile };
+
 interface FileExplorerLeafView {
   getViewType: () => string;
   getDisplayText: () => string;
@@ -140,6 +152,9 @@ interface FileExplorerLeafView {
   readonly fileItems: Record<string, FileExplorerFileItem | undefined>;
   readonly sortOrder: string;
   setSortOrder: (order: string) => void;
+  getSortedFolderItems: (folder: FileExplorerFolderLike) => FileExplorerSortItem[];
+  onHeaderMenu: (menu: Menu) => void;
+  readonly tree: { infinityScroll: { compute: () => void; invalidateAll: () => void } };
   onOpen: () => Promise<void>;
   onClose: () => Promise<void>;
   sort: () => void;
@@ -167,6 +182,7 @@ const fileExplorerEmulatedProperties = new Set<string | symbol>([
   'getViewType', 'getDisplayText', 'getIcon', 'getState', 'setState',
   'getEphemeralState', 'setEphemeralState', 'containerEl', 'fileItems',
   'sortOrder', 'setSortOrder', 'sort', 'requestSort', 'onOpen', 'onClose',
+  'getSortedFolderItems', 'onHeaderMenu', 'tree',
 ]);
 
 function wrapFileExplorerView(view: FileExplorerLeafView): FileExplorerLeafView {
@@ -182,11 +198,15 @@ function wrapFileExplorerView(view: FileExplorerLeafView): FileExplorerLeafView 
         const value = Reflect.get(target, prop, target);
         return typeof value === 'function' && prop !== 'constructor' ? value.bind(target) : value;
       }
+      // A leading underscore marks a field a plugin keeps on the view itself (Word-Smith's
+      // `_wsSortPatched`, `_wsMenuPatched`), never Obsidian API. Unset it reads `undefined`; set,
+      // it reads what the plugin stored. Only a name Obsidian could define is a gap.
+      if (prop.startsWith('_')) return Reflect.get(target, prop, target);
 
       if (recordGapRead('FileExplorerView', prop)) {
         console.warn(
           `[FileExplorerView] Access to non-emulated file-explorer view property "${prop}". ` +
-          `Slatebase only emulates fileItems/containerEl on this view — everything else is a ` +
+          `Slatebase only emulates fileItems/containerEl, the sort order and the sort interface on this view — everything else is a ` +
           `no-op. Inspect all gaps with window.__slatebasePluginApiGaps().`
         );
       }
@@ -252,9 +272,129 @@ async function syntheticExplorerLifecycle(name: 'onOpen' | 'onClose'): Promise<v
   );
 }
 
+/** The folder whose children the explorer is sorting right now (set around the plugin hook, see `sortWithPlugin`). */
+let renderingFolder: { path: string; entries: DirectoryTree[] } | null = null;
+
+/** Obsidian names the vault root `/`; Slatebase's tree uses the empty path. */
+function folderKey(folder: FileExplorerFolderLike | null | undefined): string {
+  const path = folder?.path ?? '';
+  return path === '/' ? '' : path;
+}
+
+function toExplorerSortItem(entry: Pick<DirectoryTree, 'path' | 'name' | 'type'>): FileExplorerSortItem {
+  const mounted = getFileExplorerItemsMap().get(entry.path);
+  if (mounted) return mounted;
+  return { file: entry.type === 'directory' ? buildTFolderFromPath(entry.path, entry.name) : buildTFileFromPath(entry.path) };
+}
+
+/**
+ * `view.getSortedFolderItems(folder)`: the rows of one folder in the order the explorer shows them.
+ * This is what plugins with their own order (Word-Smith, Flexplorer) wrap: they call the original,
+ * reorder the result by `item.file.path` and return it. While the explorer renders that folder the
+ * answer is exactly what it is about to draw; asked at any other time it sorts the folder's
+ * children with the current sort order.
+ */
+function builtinGetSortedFolderItems(folder: FileExplorerFolderLike): FileExplorerSortItem[] {
+  const path = folderKey(folder);
+  if (renderingFolder !== null && renderingFolder.path === path) {
+    return renderingFolder.entries.map(toExplorerSortItem);
+  }
+  const children = folder?.children ?? [];
+  const entries: DirectoryTree[] = children.map((child) => ({
+    name: child.name ?? child.path.split('/').pop() ?? child.path,
+    path: child.path,
+    type: child.children !== undefined ? 'directory' : 'file',
+    mtime: child.stat?.mtime,
+    ctime: child.stat?.ctime,
+  }));
+  return sortExplorerEntries(entries, getExplorerSortOrder()).map(toExplorerSortItem);
+}
+
+/**
+ * Lets a plugin that replaced `view.getSortedFolderItems` decide the order of one folder. Called
+ * by the explorer for every folder it draws; without a replacement it returns `sorted` untouched.
+ * Rows the plugin leaves out stay (after the ones it names, in the built-in order): Slatebase
+ * never hides a file because a plugin forgot it.
+ */
+function sortWithPlugin(raw: FileExplorerLeafView, folderPath: string, sorted: DirectoryTree[]): DirectoryTree[] {
+  if (raw.getSortedFolderItems === builtinGetSortedFolderItems) return sorted;
+
+  const folder = getActiveVaultShimRef()?.getAbstractFileByPath(folderPath === '' ? '/' : folderPath) ?? buildTFolderFromPath(folderPath);
+  renderingFolder = { path: folderPath, entries: sorted };
+  let result: unknown;
+  try {
+    result = raw.getSortedFolderItems(folder as FileExplorerFolderLike);
+  } catch (error) {
+    warnOnce('FileExplorerView.getSortedFolderItems.threw', '[FileExplorerView] A plugin\'s getSortedFolderItems() threw; the built-in order is shown.', error);
+    return sorted;
+  } finally {
+    renderingFolder = null;
+  }
+  if (!Array.isArray(result)) {
+    warnOnce('FileExplorerView.getSortedFolderItems.shape', '[FileExplorerView] A plugin\'s getSortedFolderItems() did not return an array; the built-in order is shown.');
+    return sorted;
+  }
+
+  const byPath = new Map(sorted.map((entry) => [entry.path, entry]));
+  const ordered: DirectoryTree[] = [];
+  for (const item of result as Array<{ file?: { path?: unknown } } | null>) {
+    const path = item?.file?.path;
+    const entry = typeof path === 'string' ? byPath.get(path) : undefined;
+    if (entry !== undefined) {
+      ordered.push(entry);
+      byPath.delete(path as string);
+    }
+  }
+  return [...ordered, ...byPath.values()];
+}
+
+/**
+ * `view.onHeaderMenu(menu)`: fills the menu of the explorer's sort button. Obsidian puts its sort
+ * orders there and plugins wrap the function to append their own entries (Word-Smith's "Custom
+ * order"), so the built-in fills in one entry per order, checked for the current one.
+ */
+function builtinOnHeaderMenu(this: FileExplorerLeafView, menu: Menu): void {
+  const current = getExplorerSortOrder();
+  const labels: Record<ExplorerSortOrder, string> = {
+    alphabetical: translateNow('commonUi.c_es_alphabetical'),
+    alphabeticalReverse: translateNow('commonUi.c_es_alphabeticalReverse'),
+    byModifiedTime: translateNow('commonUi.c_es_byModifiedTime'),
+    byModifiedTimeReverse: translateNow('commonUi.c_es_byModifiedTimeReverse'),
+    byCreatedTime: translateNow('commonUi.c_es_byCreatedTime'),
+    byCreatedTimeReverse: translateNow('commonUi.c_es_byCreatedTimeReverse'),
+  };
+  for (const order of EXPLORER_SORT_ORDERS) {
+    menu.addItem((item) => item
+      .setTitle(labels[order])
+      .setChecked(order === current)
+      // Through the view, so a plugin that wrapped setSortOrder (Word-Smith switches its own order off) sees the choice.
+      .onClick(() => { this.setSortOrder(order); }));
+  }
+}
+
+/** The raw (not Proxy-wrapped) explorer view, for the hooks the explorer UI calls. */
+let explorerViewRaw: FileExplorerLeafView | null = null;
+
+/**
+ * Fills `menu` with what the explorer's sort button would show, when a plugin replaced
+ * `view.onHeaderMenu`. Returns false when it did not (or no plugin has looked at the explorer yet):
+ * the UI then uses its own entries, which are the same orders.
+ */
+export function fillFileExplorerHeaderMenu(menu: Menu): boolean {
+  const raw = explorerViewRaw;
+  if (raw === null || raw.onHeaderMenu === builtinOnHeaderMenu) return false;
+  try {
+    raw.onHeaderMenu(menu);
+  } catch (error) {
+    console.error('[FileExplorerView] A plugin\'s onHeaderMenu() threw; the built-in sort menu is shown.', error);
+    return false;
+  }
+  return true;
+}
+
 /** Builds the (Proxy-wrapped) synthetic file-explorer view. */
 function createFileExplorerView(): FileExplorerLeafView {
-  return wrapFileExplorerView({
+  const raw: FileExplorerLeafView = {
     getViewType: () => 'file-explorer',
     getDisplayText: () => 'Files',
     getIcon: () => 'folder',
@@ -269,9 +409,25 @@ function createFileExplorerView(): FileExplorerLeafView {
     // The explorer sorts while it renders, so asking for a sort just renders it again.
     sort: resortExplorer,
     requestSort: resortExplorer,
+    getSortedFolderItems: builtinGetSortedFolderItems,
+    onHeaderMenu: builtinOnHeaderMenu,
+    // Obsidian lays its rows out with a virtual scroller and plugins poke it after changing the
+    // order. Slatebase's rows are plain DOM the browser lays out, so there is no layout to
+    // invalidate (`invalidateAll`); `compute` is how a plugin asks for a re-sort.
+    tree: { infinityScroll: { compute: resortExplorer, invalidateAll: () => undefined } },
     onOpen: () => syntheticExplorerLifecycle('onOpen'),
     onClose: () => syntheticExplorerLifecycle('onClose'),
+  };
+  explorerViewRaw = raw;
+  setExplorerSortHooks({
+    sortChildren: (folderPath, sorted) => sortWithPlugin(raw, folderPath, sorted),
+    chooseOrder: (order) => {
+      if (raw.setSortOrder === setFileExplorerSortOrder) return false;
+      raw.setSortOrder(order);
+      return true;
+    },
   });
+  return wrapFileExplorerView(raw);
 }
 
 interface SyntheticFileLeafView {

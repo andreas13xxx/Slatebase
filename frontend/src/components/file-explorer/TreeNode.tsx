@@ -8,8 +8,7 @@ import type { DragState, ExternalDropState, InlineInputState } from './types'
 import { registerFileExplorerRow, unregisterFileExplorerRow } from '../../plugins/compat/file-explorer-dom-registry'
 import { isOpenInSplitModifier, requestOpenInSplit } from '../../state/openInSplitBridge'
 import { useLongPress } from '../../hooks/useLongPress'
-import { sortExplorerEntries } from '@slatebase/shared-contracts'
-import { useExplorerSortOrder } from '../../state/explorerSortStore'
+import { useExplorerSorter } from '../../state/explorerSortStore'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 
 /**
@@ -96,10 +95,10 @@ export function TreeNode({
     }
   }, [node.path, node.name, node.type])
 
-  const sortOrder = useExplorerSortOrder()
+  const sortChildren = useExplorerSorter()
   const sortedChildren = useMemo(
-    () => (node.children ? sortExplorerEntries(node.children, sortOrder) : []),
-    [node.children, sortOrder],
+    () => (node.children ? sortChildren(vaultId, node.path, node.children) : []),
+    [node.children, node.path, vaultId, sortChildren],
   )
 
   const longPress = useLongPress({ suppressNativeDrag: true })

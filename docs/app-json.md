@@ -237,7 +237,14 @@ geschriebene Minimal-Layout (nur `left`) ist **nicht gegen Obsidian geprüft**. 
 nicht mit. API: `GET/PATCH /api/v1/vaults/:vaultId/explorer-sort-config`. Store: `state/explorerSortStore`.
 UI: Werkzeugleisten-Button „Dateien sortieren“, Untermenü im Kontextmenü von Ordner, Vault und leerer Explorer-Fläche, Palette-Befehle `slatebase:sort-explorer-<Reihenfolge>` (Helfer in `components/file-explorer/explorer-sort-menu.ts`). Sortierung selbst: `sortExplorerEntries()` in
 `shared-contracts/src/explorer-sort.ts`, angewendet in `TreeNode` und `FileExplorer`. Plugins: `view.sortOrder`,
-`setSortOrder()`, `sort()`, `requestSort()` am Datei-Explorer-Blatt.
+`setSortOrder()`, `sort()`, `requestSort()` am Datei-Explorer-Blatt. Die Schnittstelle, die Plugins mit eigener Reihenfolge
+(Word-Smith, Flexplorer) überschreiben: `view.getSortedFolderItems(folder)` liefert die Zeilen eines Ordners (`{ file, … }`) in
+Explorer-Reihenfolge; ersetzt ein Plugin die Funktion, ruft der Explorer sie für jeden gezeichneten Ordner des offenen Vaults auf
+(`sortExplorerChildren()` in `state/explorerSortStore`) und übernimmt die Reihenfolge. Zeilen, die das Plugin weglässt, bleiben
+sichtbar und stehen dahinter. `view.onHeaderMenu(menu)` baut das Sortier-Menü (eingebaut: eine Zeile je Reihenfolge); hat ein
+Plugin es ersetzt, zeigt der Explorer dessen Menü. Eine Wahl im Explorer-Menü oder in der Palette läuft über ein ersetztes
+`view.setSortOrder`. `view.tree.infinityScroll`: `compute()` sortiert neu, `invalidateAll()` tut nichts (kein virtueller Scroller).
+Nicht umgesetzt: eine Reihenfolge je Vault bei mehreren geöffneten Vaults (Plugins sehen nur den offenen).
 
 ## workspaces.json
 

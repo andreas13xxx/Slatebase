@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { WorkspaceShim } from './workspace-shim';
+import { WorkspaceShim, fillFileExplorerHeaderMenu } from './workspace-shim';
+import { Menu, MenuItem, MenuSeparator } from '../menu';
+import type { DirectoryTree } from '../../../types';
 import { clearApiGaps } from '../api-gap-registry';
 import { ItemView, ViewRegistry, WorkspaceLeaf, WorkspaceSplit, WorkspaceRibbon, WorkspaceRoot, WorkspaceSidedock, WorkspaceTabs } from '../view-registry';
 import type { PaneTree } from '../../../state/paneTreeState';
@@ -1175,6 +1177,170 @@ describe('WorkspaceShim', () => {
         view.setSortOrder('custom');
         expect(setOrder).not.toHaveBeenCalled();
         setOrder.mockRestore();
+      });
+
+      describe('sort interface plugins patch (getSortedFolderItems, onHeaderMenu, tree)', () => {
+        type SortItem = { file: { path: string } };
+        type ExplorerView = {
+          getSortedFolderItems: (folder: unknown) => SortItem[];
+          onHeaderMenu: (menu: Menu) => void;
+          setSortOrder: (order: string) => void;
+          tree: { infinityScroll: { compute: () => void; invalidateAll: () => void } };
+          [key: string]: unknown;
+        };
+        const entry = (name: string): DirectoryTree => ({ name, path: name, type: 'file' });
+        const entries = [entry('b.md'), entry('c.md'), entry('a.md')];
+        const paths = (list: DirectoryTree[]): string[] => list.map((e) => e.path);
+        const getView = (): ExplorerView => workspace.getLeavesOfType('file-explorer')[0]!.view as unknown as ExplorerView;
+
+        beforeEach(async () => {
+          const store = await import('../../../state/explorerSortStore');
+          store._reset();
+          store.initialize({ getExplorerSortConfig: vi.fn().mockResolvedValue({}), patchExplorerSortConfig: vi.fn() } as never);
+          await store.setActiveVault('v1');
+        });
+
+        afterEach(async () => {
+          (await import('../../../state/explorerSortStore'))._reset();
+        });
+
+        it('returns the children of a folder in the current order, as the rows the explorer draws', () => {
+          const view = getView();
+          const items = view.getSortedFolderItems({
+            path: 'notes',
+            children: [
+              { path: 'notes/b.md', name: 'b.md', stat: { mtime: 1, ctime: 1 } },
+              { path: 'notes/sub', name: 'sub', children: [] },
+              { path: 'notes/a.md', name: 'a.md', stat: { mtime: 2, ctime: 2 } },
+            ],
+          });
+          expect(items.map((i) => i.file.path)).toEqual(['notes/sub', 'notes/a.md', 'notes/b.md']);
+        });
+
+        it('hands a plugin that wrapped getSortedFolderItems the rows of the folder being drawn and uses its order', async () => {
+          const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
+          const view = getView();
+          const original = view.getSortedFolderItems;
+          const seen: string[] = [];
+          view.getSortedFolderItems = (folder) => {
+            seen.push((folder as { path: string }).path);
+            return [...original.call(view, folder)].reverse();
+          };
+
+          expect(paths(sortExplorerChildren('v1', 'notes', entries))).toEqual(['c.md', 'b.md', 'a.md']);
+          expect(seen).toEqual(['notes']);
+        });
+
+        it('keeps rows the plugin left out, after the ones it named', async () => {
+          const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
+          const view = getView();
+          view.getSortedFolderItems = () => [{ file: { path: 'c.md' } }, { file: { path: 'unknown.md' } }];
+
+          expect(paths(sortExplorerChildren('v1', '', entries))).toEqual(['c.md', 'a.md', 'b.md']);
+        });
+
+        it('shows the built-in order and says so when the plugin throws or answers something else', async () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
+          const view = getView();
+
+          view.getSortedFolderItems = () => { throw new Error('boom'); };
+          expect(paths(sortExplorerChildren('v1', '', entries))).toEqual(['a.md', 'b.md', 'c.md']);
+
+          resetLogDedup();
+          view.getSortedFolderItems = (() => 'nope') as never;
+          expect(paths(sortExplorerChildren('v1', '', entries))).toEqual(['a.md', 'b.md', 'c.md']);
+          expect(warn.mock.calls.filter((c) => String(c[0]).includes('getSortedFolderItems')).length).toBe(2);
+          warn.mockRestore();
+        });
+
+        it('restores the built-in order when the plugin puts the original back', async () => {
+          const { sortExplorerChildren } = await import('../../../state/explorerSortStore');
+          const view = getView();
+          const original = view.getSortedFolderItems;
+          view.getSortedFolderItems = () => [{ file: { path: 'c.md' } }];
+          expect(paths(sortExplorerChildren('v1', '', entries))[0]).toBe('c.md');
+
+          view.getSortedFolderItems = original;
+          expect(paths(sortExplorerChildren('v1', '', entries))).toEqual(['a.md', 'b.md', 'c.md']);
+        });
+
+        it('passes a choice of the app UI to a plugin that wrapped setSortOrder', async () => {
+          const { offerExplorerSortChoiceToPlugins } = await import('../../../state/explorerSortStore');
+          const view = getView();
+          expect(offerExplorerSortChoiceToPlugins('byModifiedTime')).toBe(false);
+
+          const wrapped = vi.fn();
+          view.setSortOrder = wrapped;
+          expect(offerExplorerSortChoiceToPlugins('byModifiedTime')).toBe(true);
+          expect(wrapped).toHaveBeenCalledWith('byModifiedTime');
+        });
+
+        it('fills the header menu with one checked entry per sort order, and a plugin can append its own', () => {
+          const view = getView();
+          expect(fillFileExplorerHeaderMenu(new Menu())).toBe(false);
+
+          const original = view.onHeaderMenu;
+          view.onHeaderMenu = (menu) => {
+            original.call(view, menu);
+            menu.addSeparator();
+            menu.addItem((item) => item.setTitle('Custom order'));
+          };
+          const menu = new Menu();
+          expect(fillFileExplorerHeaderMenu(menu)).toBe(true);
+
+          const titled = menu.items.filter((i): i is MenuItem => i instanceof MenuItem);
+          expect(titled).toHaveLength(7);
+          expect(titled.slice(0, 6).filter((i) => i.checked)).toHaveLength(1);
+          expect(titled[6]!.title).toBe('Custom order');
+          expect(menu.items[6]).toBeInstanceOf(MenuSeparator);
+        });
+
+        it('sends a sort entry of the built-in header menu through setSortOrder, so a wrapper sees it', () => {
+          const view = getView();
+          const wrapped = vi.fn();
+          const original = view.onHeaderMenu;
+          view.setSortOrder = wrapped;
+          view.onHeaderMenu = (menu) => { original.call(view, menu); };
+          const menu = new Menu();
+          fillFileExplorerHeaderMenu(menu);
+
+          (menu.items[1] as MenuItem).callback(new MouseEvent('click'));
+          expect(wrapped).toHaveBeenCalledWith('alphabeticalReverse');
+        });
+
+        it('falls back to the app menu when a plugin header menu throws', () => {
+          const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+          getView().onHeaderMenu = () => { throw new Error('boom'); };
+          expect(fillFileExplorerHeaderMenu(new Menu())).toBe(false);
+          expect(error).toHaveBeenCalled();
+          error.mockRestore();
+        });
+
+        it('offers tree.infinityScroll without reporting a gap: compute re-sorts, invalidateAll has no layout to redo', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const scroll = getView().tree.infinityScroll;
+          expect(() => { scroll.compute(); scroll.invalidateAll(); }).not.toThrow();
+          expect(warn.mock.calls.some((c) => String(c[0]).includes('non-emulated file-explorer'))).toBe(false);
+          warn.mockRestore();
+        });
+
+        it('keeps a plugin\'s own underscore fields on the view without reporting a gap', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const view = getView();
+          expect(view._wsSortPatched).toBeUndefined();
+          view._wsSortPatched = true;
+          expect(view._wsSortPatched).toBe(true);
+          expect(warn.mock.calls.some((c) => String(c[0]).includes('non-emulated file-explorer'))).toBe(false);
+          warn.mockRestore();
+        });
+
+        it('still reports a name Obsidian could define but Slatebase does not emulate', () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          void getView().createFolderDom;
+          expect(warn.mock.calls.some((c) => String(c[0]).includes('"createFolderDom"'))).toBe(true);
+          warn.mockRestore();
+        });
       });
     });
 
