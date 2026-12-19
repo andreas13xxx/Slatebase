@@ -16,7 +16,7 @@ import { Scope } from './obsidian-api-extensions'
 import { Events } from './events'
 import { Component } from './component'
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
-import { EventSystem } from './event-system'
+import { EventSystem, createEventSurface, type EventSurface } from './event-system'
 import { openNativeView } from './native-views'
 import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom'
 import type { EventRef } from './types'
@@ -1561,6 +1561,12 @@ export class ViewRegistry {
   /** Map of view type → view registration (includes creator + pluginId) */
   private readonly registrations: Map<string, ViewRegistration> = new Map()
   /**
+   * Obsidian's `ViewRegistry` is an `Events` object: `view-registered` / `view-unregistered` carry the
+   * view type, `extensions-updated` fires when file extensions are (un)registered. Shared by every
+   * plugin's `app.viewRegistry`.
+   */
+  readonly events: EventSurface = createEventSurface()
+  /**
    * All active leaves with their metadata. Keyed by the raw (unwrapped)
    * WorkspaceLeaf instance — internal methods (`notifyViewActivated()`, the
    * `this.leaves.get(leaf)` lookup in `detachLeavesOfType()`, `WorkspaceLeaf`'s
@@ -1619,6 +1625,7 @@ export class ViewRegistry {
     }
 
     this.registrations.set(viewType, { viewType, creator, pluginId })
+    this.events.trigger('view-registered', viewType)
   }
 
   /**
@@ -1627,7 +1634,8 @@ export class ViewRegistry {
    * @param viewType - The view type to unregister
    */
   unregisterView(viewType: string): void {
-    this.registrations.delete(viewType)
+    // As in Obsidian, a type that was never registered changes nothing and triggers nothing.
+    if (this.registrations.delete(viewType)) this.events.trigger('view-unregistered', viewType)
   }
 
   /**
@@ -1640,6 +1648,7 @@ export class ViewRegistry {
     for (const [viewType, registration] of this.registrations) {
       if (registration.pluginId === pluginId) {
         this.registrations.delete(viewType)
+        this.events.trigger('view-unregistered', viewType)
       }
     }
   }

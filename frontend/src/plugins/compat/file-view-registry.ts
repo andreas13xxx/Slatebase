@@ -298,6 +298,23 @@ export function registerExtensionsForPlugin(extensions: string[], viewType: stri
 }
 
 /**
+ * Remove single extension mappings (Obsidian's `viewRegistry.unregisterExtensions`) together with the
+ * file view matcher `registerExtensionsForPlugin` added for each. An extension nobody registered is
+ * skipped, as in Obsidian.
+ *
+ * @param extensions - File extensions, with or without the leading dot
+ */
+export function unregisterExtensions(extensions: string[]): void {
+  for (const ext of extensions) {
+    const normalized = ext.toLowerCase().replace(/^\./, '')
+    const entry = extensionMap.get(normalized)
+    if (!entry) continue
+    extensionMap.delete(normalized)
+    unregisterFileViewMatcher(`${entry.viewType}::ext::${normalized}`)
+  }
+}
+
+/**
  * Unregister all extension mappings for a plugin.
  * Called during plugin deactivation.
  */

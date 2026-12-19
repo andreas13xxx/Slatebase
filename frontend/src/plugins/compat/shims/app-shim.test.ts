@@ -434,8 +434,6 @@ describe('AppShim', () => {
 
       expect(app.viewRegistry.getViewCreatorByType('kanban')).toBe(creator);
       expect(app.viewRegistry.getViewCreatorByType('unknown')).toBeUndefined();
-      expect(app.viewRegistry.isViewTypeRegistered('kanban')).toBe(true);
-      expect(app.viewRegistry.isViewTypeRegistered('unknown')).toBe(false);
     });
 
     it('prefers a creator a plugin patched into viewByType', () => {
@@ -452,14 +450,126 @@ describe('AppShim', () => {
       const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin', viewRegistry: new ViewRegistry() });
 
       expect(app.viewRegistry.getViewCreatorByType('constructor')).toBeUndefined();
-      expect(app.viewRegistry.isViewTypeRegistered('toString')).toBe(false);
     });
 
     it('answers undefined for every type when no view registry is attached', () => {
       const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
 
       expect(app.viewRegistry.getViewCreatorByType('kanban')).toBeUndefined();
-      expect(app.viewRegistry.isViewTypeRegistered('kanban')).toBe(false);
+    });
+  });
+
+  describe('viewRegistry registration API', () => {
+    const creator = (): unknown => ({});
+
+    it('registerView registers for the calling plugin, triggers view-registered and throws on a taken type', () => {
+      const registry = new ViewRegistry();
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'kanban-plugin', viewRegistry: registry });
+      const registered = vi.fn();
+      app.viewRegistry.on('view-registered', registered);
+
+      app.viewRegistry.registerView('kanban', creator);
+
+      expect(registry.getViewCreator('kanban')).toBe(creator);
+      expect(registry.getPluginIdForView('kanban')).toBe('kanban-plugin');
+      expect(registered).toHaveBeenCalledWith('kanban');
+      expect(() => app.viewRegistry.registerView('kanban', creator)).toThrow('Attempting to register an existing view type "kanban"');
+    });
+
+    it('unregisterView removes the type, triggers view-unregistered once, and ignores an unknown type', () => {
+      const registry = new ViewRegistry();
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'p', viewRegistry: registry });
+      const unregistered = vi.fn();
+      app.viewRegistry.on('view-unregistered', unregistered);
+      app.viewRegistry.registerView('kanban', creator);
+
+      app.viewRegistry.unregisterView('kanban');
+      app.viewRegistry.unregisterView('kanban');
+
+      expect(registry.hasViewType('kanban')).toBe(false);
+      expect(unregistered).toHaveBeenCalledTimes(1);
+      expect(unregistered).toHaveBeenCalledWith('kanban');
+    });
+
+    it('events are shared between the AppShims of different plugins', () => {
+      const registry = new ViewRegistry();
+      const a = AppShim.create({ vault, workspace, metadataCache, pluginId: 'a', viewRegistry: registry });
+      const b = AppShim.create({ vault, workspace, metadataCache, pluginId: 'b', viewRegistry: registry });
+      const registered = vi.fn();
+      const ref = a.viewRegistry.on('view-registered', registered);
+
+      b.viewRegistry.registerView('x', creator);
+      a.viewRegistry.offref(ref);
+      b.viewRegistry.registerView('y', creator);
+
+      expect(registered).toHaveBeenCalledTimes(1);
+    });
+
+    it('registerExtensions maps the extensions, owns them for the plugin and triggers extensions-updated', async () => {
+      const { unregisterExtensionsForPlugin } = await import('../file-view-registry');
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'ext-plugin', viewRegistry: new ViewRegistry() });
+      const updated = vi.fn();
+      app.viewRegistry.on('extensions-updated', updated);
+      try {
+        app.viewRegistry.registerExtensions(['zzfoo', '.zzbar'], 'zz-view');
+
+        expect(app.viewRegistry.typeByExtension['zzfoo']).toBe('zz-view');
+        expect(app.viewRegistry.typeByExtension['zzbar']).toBe('zz-view');
+        expect(updated).toHaveBeenCalledTimes(1);
+
+        app.viewRegistry.unregisterExtensions(['zzfoo', 'never-registered']);
+        expect(app.viewRegistry.isExtensionRegistered('zzfoo')).toBe(false);
+        expect(app.viewRegistry.isExtensionRegistered('zzbar')).toBe(true);
+        expect(updated).toHaveBeenCalledTimes(2);
+      } finally {
+        unregisterExtensionsForPlugin('ext-plugin');
+      }
+    });
+
+    it('registerExtensions throws on a taken extension and writes none of the batch', () => {
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'ext-plugin', viewRegistry: new ViewRegistry() });
+
+      expect(() => app.viewRegistry.registerExtensions(['zznew', 'md'], 'zz-view')).toThrow('Attempting to register an existing file extension "md"');
+      expect(app.viewRegistry.isExtensionRegistered('zznew')).toBe(false);
+    });
+
+    it('registerViewWithExtensions registers both, and a clash leaves both untouched', async () => {
+      const { unregisterExtensionsForPlugin } = await import('../file-view-registry');
+      const registry = new ViewRegistry();
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'combo', viewRegistry: registry });
+      try {
+        expect(() => app.viewRegistry.registerViewWithExtensions(['zzcombo', 'md'], 'combo-view', creator)).toThrow('"md"');
+        expect(registry.hasViewType('combo-view')).toBe(false);
+        expect(app.viewRegistry.isExtensionRegistered('zzcombo')).toBe(false);
+
+        app.viewRegistry.registerViewWithExtensions(['zzcombo'], 'combo-view', creator);
+        expect(registry.hasViewType('combo-view')).toBe(true);
+        expect(app.viewRegistry.typeByExtension['zzcombo']).toBe('combo-view');
+      } finally {
+        unregisterExtensionsForPlugin('combo');
+      }
+    });
+
+    it('registerView without an attached registry warns instead of failing silently', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
+
+      app.viewRegistry.registerView('kanban', creator);
+
+      expect(warnSpy).toHaveBeenCalled();
+      expect(app.viewRegistry.getViewCreatorByType('kanban')).toBeUndefined();
+    });
+
+    it('unloading a plugin removes its views and fires view-unregistered', () => {
+      const registry = new ViewRegistry();
+      const app = AppShim.create({ vault, workspace, metadataCache, pluginId: 'gone', viewRegistry: registry });
+      const unregistered = vi.fn();
+      registry.events.on('view-unregistered', unregistered);
+      app.viewRegistry.registerView('kanban', creator);
+
+      registry.unregisterAllForPlugin('gone');
+
+      expect(unregistered).toHaveBeenCalledWith('kanban');
     });
   });
 
