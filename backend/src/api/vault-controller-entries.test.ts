@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Hono } from 'hono'
 import { VaultController } from './index.js'
 import { FileConflictError } from '../business/index.js'
-import type { IVaultService } from '../business/index.js'
+import type { IVaultService, IVaultAccessControl } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 
 function createApp(overrides: Partial<IVaultService>) {
@@ -14,7 +14,8 @@ function createApp(overrides: Partial<IVaultService>) {
     saveFile: vi.fn().mockResolvedValue({ path: 'a.md', name: 'a.md', size: 1, etag: 'e', created: true }),
     ...overrides,
   } as unknown as IVaultService
-  const controller = new VaultController(vaultService, logger)
+  const accessControl = { checkReadAccess: vi.fn(), checkWriteAccess: vi.fn() } as unknown as IVaultAccessControl
+  const controller = new VaultController(vaultService, logger, undefined, undefined, accessControl)
   const app = new Hono()
   app.use('*', async (c, next) => {
     c.set('session' as never, { userId: 'u', username: 'u', role: 'user' } as never)
