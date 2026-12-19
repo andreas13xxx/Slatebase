@@ -1,7 +1,8 @@
 import { EXPLORER_SORT_ORDERS, type ExplorerSortOrder } from '@slatebase/shared-contracts'
 import type { useTranslation } from '../../i18n'
-import { setExplorerSortOrder } from '../../state/explorerSortStore'
+import { offerExplorerSortChoiceToPlugins, setExplorerSortOrder } from '../../state/explorerSortStore'
 import { extractErrorMessage } from '../../utils/error'
+import { buildExplorerHeaderMenuItems } from '../../plugins/compat/plugin-menu-bridge'
 import type { ContextMenuItem } from '../ContextMenu'
 import { showToast } from '../ToastNotification'
 
@@ -21,6 +22,8 @@ export function getExplorerSortLabels(t: Translate): Record<ExplorerSortOrder, s
 
 /** Stores a new order in the vault; a refusal (typically: no write access) is shown as a toast. */
 export function changeExplorerSortOrder(t: Translate, order: ExplorerSortOrder): void {
+  // A plugin that wrapped view.setSortOrder (Word-Smith switches its own order off) gets the choice first.
+  if (offerExplorerSortChoiceToPlugins(order)) return
   setExplorerSortOrder(order).catch((err: unknown) => {
     showToast('error', extractErrorMessage(err, t('commonUi.c_es_failed')))
   })
@@ -41,4 +44,13 @@ export function buildExplorerSortMenuItems(
     checked: order === current,
     run: () => { if (order !== current) onSelect(order) },
   }))
+}
+
+/**
+ * The sort menu the explorer shows: the entries a plugin built through `view.onHeaderMenu()` when
+ * one replaced it (as in Obsidian), otherwise one entry per sort order.
+ */
+export function buildExplorerSortMenu(t: Translate, current: ExplorerSortOrder): ContextMenuItem[] {
+  return buildExplorerHeaderMenuItems('explorer-sort-plugin')
+    ?? buildExplorerSortMenuItems(getExplorerSortLabels(t), current, (order) => changeExplorerSortOrder(t, order))
 }

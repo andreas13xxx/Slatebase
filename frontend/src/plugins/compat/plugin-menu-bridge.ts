@@ -12,6 +12,7 @@
  */
 import { createElement } from 'react'
 import { Menu, MenuItem, MenuSeparator } from './menu'
+import { fillFileExplorerHeaderMenu } from './shims/workspace-shim'
 import { getActiveWorkspaceShim } from './active-workspace-shim'
 import { withPluginContext } from './plugin-execution-context'
 import { resolveIconMarkupSync } from './lucide-icons'
@@ -100,4 +101,17 @@ export function buildPluginMenuItems(event: PluginMenuEvent, args: unknown[], id
   const items = convertMenuItems(menu, idPrefix)
   if (items.length === 0) return []
   return [{ id: `${idPrefix}-sep-leading`, label: '', separator: true }, ...items]
+}
+
+/**
+ * The entries of the file explorer's sort menu as a plugin built them through
+ * `view.onHeaderMenu(menu)` (Word-Smith appends its "Custom order" there). Returns null while no
+ * plugin replaced `onHeaderMenu`, so the caller keeps its own entries, which are the same sort
+ * orders the built-in `onHeaderMenu` adds.
+ */
+export function buildExplorerHeaderMenuItems(idPrefix: string): ContextMenuItem[] | null {
+  const menu = new Menu()
+  if (!fillFileExplorerHeaderMenu(menu)) return null
+  const items = convertMenuItems(menu, idPrefix)
+  return items.length > 0 ? items : null
 }

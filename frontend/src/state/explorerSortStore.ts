@@ -10,10 +10,12 @@
  * @module state/explorerSortStore
  */
 
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import {
   DEFAULT_EXPLORER_SORT_ORDER,
   isExplorerSortOrder,
+  sortExplorerEntries,
+  type DirectoryTree,
   type ExplorerSortOrder,
 } from '@slatebase/shared-contracts'
 import type { IApiClient } from '../api'
@@ -61,6 +63,76 @@ export function useExplorerSortOrder(): ExplorerSortOrder {
   // The version makes a re-sort request render again even though the order did not change.
   useSyncExternalStore(subscribe, () => version, () => version)
   return current
+}
+
+/**
+ * What a plugin can change about the order of a folder (Obsidian's `view.getSortedFolderItems`).
+ * `sorted` is the built-in order of `folderPath` (the vault root is the empty path); the answer
+ * holds the same entries in the order to show.
+ */
+export interface ExplorerSortHooks {
+  sortChildren: (folderPath: string, sorted: DirectoryTree[]) => DirectoryTree[]
+  /**
+   * The user picked an order in the app's own UI. Returns true when a plugin replaced
+   * `view.setSortOrder` and took the choice (it is expected to call the original), false when the
+   * caller has to store the order itself.
+   */
+  chooseOrder: (order: ExplorerSortOrder) => boolean
+}
+
+let sortHooks: ExplorerSortHooks | null = null
+
+/** Installs (or, with null, removes) the plugin sort hooks and sorts the explorer again. */
+export function setExplorerSortHooks(hooks: ExplorerSortHooks | null): void {
+  sortHooks = hooks
+  notify()
+}
+
+/**
+ * Orders the entries of one folder: the built-in order, then whatever a plugin made of it. Plugins
+ * only know the open vault, so the other vaults of a multi-vault sidebar keep the built-in order.
+ * A hook that throws is reported and the built-in order stays.
+ */
+export function sortExplorerChildren(
+  vaultId: string,
+  folderPath: string,
+  children: readonly DirectoryTree[],
+  order: ExplorerSortOrder = current,
+): DirectoryTree[] {
+  const sorted = sortExplorerEntries(children, order)
+  if (sortHooks === null || vaultId !== activeVaultId) return sorted
+  try {
+    return sortHooks.sortChildren(folderPath, sorted)
+  } catch (err) {
+    warnFailure('explorer-sort-plugin', err, 'the built-in order is shown')
+    return sorted
+  }
+}
+
+/**
+ * Hands an order the user picked to a plugin that wrapped `view.setSortOrder`. True: the plugin
+ * took it. False: store it with `setExplorerSortOrder` (also when the hook threw, after reporting).
+ */
+export function offerExplorerSortChoiceToPlugins(order: ExplorerSortOrder): boolean {
+  if (sortHooks === null) return false
+  try {
+    return sortHooks.chooseOrder(order)
+  } catch (err) {
+    warnFailure('explorer-sort-plugin', err, 'the order is stored without the plugin')
+    return false
+  }
+}
+
+/**
+ * A sort function for the explorer that changes identity whenever the order, a plugin hook or a
+ * re-sort request changes, so a `useMemo` that lists it re-sorts exactly then.
+ */
+export function useExplorerSorter(): (vaultId: string, folderPath: string, children: readonly DirectoryTree[]) => DirectoryTree[] {
+  // `version` moves on every notification, including a changed order, and the returned function
+  // reads the order when it runs.
+  const stamp = useSyncExternalStore(subscribe, () => version, () => version)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useCallback((vaultId, folderPath, children) => sortExplorerChildren(vaultId, folderPath, children), [stamp])
 }
 
 /** Re-renders everything that shows the explorer, so it sorts again (`view.sort()` of a plugin). */
@@ -131,4 +203,5 @@ export function disconnect(): void {
  */
 export function _reset(): void {
   disconnect()
+  sortHooks = null
 }

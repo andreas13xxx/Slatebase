@@ -18,9 +18,8 @@ import { ConfirmModal } from './ConfirmModal'
 import { RenameVaultModal } from './RenameVaultModal'
 import { validateFileName, normalizeFileName } from '../utils/fileValidation'
 import { showToast } from './ToastNotification'
-import { sortExplorerEntries } from '@slatebase/shared-contracts'
-import { useExplorerSortOrder } from '../state/explorerSortStore'
-import { buildExplorerSortMenuItems, changeExplorerSortOrder, getExplorerSortLabels } from './file-explorer/explorer-sort-menu'
+import { useExplorerSortOrder, useExplorerSorter } from '../state/explorerSortStore'
+import { buildExplorerSortMenu } from './file-explorer/explorer-sort-menu'
 import { favoritesStore } from '../state/favoritesStore'
 import { SearchContext } from '../state/searchContext'
 import { TemplateSelector } from './TemplateSelector'
@@ -112,6 +111,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   const { tabState, tabDispatch } = useTabContext()
   const { t } = useTranslation()
   const explorerSortOrder = useExplorerSortOrder()
+  const sortExplorerChildren = useExplorerSorter()
   const selectedVaultPermission = state.vaults.find((v) => v.id === state.selectedVaultId)?.permission
   // app.json showUnsupportedFiles: hide files Slatebase cannot open from the tree only when the key is
   // EXPLICITLY false. Slatebase has always shown every file, so an absent key (and `true`) keeps that —
@@ -1614,7 +1614,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
                         </div>
                       )}
                       {!isLoading && tree?.children && tree.children.length > 0 && (
-                        sortExplorerEntries(filtered.children, explorerSortOrder).map((child) => (
+                        sortExplorerChildren(vault.id, '', filtered.children).map((child) => (
                           <TreeNode
                             key={child.path}
                             node={child}
@@ -1802,7 +1802,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
               id: 'explorerSort',
               label: t('commonUi.c_es_title'),
               icon: <ArrowUpDown size={14} />,
-              submenu: buildExplorerSortMenuItems(getExplorerSortLabels(t), explorerSortOrder, (order) => changeExplorerSortOrder(t, order)),
+              submenu: buildExplorerSortMenu(t, explorerSortOrder),
             },
             { id: 'explorerFilter', label: t('commonUi.c_es_filterShow'), icon: <ListFilter size={14} />, checked: filterVisible, run: toggleFilter },
           ]
@@ -1823,7 +1823,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         <ContextMenu
           x={sortMenuAnchor.x}
           y={sortMenuAnchor.y}
-          items={buildExplorerSortMenuItems(getExplorerSortLabels(t), explorerSortOrder, (order) => changeExplorerSortOrder(t, order))}
+          items={buildExplorerSortMenu(t, explorerSortOrder)}
           onClose={() => setSortMenuAnchor(null)}
           onSelect={() => setSortMenuAnchor(null)}
         />
