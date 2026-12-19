@@ -10,8 +10,22 @@
  * Validates: Requirements 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import {
+  ArrowDownAZ,
+  ArrowDownNarrowWide,
+  ArrowDownWideNarrow,
+  ArrowDownZA,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  List,
+  ListTree,
+  Search,
+  X,
+} from 'lucide-react'
 import { useTranslation } from '../../i18n'
+import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import type { TagEntry } from '../../state/documentPanelData'
 import {
   buildTagTree,
@@ -42,6 +56,18 @@ export interface TagsViewProps {
 type TagViewMode = 'tree' | 'list'
 
 const SORT_ORDERS: readonly TagSortOrder[] = ['name-asc', 'name-desc', 'count-desc', 'count-asc']
+
+const SORT_ICONS = {
+  'name-asc': ArrowDownAZ,
+  'name-desc': ArrowDownZA,
+  'count-desc': ArrowDownWideNarrow,
+  'count-asc': ArrowDownNarrowWide,
+} as const satisfies Record<TagSortOrder, unknown>
+
+const VIEW_MODES: readonly TagViewMode[] = ['tree', 'list']
+const VIEW_ICONS = { tree: ListTree, list: List } as const satisfies Record<TagViewMode, unknown>
+
+type OpenMenu = { kind: 'sort' | 'view'; x: number; y: number }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -83,6 +109,13 @@ export function TagsView({
   const [sortOrder, setSortOrder] = useState<TagSortOrder>('name-asc')
   const [viewMode, setViewMode] = useState<TagViewMode>('tree')
   const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState<OpenMenu | null>(null)
+  const sortButtonRef = useRef<HTMLButtonElement>(null)
+  const viewButtonRef = useRef<HTMLButtonElement>(null)
+  // The menu closes itself on the mousedown of a click on its own button; the
+  // click that follows must not open it again, or the button could never close it.
+  // The mousedown handler still sees the menu as open and records that here.
+  const openAtMousedownRef = useRef<OpenMenu['kind'] | null>(null)
 
   const fullTree = useMemo(() => buildTagTree(tags, sortOrder), [tags, sortOrder])
   const filtering = query.trim().replace(/^#/, '') !== ''
@@ -121,6 +154,37 @@ export function TagsView({
       if (!next.delete(name)) next.add(name)
       return next
     })
+  }
+
+  const SortIcon = SORT_ICONS[sortOrder]
+  const ViewIcon = VIEW_ICONS[viewMode]
+
+  const sortItems: ContextMenuItem[] = SORT_ORDERS.map((order) => {
+    const Icon = SORT_ICONS[order]
+    return {
+      id: order,
+      label: t(`contextPanel.tags.sort.${order}`),
+      icon: <Icon size={14} aria-hidden="true" />,
+      checked: order === sortOrder,
+    }
+  })
+  const viewItems: ContextMenuItem[] = VIEW_MODES.map((mode) => {
+    const Icon = VIEW_ICONS[mode]
+    return {
+      id: mode,
+      label: t(`contextPanel.tags.view.${mode}`),
+      icon: <Icon size={14} aria-hidden="true" />,
+      checked: mode === viewMode,
+    }
+  })
+
+  /** Opens a dropdown menu directly below the button that was clicked. */
+  function openMenu(kind: OpenMenu['kind'], button: HTMLElement | null): void {
+    const wasOpen = openAtMousedownRef.current === kind
+    openAtMousedownRef.current = null
+    if (wasOpen) return
+    const rect = button?.getBoundingClientRect()
+    setMenu({ kind, x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 2 })
   }
 
   // Loading state
@@ -168,7 +232,7 @@ export function TagsView({
                   { tag: node.name },
                 )}
               >
-                <span aria-hidden="true">{branchOpen ? '▾' : '▸'}</span>
+                {branchOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
               </button>
             ) : (
               <span className="context-panel-tags-toggle-spacer" aria-hidden="true" />
@@ -195,7 +259,8 @@ export function TagsView({
                     onClick={() => onFileClick(filePath)}
                     title={filePath}
                   >
-                    {getFileDisplayName(filePath)}
+                    <FileText size={12} className="context-panel-tags-icon" aria-hidden="true" />
+                    <span className="context-panel-tags-file-name">{getFileDisplayName(filePath)}</span>
                   </button>
                 </li>
               ))}
@@ -215,36 +280,73 @@ export function TagsView({
   return (
     <div className="context-panel-tags-view">
       <div className="context-panel-tags-tools">
-        <input
-          type="search"
-          className="context-panel-tags-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('contextPanel.tags.filter')}
-          aria-label={t('contextPanel.tags.filter')}
-        />
-        <select
-          className="context-panel-tags-select"
-          value={sortOrder}
-          onChange={(e) => setSortOrder(e.target.value as TagSortOrder)}
-          aria-label={t('contextPanel.tags.sortBy')}
-        >
-          {SORT_ORDERS.map((order) => (
-            <option key={order} value={order}>
-              {t(`contextPanel.tags.sort.${order}`)}
-            </option>
-          ))}
-        </select>
-        <select
-          className="context-panel-tags-select"
-          value={viewMode}
-          onChange={(e) => setViewMode(e.target.value as TagViewMode)}
-          aria-label={t('contextPanel.tags.viewMode')}
-        >
-          <option value="tree">{t('contextPanel.tags.view.tree')}</option>
-          <option value="list">{t('contextPanel.tags.view.list')}</option>
-        </select>
+        <div className="context-panel-tags-search-box">
+          <Search size={13} className="context-panel-tags-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="context-panel-tags-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('contextPanel.tags.filter')}
+            aria-label={t('contextPanel.tags.filter')}
+          />
+          {query !== '' && (
+            <button
+              type="button"
+              className="context-panel-tags-clear"
+              onClick={() => setQuery('')}
+              title={t('contextPanel.tags.clearFilter')}
+              aria-label={t('contextPanel.tags.clearFilter')}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="context-panel-tags-toolbar" role="toolbar" aria-label={t('contextPanel.tags.toolbar')}>
+          <button
+            ref={sortButtonRef}
+            type="button"
+            className="context-panel-tags-dropdown context-panel-tags-dropdown--grow"
+            onMouseDown={() => { openAtMousedownRef.current = menu?.kind ?? null }}
+            onClick={() => openMenu('sort', sortButtonRef.current)}
+            aria-haspopup="menu"
+            aria-expanded={menu?.kind === 'sort'}
+            aria-label={t('contextPanel.tags.sortBy')}
+            title={t('contextPanel.tags.sortBy')}
+          >
+            <SortIcon size={14} aria-hidden="true" />
+            <span className="context-panel-tags-dropdown-label">{t(`contextPanel.tags.sort.${sortOrder}`)}</span>
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+          <button
+            ref={viewButtonRef}
+            type="button"
+            className="context-panel-tags-dropdown"
+            onMouseDown={() => { openAtMousedownRef.current = menu?.kind ?? null }}
+            onClick={() => openMenu('view', viewButtonRef.current)}
+            aria-haspopup="menu"
+            aria-expanded={menu?.kind === 'view'}
+            aria-label={t('contextPanel.tags.viewMode')}
+            title={`${t('contextPanel.tags.viewMode')}: ${t(`contextPanel.tags.view.${viewMode}`)}`}
+          >
+            <ViewIcon size={14} aria-hidden="true" />
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+      {menu !== null && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menu.kind === 'sort' ? sortItems : viewItems}
+          onClose={() => setMenu(null)}
+          onSelect={(id) => {
+            if (menu.kind === 'sort') setSortOrder(id as TagSortOrder)
+            else setViewMode(id as TagViewMode)
+            setMenu(null)
+          }}
+        />
+      )}
       {tree.length === 0 ? (
         <p className="context-panel-tags-placeholder">{t('contextPanel.tags.noMatches')}</p>
       ) : (

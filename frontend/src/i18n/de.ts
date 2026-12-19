@@ -902,6 +902,8 @@ export const de = {
       empty: 'Keine Tags gefunden.',
       filter: 'Tags filtern …',
       sortBy: 'Sortieren nach',
+      clearFilter: 'Filter leeren',
+      toolbar: 'Sortierung und Ansicht',
       viewMode: 'Ansicht',
       noMatches: 'Keine passenden Tags.',
       sort: {

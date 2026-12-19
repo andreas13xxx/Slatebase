@@ -908,6 +908,8 @@ export const en: TranslationShape = {
       empty: 'No tags found.',
       filter: 'Filter tags …',
       sortBy: 'Sort by',
+      clearFilter: 'Clear filter',
+      toolbar: 'Sort and view',
       viewMode: 'View',
       noMatches: 'No matching tags.',
       sort: {
