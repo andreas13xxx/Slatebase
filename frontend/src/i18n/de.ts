@@ -3402,4 +3402,7 @@ export const de = {
     saveFailed: 'Die Notiz konnte nicht gespeichert werden.',
     binary: 'Diese Datei ist keine Textnotiz und kann hier nicht bearbeitet werden.',
   },
+  pluginUnsupported: {
+    feature: 'Das Plugin „{plugin}“ nutzt „{feature}“. Das gibt es im Browser nicht, diese Funktion geht deshalb nicht.',
+  },
 } as const

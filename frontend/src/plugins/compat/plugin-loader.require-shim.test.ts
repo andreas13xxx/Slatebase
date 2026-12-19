@@ -45,6 +45,77 @@ describe('plugin bundle wrapper', () => {
   })
 })
 
+describe('window.require for plugins that call it directly', () => {
+  function evaluatePrelude(win: Record<string, unknown>): void {
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    // The shim source from the module cache up to the window.require installation.
+    new Function('window', 'console', `${source.slice(start, end)}`)(win, console)
+  }
+
+  it('installs window.require, which resolves node modules like the bundle require()', () => {
+    const win: Record<string, unknown> = { obsidian: { marker: 1 } }
+    evaluatePrelude(win)
+    const winRequire = win['require'] as (id: string) => Record<string, unknown>
+    expect(typeof winRequire).toBe('function')
+    expect(winRequire('obsidian')).toEqual({ marker: 1 })
+    expect(typeof winRequire('http')['createServer']).toBe('function')
+  })
+
+  it('reports an unusable local server to the user, not only to the console', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notice = vi.fn()
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice }
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    new Function('window', 'console', `var __slatebasePluginId = 'cal';\n${source.slice(start, end)}`)(win, console)
+    ;(win['require'] as (id: string) => { createServer: () => unknown })('http').createServer()
+    expect(notice).toHaveBeenCalledWith('cal', 'http.createServer')
+    warn.mockRestore()
+  })
+
+  it('reports fs, zlib, crypto, electron and unknown modules on screen too', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notice = vi.fn()
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, crypto: {} }
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    new Function('window', 'console', `var __slatebasePluginId = 'cal';\n${source.slice(start, end)}`)(win, console)
+    const req = win['require'] as (id: string) => Record<string, (...a: unknown[]) => unknown>
+    expect(() => req('fs')['readFileSync']?.('/x')).toThrow()
+    expect(() => req('zlib')['gzipSync']?.()).toThrow()
+    expect(() => req('crypto')['createHmac']?.()).toThrow()
+    void req('electron')['shell']
+    req('some-native-module')['doIt']?.()
+    const features = notice.mock.calls.map((c) => c[1])
+    expect(features).toEqual(expect.arrayContaining(['fs.readFile', 'zlib.gzipSync', 'crypto.createHmac', 'electron.shell', 'some-native-module.doIt']))
+    warn.mockRestore()
+  })
+
+  it('names the plugin that is running now when window.require stubs report', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notice = vi.fn()
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, __slatebaseCurrentPluginId: () => 'other-plugin' }
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    new Function('window', 'console', `var __slatebasePluginId = 'first';\n${source.slice(start, end)}`)(win, console)
+    ;(win['require'] as (id: string) => { createServer: () => unknown })('http').createServer()
+    expect(notice).toHaveBeenCalledWith('other-plugin', 'http.createServer')
+    warn.mockRestore()
+  })
+
+  it('keeps an existing window.require', () => {
+    const existing = vi.fn()
+    const win: Record<string, unknown> = { require: existing }
+    evaluatePrelude(win)
+    expect(win['require']).toBe(existing)
+  })
+})
+
 describe('plugin sandbox require() shim — unknown module safety', () => {
   let warn: ReturnType<typeof vi.spyOn>
 

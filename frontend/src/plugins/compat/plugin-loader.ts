@@ -34,7 +34,7 @@ import { Scope } from './obsidian-api-extensions';
 // relied upon transitively, so the namespace is guaranteed complete no matter
 // which entry point reaches the loader first. Idempotent.
 import { installObsidianGlobals } from './install-globals';
-import { withPluginContextAsync, getScopedCmView, withPluginConstructionWiring } from './plugin-execution-context';
+import { withPluginContextAsync, getScopedCmView, getCurrentPluginId, withPluginConstructionWiring } from './plugin-execution-context';
 import { containAsyncUnload, takePendingUnload } from './async-lifecycle';
 import { createBrowserPathShim } from './browser-path-shim';
 import { bundleUsesBrotli, loadBrotliDecoder } from './brotli-decoder';
@@ -44,6 +44,8 @@ import { loadAllMomentLocales } from '../../utils/momentLocales';
 // isomorphic-git dependency) reference it directly at module top level, not
 // just inside onload(), so it must exist before the bundle evaluates.
 import { Buffer } from 'buffer';
+import { showToast } from '../../components/ToastNotification';
+import { translateNow } from '../../i18n';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -115,6 +117,19 @@ const ONLOAD_TIMEOUT_MS = 60_000;
 const ONUNLOAD_TIMEOUT_MS = 3_000;
 
 // ─── Implementation ────────────────────────────────────────────────────────────
+
+const noticedUnsupported = new Set<string>();
+
+/**
+ * Tells the user, once per plugin and feature, that a plugin used a Node/Electron feature a
+ * browser cannot provide. The console warning alone leaves the user wondering why nothing happens.
+ */
+function notifyUnsupportedFeature(pluginId: string, feature: string): void {
+  const key = `${pluginId}::${feature}`;
+  if (noticedUnsupported.has(key)) return;
+  noticedUnsupported.add(key);
+  showToast('warning', translateNow('pluginUnsupported.feature', { plugin: pluginId, feature }));
+}
 
 /**
  * PluginLoader — Manages plugin bundle evaluation, instantiation, and lifecycle.
@@ -586,6 +601,8 @@ export class PluginLoader implements IPluginLoader {
     // Obsidian plugin bundles are CJS format (esbuild output) with require('obsidian').
     // We wrap the bundle in a CJS-to-ESM adapter that provides require() and module.exports.
     (window as unknown as { __slatebaseScopedCmView?: unknown }).__slatebaseScopedCmView = getScopedCmView;
+    (window as unknown as { __slatebaseUnsupportedNotice?: unknown }).__slatebaseUnsupportedNotice = notifyUnsupportedFeature;
+    (window as unknown as { __slatebaseCurrentPluginId?: unknown }).__slatebaseCurrentPluginId = getCurrentPluginId;
     const wrappedBundle = `
 var __slatebasePluginId = ${JSON.stringify(pluginId)};
 if (typeof process === 'undefined') {
@@ -776,6 +793,15 @@ const module = { exports: {} };
 const exports = module.exports;
 const __requireWarnedModules = new Set();
 const __requireStubGapsWarned = new Set();
+// The console warning alone leaves the user wondering why nothing happens, so every
+// "this will not work in a browser" stub also reports once per feature on screen.
+// window.require is one function shared by all plugins, so the stubs it creates cannot rely on
+// the id of the bundle that installed it: the plugin running right now is named when known.
+function __notifyUnsupported(feature) {
+  if (typeof window.__slatebaseUnsupportedNotice !== 'function') return;
+  var current = typeof window.__slatebaseCurrentPluginId === 'function' ? window.__slatebaseCurrentPluginId() : null;
+  window.__slatebaseUnsupportedNotice(current || __slatebasePluginId, String(feature).replace('::', '.'));
+}
 // A plain {} for an unrecognized require() target is a crash trap: the first
 // method call a plugin makes on it (e.g. require('fs').readFileSync(...))
 // throws an uncaught TypeError, unlike every other unimplemented API in this
@@ -790,6 +816,7 @@ function __unknownModuleStub(id) {
       if (!__requireStubGapsWarned.has(key)) {
         __requireStubGapsWarned.add(key);
         console.warn('[PluginLoader] Plugin accessed "' + String(prop) + '" on unavailable module "' + id + '" — returning a no-op. Plugin features depending on this module will not work.');
+        __notifyUnsupported(key);
       }
       return function() { return undefined; };
     }
@@ -804,7 +831,7 @@ function __fsStub(id) {
   function enoent(name, args) {
     var p = args && args.length > 0 ? String(args[0]) : '';
     var key = id + '::' + name;
-    if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — browsers have no filesystem, so it reports "file not found". Plugin features depending on local files will not work.'); }
+    if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — browsers have no filesystem, so it reports "file not found". Plugin features depending on local files will not work.'); __notifyUnsupported(key); }
     var err = new Error("ENOENT: no such file or directory, " + name + " '" + p + "'");
     err.code = 'ENOENT';
     err.errno = -2;
@@ -848,6 +875,7 @@ function __netStub(id) {
     if (__requireWarnedModules.has(key)) return;
     __requireWarnedModules.add(key);
     console.warn('[PluginLoader] A plugin uses "' + id + '.' + what + '" — browsers cannot open ports or make raw HTTP calls. This plugin feature will NOT work (local server / API stays inactive).');
+    __notifyUnsupported(id + '.' + what);
   }
   function inertServer() {
     warnOnce('createServer');
@@ -879,6 +907,8 @@ function __electronStub(id) {
     if (__requireWarnedModules.has(key)) return;
     __requireWarnedModules.add(key);
     console.warn('[PluginLoader] A plugin calls "' + id + '.' + what + '" — ' + msg);
+    // Nested paths (shell.openExternal) would toast once per level: report the first level only.
+    if (what.indexOf('.') < 0 || what.indexOf('clipboard.') === 0) __notifyUnsupported(id + '.' + what);
   }
   function write(name) {
     return function(text) {
@@ -919,7 +949,7 @@ function __zlibStub(id) {
   function unsupported(name) {
     return function() {
       var key = id + '::' + name;
-      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — compression is not available synchronously in the browser. This plugin feature will NOT work.'); }
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — compression is not available synchronously in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key); }
       throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
     };
   }
@@ -981,7 +1011,7 @@ function __cryptoStub(id) {
   function unsupported(name) {
     return function() {
       var key = id + '::' + name;
-      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — only randomBytes, randomUUID, randomInt and getRandomValues exist in the browser. This plugin feature will NOT work.'); }
+      if (!__requireWarnedModules.has(key)) { __requireWarnedModules.add(key); console.warn('[PluginLoader] A plugin calls "' + id + '.' + name + '" — only randomBytes, randomUUID, randomInt and getRandomValues exist in the browser. This plugin feature will NOT work.'); __notifyUnsupported(key); }
       throw new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser');
     };
   }
@@ -1048,6 +1078,16 @@ function require(id) {
   }
   if (!__requireWarnedModules.has(id)) { __requireWarnedModules.add(id); console.warn('[PluginLoader] Unknown module "' + id + '" — returning a safe stub. Plugin features using this module will not work.'); }
   return __unknownModuleStub(id);
+}
+// Obsidian runs in Electron, where window.require is the Node loader. Plugins call it directly
+// (Full Calendar: window.require("http") for its OAuth callback server, window.require("electron")),
+// not only the bundler's own require. One shared function serves every plugin, so it must not
+// bind the first plugin's id: CodeMirror view scoping stays with each bundle's own require.
+if (typeof window.require !== 'function') {
+  window.require = function(id) {
+    if (id === '@codemirror/view') return window.__codemirrorView || {};
+    return require(id);
+  };
 }
 if (!window.CodeMirror) { window.CodeMirror = { defineMode: function(){}, defineMIME: function(){}, defineExtension: function(){}, defineOption: function(){}, registerHelper: function(){}, registerGlobalHelper: function(){}, modes: {}, mimeModes: {}, resolveMode: function(){return {};}, getMode: function(){return {token:function(){return null;}};}, Pass: {} }; }
 if (!window.CodeMirrorAdapter) { window.CodeMirrorAdapter = { commands: {}, Vim: { defineAction: function(){}, handleEx: function(){}, enterInsertMode: function(){}, mapCommand: function(){} } }; }
