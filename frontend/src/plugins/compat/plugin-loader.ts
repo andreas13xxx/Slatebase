@@ -812,7 +812,7 @@ function __notifyUnsupported(feature) {
 function __unknownModuleStub(id) {
   return new Proxy({}, {
     get: function(target, prop) {
-      if (typeof prop === 'symbol' || prop === 'then') return target[prop];
+      if (typeof prop === 'symbol' || prop === 'then' || prop === '__esModule') return target[prop];
       var key = id + '::' + String(prop);
       if (!__requireStubGapsWarned.has(key)) {
         __requireStubGapsWarned.add(key);
@@ -930,7 +930,7 @@ function __electronStub(id) {
   function deepNoop(path) {
     return new Proxy(function() {}, {
       get: function(target, prop) {
-        if (typeof prop === 'symbol' || prop === 'then') return target[prop];
+        if (typeof prop === 'symbol' || prop === 'then' || prop === '__esModule') return target[prop];
         warnOnce(path + '.' + String(prop), 'Electron APIs are not available in the browser. Plugin features depending on them will not work.');
         return deepNoop(path + '.' + String(prop));
       },
@@ -940,7 +940,9 @@ function __electronStub(id) {
   return new Proxy({ clipboard: clipboard }, {
     get: function(target, prop) {
       if (prop in target) return target[prop];
-      if (typeof prop === 'symbol' || prop === 'then') return undefined;
+      // __esModule is the interop probe every bundler's require wrapper reads (__toESM,
+      // __importDefault); it asks about the module's shape and uses no Electron function.
+      if (typeof prop === 'symbol' || prop === 'then' || prop === '__esModule') return undefined;
       warnOnce(String(prop), 'Electron APIs are not available in the browser. Plugin features depending on them will not work.');
       return deepNoop(String(prop));
     }

@@ -156,6 +156,16 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('clipboard.readText'))
   })
 
+  it('does not report the bundler interop probe electron.__esModule as an unsupported feature', () => {
+    const req = loadRequireShim({})
+    const electron = req('electron') as Record<string, unknown>
+
+    expect(electron['__esModule']).toBeUndefined()
+    expect(warn).not.toHaveBeenCalled()
+    void electron['ipcRenderer']
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('electron.ipcRenderer'))
+  })
+
   it('makes fs reads fail like a missing file, so plugin ENOENT fallbacks run', async () => {
     const req = loadRequireShim({})
     for (const id of ['fs', 'node:fs']) {

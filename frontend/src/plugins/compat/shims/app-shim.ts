@@ -22,8 +22,7 @@ import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGra
 import { Keymap, Scope, SecretStorage, getVaultSecretStorage } from '../obsidian-api-extensions';
 import type { KeychainApiClient } from '../obsidian-api-extensions';
 import { createEmbedRegistryShim } from '../embed-registry';
-import { pluginSettingTabs } from '../setting-tab-registry';
-import { createAppInternals } from '../app-internals';
+import { createAppInternals, createSettingController } from '../app-internals';
 import { getMetadataTypeManager } from '../metadata-type-manager';
 import { resolveActiveTheme } from '../body-classes';
 import { getRegisteredExtensionTypeMap, registerExtensionsForPlugin, unregisterExtensions } from '../file-view-registry';
@@ -640,44 +639,8 @@ export class AppShim implements IAppShim {
    */
   readonly hotkeyManager: HotkeyManagerShim
 
-  /**
-   * setting — Obsidian's Settings modal controller (undocumented but used by
-   * plugins to steer users to their own settings tab, e.g. Excalidraw calls
-   * `app.setting.open()` / `openTabById(id)` on a version mismatch to prompt
-   * reconfiguration). `open()`/`openTabById()` open Slatebase's settings through
-   * the `app:open-settings` command (no jump to one tab); `close()` and the
-   * tab registration methods cannot be honoured and warn.
-   */
-  readonly setting = {
-    /** No settings tab is ever open from a plugin's point of view. */
-    activeTab: null as unknown,
-    /** Tabs of loaded community plugins (Obsidian: `app.setting.pluginTabs`), shared by every shim and kept by `SettingTabRegistry`. */
-    pluginTabs: pluginSettingTabs,
-    /** Core settings tabs (Obsidian: `app.setting.settingTabs`). Slatebase has none, so plugins always see an empty list. */
-    settingTabs: [] as unknown[],
-    /** Opens Slatebase's settings (the `app:open-settings` command). */
-    open: (): void => {
-      if (!this.commands.executeCommandById('app:open-settings')) {
-        warnNoOp('app.setting', 'open', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
-      }
-    },
-    close: (): void => { warnNoOp('app.setting', 'close', 'The settings close with Escape or their close button; a plugin cannot close them.') },
-    /**
-     * Opens the settings. Slatebase cannot jump to one tab by id from here, so the settings open
-     * where the user left them; the return value says whether they opened.
-     */
-    openTabById: (_id: string): boolean => {
-      const opened = this.commands.executeCommandById('app:open-settings')
-      if (!opened) warnNoOp('app.setting', 'openTabById', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
-      return opened
-    },
-    addSettingTab: (_tab: unknown): void => {
-      warnNoOp('app.setting', 'addSettingTab', 'Only Plugin.addSettingTab() registers a tab; app-level tabs are not shown.')
-    },
-    removeSettingTab: (_tab: unknown): void => {
-      warnNoOp('app.setting', 'removeSettingTab', 'Only tabs added through Plugin.addSettingTab() exist.')
-    },
-  }
+  /** `app.setting`: Obsidian's Settings modal controller, shared with `window.app` (see `createSettingController`). */
+  readonly setting = createSettingController()
 
   private _renderContext: unknown = null;
 

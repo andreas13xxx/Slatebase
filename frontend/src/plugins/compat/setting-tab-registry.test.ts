@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginSettingTab } from './setting-tab'
-import { SettingTabRegistry, pluginSettingTabs } from './setting-tab-registry'
+import { SettingTabRegistry, addAppSettingTab, pluginSettingTabs, removeAppSettingTab } from './setting-tab-registry'
 import { AppShim } from './shims/app-shim'
 
 function makeTab(id: string): PluginSettingTab {
@@ -38,5 +38,27 @@ describe('SettingTabRegistry and app.setting.pluginTabs', () => {
     expect(pluginSettingTabs).toHaveLength(1)
     registry.clear()
     expect(pluginSettingTabs).toHaveLength(0)
+  })
+
+  it('app.setting.addSettingTab registers the tab like Plugin.addSettingTab, and removeSettingTab drops it', () => {
+    const registry = new SettingTabRegistry()
+    const tab = makeTab('op')
+    addAppSettingTab(tab)
+    addAppSettingTab(tab)
+    expect(registry.get('op')).toBe(tab)
+    expect(pluginSettingTabs).toEqual([tab])
+    removeAppSettingTab(tab)
+    expect(registry.has('op')).toBe(false)
+    expect(pluginSettingTabs).toHaveLength(0)
+  })
+
+  it('keeps a tab without an id in the list and says it is not shown', () => {
+    new SettingTabRegistry()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const tab = makeTab('')
+    addAppSettingTab(tab)
+    expect(pluginSettingTabs).toEqual([tab])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
