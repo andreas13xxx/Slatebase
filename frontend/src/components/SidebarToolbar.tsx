@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from '../i18n'
 import {
   Upload, FolderOpen, Download, Settings,
@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { useFeatureContext } from '../state/featureContext'
 import { usePluginContext } from '../plugins/compat/plugin-context'
-import { PluginRibbonGlyph } from './PluginRibbonIcon'
+import type { RibbonIconEntry } from '../plugins/compat/ribbon-icon-registry'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import {
   useToolbarPrefs, resolveOrder, reorderEntry,
@@ -47,6 +47,53 @@ interface ToolbarItem {
   isPlugin?: boolean
   /** Plugin scope for its stylesheet, since this button is rendered by Slatebase. */
   pluginId?: string
+  /** The plugin's own ribbon element, mounted inside the button (see `MountedRibbonElement`). */
+  ribbonElement?: HTMLElement
+}
+
+/**
+ * Mounts the element a plugin got back from `addRibbonIcon()` inside its
+ * toolbar button. It is the same node, not a copy, so later changes by the
+ * plugin (a class that hides it, a new icon, a spinning SVG) reach the screen.
+ */
+function MountedRibbonElement({ element }: { element: HTMLElement }) {
+  const hostRef = useRef<HTMLSpanElement | null>(null)
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    host.appendChild(element)
+    return () => { element.remove() }
+  }, [element])
+  return <span ref={hostRef} className="toolbar-btn-ribbon-host" />
+}
+
+/**
+ * Whether a plugin has hidden its ribbon element. Obsidian shows the element
+ * itself, so a hidden element means a hidden button. Here the button around it
+ * would stay as an empty, clickable box, so the button follows the element.
+ */
+function isRibbonElementHidden(element: HTMLElement): boolean {
+  if (element.hidden) return true
+  return element.isConnected && window.getComputedStyle(element).display === 'none'
+}
+
+/**
+ * Re-renders when a plugin changes one of its ribbon elements (class, style,
+ * `hidden`), and once after they are mounted, since the plugin's stylesheet
+ * only applies to an element in the document.
+ */
+function useRibbonElementChanges(entries: readonly RibbonIconEntry[]): void {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (entries.length === 0) return
+    const bump = () => setTick((n) => n + 1)
+    const observer = new MutationObserver(bump)
+    for (const entry of entries) {
+      observer.observe(entry.element, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+    }
+    bump()
+    return () => observer.disconnect()
+  }, [entries])
 }
 
 interface SidebarToolbarProps {
@@ -101,6 +148,7 @@ export function SidebarToolbar({
   const longPress = useLongPress({ suppressNativeDrag: true })
   const { isEnabled } = useFeatureContext()
   const { ribbonIcons } = usePluginContext()
+  useRibbonElementChanges(ribbonIcons)
   const prefs = useToolbarPrefs()
 
   // Which button is being dragged and which one it is currently over. Both
@@ -141,11 +189,12 @@ export function SidebarToolbar({
       usedIds.set(base, seen + 1)
       pluginItems.push({
         id: seen === 0 ? base : `${base}#${seen}`,
-        icon: <PluginRibbonGlyph icon={entry.icon} size={ICON_SIZE} />,
+        icon: <MountedRibbonElement element={entry.element} />,
         label: entry.title,
         action: (evt) => entry.callback(evt.nativeEvent),
         isPlugin: true,
         pluginId: entry.pluginId,
+        ribbonElement: entry.element,
       })
     }
   }
@@ -222,12 +271,14 @@ export function SidebarToolbar({
       {visibleIds.map((id) => {
         const item = byId.get(id)
         if (!item) return null
+        const ribbonHidden = item.ribbonElement ? isRibbonElementHidden(item.ribbonElement) : false
         const disabled = (item.requiresVault && !vaultId) || (item.requiresWrite && vaultPermission === 'read')
         const showBadge = item.id === 'chat' && globalUnreadCount !== undefined && globalUnreadCount > 0
         const color = prefs.colors[id]
         const classes = [
           'toolbar-btn',
-          item.isPlugin ? 'toolbar-btn--plugin side-dock-ribbon-action clickable-icon' : '',
+          // Obsidian's ribbon classes sit on the plugin's own element inside the button.
+          item.isPlugin ? 'toolbar-btn--plugin' : '',
           dragId === id ? 'toolbar-btn--dragging' : '',
           dragOverId === id && dragId !== null && dragId !== id ? 'toolbar-btn--drag-over' : '',
         ].filter(Boolean).join(' ')
@@ -238,6 +289,7 @@ export function SidebarToolbar({
             type="button"
             className={classes}
             data-plugin-id={item.pluginId}
+            hidden={ribbonHidden || undefined}
             title={item.label}
             aria-label={item.label}
             onClick={disabled ? undefined : item.action}

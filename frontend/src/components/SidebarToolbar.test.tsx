@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react'
 import { SidebarToolbar } from './SidebarToolbar'
 import {
   __resetToolbarStoreForTests,
@@ -32,8 +32,16 @@ function makeRibbonEntry(pluginId: string, title: string): RibbonIconEntry {
     icon: 'dice',
     title,
     callback: pluginRibbonCallback,
-    element: document.createElement('div'),
+    element: makeRibbonElement(),
   }
+}
+
+/** The element the registry hands back: Obsidian's ribbon classes, icon inside. */
+function makeRibbonElement(): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'side-dock-ribbon-action clickable-icon'
+  el.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))
+  return el
 }
 
 function renderToolbar(props: Partial<React.ComponentProps<typeof SidebarToolbar>> = {}) {
@@ -146,10 +154,37 @@ describe('SidebarToolbar — plugin ribbon icons', () => {
     renderToolbar()
     const button = screen.getByLabelText('Mein Plugin')
     expect(button.className).toContain('toolbar-btn')
-    // Obsidian's own ribbon class stays on it, for plugin stylesheets
-    expect(button.className).toContain('side-dock-ribbon-action')
     fireEvent.click(button)
     expect(pluginRibbonCallback).toHaveBeenCalledOnce()
+  })
+
+  it('mounts the plugin\'s own ribbon element inside the button', () => {
+    const entry = makeRibbonEntry('my-plugin', 'Mein Plugin')
+    ribbonIcons = [entry]
+    renderToolbar()
+    const button = screen.getByLabelText('Mein Plugin')
+    // The same node, so later changes by the plugin show on screen
+    expect(button.contains(entry.element)).toBe(true)
+    expect(entry.element.className).toContain('side-dock-ribbon-action')
+  })
+
+  it('hides the button when the plugin hides its ribbon element', async () => {
+    const entry = makeRibbonEntry('my-plugin', 'Stopp')
+    ribbonIcons = [entry]
+    const style = document.createElement('style')
+    style.textContent = '.se-hidden { display: none; }'
+    document.head.appendChild(style)
+    try {
+      renderToolbar()
+      const button = screen.getByLabelText('Stopp')
+      expect(button.hidden).toBe(false)
+      act(() => { entry.element.classList.add('se-hidden') })
+      await waitFor(() => expect(button.hidden).toBe(true))
+      act(() => { entry.element.classList.remove('se-hidden') })
+      await waitFor(() => expect(button.hidden).toBe(false))
+    } finally {
+      style.remove()
+    }
   })
 
   it('omits plugin ribbon icons when the compat feature is off', () => {

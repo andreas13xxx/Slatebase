@@ -6251,3 +6251,30 @@
     font-size: 16px;
   }
 }
+
+/* A plugin's own ribbon element (`side-dock-ribbon-action clickable-icon`), mounted
+   inside its toolbar button. The button does the styling; the element only centres
+   its glyph. Display is left alone so a plugin class that hides it still works. */
+.toolbar-btn-ribbon-host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.toolbar-btn--plugin > .toolbar-btn-ribbon-host > .side-dock-ribbon-action,
+.toolbar-btn--plugin > .toolbar-btn-ribbon-host > .side-dock-ribbon-action:hover {
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+.toolbar-btn--plugin > .toolbar-btn-ribbon-host > .side-dock-ribbon-action svg {
+  width: 15px;
+  height: 15px;
+}
+/* `.toolbar-btn` sets display, which would beat the `hidden` attribute. A plugin
+   that hides its ribbon element hides the whole button (see SidebarToolbar). */
+.toolbar-btn[hidden] {
+  display: none;
+}
