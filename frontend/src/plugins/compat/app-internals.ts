@@ -56,56 +56,66 @@ function derivedFromAppearance(method: string): () => void {
   }
 }
 
-function createDragManager() {
-  return {
-    /** Obsidian's currently running drag payload; `null` while nothing is dragged. */
-    draggable: null as unknown,
-    dragFile(evt: DragEvent, file: FileLike, _sourcePath?: string): unknown {
-      const path = pathOf(file)
-      if (path) startDrag(evt, wikilinkFor(path))
-      return { source: 'file', type: 'file', file, title: path ?? '' }
-    },
-    dragFiles(evt: DragEvent, files: FileLike[], _sourcePath?: string): unknown {
-      const paths = files.map(pathOf).filter((p): p is string => p !== null)
-      if (paths.length > 0) startDrag(evt, paths.map(wikilinkFor).join('\n'))
-      return { source: 'files', type: 'files', files, title: `${paths.length}` }
-    },
-    dragLink(evt: DragEvent, linkText: string, _sourcePath?: string, title?: string): unknown {
-      startDrag(evt, `[[${linkText}]]`)
-      return { source: 'link', type: 'link', linktext: linkText, title: title ?? linkText }
-    },
-    onDragStart(evt: DragEvent, draggable: unknown): void {
-      const text = (draggable as { linktext?: string; file?: FileLike } | null)
-      const path = pathOf(text?.file)
-      if (path) startDrag(evt, wikilinkFor(path))
-      else if (text?.linktext) startDrag(evt, `[[${text.linktext}]]`)
-    },
-    handleDrop(): void {
-      warnNoOp('App.dragManager', 'handleDrop', 'Slatebase has no drop-target registry; handle `drop` on the element directly.')
-    },
+/**
+ * A class, not an object literal: plugins patch `app.dragManager.constructor.prototype` (float-search
+ * wraps `dragFile` with monkey-around). A literal's constructor is `Object`, so the patch landed on
+ * `Object.prototype` and put a broken `dragFile` on every object in the page.
+ */
+class DragManager {
+  /** Obsidian's currently running drag payload; `null` while nothing is dragged. */
+  draggable: unknown = null
+  dragFile(evt: DragEvent, file: FileLike, _sourcePath?: string): unknown {
+    const path = pathOf(file)
+    if (path) startDrag(evt, wikilinkFor(path))
+    return { source: 'file', type: 'file', file, title: path ?? '' }
+  }
+  dragFiles(evt: DragEvent, files: FileLike[], _sourcePath?: string): unknown {
+    const paths = files.map(pathOf).filter((p): p is string => p !== null)
+    if (paths.length > 0) startDrag(evt, paths.map(wikilinkFor).join('\n'))
+    return { source: 'files', type: 'files', files, title: `${paths.length}` }
+  }
+  dragLink(evt: DragEvent, linkText: string, _sourcePath?: string, title?: string): unknown {
+    startDrag(evt, `[[${linkText}]]`)
+    return { source: 'link', type: 'link', linktext: linkText, title: title ?? linkText }
+  }
+  onDragStart(evt: DragEvent, draggable: unknown): void {
+    const text = (draggable as { linktext?: string; file?: FileLike } | null)
+    const path = pathOf(text?.file)
+    if (path) startDrag(evt, wikilinkFor(path))
+    else if (text?.linktext) startDrag(evt, `[[${text.linktext}]]`)
+  }
+  handleDrop(): void {
+    warnNoOp('App.dragManager', 'handleDrop', 'Slatebase has no drop-target registry; handle `drop` on the element directly.')
   }
 }
 
-function createFoldManager() {
+function createDragManager(): DragManager {
+  return new DragManager()
+}
+
+/** A class for the same reason as `DragManager`: `constructor.prototype` must not be `Object.prototype`. */
+class FoldManager {
   // Obsidian persists per-file fold state here. Slatebase's editor keeps the same list per vault
   // and file (`editor/foldPersistence.ts`), so a plugin reads and writes what the editor restores.
-  return {
-    load(file: { path?: string } | null): { folds: FoldedLine[]; lines: number } | null {
-      const vaultId = getFoldVault()
-      if (!vaultId || !file?.path) return null
-      return loadFileFolds(vaultId, file.path)
-    },
-    save(file: { path?: string } | null, foldInfo: { folds?: FoldedLine[]; lines?: number } | null): void {
-      const vaultId = getFoldVault()
-      if (!vaultId || !file?.path) return
-      const folds = Array.isArray(foldInfo?.folds) ? foldInfo.folds.map(({ from, to }) => ({ from, to })) : []
-      saveFileFolds(vaultId, file.path, { folds, lines: foldInfo?.lines ?? 0 })
-    },
-    getFolds(file: { path?: string } | null): FoldedLine[] {
-      const vaultId = getFoldVault()
-      return vaultId && file?.path ? loadFileFolds(vaultId, file.path)?.folds ?? [] : []
-    },
+  load(file: { path?: string } | null): { folds: FoldedLine[]; lines: number } | null {
+    const vaultId = getFoldVault()
+    if (!vaultId || !file?.path) return null
+    return loadFileFolds(vaultId, file.path)
   }
+  save(file: { path?: string } | null, foldInfo: { folds?: FoldedLine[]; lines?: number } | null): void {
+    const vaultId = getFoldVault()
+    if (!vaultId || !file?.path) return
+    const folds = Array.isArray(foldInfo?.folds) ? foldInfo.folds.map(({ from, to }) => ({ from, to })) : []
+    saveFileFolds(vaultId, file.path, { folds, lines: foldInfo?.lines ?? 0 })
+  }
+  getFolds(file: { path?: string } | null): FoldedLine[] {
+    const vaultId = getFoldVault()
+    return vaultId && file?.path ? loadFileFolds(vaultId, file.path)?.folds ?? [] : []
+  }
+}
+
+function createFoldManager(): FoldManager {
+  return new FoldManager()
 }
 
 /** Deep link to a vault file (`/open?vault=…&file=…`), the Slatebase counterpart of `obsidian://open`. */
