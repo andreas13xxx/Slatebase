@@ -1659,22 +1659,41 @@ export function installObsidianGlobals(): void {
       // Replaced per instance by PluginProvider (plugin-context.ts), already during construction.
       // Reaching these means the plugin object was built without the loader, so nothing is
       // registered anywhere.
-      addCommand(_cmd: unknown): void {
+      addCommand(cmd: unknown): unknown {
+        const wired = this.wiredImpl('addCommand')
+        if (wired) return wired(cmd)
         warnNoOp(this.pluginLabel(), 'addCommand', 'The plugin was created outside PluginProvider; the command is not registered.')
       }
 
-      addSettingTab(_tab: unknown): void {
+      addSettingTab(tab: unknown): void {
+        const wired = this.wiredImpl('addSettingTab')
+        if (wired) { wired(tab); return }
         warnNoOp(this.pluginLabel(), 'addSettingTab', 'The plugin was created outside PluginProvider; the settings tab is not shown.')
       }
 
-      registerView(_viewType: string, _creator: unknown): void {
+      registerView(viewType: string, creator: unknown): void {
+        const wired = this.wiredImpl('registerView')
+        if (wired) { wired(viewType, creator); return }
         warnNoOp(this.pluginLabel(), 'registerView', 'The plugin was created outside PluginProvider; the view type is not registered.')
+      }
+
+      /**
+       * The implementation PluginProvider wired for this instance. It is kept apart from the
+       * instance's own properties so a plugin subclass can override `addCommand()` and still reach
+       * the real registration through `super.addCommand()`.
+       */
+      private wiredImpl(name: string): ((...args: unknown[]) => unknown) | undefined {
+        const table = (this as unknown as { __slatebaseWired?: Record<string, unknown> }).__slatebaseWired
+        const fn = table?.[name]
+        return typeof fn === 'function' ? (fn as (...args: unknown[]) => unknown) : undefined
       }
 
       private pluginLabel(): string {
         return (this.manifest as { id?: string })?.id ?? 'Plugin'
       }
       addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement {
+        const wired = this.wiredImpl('addRibbonIcon')
+        if (wired) return wired(icon, title, callback) as HTMLElement
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         return registerRibbonIcon(pluginId, icon, title, callback)
       }
@@ -1695,7 +1714,9 @@ export function installObsidianGlobals(): void {
         getMetadataTypeManager().registerPluginPropertyType(pluginId, name, type)
       }
       /** Register an editor suggest (autocomplete). Not implemented in Slatebase. */
-      registerEditorSuggest(_suggest: unknown): void {
+      registerEditorSuggest(suggest: unknown): void {
+        const wired = this.wiredImpl('registerEditorSuggest')
+        if (wired) { wired(suggest); return }
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'registerEditorSuggest')
       }
@@ -1714,6 +1735,8 @@ export function installObsidianGlobals(): void {
       }
       /** Register a markdown post processor. Wired per instance by plugin-context.ts; this base only warns. */
       registerMarkdownPostProcessor(_postProcessor: unknown, _sortOrder?: number): unknown {
+        const wired = this.wiredImpl('registerMarkdownPostProcessor')
+        if (wired) return wired(_postProcessor, _sortOrder)
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'registerMarkdownPostProcessor')
         return _postProcessor
@@ -1724,17 +1747,23 @@ export function installObsidianGlobals(): void {
        * plugin built outside it, and says so.
        */
       registerMarkdownCodeBlockProcessor(language: string, handler: unknown, _sortOrder?: number): unknown {
+        const wired = this.wiredImpl('registerMarkdownCodeBlockProcessor')
+        if (wired) return wired(language, handler, _sortOrder)
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'registerMarkdownCodeBlockProcessor', `The \`${language}\` processor is not attached to any renderer.`)
         return handler
       }
       /** Register a CodeMirror 6 extension. Wired per instance by plugin-context.ts; this base only warns. */
-      registerEditorExtension(_extension: unknown): void {
+      registerEditorExtension(extension: unknown): void {
+        const wired = this.wiredImpl('registerEditorExtension')
+        if (wired) { wired(extension); return }
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'registerEditorExtension', 'The extension is not added to any editor.')
       }
-      /** Register file extensions for a view type. Not implemented in Slatebase. */
-      registerExtensions(_extensions: string[], _viewType: string): void {
+      /** Register file extensions for a view type. Wired per instance by plugin-context.ts; this base only warns. */
+      registerExtensions(extensions: string[], viewType: string): void {
+        const wired = this.wiredImpl('registerExtensions')
+        if (wired) { wired(extensions, viewType); return }
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'registerExtensions')
       }
@@ -1761,7 +1790,9 @@ export function installObsidianGlobals(): void {
         registerProtocolHandler(pluginId, action, handler as ProtocolHandler)
       }
       /** Remove a previously registered command. Wired to the CommandRegistry per instance. */
-      removeCommand(_commandId: string): void {
+      removeCommand(commandId: string): void {
+        const wired = this.wiredImpl('removeCommand')
+        if (wired) { wired(commandId); return }
         const pluginId = (this.manifest as { id?: string })?.id ?? 'unknown'
         warnNoOp(pluginId, 'removeCommand', 'The command stays in the command palette.')
       }
