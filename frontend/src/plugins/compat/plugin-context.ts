@@ -52,7 +52,7 @@ import { setActiveWorkspaceShim } from './active-workspace-shim'
 import { MetadataCacheShim, type MetadataCacheVault } from './shims/metadata-cache-shim'
 import { FileManagerShim } from './shims/file-manager-shim'
 import { getMetadataTypeManager } from './metadata-type-manager'
-import { registerFileViewMatcher, unregisterAllFileViewMatchersForPlugin, removeActiveFileViewsForPlugin, registerExtensionsForPlugin } from './file-view-registry'
+import { registerFileViewMatcher, unregisterAllFileViewMatchersForPlugin, removeActiveFileViewsForPlugin, registerExtensionsForPlugin, unregisterExtensionsForPlugin } from './file-view-registry'
 import { clearProtocolHandlers, setProtocolPluginsSettled, unregisterProtocolHandlersForPlugin } from './protocol-handlers'
 import { registerCodeBlockProcessor, registerPostProcessor, unregisterAllForPlugin as unregisterAllCodeBlocksForPlugin } from './code-block-processor-registry'
 import { warnNoOp } from './log'
@@ -338,6 +338,9 @@ export function PluginProvider({
     removeRibbonIconsForPlugin(pluginId)
     removeStatusBarItemsForPlugin(pluginId)
     unregisterAllFileViewMatchersForPlugin(pluginId)
+    // The plugin's file extensions would otherwise stay in `app.viewRegistry.typeByExtension` after unload
+    // and make a reload fail the "already registered" check.
+    unregisterExtensionsForPlugin(pluginId)
     await removeActiveFileViewsForPlugin(pluginId)
     await viewRegistryRef.current.detachAllForPlugin(pluginId)
     // Remove CM6 editor extensions and completion sources for this plugin
@@ -976,6 +979,7 @@ export function PluginProvider({
         ;(instance as unknown as { registerExtensions: (exts: string[], viewType: string) => void }).registerExtensions = (exts: string[], viewType: string) => {
           if (pluginSystemVaultIdRef.current !== newVaultId || pluginRegistryRef.current !== newRegistry) return
           registerExtensionsForPlugin(exts, viewType, pluginId)
+          newViewRegistry.events.trigger('extensions-updated')
         }
         // Wire registerMarkdownCodeBlockProcessor to route to the code-block-processor-registry
         ;(instance as unknown as { registerMarkdownCodeBlockProcessor: (language: string, handler: unknown, sortOrder?: number) => unknown }).registerMarkdownCodeBlockProcessor = (language: string, handler: unknown, sortOrder?: number) => {

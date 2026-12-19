@@ -7,13 +7,14 @@ import type {
   IWorkspaceShim,
   PluginInstance,
   PluginManifestData,
+  EventRef,
 } from '../types';
 import { createEventSurface, type EventSurface } from '../event-system';
 import { FileManagerShim } from './file-manager-shim';
 import { detectPlatform, readPlatformEnvironment } from '../platform-detection';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import type { Command, ICommandRegistry } from '../command-registry';
-import type { ViewRegistry } from '../view-registry';
+import type { ViewRegistry, WorkspaceLeaf } from '../view-registry';
 import { scopeForPlugin } from '../plugin-execution-context';
 import { debugOnce, warnNoOp, warnOnce } from '../log';
 import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from '../internal-plugin-stubs';
@@ -24,7 +25,7 @@ import { pluginSettingTabs } from '../setting-tab-registry';
 import { createAppInternals } from '../app-internals';
 import { getMetadataTypeManager } from '../metadata-type-manager';
 import { resolveActiveTheme } from '../body-classes';
-import { getRegisteredExtensionTypeMap } from '../file-view-registry';
+import { getRegisteredExtensionTypeMap, registerExtensionsForPlugin, unregisterExtensions } from '../file-view-registry';
 import { IMAGE_EXTENSIONS, PDF_EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from '../../types';
 import { fromFileCommandId, hotkeyToShortcut, isHotkey, shortcutsToFileValue, toFileCommandId } from '@slatebase/shared-contracts';
 import { getFileBinding, getFileBindings, resetShortcut, setShortcuts } from '../../../state/keybindingsStore';
@@ -899,6 +900,7 @@ export class AppShim implements IAppShim {
 
   /** The workspace's view registry (views plugins registered through `registerView`); `null` without one. */
   private viewRegistrySource: ViewRegistry | null = null;
+  private readonly detachedViewRegistryEvents: EventSurface = createEventSurface();
 
   readonly viewRegistry = {
     /**
@@ -919,10 +921,6 @@ export class AppShim implements IAppShim {
       if (Object.hasOwn(viewByType, viewType) && viewByType[viewType] !== undefined) return viewByType[viewType];
       return this.viewRegistrySource?.getViewCreator(viewType);
     },
-    /** Whether a view of this type can be created (Obsidian-internal). */
-    isViewTypeRegistered: (viewType: string): boolean => {
-      return this.viewRegistry.getViewCreatorByType(viewType) !== undefined;
-    },
     get typeByExtension(): Record<string, string> {
       const map: Record<string, string> = { md: 'markdown', canvas: 'canvas', base: 'bases' }
       const addAll = (exts: readonly string[], viewType: string): void => {
@@ -942,20 +940,59 @@ export class AppShim implements IAppShim {
     isExtensionRegistered(extension: string): boolean {
       return this.getTypeByExtension(extension) !== undefined
     },
-    registerExtensions(_extensions: string[], _viewType: string): void {
-      // The supported path is `Plugin.registerExtensions()`, wired with the
-      // owning plugin id in plugin-context.ts. A registration through the
-      // shared `app.viewRegistry` here carries no plugin id, so it could never
-      // be pruned on unload (it would leak under a synthetic owner and
-      // accumulate across vault switches). A visible no-op is the honest
-      // answer rather than a silent leak.
-      warnNoOp('viewRegistry', 'registerExtensions')
+    /**
+     * Registers the extensions a view type opens. Like Obsidian, every extension is checked before
+     * any is written, so a clash (a built-in such as `md` included) leaves the registry untouched.
+     * The extensions belong to the calling plugin and go away when it unloads.
+     */
+    registerExtensions: (extensions: string[], viewType: string): void => {
+      const taken = extensions.find((ext) => this.viewRegistry.isExtensionRegistered(ext));
+      if (taken !== undefined) throw new Error(`Attempting to register an existing file extension "${taken}"`);
+      registerExtensionsForPlugin(extensions, viewType, this.pluginId);
+      this.viewRegistryEvents().trigger('extensions-updated');
     },
-    unregisterExtensions(_extensions: string[]): void {
-      // Obsidian removes individual extensions; Slatebase's registry prunes by
-      // owning plugin on unload, so a standalone unregister here is a no-op.
-      warnNoOp('viewRegistry', 'unregisterExtensions')
+    /** Removes file extensions; one nobody registered is skipped. Always triggers `extensions-updated`, as Obsidian does. */
+    unregisterExtensions: (extensions: string[]): void => {
+      unregisterExtensions(extensions);
+      this.viewRegistryEvents().trigger('extensions-updated');
     },
+    /** Registers the creator for a view type. Throws when the type is taken, as Obsidian does. */
+    registerView: (viewType: string, creator: (leaf: WorkspaceLeaf) => unknown): void => {
+      if (this.viewRegistry.getViewCreatorByType(viewType) !== undefined) {
+        throw new Error(`Attempting to register an existing view type "${viewType}"`);
+      }
+      const source = this.viewRegistrySource;
+      if (!source) {
+        warnNoOp('viewRegistry', 'registerView');
+        return;
+      }
+      // ViewRegistry.registerView triggers `view-registered`; the plugin id lets unload remove the type again.
+      source.registerView(viewType, creator, this.pluginId);
+    },
+    /** Registers a view type and the extensions that open in it. Nothing is written when either clashes. */
+    registerViewWithExtensions: (extensions: string[], viewType: string, creator: (leaf: WorkspaceLeaf) => unknown): void => {
+      if (this.viewRegistry.getViewCreatorByType(viewType) !== undefined) {
+        throw new Error(`Attempting to register an existing view type "${viewType}"`);
+      }
+      const taken = extensions.find((ext) => this.viewRegistry.isExtensionRegistered(ext));
+      if (taken !== undefined) throw new Error(`Attempting to register an existing file extension "${taken}"`);
+      this.viewRegistry.registerView(viewType, creator);
+      this.viewRegistry.registerExtensions(extensions, viewType);
+    },
+    /** Removes a view type; one that was never registered changes nothing. */
+    unregisterView: (viewType: string): void => {
+      this.viewRegistrySource?.unregisterView(viewType);
+    },
+    // `Events` surface, shared by all plugins through the view registry.
+    on: (event: string, callback: (...args: unknown[]) => void, context?: unknown): EventRef => this.viewRegistryEvents().on(event, callback, context),
+    off: (event: string, callback: (...args: unknown[]) => void): void => this.viewRegistryEvents().off(event, callback),
+    offref: (ref: EventRef): void => this.viewRegistryEvents().offref(ref),
+    trigger: (event: string, ...args: unknown[]): void => this.viewRegistryEvents().trigger(event, ...args),
+  }
+
+  /** Events of the shared view registry; a standalone surface while none is attached. */
+  private viewRegistryEvents(): EventSurface {
+    return this.viewRegistrySource?.events ?? this.detachedViewRegistryEvents;
   }
 
   /**
