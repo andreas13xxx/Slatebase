@@ -1351,7 +1351,12 @@ export function PluginProvider({
     }
 
     if (!enabled) {
-      if (loader.getRecord(pluginId)) {
+      // Only a plugin that is actually running has state that survives its unload;
+      // disabling one that never started (Obsidian's disablePluginAndSave is a no-op
+      // there) must not reload the page, or a plugin manager that disables every
+      // plugin on each start (Lazy Loader) would reload in a loop.
+      const wasRunning = loader.getRecord(pluginId) !== undefined
+      if (wasRunning) {
         await deactivatePluginSafely(loader, pluginId)
       } else {
         registry.updateStatus(pluginId, 'inactive')
@@ -1367,7 +1372,7 @@ export function PluginProvider({
       // PLUGINS_REQUIRING_RELOAD_ON_DISABLE) force a full page reload here —
       // everything else is already fully cleaned up above via
       // deactivatePluginSafely/sandbox.cleanup, with no reload needed.
-      if (PLUGINS_REQUIRING_RELOAD_ON_DISABLE.has(pluginId)) {
+      if (wasRunning && PLUGINS_REQUIRING_RELOAD_ON_DISABLE.has(pluginId)) {
         window.location.reload()
       }
       return
