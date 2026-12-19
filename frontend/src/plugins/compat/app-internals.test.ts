@@ -138,4 +138,18 @@ describe('app internals', () => {
     await expect(app.saveAttachment('scan', 'png', data)).resolves.toEqual({ path: 'attachments/scan.png' });
     expect(binary).toHaveBeenCalledWith('attachments/scan.png', data);
   });
+
+  it('exposes app.locale (the UI language) and app.setting.addSettingTab on the AppShim and window.app', () => {
+    localStorage.setItem('language', 'de');
+    installObsidianGlobals();
+    const { app } = makeApp();
+    const windowApp = (window as unknown as { app: Record<string, any> }).app; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(app.locale).toBe('de');
+    expect(windowApp.locale).toBe('de');
+    for (const target of [app, windowApp]) {
+      expect(typeof target.setting.addSettingTab).toBe('function');
+      expect(typeof target.setting.removeSettingTab).toBe('function');
+    }
+    localStorage.removeItem('language');
+  });
 });

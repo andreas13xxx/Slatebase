@@ -16,6 +16,7 @@ import { SPELLCHECK_LANGUAGES } from '../../editor/spellcheck/protocol'
 import { getAppearanceValue, updateAppearance } from '../../state/vaultAppearanceStore'
 import { getAppConfigValue } from '../../state/vaultAppConfigStore'
 import { debugOnce, warnNoOp } from './log'
+import { addAppSettingTab, pluginSettingTabs, removeAppSettingTab } from './setting-tab-registry'
 
 type FileLike = { path?: string } | string | null | undefined
 
@@ -129,9 +130,56 @@ function getObsidianUrl(file: FileLike): string {
   return buildDeepLink(window.location.origin, vaultId, path ?? undefined)
 }
 
+
+/** Runs a command of the shared registry through `window.app.commands`, as plugins do. */
+function runAppCommand(id: string): boolean {
+  const commands = (window as unknown as { app?: { commands?: { executeCommandById?: (id: string) => boolean } } }).app?.commands
+  return commands?.executeCommandById?.(id) ?? false
+}
+
+/**
+ * `app.setting` — Obsidian's Settings modal controller (undocumented but used by plugins to steer
+ * users to their own tab, or to register one: Custom Attachment Location, Operon).
+ * Tabs live in the shared `pluginSettingTabs` list that `SettingTabRegistry` keeps, so a tab
+ * added here shows up in the plugin's settings like one added through `Plugin.addSettingTab()`.
+ */
+export function createSettingController() {
+  return {
+    /** No settings tab is ever open from a plugin's point of view. */
+    activeTab: null as unknown,
+    /** Tabs of loaded community plugins (Obsidian: `app.setting.pluginTabs`). */
+    pluginTabs: pluginSettingTabs,
+    /** Core settings tabs (Obsidian: `app.setting.settingTabs`). Slatebase has none, so plugins always see an empty list. */
+    settingTabs: [] as unknown[],
+    /** Opens Slatebase's settings (the `app:open-settings` command). */
+    open: (): void => {
+      if (!runAppCommand('app:open-settings')) {
+        warnNoOp('app.setting', 'open', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
+      }
+    },
+    close: (): void => { warnNoOp('app.setting', 'close', 'The settings close with Escape or their close button; a plugin cannot close them.') },
+    /**
+     * Opens the settings. Slatebase cannot jump to one tab by id from here, so the settings open
+     * where the user left them; the return value says whether they opened.
+     */
+    openTabById: (_id: string): boolean => {
+      const opened = runAppCommand('app:open-settings')
+      if (!opened) warnNoOp('app.setting', 'openTabById', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
+      return opened
+    },
+    addSettingTab: (tab: unknown): void => addAppSettingTab(tab),
+    removeSettingTab: (tab: unknown): void => removeAppSettingTab(tab),
+  }
+}
+
+/** The app's UI language (Obsidian: `app.locale`); same source as `getLanguage()`. */
+function currentLocale(): string {
+  return (window.obsidian as { getLanguage?: () => string } | undefined)?.getLanguage?.() ?? (localStorage.getItem('language') || navigator.language?.split('-')[0] || 'en')
+}
+
 /** Names of the members `createAppInternals()` provides — for the `AppShim` proxy's emulated set. */
 export const APP_INTERNAL_NAMES = [
-  'foldManager', 'dragManager', 'nextFrame', 'onNextFrame', 'title', 'getAppTitle',
+  'foldManager', 'dragManager', 'setting', 'locale', 'nextFrame', 'onNextFrame', 'title', 'getAppTitle',
   'getObsidianUrl', 'copyObsidianUrl', 'isVimEnabled', 'debugMode',
   'getSpellcheckLanguages', 'setSpellcheckLanguages', 'getBaseFontSize', 'setBaseFontSize',
   'setAccentColor', 'updateAccentColor', 'updateFontSize', 'updateFontFamily', 'updateTheme',
@@ -149,6 +197,8 @@ export const APP_INTERNAL_NAMES = [
 export function createAppInternals(): Record<string, unknown> {
   const internals: Record<string, unknown> = {
     foldManager: createFoldManager(),
+    setting: createSettingController(),
+    get locale(): string { return currentLocale() },
     dragManager: createDragManager(),
 
     // ── Frame scheduling (utility methods) ──
