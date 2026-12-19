@@ -32,3 +32,22 @@ export function findTabTitleEl(tab: HTMLElement): HTMLElement | null {
 export function findTabIconEl(tab: HTMLElement): HTMLElement | null {
   return tab.querySelector<HTMLElement>('.tab-bar-tab-icon')
 }
+
+/**
+ * The real divider that resizes a pane or split (`WorkspaceItem.resizeHandleEl`), or `null`
+ * when the item has none (the only pane of an area, an unmounted pane). Obsidian gives every
+ * item in a split a handle; Slatebase draws one between neighbours (`PaneSplitHandle`), so the
+ * item's own wrapper cell is followed by its handle, and the last cell is preceded by one.
+ */
+export function findResizeHandleEl(id: string): HTMLElement | null {
+  if (typeof document === 'undefined') return null
+  const escaped = CSS.escape(id)
+  const el = document.querySelector<HTMLElement>(`[data-pane-id="${escaped}"], [data-split-id="${escaped}"]`)
+  const cell = el?.closest<HTMLElement>('.pane-split-cell')
+  if (!cell) return null
+  const isHandle = (n: Element | null): n is HTMLElement => !!n && n.classList.contains('pane-split-handle')
+  const next = cell.nextElementSibling
+  if (isHandle(next)) return next
+  const prev = cell.previousElementSibling
+  return isHandle(prev) ? prev : null
+}

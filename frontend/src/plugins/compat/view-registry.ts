@@ -18,7 +18,7 @@ import { Component } from './component'
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon'
 import { EventSystem, createEventSurface, type EventSurface } from './event-system'
 import { openNativeView } from './native-views'
-import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom'
+import { findTabHeaderEl, findTabTitleEl, findTabIconEl, findResizeHandleEl } from './tab-header-dom'
 import type { EventRef } from './types'
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from './api-gap-registry'
 import { debugOnce, warnOnce } from './log'
@@ -513,6 +513,26 @@ export class WorkspaceItem extends Events {
   setDimension(dimension: number | null): void {
     if (dimension !== null) debugOnce('workspace-item::setDimension', '[WorkspaceItem] setDimension() is recorded but does not resize panes; Slatebase sizes its panes itself.')
     this.dimension = dimension
+  }
+
+  private detachedResizeHandle: HTMLElement | null = null
+
+  /**
+   * The divider that resizes this item (undocumented `resizeHandleEl`, present on every
+   * Obsidian layout node; Vertical Tabs listens for `dblclick` on it to equalise a split).
+   * A getter, not a snapshot: it is the real `PaneSplitHandle` next to the item's pane, so
+   * plugin listeners hear real user input. A leaf uses its tab group's handle. An item that
+   * has no divider (the only pane of an area, an item not on screen) gets a detached
+   * element, as Obsidian's first item in a split has no visible one either.
+   */
+  get resizeHandleEl(): HTMLElement {
+    const real = findResizeHandleEl(this.id) ?? (this.parent ? findResizeHandleEl(this.parent.id) : null)
+    if (real) return real
+    if (!this.detachedResizeHandle) {
+      this.detachedResizeHandle = document.createElement('div')
+      this.detachedResizeHandle.className = 'workspace-leaf-resize-handle'
+    }
+    return this.detachedResizeHandle
   }
 
   /** Walks up to the root of this item's area (`rootSplit`, `leftSplit`, `rightSplit`). */
@@ -1410,6 +1430,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       'location',
       'containerEl',
       'tabHeaderEl',
+      'resizeHandleEl',
       'tabHeaderInnerTitleEl',
       'tabHeaderInnerIconEl',
       'hoverPopover',

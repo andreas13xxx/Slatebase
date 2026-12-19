@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { findTabHeaderEl, findTabTitleEl, findTabIconEl } from './tab-header-dom'
-import { ViewRegistry, WorkspaceLeaf } from './view-registry'
+import { ViewRegistry, WorkspaceLeaf, WorkspaceTabs } from './view-registry'
 
 function mountTab(path: string, active = false): HTMLElement {
   const tab = document.createElement('div')
@@ -40,5 +40,43 @@ describe('tab-header-dom', () => {
     expect(leaf.tabHeaderEl).toBe(tab)
     expect(leaf.tabHeaderInnerTitleEl).toBe(tab.querySelector('.tab-bar-tab-label'))
     expect(leaf.tabHeaderInnerIconEl).toBe(tab.querySelector('.tab-bar-tab-icon'))
+  })
+})
+
+describe('resizeHandleEl', () => {
+  afterEach(() => { document.body.innerHTML = '' })
+
+  function mountSplit(): { a: HTMLElement; b: HTMLElement; handle: HTMLElement } {
+    document.body.innerHTML = `<div class="pane-split" data-split-id="s1">
+      <div class="pane-split-cell"><div data-pane-id="a"></div></div>
+      <div class="pane-split-handle"></div>
+      <div class="pane-split-cell"><div data-pane-id="b"></div></div></div>`
+    return {
+      a: document.querySelector('[data-pane-id="a"]')!,
+      b: document.querySelector('[data-pane-id="b"]')!,
+      handle: document.querySelector('.pane-split-handle')!,
+    }
+  }
+
+  it('finds the divider after the first cell and before the last', async () => {
+    const { handle } = mountSplit()
+    const { findResizeHandleEl } = await import('./tab-header-dom')
+    expect(findResizeHandleEl('a')).toBe(handle)
+    expect(findResizeHandleEl('b')).toBe(handle)
+    expect(findResizeHandleEl('missing')).toBeNull()
+  })
+
+  it('a layout item exposes the real handle, a leaf uses its group, others get a listenable element', () => {
+    const { handle } = mountSplit()
+    const group = new WorkspaceTabs()
+    group.id = 'a'
+    const leaf = new WorkspaceLeaf({})
+    leaf.parent = group
+    expect(group.resizeHandleEl).toBe(handle)
+    expect(leaf.resizeHandleEl).toBe(handle)
+    const lone = new WorkspaceTabs()
+    expect(lone.resizeHandleEl).toBeInstanceOf(HTMLElement)
+    expect(() => lone.resizeHandleEl.addEventListener('dblclick', () => {})).not.toThrow()
+    expect(lone.resizeHandleEl).toBe(lone.resizeHandleEl)
   })
 })

@@ -227,7 +227,7 @@ function SplitContainer({ split, dispatch, renderNode, resizeLabel }: SplitConta
   })
 
   return (
-    <div ref={containerRef} className={`pane-split pane-split--${split.direction}`}>
+    <div ref={containerRef} className={`pane-split pane-split--${split.direction}`} data-split-id={split.id}>
       {children}
     </div>
   )
