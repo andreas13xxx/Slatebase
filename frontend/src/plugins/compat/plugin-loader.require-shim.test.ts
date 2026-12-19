@@ -66,7 +66,7 @@ describe('window.require for plugins that call it directly', () => {
   it('reports an unusable local server to the user, not only to the console', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const notice = vi.fn()
-    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice }
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, __slatebaseCurrentPluginId: () => 'cal' }
     const source = renderWrappedBundle()
     const start = source.indexOf('const __requireWarnedModules')
     const end = source.indexOf('if (!window.CodeMirror)')
@@ -79,7 +79,7 @@ describe('window.require for plugins that call it directly', () => {
   it('reports fs, zlib, crypto, electron and unknown modules on screen too', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const notice = vi.fn()
-    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, crypto: {} }
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, crypto: {}, __slatebaseCurrentPluginId: () => 'cal' }
     const source = renderWrappedBundle()
     const start = source.indexOf('const __requireWarnedModules')
     const end = source.indexOf('if (!window.CodeMirror)')
@@ -105,6 +105,39 @@ describe('window.require for plugins that call it directly', () => {
     new Function('window', 'console', `var __slatebasePluginId = 'first';\n${source.slice(start, end)}`)(win, console)
     ;(win['require'] as (id: string) => { createServer: () => unknown })('http').createServer()
     expect(notice).toHaveBeenCalledWith('other-plugin', 'http.createServer')
+    warn.mockRestore()
+  })
+
+  it('names the plugin whose require() made the stub, not the one holding the ambient context', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notice = vi.fn()
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice, __slatebaseCurrentPluginId: () => 'base-graph' }
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    const req = new Function('window', 'console', `var __slatebasePluginId = 'operon';\n${source.slice(start, end)}\nreturn require;`)(win, console) as (id: string) => Record<string, unknown>
+    void req('node:fs')['constants']
+    void req('node:process')['platform']
+    expect(notice).toHaveBeenCalledWith('operon', 'node:fs.constants')
+    expect(notice).toHaveBeenCalledWith('operon', 'node:process.platform')
+    expect(notice).not.toHaveBeenCalledWith('base-graph', expect.anything())
+    const lines = warn.mock.calls.map((c) => String(c[0]))
+    expect(lines.some((l) => l.includes('Plugin "operon"') && l.includes('unknown module "node:process"'))).toBe(true)
+    expect(lines.some((l) => l.includes('Plugin "operon"') && l.includes('"constants" on unavailable module "node:fs"'))).toBe(true)
+    warn.mockRestore()
+  })
+
+  it('does not blame the plugin that installed window.require when the caller is unknown', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notice = vi.fn()
+    const win: Record<string, unknown> = { __slatebaseUnsupportedNotice: notice }
+    const source = renderWrappedBundle()
+    const start = source.indexOf('const __requireWarnedModules')
+    const end = source.indexOf('if (!window.CodeMirror)')
+    new Function('window', 'console', `var __slatebasePluginId = 'first';\n${source.slice(start, end)}`)(win, console)
+    ;(win['require'] as (id: string) => { createServer: () => unknown })('http').createServer()
+    expect(notice).not.toHaveBeenCalled()
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('Plugin "unknown plugin"'))).toBe(true)
     warn.mockRestore()
   })
 
@@ -227,7 +260,7 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     void mod.createInterface
     void mod.clearLine
 
-    const moduleNotFoundWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('Unknown module "readline"'))
+    const moduleNotFoundWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('unknown module "readline"'))
     expect(moduleNotFoundWarnings).toHaveLength(1)
   })
 
