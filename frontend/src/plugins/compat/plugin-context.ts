@@ -840,6 +840,7 @@ export function PluginProvider({
           commandRegistry: commandRegistryRef.current,
           apiClient,
           vaultId: newVaultId,
+          viewRegistry: newViewRegistry,
           pluginManager: {
             // Re-fetch manifest.json content for every installed plugin — the
             // same refresh loadPluginsForVault() does on startup — so a plugin

@@ -13,6 +13,7 @@ import { FileManagerShim } from './file-manager-shim';
 import { detectPlatform, readPlatformEnvironment } from '../platform-detection';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import type { Command, ICommandRegistry } from '../command-registry';
+import type { ViewRegistry } from '../view-registry';
 import { scopeForPlugin } from '../plugin-execution-context';
 import { debugOnce, warnNoOp, warnOnce } from '../log';
 import { createCoreInternalPlugins, createBookmarksInternalPluginStub, createGraphInternalPluginStub, createSwitcherInternalPluginStub, ensureInstanceEvents } from '../internal-plugin-stubs';
@@ -402,6 +403,8 @@ export class AppShim implements IAppShim {
     commandRegistry?: ICommandRegistry;
     apiClient?: KeychainApiClient;
     vaultId?: string;
+    /** View registry backing `app.viewRegistry.getViewCreatorByType()`. */
+    viewRegistry?: ViewRegistry;
     pluginManager?: {
       /** Re-fetch manifest data for installed plugins from the backend. */
       loadManifests(): Promise<void>;
@@ -414,6 +417,7 @@ export class AppShim implements IAppShim {
     };
   }) {
     this.vault = options.vault;
+    this.viewRegistrySource = options.viewRegistry ?? null;
     // One keychain per vault, shared by all plugins (Obsidian's secretStorage is vault-wide, too).
     this.secretStorage = options.apiClient && options.vaultId
       ? getVaultSecretStorage(options.apiClient, options.vaultId)
@@ -893,13 +897,32 @@ export class AppShim implements IAppShim {
     },
   }
 
+  /** The workspace's view registry (views plugins registered through `registerView`); `null` without one. */
+  private viewRegistrySource: ViewRegistry | null = null;
+
   readonly viewRegistry = {
     /**
-     * View type -> view creator. Slatebase renders its views itself, so this stays empty;
+     * View type -> view creator. Slatebase renders its built-in views itself, so this stays empty;
      * plugins such as Advanced Canvas wrap entries of it (`around(viewByType, { canvas })`)
-     * and crash at startup when the map is missing.
+     * and crash at startup when the map is missing. Views plugins register through `registerView`
+     * are not copied here: `getViewCreatorByType()` reads them from the live registry.
      */
     viewByType: {} as Record<string, unknown>,
+    /**
+     * Creator of a view type, or `undefined` when none is registered (Obsidian-internal; plugins
+     * call it directly or patch it for `isViewTypeRegistered`/`getLoadedViewOfType`). Entries a plugin
+     * put into `viewByType` win, so a patched creator is seen, then the plugin-registered views.
+     */
+    getViewCreatorByType: (viewType: string): unknown => {
+      const { viewByType } = this.viewRegistry;
+      // Own keys only: a type named "constructor" or "toString" must not find an Object.prototype member.
+      if (Object.hasOwn(viewByType, viewType) && viewByType[viewType] !== undefined) return viewByType[viewType];
+      return this.viewRegistrySource?.getViewCreator(viewType);
+    },
+    /** Whether a view of this type can be created (Obsidian-internal). */
+    isViewTypeRegistered: (viewType: string): boolean => {
+      return this.viewRegistry.getViewCreatorByType(viewType) !== undefined;
+    },
     get typeByExtension(): Record<string, string> {
       const map: Record<string, string> = { md: 'markdown', canvas: 'canvas', base: 'bases' }
       const addAll = (exts: readonly string[], viewType: string): void => {
@@ -981,6 +1004,7 @@ export class AppShim implements IAppShim {
     commandRegistry?: ICommandRegistry;
     apiClient?: KeychainApiClient;
     vaultId?: string;
+    viewRegistry?: ViewRegistry;
     pluginManager?: {
       loadManifests(): Promise<void>;
       requestSaveConfig(): Promise<void>;
