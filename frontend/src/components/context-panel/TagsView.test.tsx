@@ -3,6 +3,20 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { TagsView } from './TagsView'
+
+/** The buttons of the tag rows and file lists, without the filter toolbar. */
+function rowButtons(): HTMLElement[] {
+  return screen.getAllByRole('button').filter((b) => b.closest('.context-panel-tags-tools') === null)
+}
+
+/** Opens a toolbar dropdown and picks one of its entries. */
+async function pickFromMenu(menuLabel: string, entry: RegExp): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: menuLabel }))
+  const item = screen.getByRole('menuitemcheckbox', { name: entry })
+  const button = item.querySelector('button')
+  if (button === null) throw new Error('menu entry has no button')
+  await userEvent.click(button)
+}
 import type { TagEntry } from '../../state/documentPanelData'
 
 describe('TagsView', () => {
@@ -33,7 +47,7 @@ describe('TagsView', () => {
     ]
     render(React.createElement(TagsView, { ...defaultProps, tags }))
 
-    const buttons = screen.getAllByRole('button')
+    const buttons = rowButtons()
     // Sorted: alpha, Beta, Zebra (case-insensitive)
     expect(buttons[0]).toHaveTextContent('#alpha')
     expect(buttons[1]).toHaveTextContent('#Beta')
@@ -54,7 +68,7 @@ describe('TagsView', () => {
     const tags: TagEntry[] = [{ name: 'todo', count: 2 }]
     render(React.createElement(TagsView, { ...defaultProps, tags, onTagClick }))
 
-    await user.click(screen.getByRole('button'))
+    await user.click(rowButtons()[0]!)
     expect(onTagClick).toHaveBeenCalledWith('todo')
   })
 
@@ -102,7 +116,7 @@ describe('TagsView', () => {
       tagFiles: ['file.md'],
     }))
 
-    const buttons = screen.getAllByRole('button')
+    const buttons = rowButtons()
     // alpha is first (sorted), should be expanded; beta is second
     const alphaButton = buttons.find(b => b.textContent?.includes('#alpha'))
     const betaButton = buttons.find(b => b.textContent?.includes('#beta'))
@@ -114,8 +128,7 @@ describe('TagsView', () => {
     const tags: TagEntry[] = [{ name: 'project', count: 3 }]
     render(React.createElement(TagsView, { ...defaultProps, tags }))
 
-    const button = screen.getByRole('button')
-    expect(button).toHaveAttribute('title', '#project (3)')
+    expect(rowButtons()[0]).toHaveAttribute('title', '#project (3)')
   })
 
   it('strips .md extension from file paths in expanded list', () => {
@@ -154,7 +167,7 @@ describe('TagsView', () => {
       tagFiles,
     }))
 
-    const fileButton = screen.getByText('very/long/path/to/file')
+    const fileButton = screen.getByText('very/long/path/to/file').closest('button')
     expect(fileButton).toHaveAttribute('title', 'very/long/path/to/file.md')
   })
 
@@ -234,7 +247,7 @@ describe('TagsView', () => {
     it('leaves flat tags without a branch toggle', () => {
       render(React.createElement(TagsView, { ...defaultProps, tags: [{ name: 'flach', count: 1 }] }))
 
-      expect(screen.getAllByRole('button')).toHaveLength(1)
+      expect(rowButtons()).toHaveLength(1)
     })
   })
 
@@ -267,19 +280,19 @@ describe('TagsView', () => {
 
     it('sorts by count, most first', async () => {
       render(React.createElement(TagsView, { ...defaultProps, tags }))
-      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sortieren nach' }), 'count-desc')
+      await pickFromMenu('Sortieren nach', /Häufigkeit \(viel zuerst\)/)
       expect(rowNames()).toEqual(['#Arbeit(5)', '#Rezepte(2)', '#privat(1)'])
     })
 
     it('sorts Z to A', async () => {
       render(React.createElement(TagsView, { ...defaultProps, tags }))
-      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sortieren nach' }), 'name-desc')
+      await pickFromMenu('Sortieren nach', /Name \(Z–A\)/)
       expect(rowNames()).toEqual(['#Rezepte(2)', '#privat(1)', '#Arbeit(5)'])
     })
 
     it('shows a flat list with full names', async () => {
       render(React.createElement(TagsView, { ...defaultProps, tags }))
-      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ansicht' }), 'list')
+      await pickFromMenu('Ansicht', /Liste/)
       expect(rowNames()).toEqual(['#Arbeit(5)', '#privat(1)', '#Rezepte/Suppe(2)'])
     })
   })
