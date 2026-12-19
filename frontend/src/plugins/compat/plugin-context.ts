@@ -1067,16 +1067,21 @@ export function PluginProvider({
           )
         }
 
-        // A plugin may define its OWN method under one of these names — with a different
-        // meaning than Obsidian's (bases-timeline-view has `registerView()` taking no
-        // arguments, which calls `registerBasesView`). In Obsidian the subclass method
-        // wins. The instance-level wiring above shadows prototype methods, so remove it
-        // again for every name the plugin class itself defines; otherwise the plugin's
-        // method never runs (here: the Timeline view was never registered).
+        // A plugin may define its OWN method under one of these names, in Obsidian the subclass
+        // method wins, and it may call `super.addCommand(...)` to reach the real implementation
+        // (Operon wraps addCommand this way; bases-timeline-view has its own argument-less
+        // `registerView()` that calls `registerBasesView`). An own property on the instance would
+        // shadow the subclass method, and `super.x()` would hit the base class and find nothing.
+        // So the wiring is also stored in `__slatebaseWired`, which the Plugin base methods
+        // delegate to, and the own property is dropped for every name the plugin class defines.
         const wiredNames = [
+          'addCommand', 'removeCommand', 'addSettingTab', 'addRibbonIcon',
           'registerView', 'registerExtensions', 'registerEditorExtension', 'registerEditorSuggest',
           'registerMarkdownCodeBlockProcessor', 'registerMarkdownPostProcessor',
         ] as const
+        const wired: Record<string, unknown> = {}
+        for (const name of wiredNames) wired[name] = (instance as unknown as Record<string, unknown>)[name]
+        Object.defineProperty(instance, '__slatebaseWired', { value: wired, configurable: true })
         const PluginBase = (window.obsidian as Record<string, unknown> | undefined)?.['Plugin'] as { prototype?: object } | undefined
         for (const name of wiredNames) {
           let proto: object | null = Object.getPrototypeOf(instance)
