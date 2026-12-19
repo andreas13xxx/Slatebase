@@ -1052,6 +1052,10 @@ function require(id) {
   if (id === 'http' || id === 'https' || id === 'node:http' || id === 'node:https') {
     return __netStub(id);
   }
+  // Obsidian ships @replit/codemirror-vim and plugins reach it with window.require (Word Smith).
+  // Its global Vim API is the same object the compat layer exposes as CodeMirrorAdapter.Vim,
+  // which forwards to the lazily loaded engine (see vim-adapter.ts).
+  if (id === '@replit/codemirror-vim') return { Vim: window.CodeMirrorAdapter ? window.CodeMirrorAdapter.Vim : undefined };
   if (id === '@codemirror/state') return window.__codemirrorState || {};
   if (id === '@codemirror/view') return (typeof __slatebasePluginId !== 'undefined' && window.__slatebaseScopedCmView) ? window.__slatebaseScopedCmView(__slatebasePluginId) : (window.__codemirrorView || {});
   if (id === '@codemirror/language') return window.__codemirrorLanguage || {};
