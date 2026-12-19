@@ -15,12 +15,14 @@ import {
 } from './graph-timelapse'
 import { filterToNeighborhood } from './local-graph-utils'
 import { loadGraphConfig, saveGraphConfig, resetGraphConfig } from './graph-config'
-import { onGraphChange } from '../state/vaultGraphStore'
+import { onGraphChange, getGraphValue } from '../state/vaultGraphStore'
+import { applyGraphFileFilter, fetchSearchMatches, parseColorGroups, resolveGroupColors } from './graph-file-filter'
 import type { GraphConfig } from './graph-config'
 import { GraphSettingsPanel } from './GraphSettingsPanel'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
+import { registerGraphHost, type GraphEngine, type GraphNodeKind } from '../plugins/compat/graph-engine'
 import { revealInExplorer, renameInExplorer, deleteInExplorer } from '../state/fileNavigation'
 import { RefreshCw, Search, Minus, Plus, FileText, FolderOpen, Pencil, Trash2, Play, Pause, X } from 'lucide-react'
 import { useLongPress } from '../hooks/useLongPress'
@@ -50,6 +52,28 @@ interface SimNode extends SimulationNodeDatum {
   type: string
   radius: number
   connections: number
+}
+
+/** graph.json's filter and colour-group values (colour groups as JSON, so they compare by value). */
+function readFileFilter() {
+  return {
+    search: getGraphValue('search'),
+    hideUnresolved: getGraphValue('hideUnresolved'),
+    showAttachments: getGraphValue('showAttachments'),
+    showOrphans: getGraphValue('showOrphans'),
+    colorGroups: JSON.stringify(getGraphValue('colorGroups')),
+  }
+}
+
+/** The part of a mouse event the node handlers use; both React's and the DOM's event satisfy it. */
+type NodePointerEvent = Pick<MouseEvent, 'stopPropagation' | 'preventDefault' | 'clientX' | 'clientY'>
+
+/** Obsidian's node type string for a graph node (`''` = an existing note). */
+function nodeKindOf(node: SimNode): GraphNodeKind {
+  if (node.type === 'tag') return 'tag'
+  if (node.type === 'property') return 'property'
+  if (!node.exists) return 'unresolved'
+  return (node.path ?? node.id).toLowerCase().endsWith('.md') ? '' : 'attachment'
 }
 
 /** Internal simulation link. */
@@ -104,7 +128,14 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
 
   // The forces and the tag switch are the vault's (graph.json): follow a change made elsewhere
   // (Obsidian, a sync, another user) while the graph is open.
-  useEffect(() => onGraphChange(() => setConfig(loadGraphConfig())), [])
+  // graph.json's filter and colour-group options (Obsidian's `search`, `hideUnresolved`,
+  // `showAttachments`, `showOrphans`, `colorGroups`), read again whenever the file changes.
+  const [fileFilter, setFileFilter] = useState(readFileFilter)
+  useEffect(() => onGraphChange(() => { setConfig(loadGraphConfig()); setFileFilter(readFileFilter()) }), [])
+  /** Bumped by `engine.updateSearch()`: re-runs the search and colour-group queries. */
+  const [searchTick, setSearchTick] = useState(0)
+  const [searchMatches, setSearchMatches] = useState<ReadonlySet<string> | null>(null)
+  const [groupColors, setGroupColors] = useState<ReadonlyMap<string, string>>(new Map())
 
   // Lokaler_Graph: the note currently centered on. Initialized from the prop
   // (the note the tab was opened for) but can move independently afterwards
@@ -199,11 +230,50 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
    * `centerPath`. Purely client-side — no extra server round-trip (Requirement 1.3).
    * Falls back to the unfiltered `graphData` for the vault-wide graph.
    */
-  const displayData = useMemo<GraphData | null>(() => {
-    if (!graphData) return null
-    if (!isLocalGraph || centerPath === undefined) return graphData
+  const filteredData = useMemo<GraphData | null>(() => (graphData
+    ? applyGraphFileFilter(graphData, {
+      hideUnresolved: fileFilter.hideUnresolved,
+      showAttachments: fileFilter.showAttachments,
+      showOrphans: fileFilter.showOrphans,
+      searchMatches,
+    })
+    : null), [graphData, fileFilter.hideUnresolved, fileFilter.showAttachments, fileFilter.showOrphans, searchMatches])
 
-    const filtered = filterToNeighborhood(graphData, centerPath, config.localGraph.hops)
+  // graph.json `search` and `colorGroups` queries: run through Slatebase's search, again when the
+  // graph data, the queries or `engine.updateSearch()` ask for it. A failure keeps the graph
+  // unfiltered/uncoloured and says so; a query that hits the search limit is reported too.
+  useEffect(() => {
+    if (!apiClient) return
+    let cancelled = false
+    const query = fileFilter.search.trim()
+    const groups = parseColorGroups(JSON.parse(fileFilter.colorGroups) as unknown)
+    void (async () => {
+      try {
+        const [matches, colors] = await Promise.all([
+          query ? fetchSearchMatches(apiClient, vaultId, query) : Promise.resolve(null),
+          groups.length > 0 ? resolveGroupColors(apiClient, vaultId, groups) : Promise.resolve(null),
+        ])
+        if (cancelled) return
+        setSearchMatches(matches ? matches.paths : null)
+        setGroupColors(colors ? colors.colors : new Map())
+        if (matches?.truncated || colors?.truncated) {
+          console.warn('[GraphView] A graph search or colour-group query hit the search limit; the graph shows only the notes found so far.')
+        }
+      } catch (err) {
+        if (cancelled) return
+        setSearchMatches(null)
+        setGroupColors(new Map())
+        warnFailure('graph search filter', err)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [apiClient, vaultId, fileFilter.search, fileFilter.colorGroups, searchTick, graphData])
+
+  const displayData = useMemo<GraphData | null>(() => {
+    if (!filteredData) return null
+    if (!isLocalGraph || centerPath === undefined) return filteredData
+
+    const filtered = filterToNeighborhood(filteredData, centerPath, config.localGraph.hops)
     if (filtered.nodes.length > 0) return filtered
 
     // The center note has no links at all, so it never appears as a node in
@@ -212,7 +282,7 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
       nodes: [{ id: centerPath, type: 'file', path: centerPath, label: truncateLabel(centerPath), exists: true }],
       edges: [],
     }
-  }, [graphData, isLocalGraph, centerPath, config.localGraph.hops])
+  }, [filteredData, isLocalGraph, centerPath, config.localGraph.hops])
 
   // Time-lapse: replays the vault-wide graph by file creation date. Nodes stay in
   // the simulation and are only hidden, so the layout does not jump on every step.
@@ -641,7 +711,7 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
    * Validates: Requirements 4.6, 4.7, 3.4, 4.5
    */
   const handleNodeClick = useCallback(
-    (e: React.MouseEvent, node: SimNode) => {
+    (e: NodePointerEvent, node: SimNode) => {
       // Don't open tab if we were dragging
       if (didDragRef.current) return
 
@@ -669,7 +739,7 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
    * those — same as real Obsidian's graph view.
    */
   const handleNodeContextMenu = useCallback(
-    (e: React.MouseEvent, node: SimNode) => {
+    (e: NodePointerEvent, node: SimNode) => {
       e.preventDefault()
       e.stopPropagation()
       if (node.type === 'tag' || node.type === 'property' || !node.exists) return
@@ -693,6 +763,56 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
     },
     [apiClient, tabDispatch, appDispatch, vaultId],
   )
+
+  // Obsidian's graph engine for plugins (`internalPlugins.plugins.graph.views.*`): node events go
+  // through its prototype methods, so a plugin that wraps them (Hover Editor) acts on this graph.
+  // The refs keep the host's reads current without re-registering on every render.
+  const engineRef = useRef<GraphEngine | null>(null)
+  const hostStateRef = useRef({ nodes, links, centerPath, dimensions, handleNodeClick, handleNodeContextMenu })
+  useEffect(() => {
+    hostStateRef.current = { nodes, links, centerPath, dimensions, handleNodeClick, handleNodeContextMenu }
+  })
+  useEffect(() => {
+    const findNode = (id: string): SimNode | undefined => hostStateRef.current.nodes.find((n) => n.id === id)
+    const { engine, unregister } = registerGraphHost((window as unknown as { app?: unknown }).app, {
+      kind: isLocalGraph ? 'localgraph' : 'graph',
+      focusFile: () => (isLocalGraph ? hostStateRef.current.centerPath ?? '' : ''),
+      nodes: () => hostStateRef.current.nodes.map((n) => ({
+        id: n.id, type: nodeKindOf(n), x: n.x ?? 0, y: n.y ?? 0, weight: n.connections, label: n.label,
+      })),
+      links: () => hostStateRef.current.links.map((l) => ({
+        source: typeof l.source === 'string' ? l.source : l.source.id,
+        target: typeof l.target === 'string' ? l.target : l.target.id,
+      })),
+      view: () => ({ scale: viewRef.current.zoom, panX: viewRef.current.panX, panY: viewRef.current.panY, width: hostStateRef.current.dimensions.width, height: hostStateRef.current.dimensions.height }),
+      setView: (patch) => applyView({
+        ...(patch.scale !== undefined ? { zoom: patch.scale } : {}),
+        ...(patch.panX !== undefined ? { panX: patch.panX } : {}),
+        ...(patch.panY !== undefined ? { panY: patch.panY } : {}),
+      }),
+      hover: (_event, id, targetEl) => {
+        setHoveredNodeId(id)
+        const node = findNode(id)
+        if (node?.exists && node.type === 'file' && targetEl) showHoverPreview('graph', node.path, targetEl)
+      },
+      unhover: () => { setHoveredNodeId(null); hideHoverPreview() },
+      click: (event, id) => {
+        const node = findNode(id)
+        if (node) hostStateRef.current.handleNodeClick(event, node)
+      },
+      rightClick: (event, id) => {
+        const node = findNode(id)
+        if (node) hostStateRef.current.handleNodeContextMenu(event, node)
+      },
+      refresh: () => setNodes((prev) => [...prev]),
+      updateSearch: () => setSearchTick((tick) => tick + 1),
+    })
+    engineRef.current = engine
+    return () => {
+      unregister()
+      if (engineRef.current === engine) engineRef.current = null
+    }
+  }, [isLocalGraph, applyView])
 
   /**
    * Handles hover enter on a node.
@@ -944,10 +1064,12 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
       switch (node.type) {
         case 'tag': return config.colors.tagNode
         case 'property': return config.colors.propertyNode
-        default: return node.exists ? config.colors.fileNode : config.colors.unresolvedNode
+        default: return node.exists
+          ? groupColors.get(node.path ?? node.id) ?? config.colors.fileNode
+          : config.colors.unresolvedNode
       }
     },
-    [config.colors, highlightedSearchNodeId],
+    [config.colors, highlightedSearchNodeId, groupColors],
   )
 
   // Fetch meta once when needed (lazy)
@@ -1167,12 +1289,12 @@ export function GraphView({ vaultId, localGraphCenterPath }: GraphViewProps) {
                   key={node.id}
                   data-node-id={node.id}
                   className={`${node.exists ? 'graph-node' : 'graph-node-unresolved'}${isSearchHighlighted ? ' graph-node-search-highlight' : ''}${isCenterNode ? ' graph-node-center' : ''}`}
-                  onClick={(e) => handleNodeClick(e, node)}
+                  onClick={(e) => { const engine = engineRef.current; if (!engine) { handleNodeClick(e, node); return } if (!didDragRef.current) e.stopPropagation(); engine.onNodeClick(e.nativeEvent, node.id, nodeKindOf(node)) }}
                   onDoubleClick={(e) => handleNodeDoubleClick(e, node)}
-                  onContextMenu={(e) => handleNodeContextMenu(e, node)}
+                  onContextMenu={(e) => { const engine = engineRef.current; if (!engine) { handleNodeContextMenu(e, node); return } e.preventDefault(); e.stopPropagation(); engine.onNodeRightClick(e.nativeEvent, node.id, nodeKindOf(node)) }}
                   {...longPress}
-                  onMouseEnter={(e) => { handleNodeHoverEnter(node.id); if (node.exists && node.type === 'file') showHoverPreview('graph', node.path, e.currentTarget) }}
-                  onMouseLeave={() => { handleNodeHoverLeave(); hideHoverPreview() }}
+                  onMouseEnter={(e) => { const engine = engineRef.current; if (engine) engine.onNodeHover(e.nativeEvent, node.id, nodeKindOf(node)); else { handleNodeHoverEnter(node.id); if (node.exists && node.type === 'file') showHoverPreview('graph', node.path, e.currentTarget) } }}
+                  onMouseLeave={() => { const engine = engineRef.current; if (engine) engine.onNodeUnhover(); else { handleNodeHoverLeave(); hideHoverPreview() } }}
                   style={{ cursor: node.exists ? 'pointer' : 'default', opacity: nodeOpacity, ...(nodeOpacity === 0 ? { pointerEvents: 'none' as const } : {}) }}
                 >
                   <circle

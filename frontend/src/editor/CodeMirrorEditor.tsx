@@ -41,7 +41,7 @@ import { applyFormatting as applyFormattingAction } from './formatting'
 import { inlineTitleExtension, type InlineTitleOptions } from './inline-title'
 import { createLivePreviewCompartmentExtension, createLivePreviewField, createLivePreviewClickHandler, createLinkContextMenuHandler, createLinkHoverPreviewHandler, type LivePreviewOptions } from './live-preview'
 import { warnOnce } from '../plugins/compat/log'
-import { setActiveEditorView, clearActiveEditorView, setActiveEditorContainerEl, getActivePluginExtensions, getActivePluginCompletions } from './plugin-extensions'
+import { setActiveEditorView, clearActiveEditorView, setActiveEditorContainerEl, getActiveEditorContainerEl, getActiveEditorView, editorContainerElFor, getActivePluginExtensions, getActivePluginCompletions } from './plugin-extensions'
 import { editorInfoField, editorEditorField, editorLivePreviewField, livePreviewStateTracker } from './editor-state-fields'
 import { setEditorInfo, setEditorEditor, setEditorLivePreview, type EditorFileInfo } from './editor-state-fields'
 import { EditorShim } from '../plugins/compat/editor-shim'
@@ -435,6 +435,9 @@ export function CodeMirrorEditor({
         // pane being worked in rather than whichever mounted last.
         focusin(_event, view) {
           setActiveEditorView(view)
+          // The focused editor's container is the one plugins see as MarkdownView.containerEl.
+          const containerEl = editorContainerElFor(view)
+          if (containerEl && containerEl !== getActiveEditorContainerEl()) setActiveEditorContainerEl(containerEl)
           return false
         },
         paste(event, view) {
@@ -661,7 +664,8 @@ export function CodeMirrorEditor({
     // grandparent, since containerEl must be a strict ancestor of the marked element.
     editorArea = container.parentElement
     editorArea?.classList.add('markdown-source-view')
-    setActiveEditorContainerEl(editorArea?.parentElement ?? editorArea ?? null)
+    const ownContainerEl = editorArea?.parentElement ?? editorArea ?? null
+    setActiveEditorContainerEl(ownContainerEl)
 
     // Initialize Obsidian-compatible StateFields with current context
     const fileInfo: EditorFileInfo = {
@@ -706,7 +710,12 @@ export function CodeMirrorEditor({
         saveCurrentState(tabId)
         unregisterSyncView(tabId, viewRef.current)
         clearActiveEditorView(viewRef.current)
-        setActiveEditorContainerEl(null)
+        // Only give up the container if it is this editor's; another mounted editor (a split
+        // pane, a plugin's popover) then becomes the container plugins see.
+        if (getActiveEditorContainerEl() === ownContainerEl) {
+          const next = getActiveEditorView()
+          setActiveEditorContainerEl(next ? editorContainerElFor(next) : null)
+        }
         editorArea?.classList.remove('markdown-source-view')
         viewRef.current.destroy()
         viewRef.current = null

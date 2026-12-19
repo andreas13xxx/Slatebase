@@ -102,6 +102,7 @@ import {
 import { MarkdownRenderer } from './markdown-renderer'
 import { EditorShim } from './editor-shim'
 import { Component } from './component'
+import { HoverPopover } from './hover-popover'
 import { createDailyNotesInterface } from './daily-notes-interface'
 import { Menu, MenuItem, MenuSeparator } from './menu'
 // Registered on the namespace under their Obsidian names, so plugin prototype
@@ -2999,20 +3000,16 @@ export function installObsidianGlobals(): void {
     window.obsidian.ViewStateResult = {} as unknown as Record<string, unknown>
   }
 
-  // HoverParent / HoverPopover — Kanban implements HoverParent interface.
-  // These are just type markers; the shim provides empty objects.
+  // HoverParent is an interface in Obsidian (Kanban implements it): an empty marker object.
+  // HoverPopover is a real class, see below.
   if (!window.obsidian.HoverParent) {
     window.obsidian.HoverParent = {} as unknown as Record<string, unknown>
   }
   if (!window.obsidian.HoverPopover) {
-    // Obsidian: `HoverPopover extends Component`, so a plugin's popover can register events and children.
-    window.obsidian.HoverPopover = class HoverPopover extends Component {
-      hoverEl: HTMLElement = document.createElement('div')
-      state: number = 0
-      /** Hides the popover. Slatebase shows its own hover preview, so there is nothing to hide here. */
-      hide(): void {}
-    } as unknown as Record<string, unknown>
+    // A real popover (shown next to its target, hidden when the pointer leaves); see hover-popover.ts.
+    window.obsidian.HoverPopover = HoverPopover as unknown as Record<string, unknown>
   }
+
 
   // around() — monkey-patching utility used by Kanban.
   // Kanban bundles `monkey-around` which provides `around(obj, { method(next) { ... } })`.

@@ -167,6 +167,12 @@ export interface IEditor {
 export class EditorShim implements IEditor {
   private textarea: HTMLTextAreaElement | null
   private buffer: string
+  /**
+   * The editor view this shim belongs to, when it is not "whichever editor is active": a leaf's
+   * own editor (`MarkdownView.editor` of a note opened in a plugin's popover) must keep pointing at
+   * that editor while another one has focus.
+   */
+  private boundView: (() => import('@codemirror/view').EditorView | null) | null = null
 
   constructor(textarea: HTMLTextAreaElement | null = null) {
     this.textarea = textarea
@@ -188,6 +194,7 @@ export class EditorShim implements IEditor {
 
   /** Get the active CM6 EditorView, or null if unavailable. */
   private getCM6(): import('@codemirror/view').EditorView | null {
+    if (this.boundView) return this.boundView()
     return getEditorViewFn?.() ?? null
   }
 
@@ -902,8 +909,9 @@ export class EditorShim implements IEditor {
    * Anything that genuinely exists on the instance or its prototype passes
    * straight through, so this only ever intercepts real gaps.
    */
-  static create(textarea: HTMLTextAreaElement | null = null): EditorShim {
+  static create(textarea: HTMLTextAreaElement | null = null, boundView?: () => import('@codemirror/view').EditorView | null): EditorShim {
     const instance = new EditorShim(textarea)
+    if (boundView) instance.boundView = boundView
 
     return new Proxy(instance, {
       get(target: EditorShim, prop: string | symbol): unknown {
