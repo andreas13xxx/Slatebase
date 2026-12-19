@@ -70,6 +70,7 @@ export function mirrorPaneTree(
   const buildTabs = (node: Extract<PaneTreeNode, { kind: 'pane' }>, parent: WorkspaceParent): WorkspaceTabs => {
     const group = new WorkspaceTabs()
     group.parent = parent
+    group.isStacked = node.stacked === true
     const isActivePane = node.id === tree.activePaneId
     for (const tab of node.tabState.tabs) {
       const isActiveTab = tab.id === node.tabState.activeTabId

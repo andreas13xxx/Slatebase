@@ -600,6 +600,11 @@ export class WorkspaceTabs extends WorkspaceParent {
   readonly containerEl: HTMLElement = Object.assign(document.createElement('div'), { className: 'workspace-tabs' })
   /** Index of the active tab within `children`. */
   currentTab = 0
+  /**
+   * Whether the group shows stacked tabs (Obsidian's "Toggle stacked tabs"). Plugins read it on
+   * `leaf.parent` without a check (Vertical Tabs: `leaf.parent.isStacked`).
+   */
+  isStacked = false
 }
 
 /** A split that owns a window/document (Obsidian: root split or popout window). */
