@@ -211,7 +211,7 @@ describe('scopeCss()', () => {
 
   describe(':root handling', () => {
     it('replaces :root with scope', () => {
-      const result = scopeCss(':root { --color: red; }', pluginId);
+      const result = scopeCss(':root { color: red; }', pluginId);
       expect(result).toContain(`${scope} {`);
       expect(result).not.toContain(':root');
     });
@@ -219,6 +219,38 @@ describe('scopeCss()', () => {
     it('replaces :root in compound selectors', () => {
       const result = scopeCss(':root .dark { color: white; }', pluginId);
       expect(result).toContain(`${scope} .dark {`);
+    });
+
+    it('also sets :root custom properties globally, so document.body can read them', () => {
+      const result = scopeCss(':root { --ws-stylesheet-version: 580; color: red; }', pluginId);
+      expect(result).toContain(`${scope} { --ws-stylesheet-version: 580; color: red; }`);
+      expect(result).toMatch(/ :root \{--ws-stylesheet-version: 580\}$/);
+    });
+
+    it('keeps ordinary declarations out of the global rule', () => {
+      const result = scopeCss('body { margin: 0; --gap: 4px }', pluginId);
+      expect(result).toContain(' body {--gap: 4px}');
+      expect(result).not.toMatch(/ body \{[^}]*margin/);
+    });
+
+    it('does not split custom properties at a semicolon inside quotes or url()', () => {
+      const result = scopeCss(`:root { --a: "x;y"; --b: url(data:image/png;base64,AA); }`, pluginId);
+      expect(result).toContain(`:root {--a: "x;y";--b: url(data:image/png;base64,AA)}`);
+    });
+
+    it('adds no global rule when a :root rule has no custom properties', () => {
+      const result = scopeCss(':root { color: red; }', pluginId);
+      expect(result).not.toContain(':root');
+    });
+
+    it('adds no global rule for plugin-scoped selectors', () => {
+      const result = scopeCss('.card { --x: 1; }', pluginId);
+      expect(result).not.toMatch(/ (:root|html|body) \{/);
+    });
+
+    it('keeps the global rule inside its @media block', () => {
+      const result = scopeCss('@media (min-width: 1px) { :root { --x: 1; } }', pluginId);
+      expect(result).toMatch(/@media \(min-width: 1px\) \{[^@]*:root \{--x: 1\}\s*\}/);
     });
   });
 

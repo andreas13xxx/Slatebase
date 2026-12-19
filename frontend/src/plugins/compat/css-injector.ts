@@ -92,10 +92,68 @@ function processBlock(css: string, scope: string, _insideScopedAtRule: boolean):
     // Scope the selector
     const scopedSelector = scopeSelector(selectorText, scope);
     result += `${scopedSelector} {${blockContent}}`;
+    result += globalCustomPropertiesRule(selectorText, blockContent);
     i = blockEnd + 1;
   }
 
   return result;
+}
+
+/** Selectors that address the document itself rather than a plugin element. */
+const DOCUMENT_ROOT_SELECTORS = new Set([':root', 'html', 'body']);
+
+/**
+ * Plugins declare their variables on `:root`/`html`/`body` and read them back from
+ * `document.body` (Word-Smith checks `--ws-stylesheet-version` there). The scoped
+ * copy of such a rule only reaches the plugin's own elements, so the custom
+ * properties are also emitted unscoped, as Obsidian applies them. Ordinary
+ * declarations stay scoped: only `--*` values are shared on purpose.
+ */
+function globalCustomPropertiesRule(selectorText: string, blockContent: string): string {
+  const rootSelectors = splitSelectors(selectorText)
+    .map(sel => sel.trim())
+    .filter(sel => DOCUMENT_ROOT_SELECTORS.has(sel));
+  if (rootSelectors.length === 0) return '';
+
+  const declarations = extractCustomProperties(blockContent);
+  if (declarations.length === 0) return '';
+
+  return ` ${rootSelectors.join(', ')} {${declarations.join(';')}}`;
+}
+
+/** Top-level `--name: value` declarations of a rule body; nested blocks are skipped. */
+function extractCustomProperties(block: string): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let parens = 0;
+  let quote = '';
+  let start = 0;
+  const flush = (end: number): void => {
+    const declaration = block.slice(start, end).trim();
+    if (declaration.startsWith('--') && declaration.includes(':')) found.push(declaration);
+  };
+
+  for (let i = 0; i < block.length; i++) {
+    const ch = block[i]!;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') parens++;
+    else if (ch === ')') parens = Math.max(0, parens - 1);
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) start = i + 1;
+    } else if (ch === ';' && depth === 0 && parens === 0) {
+      flush(i);
+      start = i + 1;
+    }
+  }
+  if (depth === 0) flush(block.length);
+  return found;
 }
 
 /**
