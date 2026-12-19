@@ -5,7 +5,7 @@
  * coordinates install/update actions, and integrates PluginStoreSearch,
  * PluginStoreCard, and UpdateBanner sub-components.
  */
-import { useState, useEffect, useCallback, useMemo, useId } from 'react'
+import { useState, useEffect, useCallback, useMemo, useId, useRef } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, SettingSection } from '../settings/ui'
 import type { IApiClient, CommunityPluginEntry, UpdateCheckResult, BulkUpdateResult, PluginManifest, PluginReleaseStats, PluginInstallResult } from '../../api'
@@ -18,6 +18,18 @@ import { UpdateBanner } from './UpdateBanner'
 import { PluginDetailPanel } from './PluginDetailPanel'
 import './PluginStoreBrowser.css'
 import { warnFailure } from '../../utils/reportFailure'
+
+/**
+ * Cards rendered at once. The registry lists thousands of plugins; rendering all of them on every keystroke blocks the
+ * main thread long enough that the search field drops keys. The list grows as the user scrolls.
+ */
+export const PLUGIN_PAGE_SIZE = 50
+
+/** Whether the list should grow by itself while scrolling (not for reduced motion, not without the API). */
+function canAutoLoad(): boolean {
+  if (typeof IntersectionObserver === 'undefined') return false
+  return !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+}
 
 /** Props for the PluginStoreBrowser component. */
 export interface PluginStoreBrowserProps {
@@ -256,6 +268,31 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
     return entries
   }, [filteredPlugins, installedPluginIds, installedVersionMap, updateInfoMap, installingPlugins, updatingPlugins, pluginErrors, pluginStats, sortField, sortDirection, inactivePluginIds, enablingPlugins])
 
+  // ─── Paging ─────────────────────────────────────────────────────────────────
+
+  // A changed search, filter or sort starts again at the first page. The count is stored together with the view it
+  // belongs to, so a new view falls back to one page during render instead of rendering everything first.
+  const viewKey = JSON.stringify([searchQuery, showNotInstalled, selectedCategory, sortField, sortDirection])
+  const [paging, setPaging] = useState({ viewKey, count: PLUGIN_PAGE_SIZE })
+  const visibleCount = paging.viewKey === viewKey ? paging.count : PLUGIN_PAGE_SIZE
+  const visibleEntries = displayEntries.slice(0, visibleCount)
+  const hasMore = visibleEntries.length < displayEntries.length
+  const sentinelRef = useRef<HTMLDivElement>(null)
+
+  const loadMore = useCallback(() => {
+    setPaging((p) => ({ viewKey, count: (p.viewKey === viewKey ? p.count : PLUGIN_PAGE_SIZE) + PLUGIN_PAGE_SIZE }))
+  }, [viewKey])
+
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || !hasMore || !canAutoLoad()) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMore()
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasMore, loadMore, visibleCount])
+
   // ─── Actions ────────────────────────────────────────────────────────────────
 
   const handleInstall = useCallback(async (pluginId: string, repo: string) => {
@@ -477,7 +514,7 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
         </SettingSection>
       ) : (
         <div className="plugin-store-browser__list">
-          {displayEntries.map(plugin => (
+          {visibleEntries.map(plugin => (
             <PluginStoreCard
               key={plugin.id}
               plugin={plugin}
@@ -487,6 +524,11 @@ export function PluginStoreBrowser({ vaultId, apiClient, onPluginInstalled, acti
               onEnable={onEnablePlugin ? (id) => { void handleEnable(id) } : undefined}
             />
           ))}
+          {hasMore && (
+            <div className="plugin-store-browser__more" ref={sentinelRef}>
+              <Button onClick={loadMore}>{t('settingsUi.loadMore')}</Button>
+            </div>
+          )}
         </div>
       )}
 
