@@ -17,7 +17,8 @@
  * - Nested tags like `#projekt/alpha` are returned as a single tag name
  * - Tags inside fenced code blocks (``` or ~~~) are ignored
  * - Tags inside indented code blocks (4 spaces or 1 tab) are ignored
- * - Tags inside inline code (backticks) are ignored
+ * - Tags inside inline code, HTML tags/comments, `%%` comments, wikilinks,
+ *   link targets and inline math are ignored
  * - Heading `#` characters are not recognized as tags
  * - Duplicates are deduplicated
  * - Returns tag names without the `#` prefix
@@ -32,6 +33,7 @@ export function extractTags(content: string): string[] {
   let inFencedCodeBlock = false
   let fenceChar = ''
   let fenceLength = 0
+  let comment: CommentClose = null
 
   for (const line of lines) {
     // ─── Fenced Code Block Detection ─────────────────────────────────
@@ -56,7 +58,7 @@ export function extractTags(content: string): string[] {
     }
 
     // ─── Extract tags from line (skipping inline code) ───────────────
-    extractTagsFromLine(line, tags)
+    comment = extractTagsFromLine(line, tags, comment)
   }
 
   return Array.from(tags)
@@ -65,9 +67,10 @@ export function extractTags(content: string): string[] {
 /**
  * Extracts tags from a single line, skipping content inside inline code spans.
  */
-function extractTagsFromLine(line: string, tags: Set<string>): void {
-  // Remove inline code spans before extracting tags
-  const withoutInlineCode = removeInlineCode(line)
+function extractTagsFromLine(line: string, tags: Set<string>, comment: CommentClose): CommentClose {
+  // Blank out spans in which a `#` is not a tag before extracting
+  const blanked = blankNonTagSpans(line, comment)
+  const withoutInlineCode = blanked.text
 
   // Match tags: # followed by a letter, then word chars + hyphens + slashes
   // Must not be preceded by a word character (avoids matching "C#", URLs with "#")
@@ -80,15 +83,78 @@ function extractTagsFromLine(line: string, tags: Set<string>): void {
       tags.add(tagName)
     }
   }
+  return blanked.open
 }
 
 /**
- * Removes inline code spans from a line, replacing them with spaces
+ * Spans of a line in which a `#` is never a tag, matching Obsidian: inline code,
+ * HTML tags (a `color="#e63946"` attribute),
+ * wikilinks (`[[#Heading]]`), Markdown link targets (`](#anchor)`) and inline
+ * math. Comments are handled apart (they span lines), see {@link blankComments}.
+ * Applied in this order; the blanked text keeps its length.
+ */
+const NON_TAG_SPANS: readonly RegExp[] = [
+  /`[^`]*`/g,
+  /<[A-Za-z/!][^>]*>/g,
+  /\[\[[^\]]*\]\]/g,
+  /\]\([^)]*\)/g,
+  /\$\$.*?\$\$/g,
+  /\$(?!\s)[^$]*?(?<!\s)\$(?!\d)/g,
+]
+
+/** A comment still open at the end of a line: the text that closes it. */
+type CommentClose = '-->' | '%%' | null
+
+/**
+ * Blanks HTML (`<!-- -->`) and Obsidian (`%% %%`) comments with spaces of the
+ * same length. The comment may span lines, so the open state is carried from
+ * one line to the next.
+ *
+ * @param line - The line to scan
+ * @param open - The closing text of a comment left open by an earlier line
+ * @returns The blanked line and the comment state at its end
+ */
+function blankComments(line: string, open: CommentClose): { text: string; open: CommentClose } {
+  let text = ''
+  let i = 0
+  let close = open
+  while (i < line.length) {
+    if (close !== null) {
+      const at = line.indexOf(close, i)
+      const end = at < 0 ? line.length : at + close.length
+      text += ' '.repeat(end - i)
+      i = end
+      if (at >= 0) close = null
+      continue
+    }
+    const html = line.indexOf('<!--', i)
+    const percent = line.indexOf('%%', i)
+    const useHtml = html >= 0 && (percent < 0 || html < percent)
+    const start = useHtml ? html : percent
+    if (start < 0) {
+      text += line.slice(i)
+      break
+    }
+    const opener = useHtml ? '<!--' : '%%'
+    text += line.slice(i, start) + ' '.repeat(opener.length)
+    i = start + opener.length
+    close = useHtml ? '-->' : '%%'
+  }
+  return { text, open: close }
+}
+
+/**
+ * Replaces every span of {@link NON_TAG_SPANS} with spaces of the same length
  * (to preserve character positions for the tag regex).
  */
-function removeInlineCode(line: string): string {
-  // Replace all inline code spans with spaces of same length
-  return line.replace(/`[^`]*`/g, (match) => ' '.repeat(match.length))
+function blankNonTagSpans(line: string, comment: CommentClose): { text: string; open: CommentClose } {
+  const code = line.replace(NON_TAG_SPANS[0] as RegExp, (match) => ' '.repeat(match.length))
+  const commentFree = blankComments(code, comment)
+  let result = commentFree.text
+  for (const pattern of NON_TAG_SPANS.slice(1)) {
+    result = result.replace(pattern, (match) => ' '.repeat(match.length))
+  }
+  return { text: result, open: commentFree.open }
 }
 
 /**
