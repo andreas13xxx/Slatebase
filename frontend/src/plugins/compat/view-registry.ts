@@ -996,6 +996,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       warnOnce('workspace-leaf::detached-setViewState', '[WorkspaceLeaf] setViewState() on a leaf created with `new WorkspaceLeaf(app)`: it belongs to no workspace, so no view is opened.')
       return
     }
+    this.pendingViewState = null
     const creator = this.registry.getViewCreator(viewType)
     if (!creator) {
       if (viewType === 'markdown' && this.location === 'plugin-split') {
@@ -1040,7 +1041,13 @@ export class WorkspaceLeaf extends WorkspaceItem {
           return commands?.executeCommandById?.(commandId) === true
         },
       })
-      if (!opened) console.warn(`[WorkspaceLeaf] No view registered for type "${viewType}"`)
+      if (!opened) {
+        // Obsidian keeps a leaf whose view type is not registered (yet) as a deferred leaf: it holds the
+        // requested state and opens the view once a plugin registers the type. A plugin may legitimately
+        // call setViewState() before its own registerView() (Spaced Repetition restores its sidebar first).
+        this.pendingViewState = state
+        debugOnce(`workspace-leaf::deferred::${viewType}`, `[WorkspaceLeaf] No view registered for type "${viewType}" yet: the leaf waits and opens it once a plugin registers the type.`)
+      }
       return
     }
 
@@ -1178,8 +1185,15 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return view
   }
 
+  /**
+   * State a deferred leaf waits with: `setViewState()` asked for a type nobody has registered yet.
+   * `ViewRegistry.registerView()` replays it, as Obsidian loads a deferred leaf once its type exists.
+   */
+  pendingViewState: { type: string; active?: boolean; state?: Record<string, unknown>; popstate?: boolean } | null = null
+
   /** Get the current view type */
   getViewState(): { type: string; state: Record<string, unknown> } {
+    if (!this.view && this.pendingViewState) return { type: this.pendingViewState.type, state: this.pendingViewState.state ?? {} }
     const type = this.view?.getViewType() ?? ''
     // Obsidian's shape `{ type, state: view.getState() }` for every leaf (an empty leaf has `{}`);
     // plugins read `getViewState().state.mode` unguarded (Banners) and reopen a note from it.
@@ -1726,6 +1740,18 @@ export class ViewRegistry {
 
     this.registrations.set(viewType, { viewType, creator, pluginId })
     this.events.trigger('view-registered', viewType)
+    this.openDeferredLeaves(viewType)
+  }
+
+  /** Opens the leaves that asked for `viewType` before it was registered (Obsidian's deferred leaves). */
+  private openDeferredLeaves(viewType: string): void {
+    for (const leaf of [...this.leaves.keys()]) {
+      const pending = leaf.pendingViewState
+      if (leaf.view || pending?.type !== viewType) continue
+      leaf.setViewState(pending).catch((err: unknown) => {
+        console.error(`[ViewRegistry] Opening the deferred leaf of type "${viewType}" failed:`, err)
+      })
+    }
   }
 
   /**
