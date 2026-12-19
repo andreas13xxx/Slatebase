@@ -219,6 +219,20 @@ describe('seedKanbanMarkdownEmbed', () => {
     expect(embedByExtension['md']).toBe(pluginCreator)
   })
 
+  it('lets Thino\'s extraction hack run: editable flag, set(), showEditor()', () => {
+    resetEmbedRegistry()
+    seedKanbanMarkdownEmbed()
+    const embed = embedByExtension['md']({} as EmbedContext, null as never, '') as EmbedComponent & {
+      editable: boolean
+      set(data: string): void
+      showEditor(): void
+      editMode: object
+    }
+    embed.editable = true
+    expect(() => { embed.set(''); embed.showEditor() }).not.toThrow()
+    expect(embed.editMode).toBeTruthy()
+  })
+
   it('sets this.app on the extracted MarkdownEditor class, matching real Obsidian', () => {
     resetEmbedRegistry()
     seedKanbanMarkdownEmbed()

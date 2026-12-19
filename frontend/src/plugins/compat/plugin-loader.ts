@@ -986,7 +986,27 @@ function __electronStub(id) {
       return '';
     };
   }
-  var clipboard = { readText: read('readText'), readHTML: read('readHTML'), writeText: write('writeText'), writeHTML: write('writeHTML') };
+  // Electron's readImage() returns a NativeImage, never a string. An empty one has the same
+  // shape, so plugins taking the "no image on the clipboard" branch keep working.
+  function emptyImage() {
+    var img = {
+      isEmpty: function() { return true; },
+      getSize: function() { return { width: 0, height: 0 }; },
+      getAspectRatio: function() { return 1; },
+      toPNG: function() { return new Uint8Array(0); },
+      toJPEG: function() { return new Uint8Array(0); },
+      toBitmap: function() { return new Uint8Array(0); },
+      toDataURL: function() { return ''; },
+      resize: function() { return img; },
+      crop: function() { return img; }
+    };
+    return img;
+  }
+  function readImage() {
+    warnOnce('clipboard.readImage', 'browsers cannot read the clipboard synchronously. It returns an empty image, so pasting images from the clipboard in this plugin will NOT work.');
+    return emptyImage();
+  }
+  var clipboard = { readText: read('readText'), readHTML: read('readHTML'), readImage: readImage, writeText: write('writeText'), writeHTML: write('writeHTML') };
   // Everything else (shell, ipcRenderer, remote, ...) is a callable no-op at ANY depth, so
   // electron.shell.openExternal(url) does not crash on the second level.
   function deepNoop(path) {
@@ -1165,7 +1185,7 @@ if (typeof window.require !== 'function') {
     return __requireFor(id, typeof window.__slatebaseCurrentPluginId === 'function' ? window.__slatebaseCurrentPluginId() : null);
   };
 }
-if (!window.CodeMirror) { window.CodeMirror = { defineMode: function(){}, defineMIME: function(){}, defineExtension: function(){}, defineOption: function(){}, registerHelper: function(){}, registerGlobalHelper: function(){}, modes: {}, mimeModes: {}, resolveMode: function(){return {};}, getMode: function(){return {token:function(){return null;}};}, Pass: {} }; }
+if (!window.CodeMirror) { window.CodeMirror = { defineMode: function(){}, defineMIME: function(){}, defineExtension: function(){}, defineOption: function(){}, registerHelper: function(){}, registerGlobalHelper: function(){}, modes: {}, mimeModes: {}, resolveMode: function(){return {};}, getMode: function(){return {token:function(){return null;}};}, modeInfo: [], Pass: {} }; }
 if (!window.CodeMirrorAdapter) { window.CodeMirrorAdapter = { commands: {}, Vim: { defineAction: function(){}, handleEx: function(){}, enterInsertMode: function(){}, mapCommand: function(){} } }; }
 ${bundle}
 export default module.exports.default || module.exports;

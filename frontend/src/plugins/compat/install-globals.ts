@@ -142,6 +142,7 @@ import { getPluginFolder, withPluginDir } from './plugin-dir'
 import type { PluginManifestData } from './types'
 import { createMetadataEditorShim, type MetadataEditorHost } from './metadata-editor-shim'
 import { closingMarkType } from '../../editor/token-class-node-prop'
+import { buildCm5ModeInfo } from './cm5-mode-info'
 // Aliased: the Plugin methods below carry the same names and would read as
 // recursive calls otherwise.
 import {
@@ -3250,6 +3251,8 @@ export function installObsidianGlobals(): void {
       resolveMode: () => ({}),
       getMode: () => ({ token: () => null }),
       modeURL: '',
+      // CM5's mode list; Code Styler pushes/splices its own entries into it.
+      modeInfo: buildCm5ModeInfo(),
       Pass: {},
     }
   }
