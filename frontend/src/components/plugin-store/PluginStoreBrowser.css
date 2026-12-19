@@ -106,6 +106,13 @@
   font-size: 0.875rem;
 }
 
+.plugin-store-card__popular {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  color: var(--warning, var(--accent));
+}
+
 .plugin-store-card__version {
   font-size: 0.75rem;
   color: var(--text-subtle);

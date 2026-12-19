@@ -1476,6 +1476,7 @@ export const en: TranslationShape = {
     active: 'Active',
     updateAvailable: 'Update available',
     desktopOnly: 'Desktop only',
+    popular: 'Popular: among the 100 most popular plugins of the Obsidian community',
     releaseNotes: 'Release Notes',
     updatesAvailable: '{count} updates available',
     updateAll: 'Update all',
