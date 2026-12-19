@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.113.0](https://github.com/andreas13xxx/Slatebase/compare/v0.112.0...v0.113.0) (2026-12-19)
+
+
+### Features
+
+* add Excluded files setting to Settings &gt; Files ([#635](https://github.com/andreas13xxx/Slatebase/issues/635)) ([2d291e5](https://github.com/andreas13xxx/Slatebase/commit/2d291e5cc978ae9fdb144ad4148ad112ad31b3a1))
+* **compat:** note editor in plugin splits, graph engine and options ([#638](https://github.com/andreas13xxx/Slatebase/issues/638)) ([0796e72](https://github.com/andreas13xxx/Slatebase/commit/0796e72162aa0e315ae749dfa73d4fc9efd4c94a))
+* **compat:** plugin split leaves with note editors, graph engine, HoverPopover ([#640](https://github.com/andreas13xxx/Slatebase/issues/640)) ([c7d2178](https://github.com/andreas13xxx/Slatebase/commit/c7d21783f87d83b3ffb075104ebd919bdddc408f))
+* **frontend:** icon toolbar and dropdown menus in the tags view ([#639](https://github.com/andreas13xxx/Slatebase/issues/639)) ([0a00a8a](https://github.com/andreas13xxx/Slatebase/commit/0a00a8aa6f3855d75d6ff05ea2ae4cdb90e9d1cb))
+* mark popular plugins in the plugin store ([#636](https://github.com/andreas13xxx/Slatebase/issues/636)) ([2a49fb2](https://github.com/andreas13xxx/Slatebase/commit/2a49fb2e61ba524f6956622cd944b12ad8dbc925))
+* touch long-press menus for Bases cards, properties, companion, chat copy ([#634](https://github.com/andreas13xxx/Slatebase/issues/634)) ([61ff133](https://github.com/andreas13xxx/Slatebase/commit/61ff1332c6a47284c8fe11e361e23a6c9d217b04))
+
+
+### Bugfixes
+
+* **backend:** bump hono to 5.0.3 and type createVault body ([#629](https://github.com/andreas13xxx/Slatebase/issues/629)) ([e6a0772](https://github.com/andreas13xxx/Slatebase/commit/e6a0772b807773b42d13686b0f17b51d764adc53))
+* close rudimentary compat stubs, align class hierarchy, apply Excluded files ([#623](https://github.com/andreas13xxx/Slatebase/issues/623)) ([8bd779d](https://github.com/andreas13xxx/Slatebase/commit/8bd779d536808c35d4add3d1cb1ae18dea46fe34))
+* **frontend:** keep typed letters in the plugin store search ([#637](https://github.com/andreas13xxx/Slatebase/issues/637)) ([138fce5](https://github.com/andreas13xxx/Slatebase/commit/138fce5e9bf71eb9e2b91c2bf062d3032c8d4139))
+* ignore # in HTML, link anchors, comments and math as tags ([#641](https://github.com/andreas13xxx/Slatebase/issues/641)) ([59da278](https://github.com/andreas13xxx/Slatebase/commit/59da2780f9460f9de6a9c7618362c10b7142bccb))
+* readable text on accent-colored buttons in dark mode ([#630](https://github.com/andreas13xxx/Slatebase/issues/630)) ([63600c2](https://github.com/andreas13xxx/Slatebase/commit/63600c25c01398cd83a4ef3fdeffd1b08ecb2362))
+* remember hidden calendars in the calendar view ([#631](https://github.com/andreas13xxx/Slatebase/issues/631)) ([d650f0b](https://github.com/andreas13xxx/Slatebase/commit/d650f0b7f51dda63511c4d95d04362f7fd26e52a))
+* report swallowed failures instead of hiding them ([#627](https://github.com/andreas13xxx/Slatebase/issues/627)) ([9a42a81](https://github.com/andreas13xxx/Slatebase/commit/9a42a8196bf373c8c8655b5f79c70595743f8cd9))
+* stop treating unknown as gone in fallback catches ([#628](https://github.com/andreas13xxx/Slatebase/issues/628)) ([67386ef](https://github.com/andreas13xxx/Slatebase/commit/67386ef8b09d923495a420468e2c30fc90ae8b59))
+
+
+### Sonstige Änderungen
+
+* **backend:** require Node &gt;=24.0.0 ([#633](https://github.com/andreas13xxx/Slatebase/issues/633)) ([45a9f91](https://github.com/andreas13xxx/Slatebase/commit/45a9f9138d9a0d14491581a6bc64892831bf5765))
+* bump the minor-patch group in /backend with 9 updates ([#624](https://github.com/andreas13xxx/Slatebase/issues/624)) ([d5fa36c](https://github.com/andreas13xxx/Slatebase/commit/d5fa36c28b55889349cb3d175f116d9d0c21e134))
+* bump vite from 8.3.4 to 8.4.4 in /shared-contracts ([#621](https://github.com/andreas13xxx/Slatebase/issues/621)) ([1eb29ac](https://github.com/andreas13xxx/Slatebase/commit/1eb29ac436c2536f887159bf457e5f0036b263a9))
+* **frontend:** bump minor-patch group, keep jsdom at 31.0.1 ([#632](https://github.com/andreas13xxx/Slatebase/issues/632)) ([ace4294](https://github.com/andreas13xxx/Slatebase/commit/ace4294a2991bae178d92ee3d3943442f6edb72e))
+
 ## [0.112.0](https://github.com/andreas13xxx/Slatebase/compare/v0.111.0...v0.112.0) (2026-12-15)
 
 
