@@ -168,6 +168,38 @@ describe('AppShim', () => {
     });
   });
 
+  describe('plugins.getPluginFolder() / enablePlugin() / disablePlugin()', () => {
+    it('returns the plugin folder inside the config dir', () => {
+      const app = new AppShim({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
+      expect(app.plugins.getPluginFolder()).toBe('.obsidian/plugins');
+    });
+
+    it('delegates to the plugin manager without persisting', async () => {
+      const enablePlugin = vi.fn().mockResolvedValue(true);
+      const disablePlugin = vi.fn().mockResolvedValue(undefined);
+      const app = new AppShim({
+        vault, workspace, metadataCache, pluginId: 'test-plugin',
+        pluginManager: {
+          loadManifests: vi.fn(), requestSaveConfig: vi.fn(),
+          enablePlugin, disablePlugin,
+          enablePluginAndSave: vi.fn(), disablePluginAndSave: vi.fn(),
+        },
+      });
+      await app.plugins.disablePlugin('p');
+      await expect(app.plugins.enablePlugin('p')).resolves.toBe(true);
+      expect(disablePlugin).toHaveBeenCalledWith('p');
+      expect(enablePlugin).toHaveBeenCalledWith('p');
+    });
+
+    it('gives registered manifests a dir and keeps them after unregister', () => {
+      const app = new AppShim({ vault, workspace, metadataCache, pluginId: 'test-plugin' });
+      app.registerPlugin('my-plugin', createMockPluginInstance('my-plugin'));
+      expect(app.plugins.manifests['my-plugin']?.dir).toBe('.obsidian/plugins/my-plugin');
+      app.unregisterPlugin('my-plugin');
+      expect(app.plugins.manifests['my-plugin']).toBeDefined();
+    });
+  });
+
   describe('plugins.enablePluginAndSave() / plugins.disablePluginAndSave()', () => {
     it('warns once and resolves when no pluginManager was supplied', async () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

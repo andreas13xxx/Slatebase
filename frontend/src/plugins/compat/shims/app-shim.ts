@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import { createEventSurface, type EventSurface } from '../event-system';
 import { FileManagerShim } from './file-manager-shim';
+import { getPluginFolder, withPluginDir } from '../plugin-dir';
 import { detectPlatform, readPlatformEnvironment } from '../platform-detection';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
 import type { Command, ICommandRegistry } from '../command-registry';
@@ -349,6 +350,12 @@ export class AppShim implements IAppShim {
     enabledPlugins: Set<string>;
     manifests: Record<string, PluginManifestData>;
     getPlugin(id: string): PluginInstance | undefined;
+    /** Vault-relative folder that holds all plugins (`.obsidian/plugins`). */
+    getPluginFolder(): string;
+    /** Load and start a plugin for this session without persisting it (Obsidian `enablePlugin`). */
+    enablePlugin(pluginId: string): Promise<boolean>;
+    /** Stop a plugin for this session without persisting it (Obsidian `disablePlugin`). */
+    disablePlugin(pluginId: string): Promise<void>;
     loadManifests(): Promise<void>;
     requestSaveConfig(): Promise<void>;
     enablePluginAndSave(pluginId: string): Promise<void>;
@@ -411,6 +418,10 @@ export class AppShim implements IAppShim {
       loadManifests(): Promise<void>;
       /** Wait until any in-flight plugin registry writes have been persisted. */
       requestSaveConfig(): Promise<void>;
+      /** Load and start a plugin for this session; the persisted state is left alone. */
+      enablePlugin(pluginId: string): Promise<boolean>;
+      /** Stop a plugin for this session; the persisted state is left alone. */
+      disablePlugin(pluginId: string): Promise<void>;
       /** Enable (loading it first if needed) and persist the plugin's enabled state. */
       enablePluginAndSave(pluginId: string): Promise<void>;
       /** Disable and persist the plugin's disabled state. */
@@ -494,6 +505,21 @@ export class AppShim implements IAppShim {
       manifests: this.manifestsMap,
       getPlugin: (id: string): PluginInstance | undefined => {
         return this.pluginsMap[id];
+      },
+      getPluginFolder: (): string => getPluginFolder(),
+      enablePlugin: async (pluginId: string): Promise<boolean> => {
+        if (options.pluginManager?.enablePlugin) {
+          return options.pluginManager.enablePlugin(pluginId);
+        }
+        warnNoOp(this.pluginId, 'plugins.enablePlugin');
+        return false;
+      },
+      disablePlugin: async (pluginId: string): Promise<void> => {
+        if (options.pluginManager?.disablePlugin) {
+          await options.pluginManager.disablePlugin(pluginId);
+        } else {
+          warnNoOp(this.pluginId, 'plugins.disablePlugin');
+        }
       },
       loadManifests: async (): Promise<void> => {
         if (options.pluginManager?.loadManifests) {
@@ -1006,7 +1032,7 @@ export class AppShim implements IAppShim {
     this.pluginsMap[id] = instance;
     this.enabledPluginsSet.add(id);
     if (instance.manifest) {
-      this.manifestsMap[id] = instance.manifest;
+      this.manifestsMap[id] = withPluginDir(instance.manifest);
     }
   }
 
@@ -1018,7 +1044,7 @@ export class AppShim implements IAppShim {
    */
   unregisterPlugin(id: string): void {
     delete this.pluginsMap[id];
-    delete this.manifestsMap[id];
+    // `manifests` keeps every installed plugin, also disabled ones (as in Obsidian).
     this.enabledPluginsSet.delete(id);
   }
 
@@ -1045,6 +1071,8 @@ export class AppShim implements IAppShim {
     pluginManager?: {
       loadManifests(): Promise<void>;
       requestSaveConfig(): Promise<void>;
+      enablePlugin(pluginId: string): Promise<boolean>;
+      disablePlugin(pluginId: string): Promise<void>;
       enablePluginAndSave(pluginId: string): Promise<void>;
       disablePluginAndSave(pluginId: string): Promise<void>;
     };

@@ -108,11 +108,29 @@ import { clearCanvasIndex, removeCanvasIndex, renameCanvasIndex, updateCanvasInd
 // Static: ToastNotification imports only React, icons and CSS, so there is no
 // cycle to break here, and the module is already statically bundled via App.tsx.
 // Importing it dynamically only delayed every Notice() by a microtask.
+import { withPluginDir } from './plugin-dir'
 import { showToast, updateToastMessage, dismissToast } from '../../components/ToastNotification'
 
 /** Reads the global `window.app` stub installed by installObsidianGlobals/AppShim. */
 function getWindowApp(): { internalPlugins?: unknown; plugins?: unknown; embedRegistry?: unknown; getAccentColor?: () => string } | undefined {
   return (window as unknown as { app?: { internalPlugins?: unknown; plugins?: unknown; embedRegistry?: unknown; getAccentColor?: () => string } }).app
+}
+
+/**
+ * Make `app.plugins.manifests` list every installed plugin (with its `dir`),
+ * active or not, and drop ids that are no longer installed. Obsidian fills it
+ * the same way; plugins such as Hot Reload walk it to find all plugin folders.
+ */
+function publishInstalledManifests(manifests: PluginManifestData[]): void {
+  const target = (getWindowApp()?.plugins as { manifests?: Record<string, PluginManifestData> } | undefined)?.manifests
+  if (!target) return
+  const installed = new Set(manifests.map(m => m.id))
+  for (const id of Object.keys(target)) {
+    if (!installed.has(id)) delete target[id]
+  }
+  for (const manifest of manifests) {
+    target[manifest.id] = withPluginDir(manifest)
+  }
 }
 
 /**
@@ -857,12 +875,7 @@ export function PluginProvider({
                 const { plugins: manifests } = await apiClient.listPlugins(newVaultId)
                 if (pluginSystemVaultIdRef.current !== newVaultId || pluginRegistryRef.current !== newRegistry) return
                 newRegistry.hydrateManifests(manifests)
-                const windowApp = (window as unknown as { app?: { plugins?: { manifests?: Record<string, PluginManifestData> } } }).app
-                if (windowApp?.plugins?.manifests) {
-                  for (const manifest of manifests) {
-                    windowApp.plugins.manifests[manifest.id] = manifest
-                  }
-                }
+                publishInstalledManifests(manifests)
                 setPlugins(newRegistry.listPlugins())
               } catch (err) {
                 console.warn('[PluginProvider] plugins.loadManifests() failed:', err)
@@ -880,6 +893,21 @@ export function PluginProvider({
             // the whole page once it completes. That reload is not scoped to
             // the calling plugin: disablePluginAndSave(id) reloads the app for
             // everyone whenever `id` is in that set, regardless of who called it.
+            // Session-only variants (Obsidian's enablePlugin/disablePlugin, used
+            // by Hot Reload): they start/stop the plugin without the page reload
+            // that disablePluginAndSave does for LiveSync and similar.
+            enablePlugin: async (id: string): Promise<boolean> => {
+              try {
+                await setPluginEnabled(id, true)
+                return true
+              } catch (err) {
+                console.error(`[PluginProvider] plugins.enablePlugin("${id}") failed:`, err)
+                return false
+              }
+            },
+            disablePlugin: async (id: string): Promise<void> => {
+              await disablePluginForSession(id)
+            },
             enablePluginAndSave: async (id: string): Promise<void> => {
               await setPluginEnabled(id, true)
             },
@@ -1159,6 +1187,7 @@ export function PluginProvider({
         const { plugins: manifests } = await apiClient.listPlugins(targetVaultId)
         if (!isCurrentContext()) return
         registry.hydrateManifests(manifests)
+        publishInstalledManifests(manifests)
       } catch (err) {
         console.warn('[PluginProvider] Failed to load plugin manifests — versions may be inaccurate:', err)
       }
@@ -1287,6 +1316,20 @@ export function PluginProvider({
     loadedRef.current = false
     await loadPluginsForVault(vaultId, pluginRegistryRef.current, pluginLoaderRef.current)
   }
+
+  /**
+   * Stop one plugin in the running session and leave its persisted state
+   * alone (Obsidian's `app.plugins.disablePlugin`). The registry keeps the
+   * plugin `active`, so it starts again on the next load.
+   */
+  const disablePluginForSession = useCallback(async (pluginId: string): Promise<void> => {
+    const loader = pluginLoaderRef.current
+    if (!loader) throw new Error('Plugin system is not ready')
+    if (loader.getRecord(pluginId)) {
+      await deactivatePluginSafely(loader, pluginId, false)
+    }
+    new CssInjector().remove(pluginId)
+  }, [])
 
   /** Enable or disable one plugin and apply the change to the running vault. */
   const setPluginEnabled = useCallback(async (pluginId: string, enabled: boolean): Promise<void> => {

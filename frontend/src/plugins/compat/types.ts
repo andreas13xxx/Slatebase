@@ -439,6 +439,8 @@ export interface PluginManifestData {
   minAppVersion?: string;
   author?: string;
   description?: string;
+  /** Vault-relative plugin folder (`.obsidian/plugins/<id>`); set on `app.plugins.manifests` entries as in Obsidian. */
+  dir?: string;
   [key: string]: unknown;
 }
 
