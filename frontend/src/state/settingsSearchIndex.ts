@@ -479,6 +479,8 @@ export const SETTINGS_SEARCH_KEYS: Record<SettingsSection, TranslationKey[]> = {
     'editorSettings.showIndentGuideHint',
     'editorSettings.showInlineTitle',
     'editorSettings.showInlineTitleHint',
+    'editorSettings.ignoredFiles',
+    'editorSettings.ignoredFilesHint',
     'editorSettings.showUnsupportedFiles',
     'editorSettings.showUnsupportedFilesHint',
     'editorSettings.smartIndentList',

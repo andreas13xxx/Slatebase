@@ -101,6 +101,17 @@ describe('EditorFilesSection', () => {
     await waitFor(() => expect(client.patchAppConfig).toHaveBeenCalledWith('v1', { foldHeading: false }))
   })
 
+  it('shows and saves the excluded files, one filter per line', async () => {
+    const client = createClient({ userIgnoreFilters: ['Meta/'] })
+    await renderSection(client)
+
+    const field = screen.getByLabelText('Ausgeschlossene Dateien')
+    expect(field).toHaveValue('Meta/')
+    fireEvent.change(field, { target: { value: 'Meta/\n /\\.tmp$/ \n\n' } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(client.patchAppConfig).toHaveBeenCalledWith('v1', { userIgnoreFilters: ['Meta/', '/\\.tmp$/'] }))
+  })
+
   it('shows and saves how the properties appear in the document', async () => {
     const client = createClient({ propertiesInDocument: 'hidden' })
     await renderSection(client)

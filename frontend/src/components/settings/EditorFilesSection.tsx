@@ -140,6 +140,7 @@ export function EditorFilesSection() {
   const newFileLocation = useAppConfigValue('newFileLocation')
   const newFileFolderPath = useAppConfigValue('newFileFolderPath')
   const promptDelete = useAppConfigValue('promptDelete')
+  const ignoreFilters = useAppConfigValue('userIgnoreFilters')
 
   if (!vaultId) {
     return <p className="settings-content-no-vault">{t('settingsUi.misc_noVault')}</p>
@@ -420,6 +421,21 @@ export function EditorFilesSection() {
             checked={promptDelete}
             disabled={disabled}
             onChange={(e) => void save({ promptDelete: e.target.checked })}
+          />
+        </SettingRow>
+        <SettingRow label={t('editorSettings.ignoredFiles')} htmlFor="files-ignored" hint={t('editorSettings.ignoredFilesHint')}>
+          <textarea
+            key={ignoreFilters.join('\n')}
+            id="files-ignored"
+            className="st-input"
+            rows={4}
+            defaultValue={ignoreFilters.join('\n')}
+            disabled={disabled}
+            spellCheck={false}
+            onBlur={(e) => {
+              const next = e.target.value.split('\n').map((l) => l.trim()).filter((l) => l !== '')
+              if (next.join('\n') !== ignoreFilters.join('\n')) void save({ userIgnoreFilters: next.length > 0 ? next : null })
+            }}
           />
         </SettingRow>
         <SettingRow label={t('editorSettings.showUnsupportedFiles')} htmlFor="files-show-unsupported" hint={t('editorSettings.showUnsupportedFilesHint')}>
