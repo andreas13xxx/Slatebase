@@ -66,6 +66,17 @@ describe('app internals', () => {
     expect(draggable).toMatchObject({ source: 'file', title: 'Folder/Note.md' });
   });
 
+  it('gives dragManager and foldManager their own prototype, so a plugin patching constructor.prototype never touches Object.prototype', () => {
+    const { app } = makeApp();
+    for (const manager of [app.dragManager, app.foldManager]) {
+      const proto = manager.constructor.prototype;
+      expect(proto).not.toBe(Object.prototype);
+      expect(Object.getPrototypeOf(manager)).toBe(proto);
+    }
+    expect(Object.prototype.hasOwnProperty.call(app.dragManager.constructor.prototype, 'dragFile')).toBe(true);
+    expect(({} as Record<string, unknown>).dragFile).toBeUndefined();
+  });
+
   it('answers truthfully for features Slatebase does not have', () => {
     const { app } = makeApp();
     expect(app.isVimEnabled()).toBe(false);
