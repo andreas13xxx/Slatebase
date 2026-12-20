@@ -51,6 +51,7 @@ import { registerCoreAppCommands, type CoreAppCommandHandlers, type NavigablePag
 import { collectFilesSorted } from '../plugins/link-resolver'
 import { getActiveEditorView } from '../editor/plugin-extensions'
 import { getDictationController } from '../editor/dictation/dictation-controller'
+import { getAudioRecorderController } from '../editor/audio-recorder/audio-recorder-controller'
 import { getTranscriptionLanguage, getSaveAudioAttachment } from '../hooks/useTranscriptionLanguage'
 import { useRegistryHotkeys } from '../hooks/useRegistryHotkeys'
 import { toggleToolbarVisible } from '../state/toolbarStore'
@@ -268,6 +269,21 @@ export function CommandPaletteContainer({
       saveAudio: getSaveAudioAttachment(),
     })
   }, [state.selectedVaultId, apiClient])
+
+  /** Starts an audio recording into the current vault (`audio-recorder:start`). */
+  const startAudioRecording = useCallback(() => {
+    const vaultId = state.selectedVaultId
+    if (!vaultId || !apiClient) {
+      showToast('info', t('audioRecorder.noVault'))
+      return
+    }
+    void getAudioRecorderController().start({ apiClient, vaultId })
+  }, [state.selectedVaultId, apiClient])
+
+  /** Ends the running audio recording and saves it (`audio-recorder:stop`). */
+  const stopAudioRecording = useCallback(() => {
+    void getAudioRecorderController().stop()
+  }, [])
 
   /** Inserts the chosen template's text at the cursor of the active editor. */
   const handleTemplateContentInsert = useCallback((content: string) => {
@@ -514,6 +530,8 @@ export function CommandPaletteContainer({
     onOpenRandomNote: openRandomNote,
     onCreateUniqueNote: createUniqueNoteCmd,
     onOpenWebViewer: () => setWebViewerPromptOpen(true),
+    onStartAudioRecording: startAudioRecording,
+    onStopAudioRecording: stopAudioRecording,
     onSaveWorkspace: () => setWorkspacesModal({ open: true, mode: 'save' }),
     onLoadWorkspace: () => setWorkspacesModal({ open: true, mode: 'load' }),
     onToggleToolbar: toggleToolbarVisible,

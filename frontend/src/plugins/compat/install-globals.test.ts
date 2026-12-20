@@ -409,7 +409,8 @@ describe('installObsidianGlobals', () => {
       }).app.internalPlugins
       expect(internal.getEnabledPluginById('file-explorer')).not.toBeNull()
       expect(internal.getEnabledPluginById('outline')).not.toBeNull()
-      for (const id of ['sync', 'publish', 'slides', 'audio-recorder']) {
+      expect(internal.getEnabledPluginById('audio-recorder')).not.toBeNull()
+      for (const id of ['sync', 'publish', 'slides']) {
         expect(internal.getEnabledPluginById(id), id).toBeNull()
         expect(internal.config[id], id).toBe(false)
       }

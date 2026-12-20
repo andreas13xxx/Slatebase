@@ -1618,6 +1618,7 @@ export const de = {
     saveFailed: 'Die Aufnahme konnte nicht gespeichert werden ({message}). Sie wurde stattdessen heruntergeladen.',
     saving: 'Aufnahme wird gespeichert…',
     alreadyRecording: 'Es läuft bereits eine Aufnahme.',
+    noVault: 'Wähle zuerst einen Vault, um aufzunehmen.',
     notRecording: 'Es läuft keine Aufnahme.',
   },
 

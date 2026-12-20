@@ -147,6 +147,8 @@ describe('registerCoreAppCommands', () => {
       onOpenReleaseNotes: vi.fn(),
       onOpenDebugInfo: vi.fn(),
       onStartSlides: vi.fn(),
+      onStartAudioRecording: vi.fn(),
+      onStopAudioRecording: vi.fn(),
       onNavigateBack: vi.fn(),
       onNavigateForward: vi.fn(),
       onOpenQuickSwitcher: vi.fn(),
@@ -444,6 +446,14 @@ describe('registerCoreAppCommands', () => {
 
     registry.executeCommand('daily-notes:goto-prev')
     expect(handlers.onDailyNoteOffset).toHaveBeenCalledWith(-1)
+  })
+
+  it('audio-recorder:start and :stop delegate to the recorder handlers', () => {
+    registry.executeCommand('audio-recorder:start')
+    expect(handlers.onStartAudioRecording).toHaveBeenCalled()
+
+    registry.executeCommand('audio-recorder:stop')
+    expect(handlers.onStopAudioRecording).toHaveBeenCalled()
   })
 
   it('slides:start delegates to onStartSlides', () => {

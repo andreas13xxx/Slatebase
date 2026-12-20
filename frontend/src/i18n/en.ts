@@ -1624,6 +1624,7 @@ export const en: TranslationShape = {
     saveFailed: 'The recording could not be saved ({message}). It was downloaded instead.',
     saving: 'Saving the recording…',
     alreadyRecording: 'A recording is already running.',
+    noVault: 'Select a vault first to record.',
     notRecording: 'No recording is running.',
   },
 

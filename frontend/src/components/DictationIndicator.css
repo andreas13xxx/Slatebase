@@ -129,6 +129,16 @@
   border: 0;
 }
 
+/* Touch devices: a recording is stopped with a thumb, so the buttons get a full-size hit area. */
+@media (pointer: coarse) {
+  .dictation-indicator__stop,
+  .dictation-indicator__dismiss {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dictation-indicator__pulse,
   .dictation-indicator__spinner {

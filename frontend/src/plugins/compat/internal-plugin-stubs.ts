@@ -90,7 +90,7 @@ export function createSwitcherInternalPluginStub(): Record<string, unknown> {
  * Obsidian's 30 core ("internal") plugin ids, each with whether Slatebase offers the feature.
  * Verified against `Object.keys(app.internalPlugins.plugins)` of Obsidian 1.16 with every
  * core plugin switched on. `true` = Slatebase has an equivalent feature, `false` = it has not
- * (no Obsidian Sync/Publish, no slides, no audio recorder). Plugins look entries up without
+ * (no Obsidian Sync/Publish). Plugins look entries up without
  * null checks, so every id must exist.
  */
 export const CORE_PLUGIN_ENABLED: Readonly<Record<string, boolean>> = {
@@ -117,7 +117,7 @@ export const CORE_PLUGIN_ENABLED: Readonly<Record<string, boolean>> = {
   'outline': true,
   'word-count': true,
   'slides': false,
-  'audio-recorder': false,
+  'audio-recorder': true,
   'workspaces': true,
   'file-recovery': true,
   'publish': false,

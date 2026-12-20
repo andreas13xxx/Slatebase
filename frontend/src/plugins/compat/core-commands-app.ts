@@ -110,6 +110,10 @@ export interface CoreAppCommandHandlers {
   onCreateUniqueNote: () => void
   /** Opens the web-viewer URL prompt. */
   onOpenWebViewer: () => void
+  /** Starts recording the microphone into a vault attachment (`audio-recorder:start`). */
+  onStartAudioRecording: () => void
+  /** Ends the running recording and saves it (`audio-recorder:stop`). */
+  onStopAudioRecording: () => void
   /** Opens the "save current layout as workspace" prompt. */
   onSaveWorkspace: () => void
   /** Opens the workspace load/manage list. */
@@ -879,6 +883,8 @@ function buildSpecs(): CoreAppCommandSpec[] {
     { id: 'random-note', name: 'Random note: Open random note', run: (h) => h.onOpenRandomNote() },
     { id: 'unique-note:create-today', name: 'Unique note: Create new unique note', run: (h) => h.onCreateUniqueNote() },
     { id: 'webviewer:open', name: 'Web viewer: Open a web page', run: (h) => h.onOpenWebViewer() },
+    { id: 'audio-recorder:start', name: 'Audio recorder: Start recording', run: (h) => h.onStartAudioRecording() },
+    { id: 'audio-recorder:stop', name: 'Audio recorder: Stop recording', run: (h) => h.onStopAudioRecording() },
     { id: 'workspaces:save', name: 'Workspaces: Save current layout', run: (h) => h.onSaveWorkspace() },
     { id: 'workspaces:load', name: 'Workspaces: Load layout', run: (h) => h.onLoadWorkspace() },
     // Obsidian's own IDs for the same actions (the unique note creator is `zk-prefixer` there).
@@ -890,8 +896,6 @@ function buildSpecs(): CoreAppCommandSpec[] {
     { id: 'insert-unique-link', name: 'Unique note creator: Add unique internal link', unsupported: 'unique-link' },
     { id: 'app:migrate-frontmatter', name: 'Migrate frontmatter to the current format', unsupported: 'legacy-frontmatter' },
     { id: 'mobile:quick-action', name: 'Mobile quick action', unsupported: 'mobile-only' },
-    { id: 'audio-recorder:start', name: 'Audio recorder: Start recording', unsupported: 'audio-recorder' },
-    { id: 'audio-recorder:stop', name: 'Audio recorder: Stop recording', unsupported: 'audio-recorder' },
     { id: 'sync:setup', name: 'Sync: Set up Sync', unsupported: 'obsidian-sync' },
     { id: 'sync:view-version-history', name: 'Sync: View version history', unsupported: 'obsidian-sync' },
     { id: 'sync:open-sync-view', name: 'Sync: Open sync view', unsupported: 'obsidian-sync' },
