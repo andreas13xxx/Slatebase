@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { hostProcessPlatform } from './plugin-loader'
 
 /**
  * Renders the wrapper template of evaluateBundle() exactly as the browser receives it
@@ -377,6 +378,29 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
   it('gives the process shim an execPath so path.parse(process.execPath) works', () => {
     const wrapped = renderWrappedBundle('')
     expect(wrapped).toContain("execPath: '/usr/bin/node'")
+  })
+
+  it('publishes one global process, so a plugin polyfill that tests process.versions.node stands down', () => {
+    const block = renderWrappedBundle('').match(/var process = window\.process;[\s\S]*?window\.process = process;\r?\n\}/)
+    if (!block) throw new Error('process block not found in the wrapper — extraction pattern is stale')
+    const wrapped = block[0]
+    const win: Record<string, unknown> = { __slatebaseProcessPlatform: 'darwin' }
+    new Function('window', wrapped)(win)
+    const proc = win['process'] as { platform: string; versions: { node: string }; type: string }
+    expect(proc.platform).toBe('darwin')
+    expect(proc.versions.node).toBeTruthy()
+    // a second bundle reuses the same object instead of building its own
+    new Function('window', wrapped)(win)
+    expect(win['process']).toBe(proc)
+  })
+
+  it('reports the browser OS as process.platform, never a mobile name', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get')
+    ua.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120')
+    expect(hostProcessPlatform()).toBe('win32')
+    ua.mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile')
+    expect(hostProcessPlatform()).toBe('linux')
+    ua.mockRestore()
   })
 
   it('gives the os shim empty constants maps so os.constants.errno does not throw', () => {
