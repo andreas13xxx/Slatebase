@@ -14,7 +14,6 @@ Ausgelieferte Features stehen in `.kiro/steering/product.md` und `README.md`, ih
 | Fremdformat-Importer | ~20–30h | Keine Spec; im Code nur der generische Datei-/Ordner-Import (`backend/src/import/`) |
 | Semantische Suche / AI-Embeddings | ~38–58h | Keine Spec, kein Code |
 | Collaborative Editing | ~68–88h | Nur Requirements (`collaborative-editing/`; `design.md`/`tasks.md` sind Platzhalter) |
-| Audio Recorder (ohne Transkription) | klein | Keine Spec; aus `frontend/src/editor/dictation/dictation-recorder.ts` ableitbar |
 
 Die Vorhaben sind voneinander unabhängig; Collaborative Editing ist das riskanteste und bewusst das letzte.
 

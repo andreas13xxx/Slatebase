@@ -78,6 +78,7 @@ Beyond the core features listed above, you'll find these additional capabilities
 - [[Features/Google OAuth App]] — Create your own Google OAuth app for calendar and mail sign-in
 - [[Advanced/Integrations/Timeline Import]] — Import the Google Maps location history as one markdown file per day, name places, edit days
 - [[Features/Dictation]] — Turn speech into text via Whisper (self-hosted, off by default)
+- [[Features/Audio Recording]] — Record the microphone into an audio file with a playable embed
 - [[Features/Presentation]] — Show a note as full-screen slides (`---` separates slides)
 
 ---

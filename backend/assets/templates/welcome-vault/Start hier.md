@@ -72,6 +72,7 @@ Entdecke die vollständige Feature-Palette:
 - [[Fortgeschritten/Integrationen/Timeline-Import|Timeline-Import]]
 - [[Fortgeschritten/Integrationen/OwnTracks|OwnTracks]]
 - [[Features/Diktieren|Diktieren]]
+- [[Features/Audioaufnahme|Audioaufnahme]]
 - [[Features/Präsentation|Präsentation]]
 - [[Features/Live Preview Editor|Live Preview Editor]]
 

@@ -69,6 +69,7 @@ Die Aufnahme wird ausschließlich an das vom Betreiber konfigurierte Whisper-Bac
 ## Verwandte Features
 
 - [[Features/Command Palette]] — Der Befehl „Diktat starten/stoppen" wird hierüber ausgelöst
+- [[Features/Audioaufnahme]] — Mikrofon als Audiodatei aufnehmen, ohne Transkription
 - [[Features/Embeds]] — Wie die gespeicherte Audioaufnahme als Embed abgespielt wird
 - [[Grundlagen/Editor und Viewer]] — Enthält die eingebaute Rechtschreibprüfung des Editors
 - [[Admin/Feature-Toggles]] — Feature serverweit aktivieren/deaktivieren
