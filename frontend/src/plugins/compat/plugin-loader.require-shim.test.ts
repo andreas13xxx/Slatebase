@@ -170,10 +170,56 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
   it('does not throw when a method is called on an unrecognized module', () => {
     const req = loadRequireShim({})
-    const mod = req('child_process') as { exec: (p: string) => unknown }
+    const mod = req('some-native-addon') as { exec: (p: string) => unknown }
 
     expect(() => mod.exec('/x')).not.toThrow()
     expect(mod.exec('/x')).toBeUndefined()
+  })
+
+  describe('child_process', () => {
+    it('answers exec() with an error through the callback instead of never calling it (Thino awaits it in onload)', async () => {
+      const req = loadRequireShim({})
+      const cp = req('child_process') as { exec: (c: string, o: object, cb: (e: Error | null, out: string, err: string) => void) => unknown }
+
+      const result = await new Promise<{ err: (Error & { code?: string }) | null; out: string }>((resolve) => {
+        cp.exec('cat /etc/machine-id', { encoding: 'utf8' }, (err, out) => resolve({ err: err as Error & { code?: string }, out }))
+      })
+
+      expect(result.err?.code).toBe('ENOSYS')
+      expect(result.err?.message).toContain('cat /etc/machine-id')
+      expect(result.out).toBe('')
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('finds the callback of execFile() behind its optional arguments', async () => {
+      const req = loadRequireShim({})
+      const cp = req('node:child_process') as { execFile: (...a: unknown[]) => unknown }
+
+      const err = await new Promise<Error | null>((resolve) => {
+        cp.execFile('git', ['status'], { cwd: '/' }, (e: Error | null) => resolve(e))
+      })
+
+      expect(err).toBeInstanceOf(Error)
+    })
+
+    it('reports a program that cannot start through the error event of spawn(), as Node does', async () => {
+      const req = loadRequireShim({})
+      const cp = req('child_process') as { spawn: (c: string) => { on: (ev: string, fn: (e: Error) => void) => void } }
+
+      const err = await new Promise<Error>((resolve) => cp.spawn('node-pty').on('error', resolve))
+
+      expect(err.message).toContain('not available in the browser')
+    })
+
+    it('makes the synchronous variants throw, with a returned error for spawnSync()', () => {
+      const req = loadRequireShim({})
+      const cp = req('child_process') as { execSync: (c: string) => unknown; spawnSync: (c: string) => { error: Error; status: number | null } }
+
+      expect(() => cp.execSync('ls')).toThrow(/not available in the browser/)
+      const res = cp.spawnSync('ls')
+      expect(res.status).toBeNull()
+      expect(res.error.message).toContain('not available in the browser')
+    })
   })
 
   it('gives electron a clipboard whose methods exist, and warns that reads cannot work', () => {
@@ -263,7 +309,7 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
 
   it('does not throw for genuine Node/Electron builtins', () => {
     const req = loadRequireShim({})
-    for (const id of ['child_process', 'net', 'electron']) {
+    for (const id of ['net', 'electron']) {
       const mod = req(id) as Record<string, () => unknown>
       expect(() => mod.someMethod()).not.toThrow()
     }
