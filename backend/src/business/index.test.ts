@@ -7,6 +7,7 @@ import { VaultService, VaultNotFoundError, VaultValidationError, StorageError, C
 import type { IVaultService } from './index'
 import type { IVaultManager, IVaultReader, Vault, DirectoryTree, FileContent } from '../vault/index'
 import { PathTraversalError, clearVaultRootRealPathCache, computeEtag } from '../vault/index'
+import { ServerConfigSchema } from '../config/index'
 import type { IConfigService, ServerConfig, VaultConfig } from '../config/index'
 import type { ILogger } from '../logger/index'
 import type { IVaultRegistry, VaultRegistryEntry } from '../vault/registry'
@@ -984,6 +985,24 @@ describe('VaultService', () => {
       expect(result.size).toBe(500)
 
       await expect(service.saveFile('abc123def456', 'big.md', content, undefined, 400))
+        .rejects.toThrow(FileTooLargeError)
+
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    })
+
+    it('accepts a 5.6 MB write (Smart Connections index) under the default limit and refuses one above 16 MB', async () => {
+      const tmpDir = path.join(process.env['TEMP'] || '/tmp', `slatebase-default-limit-test-${Date.now()}`)
+      const vaultDir = path.join(tmpDir, 'vault')
+      await fs.mkdir(vaultDir, { recursive: true })
+
+      const vault = createMockVault('abc123def456', 'Test Vault', vaultDir)
+      const defaultMax = ServerConfigSchema.parse({}).maxFileSize
+      const service = new VaultService(createMockVaultManager([vault]), createMockVaultReader(), createMockConfigService({ maxFileSize: defaultMax }), createMockLogger())
+
+      const result = await service.saveFile('abc123def456', '.smart-env/smart_sources/smart_sources.ajson', 'x'.repeat(5633339))
+      expect(result.size).toBe(5633339)
+
+      await expect(service.saveFile('abc123def456', 'too-big.md', 'x'.repeat(defaultMax + 1)))
         .rejects.toThrow(FileTooLargeError)
 
       await fs.rm(tmpDir, { recursive: true, force: true })

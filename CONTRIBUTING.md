@@ -374,7 +374,7 @@ Backend configuration via `backend/config/default.json`, overridden by `SLATEBAS
 | `SLATEBASE_PORT` | `3000` | Server port |
 | `SLATEBASE_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in Docker) |
 | `SLATEBASE_LOG_LEVEL` | `info` | debug / info / warn / error |
-| `SLATEBASE_MAX_FILE_SIZE` | `5242880` | Max size of a file the API reads or writes, in bytes (5 MB) |
+| `SLATEBASE_MAX_FILE_SIZE` | `16777216` | Max size of a file the API reads or writes, in bytes (16 MB) |
 | `SLATEBASE_DATA_DIR` | `./data` | Data directory (`/app/data` in Docker) |
 | `SLATEBASE_COOKIE_SECURE` | `auto` | `Secure` flag of the session cookie: `auto` (HTTPS detected via a trusted proxy), `true`, `false` |
 | `SLATEBASE_SESSION_DURATION_HOURS` | `24` | Sliding session lifetime in hours |
