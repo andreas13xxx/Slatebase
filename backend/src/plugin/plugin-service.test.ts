@@ -200,6 +200,20 @@ describe('PluginService.loadRegistry', () => {
     expect(status).toEqual({ on: 'active', 'disabled-in-obsidian': 'inactive', loading: 'inactive', off: 'inactive', broken: 'error' })
   })
 
+  it('hands out a listed plugin saved as error as active without the old message, so it is retried', async () => {
+    const { store } = makeRegistryStore(['listed'], {
+      version: 1,
+      plugins: { listed: { ...entry('error'), error: 'old failure' }, unlisted: { ...entry('error'), error: 'old failure' } },
+    })
+
+    const registry = await new PluginService(store, makeInstaller()).loadRegistry('vault-1')
+
+    expect(registry?.plugins['listed']?.status).toBe('active')
+    expect(registry?.plugins['listed']?.error).toBeUndefined()
+    expect(registry?.plugins['unlisted']?.status).toBe('error')
+    expect(registry?.plugins['unlisted']?.error).toBe('old failure')
+  })
+
   it('never activates a plugin that is only enabled in Obsidian', async () => {
     const { store } = makeRegistryStore(['only-in-obsidian', 'approved'], {
       version: 1,
