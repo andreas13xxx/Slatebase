@@ -69,6 +69,7 @@ The recording is sent only to the operator-configured Whisper backend and transc
 ## Related Features
 
 - [[Features/Command Palette]] — The "Start/stop dictation" command is triggered from here
+- [[Features/Audio Recording]] — Record the microphone as an audio file, without transcription
 - [[Features/Embeds]] — How the saved audio recording plays back as an embed
 - [[Basics/Editor and Viewer]] — Contains the editor's built-in spellchecker
 - [[Admin/Feature Toggles]] — Enable/disable the feature server-wide

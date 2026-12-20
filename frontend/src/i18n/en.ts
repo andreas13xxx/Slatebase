@@ -1613,6 +1613,21 @@ export const en: TranslationShape = {
     invalidUrl: 'Please enter a valid http(s) address.',
   },
 
+  audioRecorder: {
+    recording: 'Recording audio',
+    stop: 'Stop recording',
+    duration: 'Recording length',
+    saved: 'Recording saved: {name}',
+    savedInterrupted: 'Recording interrupted and saved: {name}',
+    empty: 'The recording is empty and was not saved.',
+    microphoneBusy: 'Dictation is using the microphone right now.',
+    saveFailed: 'The recording could not be saved ({message}). It was downloaded instead.',
+    saving: 'Saving the recording…',
+    alreadyRecording: 'A recording is already running.',
+    noVault: 'Select a vault first to record.',
+    notRecording: 'No recording is running.',
+  },
+
   workspaces: {
     saveLabel: 'Save workspace',
     loadLabel: 'Load workspace',

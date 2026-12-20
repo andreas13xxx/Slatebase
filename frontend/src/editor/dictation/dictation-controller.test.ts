@@ -7,6 +7,7 @@ import {
 } from './dictation-controller'
 import type { IDictationRecorder, DictationRecorderResult } from './dictation-recorder'
 import { DictationRecorderError } from './dictation-recorder'
+import { claimMicrophone, microphoneOwner, releaseMicrophone } from './recording-session'
 import type { IApiClient } from '../../api'
 import { _reset as resetAppConfig, initialize as initializeAppConfig, setActiveVault } from '../../state/vaultAppConfigStore'
 
@@ -118,6 +119,23 @@ describe('DictationController', () => {
     await controller.toggle(ctx(api, { language: 'de' }))
     await controller.toggle(ctx(api, { language: 'de' }))
     expect(api.transcribe).toHaveBeenCalledWith('vault-1', expect.any(Blob), { language: 'de' })
+  })
+
+  it('refuses to record while the audio recorder holds the microphone, and releases it afterwards', async () => {
+    const recorder = makeRecorder()
+    const controller = new DictationController(recorder)
+    claimMicrophone('audio-recorder')
+
+    await controller.toggle(ctx(makeApiClient()))
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(controller.getState().status).toBe('error')
+    releaseMicrophone('audio-recorder')
+
+    controller.reset()
+    await controller.toggle(ctx(makeApiClient()))
+    expect(microphoneOwner()).toBe('dictation')
+    await controller.toggle(ctx(makeApiClient()))
+    expect(microphoneOwner()).toBeNull()
   })
 
   it('saves the audio attachment and appends an embed when saveAudio is on', async () => {

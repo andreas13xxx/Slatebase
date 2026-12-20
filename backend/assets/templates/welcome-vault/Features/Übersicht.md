@@ -77,6 +77,7 @@ Neben den hier aufgelisteten Kern-Features findest du in den folgenden Guides we
 - [[Features/Google-OAuth-App]] — Eigene Google-OAuth-App für Kalender- und Mail-Anmeldung anlegen
 - [[Fortgeschritten/Integrationen/Timeline-Import]] — Google-Maps-Standortverlauf als eine Markdown-Datei pro Tag importieren, Orte benennen, Tage bearbeiten
 - [[Features/Diktieren]] — Sprache per Whisper in Text umwandeln (self-hosted, standardmäßig aus)
+- [[Features/Audioaufnahme]] — Mikrofon als Audiodatei mit abspielbarem Embed aufnehmen
 - [[Features/Präsentation]] — Eine Notiz als Vollbild-Folien zeigen (`---` trennt Folien)
 
 ---

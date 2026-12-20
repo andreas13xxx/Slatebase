@@ -70,6 +70,7 @@ Discover the full feature set:
 - [[Advanced/Integrations/Timeline Import|Timeline Import]]
 - [[Advanced/Integrations/OwnTracks|OwnTracks]]
 - [[Features/Dictation|Dictation]]
+- [[Features/Audio Recording|Audio Recording]]
 - [[Features/Presentation|Presentation]]
 - [[Features/Passkeys and Password Reset|Passkeys and Password Reset]]
 - [[Features/Live Preview Editor|Live Preview Editor]]

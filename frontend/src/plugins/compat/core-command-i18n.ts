@@ -285,7 +285,6 @@ export type UnsupportedReason =
   | 'obsidian-sync'
   | 'obsidian-publish'
   | 'mobile-only'
-  | 'audio-recorder'
   | 'webviewer-chrome'
   | 'legacy-frontmatter'
   | 'unique-link'
@@ -314,10 +313,6 @@ const UNSUPPORTED_REASONS: Record<UnsupportedReason, { de: string; en: string }>
   'mobile-only': {
     de: 'der Befehl gehört zur mobilen Obsidian-App, Slatebase hat keine mobile Werkzeugleiste',
     en: 'the command belongs to the Obsidian mobile app, and Slatebase has no mobile toolbar',
-  },
-  'audio-recorder': {
-    de: 'es gibt keine Audioaufnahme als Anhang — für gesprochenen Text gibt es das Diktat (Funktion „Sprachtranskription“)',
-    en: 'there is no audio recording as an attachment — for spoken text there is dictation (the "voice transcription" feature)',
   },
   'webviewer-chrome': {
     de: 'der Web-Viewer ist ein einfacher, abgeschotteter Rahmen ohne Adressleiste, Verlauf, Lesemodus, Zoom oder Suche',

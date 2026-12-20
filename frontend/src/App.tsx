@@ -85,6 +85,7 @@ import { WorkspacesLifecycle } from './components/WorkspacesLifecycle'
 import { getAppearanceValue, useAppearanceValue } from './state/vaultAppearanceStore'
 import { resolveColorScheme } from '@slatebase/shared-contracts'
 import { DictationIndicator } from './components/DictationIndicator'
+import { AudioRecorderIndicator } from './components/AudioRecorderIndicator'
 import { CompanionOverlay } from './companion'
 import { CallOverlay } from './call/CallOverlay'
 import { PluginViewPanel } from './components/PluginViewPanel'
@@ -1747,6 +1748,7 @@ function AppContent() {
         {isEnabled('voice-transcription') && (
           <DictationIndicator vaultId={state.selectedVaultId} apiClient={apiClient} />
         )}
+        <AudioRecorderIndicator />
         <PluginLeafEditors vaultId={state.selectedVaultId} apiClient={apiClient} directoryTree={state.directoryTree} />
       </main>
     </div>
