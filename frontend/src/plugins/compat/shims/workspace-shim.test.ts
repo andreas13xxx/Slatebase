@@ -314,6 +314,29 @@ describe('WorkspaceShim', () => {
     });
   });
 
+  describe('changeLayout()', () => {
+    it('opens the layout tabs, active one last, and reports what it cannot apply', async () => {
+      const registry = new ViewRegistry();
+      workspace.setViewRegistry(registry, {});
+      const opened: Array<Record<string, unknown>> = [];
+      vi.spyOn(workspace, 'getLeaf').mockImplementation(() => ({
+        setViewState: async (state: Record<string, unknown>) => { opened.push(state); },
+      }) as never);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const leaf = (id: string, file: string) => ({ id, type: 'leaf', state: { type: 'markdown', state: { file } } });
+      await workspace.changeLayout({
+        main: { type: 'split', children: [
+          { type: 'tabs', children: [leaf('a', 'A.md'), leaf('b', 'B.md')] },
+          { type: 'tabs', children: [leaf('c', 'C.md')] },
+        ] },
+        active: 'a',
+      });
+      expect(opened.map((o) => (o.state as { file: string }).file)).toEqual(['B.md', 'C.md', 'A.md']);
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('changeLayout'))).toBe(true);
+      warn.mockRestore();
+    });
+  });
+
   describe('getGroupLeaves()', () => {
     it('returns the leaves linked via setGroup / setGroupMember', () => {
       const registry = new ViewRegistry();

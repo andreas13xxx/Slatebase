@@ -300,6 +300,12 @@ export class MetadataCacheShim implements IMetadataCacheShim {
   }
 
   /**
+   * Obsidian's count of files still being indexed (0 when idle). Parsing here is synchronous
+   * and on demand, so there is never pending work.
+   */
+  readonly inProgressTaskCount = 0;
+
+  /**
    * Contains all unresolved links. This object maps each source file to an object
    * of unknown destinations with count. Source paths are vault absolute paths.
    */
@@ -687,6 +693,7 @@ export class MetadataCacheShim implements IMetadataCacheShim {
    */
   static wrapWithProxy(instance: MetadataCacheShim): MetadataCacheShim & Record<string, unknown> {
     const emulatedProperties = new Set<string | symbol>([
+      'inProgressTaskCount',
       'getFileCache',
       'populateFromContent',
       'setIndexedLinks',
