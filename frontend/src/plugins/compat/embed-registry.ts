@@ -226,7 +226,7 @@ export function createEmbedRegistryShim(): {
  */
 export function seedKanbanMarkdownEmbed(): void {
   if (isExtensionRegistered('md')) return
-  registerExtension('md', (): EmbedComponent => {
+  registerExtension('md', (context: EmbedContext, file: TFile, subpath?: string): EmbedComponent => {
     const FakeEditor = class {
       private cmInstance: unknown = null
       private cmBuilt = false
@@ -389,7 +389,13 @@ export function seedKanbanMarkdownEmbed(): void {
     // prototype chain: it flips `editable`, calls `set('')` to give the embed (a MarkdownView-like
     // that has no file here) its data, then `showEditor()`. Nothing reads the data back, so storing
     // it is the whole of `set` — there is no file to render.
+    // Like Obsidian's markdown embed, it keeps the context it was created for: other plugins that wrap this
+    // creator read the result's `containerEl` unguarded (Pretty Properties: `containerEl.classList`).
     const embed: EmbedComponent = {
+      app: context.app ?? null,
+      containerEl: context.containerEl ?? document.createElement('div'),
+      file: file ?? null,
+      subpath: subpath ?? '',
       load: () => {},
       unload: () => {},
       editable: false,

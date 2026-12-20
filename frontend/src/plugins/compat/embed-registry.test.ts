@@ -233,6 +233,18 @@ describe('seedKanbanMarkdownEmbed', () => {
     expect(embed.editMode).toBeTruthy()
   })
 
+  it('keeps the context it was created for, like Obsidian\'s markdown embed (Pretty Properties reads containerEl)', () => {
+    resetEmbedRegistry()
+    seedKanbanMarkdownEmbed()
+    const app = { workspace: {} }
+    const containerEl = document.createElement('div')
+    const embed = embedByExtension['md']({ app, containerEl }, null as never, '') as EmbedComponent
+    expect(embed['containerEl']).toBe(containerEl)
+    expect(embed['app']).toBe(app)
+    const bare = embedByExtension['md']({} as EmbedContext, null as never, '') as EmbedComponent
+    expect(bare['containerEl']).toBeInstanceOf(HTMLElement)
+  })
+
   it('sets this.app on the extracted MarkdownEditor class, matching real Obsidian', () => {
     resetEmbedRegistry()
     seedKanbanMarkdownEmbed()

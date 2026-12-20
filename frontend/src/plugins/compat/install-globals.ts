@@ -141,6 +141,7 @@ import { getMetadataTypeManager } from './metadata-type-manager'
 import { getPluginFolder, withPluginDir } from './plugin-dir'
 import type { PluginManifestData } from './types'
 import { createMetadataEditorShim, type MetadataEditorHost } from './metadata-editor-shim'
+import { ClipboardManager, inlineTitleElFor, type MarkdownViewMemberHost } from './markdown-view-members'
 import { closingMarkType } from '../../editor/token-class-node-prop'
 import { buildCm5ModeInfo } from './cm5-mode-info'
 // Aliased: the Plugin methods below carry the same names and would read as
@@ -2461,12 +2462,15 @@ export function installObsidianGlobals(): void {
     window.obsidian.MarkdownEditView = class MarkdownEditView extends EditViewBase {
       app: unknown
       hoverPopover: unknown = null
+      /** The paste/drop manager plugins patch (PDF++ reads `editMode.clipboardManager.constructor.prototype`). */
+      clipboardManager: ClipboardManager
       private _view: unknown
 
       constructor(view: unknown) {
         super()
         this._view = view
         this.app = (view as { app?: unknown })?.app ?? null
+        this.clipboardManager = new ClipboardManager(view)
       }
 
       get file(): unknown {
@@ -2541,6 +2545,30 @@ export function installObsidianGlobals(): void {
         })
       }
       // previewMode is defined further down, once MarkdownPreviewView exists.
+      // `editMode`: the editing sub-view. Slatebase has one editing view per note, so it is `currentMode` (in
+      // Obsidian it differs from `currentMode` only while the note is shown in reading mode).
+      if (!Object.getOwnPropertyDescriptor(MV.prototype, 'editMode')) {
+        Object.defineProperty(MV.prototype, 'editMode', {
+          get(this: { currentMode: unknown }) {
+            return this.currentMode
+          },
+          set(this: { currentMode: unknown }, value: unknown) {
+            this.currentMode = value
+          },
+          configurable: true,
+          enumerable: true,
+        })
+      }
+      // `inlineTitleEl`: always an element in Obsidian; Iconize reads `inlineTitleEl.parentElement` on `css-change`.
+      if (!Object.getOwnPropertyDescriptor(MV.prototype, 'inlineTitleEl')) {
+        Object.defineProperty(MV.prototype, 'inlineTitleEl', {
+          get(this: MarkdownViewMemberHost) {
+            return inlineTitleElFor(this)
+          },
+          configurable: true,
+          enumerable: true,
+        })
+      }
     }
     // `metadataEditor`: the properties block of the note, bound to the real editor.
     if (MV?.prototype && !Object.getOwnPropertyDescriptor(MV.prototype, 'metadataEditor')) {

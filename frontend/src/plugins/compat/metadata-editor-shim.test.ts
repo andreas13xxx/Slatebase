@@ -36,4 +36,19 @@ describe('metadataEditor shim', () => {
     expect(h.data).toContain('nested:\n  b: true')
     expect(h.data.endsWith('body')).toBe(true)
   })
+
+  it('always has a propertyListEl: the real list when rows are drawn, otherwise a detached element', () => {
+    const list = document.createElement('div')
+    list.className = 'metadata-properties'
+    const row = document.createElement('div')
+    list.append(row)
+    const editor = createMetadataEditorShim(host(''))
+    const detached = editor.propertyListEl
+    expect(detached).toBeInstanceOf(HTMLElement)
+    expect(detached.isConnected).toBe(false)
+    expect(editor.propertyListEl).toBe(detached)
+    const unregister = registerRenderedProperty({ containerEl: row, entry: { key: 'k', value: 1 }, sourcePath: 'n.md', renderProperty: vi.fn() })
+    expect(editor.propertyListEl).toBe(list)
+    unregister()
+  })
 })
