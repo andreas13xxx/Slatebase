@@ -77,6 +77,7 @@ import type { ItemView, WorkspaceLeaf } from './view-registry'
 import type { TabState } from '../../state/tabState'
 import { useTabContext } from '../../state/tabContext'
 import { openTab } from '../../state/tabActions'
+import { flush as flushWorkspaceStore } from '../../state/workspaceStore'
 import {
   onOpenPluginViewTab,
   offOpenPluginViewTab,
@@ -163,6 +164,17 @@ function seedEnabledPlugins(enabledIds: string[]): void {
  * by everyone toggling plugins, not just the one plugin that needs it.
  */
 const PLUGINS_REQUIRING_RELOAD_ON_DISABLE = new Set(['obsidian-livesync', 'smart-connections'])
+
+/** Session key holding when a vault switch last reloaded the page for such a plugin (see handleVaultSwitch). */
+const VAULT_SWITCH_RELOAD_KEY = 'slatebase_plugin_vault_switch_reload'
+/** A second vault-switch reload this soon after the first would be a loop, so it is refused. */
+const VAULT_SWITCH_RELOAD_MIN_GAP_MS = 5_000
+
+/** Whether a vault switch must reload the page: a loaded plugin cannot start twice in one page, and no reload just happened. */
+export function shouldReloadForVaultSwitch(loadedPluginIds: Iterable<string>, lastReloadAt: number, now: number): boolean {
+  return [...loadedPluginIds].some(id => PLUGINS_REQUIRING_RELOAD_ON_DISABLE.has(id))
+    && now - lastReloadAt > VAULT_SWITCH_RELOAD_MIN_GAP_MS
+}
 
 // ─── Context Value ───────────────────────────────────────────────────────────
 
@@ -483,7 +495,26 @@ export function PluginProvider({
     pluginSystemVaultIdRef.current = null
 
     // 1. Unload all plugins from the old loader (if any)
+    const loadedIds = [...(pluginLoaderRef.current?.getPlugins().keys() ?? [])]
+    const needsFreshPage = loadedIds.some(id => PLUGINS_REQUIRING_RELOAD_ON_DISABLE.has(id))
     await unloadAllPlugins()
+
+    // Plugins that cannot start twice in one page (Smart Connections locks window.smart_env for good)
+    // were fine in Obsidian because each vault has its own window. Here the new vault gets a fresh page.
+    // The vault selection is flushed first, so the reloaded page opens the new vault.
+    if (needsFreshPage) {
+      const lastReload = Number(sessionStorage.getItem(VAULT_SWITCH_RELOAD_KEY) ?? 0)
+      if (shouldReloadForVaultSwitch(loadedIds, lastReload, Date.now())) {
+        sessionStorage.setItem(VAULT_SWITCH_RELOAD_KEY, String(Date.now()))
+        console.info(`[PluginProvider] Reloading the page for vault "${newVaultId}": a running plugin cannot be started a second time in one page.`)
+        setTimeout(() => {
+          flushWorkspaceStore()
+          window.location.reload()
+        }, 0)
+        return
+      }
+      console.error(`[PluginProvider] Not reloading the page for vault "${newVaultId}" again so soon after the last reload; plugins that cannot start twice in one page (${[...PLUGINS_REQUIRING_RELOAD_ON_DISABLE].join(', ')}) may fail to load. Reload the page by hand.`)
+    }
 
     // 2. Clear command registry (commands are plugin-scoped)
     // We keep the same instance but remove all commands

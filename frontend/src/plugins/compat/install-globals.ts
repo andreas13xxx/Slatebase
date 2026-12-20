@@ -2128,8 +2128,18 @@ export function installObsidianGlobals(): void {
       contentEl: HTMLElement
       titleEl: HTMLElement
       titleParentEl: HTMLElement
-      /** `.view-header`, `containerEl.children[0]` (Hover Editor's `load()` patch calls `headerEl.createDiv()`). */
-      headerEl: HTMLElement
+      /** The real `.view-header`, `containerEl.children[0]`. Read through the `headerEl` accessor below. */
+      private _viewHeaderEl: HTMLElement
+      /** What a plugin subclass assigned to `headerEl` itself; null while it has assigned nothing usable. */
+      private _headerElOverride: HTMLElement | null = null
+      /**
+       * `.view-header` (Hover Editor's `load()` patch calls `headerEl.createDiv()`). Spaced Repetition's view
+       * declares its own `headerEl` field and sets it to `null` in its constructor, before the host loads the
+       * view. A plain property would then hand that `null` to every `ItemView.prototype.load` patch ("Error in
+       * onload ... reading 'createDiv'"), so a nullish assignment falls back to the real header.
+       */
+      get headerEl(): HTMLElement { return this._headerElOverride ?? this._viewHeaderEl }
+      set headerEl(el: HTMLElement | null | undefined) { this._headerElOverride = el ?? null }
       /** Not created here: Hover Editor builds its draggable icon only while `iconEl` is unset. */
       iconEl?: HTMLElement
       app: unknown
@@ -2160,7 +2170,7 @@ export function installObsidianGlobals(): void {
         // undefined, throwing before the view could render.
         const headerEl = document.createElement('div')
         headerEl.className = 'view-header'
-        this.headerEl = headerEl
+        this._viewHeaderEl = headerEl
         // `titleParentEl`/`titleEl` (Obsidian 1.1+): plugins write the view title with `this.titleEl.setText(...)`.
         this.titleParentEl = document.createElement('div')
         this.titleParentEl.className = 'view-header-title-parent'
