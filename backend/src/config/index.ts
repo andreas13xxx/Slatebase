@@ -139,7 +139,7 @@ export const ServerConfigSchema = z.object({
   host: z.string().default('127.0.0.1'),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   vaults: z.array(VaultConfigSchema).default([]),
-  maxFileSize: z.number().int().positive().default(5242880),
+  maxFileSize: z.number().int().positive().default(16777216),
   maxDirectoryDepth: z.number().int().positive().default(50),
   /**
    * Maximum number of vaults a single user may own. Enforced in

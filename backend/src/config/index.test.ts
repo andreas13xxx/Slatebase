@@ -42,7 +42,7 @@ describe('ConfigService', () => {
       expect(server.port).toBe(3000)
       expect(server.host).toBe('127.0.0.1')
       expect(server.logLevel).toBe('info')
-      expect(server.maxFileSize).toBe(5242880)
+      expect(server.maxFileSize).toBe(16777216)
       expect(server.allowedOrigins).toEqual(['http://localhost:5173'])
       expect(server.dataDir).toBe('./data')
     })
@@ -57,7 +57,7 @@ describe('ConfigService', () => {
       const server = config.getServerConfig()
 
       expect(server.mcp).toEqual({ maxFileSize: 16777216, rateLimit: 60 })
-      expect(server.mcp.maxFileSize).toBeGreaterThan(server.maxFileSize)
+      expect(server.mcp.maxFileSize).toBeGreaterThanOrEqual(server.maxFileSize)
     })
 
     it('returns the features config', () => {

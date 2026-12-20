@@ -5,7 +5,7 @@
   "vaults": [
     { "path": "/path/to/vault" }
   ],
-  "maxFileSize": 5242880,
+  "maxFileSize": 16777216,
   "maxDirectoryDepth": 50,
   "maxVaults": 20,
   "allowedOrigins": ["http://localhost:5173"],
