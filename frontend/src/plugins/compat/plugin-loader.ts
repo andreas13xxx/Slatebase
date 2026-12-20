@@ -37,6 +37,7 @@ import { installObsidianGlobals } from './install-globals';
 import { withPluginContextAsync, getScopedCmView, getCurrentPluginId, withPluginConstructionWiring } from './plugin-execution-context';
 import { containAsyncUnload, takePendingUnload } from './async-lifecycle';
 import { createBrowserPathShim } from './browser-path-shim';
+import { detectPlatform, readPlatformEnvironment } from './platform-detection';
 import { bundleUsesBrotli, loadBrotliDecoder } from './brotli-decoder';
 import { preloadAllBuiltInIcons } from './lucide-icons';
 import { loadAllMomentLocales } from '../../utils/momentLocales';
@@ -120,6 +121,18 @@ const ONUNLOAD_TIMEOUT_MS = 3_000;
 // ─── Implementation ────────────────────────────────────────────────────────────
 
 const noticedUnsupported = new Set<string>();
+
+/**
+ * Node `process.platform` value of the machine the browser runs on, the way Obsidian desktop reports it.
+ * Mobile browsers get 'linux' too: Obsidian mobile has no `process`, and plugins branch on `Platform`
+ * there, so an unambiguous Node name is safer than a made-up one.
+ */
+export function hostProcessPlatform(): 'darwin' | 'win32' | 'linux' {
+  const p = detectPlatform(readPlatformEnvironment())
+  if (p.isMacOS) return 'darwin'
+  if (p.isWin) return 'win32'
+  return 'linux'
+}
 
 /**
  * Tells the user, once per plugin and feature, that a plugin used a Node/Electron feature a
@@ -658,10 +671,17 @@ export class PluginLoader implements IPluginLoader {
     // We wrap the bundle in a CJS-to-ESM adapter that provides require() and module.exports.
     (window as unknown as { __slatebaseScopedCmView?: unknown }).__slatebaseScopedCmView = getScopedCmView;
     (window as unknown as { __slatebaseUnsupportedNotice?: unknown }).__slatebaseUnsupportedNotice = notifyUnsupportedFeature;
+    (window as unknown as { __slatebaseProcessPlatform?: string }).__slatebaseProcessPlatform = hostProcessPlatform();
     (window as unknown as { __slatebaseCurrentPluginId?: unknown }).__slatebaseCurrentPluginId = getCallingPluginId;
     const wrappedBundle = `
 var __slatebasePluginId = ${JSON.stringify(pluginId)};
-if (typeof process === 'undefined') {
+// One process object for the whole page, as in Obsidian desktop (an Electron renderer where process is a
+// global). A bundle can only see it through globalThis.process, and some plugins install their own
+// polyfill when it is missing (consistent-attachments-and-links sets platform 'android'), which then
+// leaks to every other plugin. Publishing ours first makes those polyfills stand down (they test
+// process.versions.node).
+var process = window.process;
+if (!process) {
   // type: 'renderer' matters, not just cosmetic — real Obsidian desktop *is* an
   // Electron renderer process, and libraries bundled into plugins (e.g. obsidian-git's
   // vendored js-sha256) use \`process.type !== 'renderer'\` as their "genuine Node.js
@@ -671,7 +691,7 @@ if (typeof process === 'undefined') {
   // calls down to empty stubs at plugin-build time — and crash on the undefined result
   // (e.g. "Cannot read properties of undefined (reading 'from')") instead of falling
   // back to their universal/browser-safe implementation.
-  var process = { platform: 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], execPath: '/usr/bin/node', cwd: function() { return '/'; } };
+  process = { platform: window.__slatebaseProcessPlatform || 'linux', env: {}, version: 'v22.0.0', versions: { node: '22.0.0' }, type: 'renderer', argv: [], execPath: '/usr/bin/node', cwd: function() { return '/'; } };
   // Real Node's process is an EventEmitter and plugins register 'exit'/'uncaughtException' handlers on it
   // (Terminal calls process.addListener). The events never fire here (there is no process to exit), but
   // registering, removing and emit() behave like EventEmitter so such plugins start.
@@ -699,6 +719,7 @@ if (typeof process === 'undefined') {
     proc.listeners = function(name) { return list(name).map(function(e) { return e.fn; }); };
     proc.listenerCount = function(name) { return list(name).length; };
   })(process);
+  window.process = process;
 }
 // Emscripten output (sql.js in make-md) takes its Node branch because process.versions.node
 // is set, and then reads __dirname and process.argv.length at module load. Plugins that
