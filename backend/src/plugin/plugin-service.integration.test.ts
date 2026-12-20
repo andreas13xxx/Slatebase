@@ -73,6 +73,15 @@ describe('PluginService with a real store', () => {
     expect(await statusesSeenByClient()).toEqual({ alpha: 'active' })
   })
 
+  it('a plugin saved as error stays listed and is handed out as active, so the next start retries it', async () => {
+    await installPlugin('alpha')
+    await service.saveRegistry('v1', registry({ alpha: 'active' }))
+    await service.saveRegistry('v1', registry({ alpha: 'error' }))
+
+    expect(await listOnDisk()).toEqual(['alpha'])
+    expect(await statusesSeenByClient()).toEqual({ alpha: 'active' })
+  })
+
   it('a plugin that arrives in the vault and is enabled in Obsidian does not start here by itself', async () => {
     await installPlugin('from-sync')
     await obsidianWritesList(['from-sync'])

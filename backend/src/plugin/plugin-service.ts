@@ -91,6 +91,11 @@ export class PluginService implements IPluginService {
    * it off here, and a plugin that merely arrives in the vault (sync, file API) or is enabled
    * only in Obsidian never starts here on its own — activating it in Slatebase is a separate,
    * explicit step.
+   *
+   * A plugin saved as `error` that is still listed is handed out as `active` (without the old
+   * message): like Obsidian, which starts every enabled plugin on every launch, the client tries
+   * it again, and the status is rewritten by the outcome. A stale failure never sticks, and a
+   * failure that happens again is reported afresh. An `error` plugin that is not listed stays as it is.
    */
   async loadRegistry(vaultId: string): Promise<PluginRegistryData | null> {
     const registry = await this.pluginStore.loadRegistry(vaultId)
@@ -100,7 +105,14 @@ export class PluginService implements IPluginService {
     const plugins: PluginRegistryData['plugins'] = {}
     for (const [pluginId, entry] of Object.entries(registry.plugins)) {
       const switchedOff = (entry.status === 'active' || entry.status === 'loading') && !enabled.has(pluginId)
-      plugins[pluginId] = switchedOff ? { ...entry, status: 'inactive' } : entry
+      if (switchedOff) {
+        plugins[pluginId] = { ...entry, status: 'inactive' }
+      } else if (entry.status === 'error' && enabled.has(pluginId)) {
+        const { error: _staleError, ...retry } = entry
+        plugins[pluginId] = { ...retry, status: 'active' }
+      } else {
+        plugins[pluginId] = entry
+      }
     }
     return { ...registry, plugins }
   }
