@@ -11,12 +11,12 @@
  * Text is inserted into the active CM6 editor via `view.dispatch` — the same
  * mechanism the `editor:*` commands use, so undo history stays correct.
  */
-import { resolveAttachmentTargetDir } from '../../utils/internalLink'
-import { getAppConfigValue } from '../../state/vaultAppConfigStore'
 import type { IApiClient } from '../../api'
 import { getActiveEditorView } from '../plugin-extensions'
 import { DictationRecorder, DictationRecorderError, type IDictationRecorder } from './dictation-recorder'
 import { toastFailure } from '../../utils/reportFailure'
+import { extensionForContentType, uploadRecordingAttachment } from './recording-attachment'
+import { claimMicrophone, releaseMicrophone } from './recording-session'
 
 /** State of the dictation session. */
 export type DictationStatus = 'idle' | 'recording' | 'processing' | 'error'
@@ -37,19 +37,7 @@ export interface DictationContext {
   saveAudio: boolean
 }
 
-const AUDIO_EXTENSION_BY_TYPE: Record<string, string> = {
-  'audio/webm': 'webm',
-  'audio/ogg': 'ogg',
-  'audio/mp4': 'm4a',
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-}
-
-/** Maps a recording content type to a file extension for the attachment. */
-export function extensionForContentType(contentType: string): string {
-  const base = contentType.split(';')[0]?.trim() ?? ''
-  return AUDIO_EXTENSION_BY_TYPE[base] ?? 'webm'
-}
+export { extensionForContentType }
 
 /** Builds the `paste-…`-style attachment filename for a recording. */
 export function dictationAttachmentName(now: Date, contentType: string): string {
@@ -100,10 +88,15 @@ export class DictationController {
       this.setState({ status: 'error', error: 'Open a note in the editor before dictating.' })
       return
     }
+    if (!claimMicrophone('dictation')) {
+      this.setState({ status: 'error', error: 'The audio recorder is using the microphone.' })
+      return
+    }
     try {
       await this.recorder.start()
       this.setState({ status: 'recording', error: null })
     } catch (err) {
+      releaseMicrophone('dictation')
       this.setState({ status: 'error', error: messageForError(err) })
     }
   }
@@ -117,9 +110,12 @@ export class DictationController {
       blob = rec.blob
       contentType = rec.contentType
     } catch (err) {
+      releaseMicrophone('dictation')
       this.setState({ status: 'error', error: messageForError(err) })
       return
     }
+
+    releaseMicrophone('dictation')
 
     try {
       const language = ctx.language && ctx.language !== 'auto' ? ctx.language : undefined
@@ -140,12 +136,8 @@ export class DictationController {
 
   /** Uploads the recording to the vault's attachments dir; returns an embed string. */
   private async saveAttachment(ctx: DictationContext, blob: Blob, contentType: string): Promise<string | null> {
-    // No note is involved here, so a path relative to the note resolves against the vault root.
-    const attachmentsDir = resolveAttachmentTargetDir(getAppConfigValue('attachmentFolderPath'), '')
     const name = dictationAttachmentName(new Date(), contentType)
-    const file = new File([blob], name, { type: contentType })
-    const { uploaded } = await ctx.apiClient.uploadFiles(ctx.vaultId, [file], attachmentsDir)
-    const savedName = uploaded[0]?.fileName ?? name
+    const savedName = await uploadRecordingAttachment(ctx.apiClient, ctx.vaultId, blob, contentType, name)
     return `![[${savedName}]]`
   }
 
@@ -154,6 +146,7 @@ export class DictationController {
     if (this.state.status === 'recording' || this.state.status === 'processing') {
       this.recorder.cancel()
     }
+    releaseMicrophone('dictation')
     this.setState({ status: 'idle', error: null })
   }
 

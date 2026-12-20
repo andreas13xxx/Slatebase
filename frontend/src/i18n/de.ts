@@ -1607,6 +1607,20 @@ export const de = {
     invalidUrl: 'Bitte eine gültige http(s)-Adresse eingeben.',
   },
 
+  audioRecorder: {
+    recording: 'Audioaufnahme läuft',
+    stop: 'Aufnahme beenden',
+    duration: 'Aufnahmedauer',
+    saved: 'Aufnahme gespeichert: {name}',
+    savedInterrupted: 'Aufnahme unterbrochen und gespeichert: {name}',
+    empty: 'Die Aufnahme ist leer und wurde nicht gespeichert.',
+    microphoneBusy: 'Das Diktat nutzt gerade das Mikrofon.',
+    saveFailed: 'Die Aufnahme konnte nicht gespeichert werden ({message}). Sie wurde stattdessen heruntergeladen.',
+    saving: 'Aufnahme wird gespeichert…',
+    alreadyRecording: 'Es läuft bereits eine Aufnahme.',
+    notRecording: 'Es läuft keine Aufnahme.',
+  },
+
   workspaces: {
     saveLabel: 'Arbeitsbereich speichern',
     loadLabel: 'Arbeitsbereich laden',
