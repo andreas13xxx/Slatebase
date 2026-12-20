@@ -1548,17 +1548,50 @@ export class WorkspaceShim implements IWorkspaceShim {
   }
 
   /**
-   * Obsidian's "apply this layout tree" entry point. Slatebase cannot apply a foreign layout
-   * from here (the pane tree lives in React state, behind the workspaces store), so the layout
-   * is NOT applied. Resolves like the original so wrappers (make-md patches it only to set a
-   * flag around the call) keep working.
+   * Obsidian's "apply this layout tree" entry point (same JSON as `getLayout()`).
+   * Slatebase cannot rebuild the pane tree from here (it lives in React state), so only the
+   * tabs are restored: every leaf of `main` that carries a view state is opened as a tab, the
+   * layout's active leaf last. Existing tabs are not closed, and splits, sidebars and
+   * pinning are not applied; a layout that needs any of that says so once in the console.
+   * Resolves like the original so wrappers (make-md) keep working.
    */
-  changeLayout(_layout?: unknown): Promise<void> {
-    warnOnce(
-      'WorkspaceShim.changeLayout',
-      '[WorkspaceShim] changeLayout is not supported — the layout was not applied.',
-    );
-    return Promise.resolve();
+  async changeLayout(layout?: unknown): Promise<void> {
+    const root = layout as { main?: unknown; active?: unknown; left?: unknown; right?: unknown } | null | undefined;
+    if (!root || typeof root !== 'object' || !root.main) {
+      warnOnce('WorkspaceShim.changeLayout.invalid', '[WorkspaceShim] changeLayout: the layout has no "main" tree, nothing was applied.');
+      return;
+    }
+    type Node = { id?: string; type?: string; children?: Node[]; state?: { type?: string; state?: Record<string, unknown> } };
+    const leaves: Node[] = [];
+    let groups = 0;
+    const walk = (node: Node): void => {
+      if (node.type === 'leaf') { leaves.push(node); return; }
+      if (node.type === 'tabs') groups++;
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(root.main as Node);
+    const hasSidebar = [root.left, root.right].some((side) => {
+      const children = (side as Node | undefined)?.children;
+      return Array.isArray(children) && children.length > 0;
+    });
+    if (groups > 1 || hasSidebar) {
+      warnOnce(
+        'WorkspaceShim.changeLayout.partial',
+        '[WorkspaceShim] changeLayout: only the tabs of the layout were opened. Splits, sidebars and pinned tabs are not applied.',
+      );
+    }
+    // The active leaf goes last so it ends up as the visible tab.
+    const active = typeof root.active === 'string' ? root.active : null;
+    leaves.sort((a, b) => Number(a.id === active) - Number(b.id === active));
+    for (const node of leaves) {
+      const state = node.state;
+      if (!state || typeof state.type !== 'string') continue;
+      try {
+        await this.getLeaf('tab').setViewState({ type: state.type, state: state.state ?? {}, active: node.id === active });
+      } catch (err) {
+        console.error(`[WorkspaceShim] changeLayout: could not open a "${state.type}" leaf:`, err);
+      }
+    }
   }
 
   /** Re-measure the layout: Obsidian's way to tell views the pane sizes changed. Maps to a window `resize`. */

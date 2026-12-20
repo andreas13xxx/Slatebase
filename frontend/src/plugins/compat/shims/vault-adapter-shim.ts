@@ -630,6 +630,19 @@ export class VaultAdapterShim implements IVaultAdapter {
           return typeof value === 'function' && prop !== 'constructor' ? value.bind(target) : value
         }
 
+        // Desktop-only members of Obsidian's FileSystemAdapter. On the mobile/web adapter they are
+        // `undefined`, and plugins feature-detect on that (`if (adapter.fsPromises)`). A truthy
+        // no-op would send them down the Node branch, so report the gap but stay undefined.
+        if (NODE_ONLY_ADAPTER_MEMBERS.has(prop)) {
+          if (recordGapRead('VaultAdapter', prop)) {
+            console.warn(
+              `[VaultAdapterShim] adapter.${prop} exists only on Obsidian's desktop FileSystemAdapter. ` +
+              `Slatebase behaves like the mobile adapter and returns undefined, so the plugin should take its non-desktop path.`
+            )
+          }
+          return undefined
+        }
+
         if (recordGapRead('VaultAdapter', prop)) {
           console.warn(
             `[VaultAdapterShim] Access to non-emulated adapter method/property "${prop}". ` +
@@ -650,6 +663,9 @@ export class VaultAdapterShim implements IVaultAdapter {
 }
 
 // ─── Internal Helpers ──────────────────────────────────────────────────────────
+
+/** Node-backed members only Obsidian desktop's FileSystemAdapter has; `undefined` elsewhere. */
+const NODE_ONLY_ADAPTER_MEMBERS: ReadonlySet<string> = new Set(['fs', 'fsPromises', 'path', 'basePath'])
 
 /** How long an own write overrides the directory-tree snapshot. */
 const OVERLAY_TTL_MS = 30_000
