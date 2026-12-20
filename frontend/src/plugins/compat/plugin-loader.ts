@@ -1015,6 +1015,78 @@ function __netStub(id) {
     METHODS: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
   };
 }
+// A browser cannot start programs. The generic stub returned undefined and never called the callback, so a
+// plugin that awaits exec() (Thino reads the machine id this way in onload) waited forever and ran into the
+// 60 s onload timeout. Node reports a command that cannot start through the callback / an 'error' event / a
+// throw, so every entry point does the same, at once, with a message that names the cause.
+function __childProcessStub(id) {
+  var owner = __requireOwner;
+  function failure(name, command) {
+    var key = id + '::' + name;
+    if (!__requireWarnedModules.has(key)) {
+      __requireWarnedModules.add(key);
+      console.warn('[PluginLoader] Plugin "' + __ownerLabel(owner) + '" calls "' + id + '.' + name + '" — browsers cannot start programs. The call fails like a command that could not be started; plugin features depending on it will NOT work.');
+      __notifyUnsupported(key, owner);
+    }
+    var err = new Error('[PluginLoader] ' + id + '.' + name + ' is not available in the browser: cannot run "' + String(command) + '"');
+    err.code = 'ENOSYS';
+    err.syscall = 'spawn ' + String(command);
+    err.cmd = String(command);
+    return err;
+  }
+  function emitter() {
+    var handlers = {};
+    var e = {};
+    e.on = e.addListener = e.once = function(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); return e; };
+    e.off = e.removeListener = function(ev, fn) { handlers[ev] = (handlers[ev] || []).filter(function(h) { return h !== fn; }); return e; };
+    e.removeAllListeners = function() { handlers = {}; return e; };
+    e.emit = function(ev) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      (handlers[ev] || []).slice().forEach(function(h) { h.apply(null, args); });
+      return (handlers[ev] || []).length > 0;
+    };
+    return e;
+  }
+  function child(err, reportsAsError) {
+    var c = emitter();
+    c.stdout = emitter();
+    c.stderr = emitter();
+    c.stdin = { write: function() { return false; }, end: function() {}, on: function() {} };
+    c.pid = undefined;
+    c.kill = function() { return false; };
+    c.ref = c.unref = function() {};
+    setTimeout(function() {
+      if (reportsAsError) { c.emit('error', err); }
+      else { c.emit('exit', 127, null); c.emit('close', 127, null); }
+    }, 0);
+    return c;
+  }
+  // exec(cmd[, opts][, cb]) / execFile(file[, args][, opts][, cb]): the callback is the last function argument.
+  function withCallback(name) {
+    return function(command) {
+      var args = arguments;
+      var cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+      var err = failure(name, command);
+      var c = child(err, false);
+      if (cb) setTimeout(function() { cb(err, '', ''); }, 0);
+      return c;
+    };
+  }
+  function sync(name) {
+    return function(command) { throw failure(name, command); };
+  }
+  return {
+    exec: withCallback('exec'),
+    execFile: withCallback('execFile'),
+    spawn: function(command) { return child(failure('spawn', command), true); },
+    fork: function(modulePath) { return child(failure('fork', modulePath), true); },
+    execSync: sync('execSync'),
+    execFileSync: sync('execFileSync'),
+    spawnSync: function(command) {
+      return { error: failure('spawnSync', command), status: null, signal: null, pid: 0, output: null, stdout: '', stderr: '' };
+    }
+  };
+}
 function __electronStub(id) {
   var owner = __requireOwner;
   // Electron's clipboard is synchronous; navigator.clipboard is async. Writes go through
@@ -1198,6 +1270,7 @@ function __resolveRequire(id) {
   if (id === 'http' || id === 'https' || id === 'node:http' || id === 'node:https') {
     return __netStub(id);
   }
+  if (id === 'child_process' || id === 'node:child_process') return __childProcessStub(id);
   // Obsidian ships @replit/codemirror-vim and plugins reach it with window.require (Word Smith).
   // Its global Vim API is the same object the compat layer exposes as CodeMirrorAdapter.Vim,
   // which forwards to the lazily loaded engine (see vim-adapter.ts).
