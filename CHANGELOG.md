@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.114.1](https://github.com/andreas13xxx/Slatebase/compare/v0.114.0...v0.114.1) (2026-12-20)
+
+
+### Bugfixes
+
+* **backend:** raise default maxFileSize to 16 MB for plugin data ([#688](https://github.com/andreas13xxx/Slatebase/issues/688)) ([82684b2](https://github.com/andreas13xxx/Slatebase/commit/82684b21f0dd427d62ca612b7aa728f45978d2db))
+* **compat:** add WorkspaceLeaf.updateHeader and fs.constants ([#683](https://github.com/andreas13xxx/Slatebase/issues/683)) ([0a2cac7](https://github.com/andreas13xxx/Slatebase/commit/0a2cac70158f94cdc758f931af300386ff8ec38c))
+* **compat:** answer .git probes as absent, readable adapter errors ([#679](https://github.com/andreas13xxx/Slatebase/issues/679)) ([f4dd3cc](https://github.com/andreas13xxx/Slatebase/commit/f4dd3cc4afa772dd7ccdbbb82e1ef215c0cdf4bd))
+* **compat:** child_process stub reports failure instead of hanging callers ([#685](https://github.com/andreas13xxx/Slatebase/issues/685)) ([3e1a476](https://github.com/andreas13xxx/Slatebase/commit/3e1a4764871cf7937cbfedba544ff671a51ba6fa))
+* **compat:** CodeMirror.modeInfo, SVG show/hide, clipboard.readImage, md embed set() ([#676](https://github.com/andreas13xxx/Slatebase/issues/676)) ([4a65b10](https://github.com/andreas13xxx/Slatebase/commit/4a65b10b6dd8bcfcc28c24754aa2ca2d1332ac13))
+* **compat:** Component tree on currentMode, commands.removeCommand, process events ([#680](https://github.com/andreas13xxx/Slatebase/issues/680)) ([fd430b7](https://github.com/andreas13xxx/Slatebase/commit/fd430b7e734c307c0d7d3e80ef5f874954d7d906))
+* **compat:** deferred leaves for late registerView, honest fs feature detection ([#681](https://github.com/andreas13xxx/Slatebase/issues/681)) ([addfdf8](https://github.com/andreas13xxx/Slatebase/commit/addfdf8016f3d3ded43268efd8556eaaa8cc10ae))
+* **compat:** do not fold long YAML values in processFrontMatter/stringifyYaml ([#682](https://github.com/andreas13xxx/Slatebase/issues/682)) ([995b4f6](https://github.com/andreas13xxx/Slatebase/commit/995b4f6a19f1b5d940bcb0995c20faebd5215a3f))
+* **compat:** give core plugin instances the fields real plugins read ([#675](https://github.com/andreas13xxx/Slatebase/issues/675)) ([3ca6dd4](https://github.com/andreas13xxx/Slatebase/commit/3ca6dd41a3a2bd1042095b34248ff789cf7f2361))
+* **compat:** ItemView.headerEl survives null, reload for vault switch, explain fs startup rejection ([#687](https://github.com/andreas13xxx/Slatebase/issues/687)) ([21a9478](https://github.com/andreas13xxx/Slatebase/commit/21a94788d658c396058a8bd04d7739235b48afdd))
+* **compat:** MarkdownView inlineTitleEl, editMode.clipboardManager, md embed containerEl ([#684](https://github.com/andreas13xxx/Slatebase/issues/684)) ([ae8aac7](https://github.com/andreas13xxx/Slatebase/commit/ae8aac70a547c6a22eebb02f0ad80a12f86038f3))
+* **compat:** share one global process, platform from the browser OS ([#686](https://github.com/andreas13xxx/Slatebase/issues/686)) ([55f0e11](https://github.com/andreas13xxx/Slatebase/commit/55f0e1189e800cb64f8d82f2787f44282a1743ac))
+* **compat:** view state, bare addIcon icons and adapter.mkdir like Obsidian ([#677](https://github.com/andreas13xxx/Slatebase/issues/677)) ([aa39e3d](https://github.com/andreas13xxx/Slatebase/commit/aa39e3d4f55aa23306fc73c5ff4028fc590a030d))
+* **plugins:** retry enabled plugins saved as error on every start ([#689](https://github.com/andreas13xxx/Slatebase/issues/689)) ([ef243ed](https://github.com/andreas13xxx/Slatebase/commit/ef243ed401c205cc8284a79c1e2f7257f085c462))
+
 ## [0.114.0](https://github.com/andreas13xxx/Slatebase/compare/v0.113.0...v0.114.0) (2026-12-19)
 
 
