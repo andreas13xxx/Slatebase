@@ -18,6 +18,28 @@ describe('pickSupportedMimeType', () => {
   it('returns the first supported preferred type', () => {
     expect(pickSupportedMimeType()).toBe('audio/webm;codecs=opus')
   })
+
+  it('falls back to audio/mp4 where only Safari-style recording exists', () => {
+    const MR = globalThis.MediaRecorder
+    const original = MR.isTypeSupported
+    MR.isTypeSupported = (type: string) => type === 'audio/mp4'
+    try {
+      expect(pickSupportedMimeType()).toBe('audio/mp4')
+    } finally {
+      MR.isTypeSupported = original
+    }
+  })
+
+  it('returns an empty string when no preferred type is supported', () => {
+    const MR = globalThis.MediaRecorder
+    const original = MR.isTypeSupported
+    MR.isTypeSupported = () => false
+    try {
+      expect(pickSupportedMimeType()).toBe('')
+    } finally {
+      MR.isTypeSupported = original
+    }
+  })
 })
 
 describe('DictationRecorder', () => {
@@ -102,5 +124,50 @@ describe('DictationRecorder', () => {
     recorder.cancel()
     expect(recorder.isRecording()).toBe(false)
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('reports an interruption and still returns the audio captured so far', async () => {
+    let endTrack: () => void = () => undefined
+    const track = {
+      stop: vi.fn(),
+      addEventListener: (type: string, cb: () => void) => { if (type === 'ended') endTrack = cb },
+    }
+    stubMediaDevices(async () => ({ getTracks: () => [track] }) as unknown as MediaStream)
+    const recorder = new DictationRecorder()
+    const onInterrupted = vi.fn()
+    recorder.setInterruptionHandler(onInterrupted)
+
+    await recorder.start()
+    endTrack()
+
+    expect(onInterrupted).toHaveBeenCalledOnce()
+    expect(recorder.isRecording()).toBe(false)
+    const result = await recorder.stop()
+    expect(result.blob.size).toBeGreaterThan(0)
+    expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('does not report an interruption for a regular stop()', async () => {
+    stubMediaDevices(async () => fakeStream())
+    const recorder = new DictationRecorder()
+    const onInterrupted = vi.fn()
+    recorder.setInterruptionHandler(onInterrupted)
+
+    await recorder.start()
+    await recorder.stop()
+
+    expect(onInterrupted).not.toHaveBeenCalled()
+  })
+
+  it('does not report an interruption for cancel()', async () => {
+    stubMediaDevices(async () => fakeStream())
+    const recorder = new DictationRecorder()
+    const onInterrupted = vi.fn()
+    recorder.setInterruptionHandler(onInterrupted)
+
+    await recorder.start()
+    recorder.cancel()
+
+    expect(onInterrupted).not.toHaveBeenCalled()
   })
 })

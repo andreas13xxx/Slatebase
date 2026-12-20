@@ -32,14 +32,30 @@ export interface IDictationRecorder {
   stop(): Promise<DictationRecorderResult>
   cancel(): void
   isRecording(): boolean
+  /**
+   * Registers a callback for a recording that ended without `stop()` being called
+   * (microphone unplugged, the OS took the microphone away, the browser stopped
+   * the recorder). The audio captured so far is still returned by `stop()`.
+   */
+  setInterruptionHandler?(handler: (() => void) | null): void
 }
 
 /**
  * Candidate MIME types in preference order. WebM/Opus first (compact, widely
  * supported, decodes fine both in an <audio> embed and by Whisper); Ogg as a
- * fallback (Firefox historically preferred it), then let the browser pick.
+ * fallback (Firefox historically preferred it), then MP4/AAC, the only format
+ * Safari and iOS can record, then let the browser pick.
  */
-const PREFERRED_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg']
+const PREFERRED_MIME_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg;codecs=opus',
+  'audio/ogg',
+  'audio/mp4',
+]
+
+/** Length of one recorded slice. Short slices keep the captured audio retrievable after an interruption. */
+const TIMESLICE_MS = 1000
 
 /** Picks the first MediaRecorder-supported MIME type, or '' to let the browser decide. */
 export function pickSupportedMimeType(): string {
@@ -57,6 +73,15 @@ export class DictationRecorder implements IDictationRecorder {
   private stream: MediaStream | null = null
   private chunks: Blob[] = []
   private mimeType = ''
+  /** Resolves with the recording once the MediaRecorder has fired its `stop` event. */
+  private finished: Promise<DictationRecorderResult> | null = null
+  /** True while `stop()`/`cancel()` runs, so their `stop` event is not mistaken for an interruption. */
+  private ending = false
+  private interruptionHandler: (() => void) | null = null
+
+  setInterruptionHandler(handler: (() => void) | null): void {
+    this.interruptionHandler = handler
+  }
 
   isRecording(): boolean {
     return this.recorder !== null && this.recorder.state === 'recording'
@@ -92,6 +117,7 @@ export class DictationRecorder implements IDictationRecorder {
 
     this.stream = stream
     this.chunks = []
+    this.ending = false
     this.mimeType = pickSupportedMimeType()
 
     try {
@@ -103,38 +129,49 @@ export class DictationRecorder implements IDictationRecorder {
       throw new DictationRecorderError('failed', 'Could not start the audio recorder.')
     }
 
-    this.recorder.addEventListener('dataavailable', (event: BlobEvent) => {
+    const recorder = this.recorder
+    recorder.addEventListener('dataavailable', (event: BlobEvent) => {
       if (event.data && event.data.size > 0) this.chunks.push(event.data)
     })
-    this.recorder.start()
+    this.finished = new Promise<DictationRecorderResult>((resolve) => {
+      recorder.addEventListener('stop', () => {
+        const contentType = this.mimeType || recorder.mimeType || 'audio/webm'
+        resolve({ blob: new Blob(this.chunks, { type: contentType }), contentType })
+        if (!this.ending) this.interruptionHandler?.()
+      })
+    })
+    // The OS or the user can take the microphone away mid-recording (unplugged
+    // headset, iOS call). Stop the recorder so the captured audio is flushed.
+    for (const track of stream.getTracks()) {
+      if (typeof track.addEventListener !== 'function') continue
+      track.addEventListener('ended', () => {
+        if (!this.ending && recorder.state !== 'inactive') recorder.stop()
+      })
+    }
+    recorder.start(TIMESLICE_MS)
   }
 
   async stop(): Promise<DictationRecorderResult> {
     const recorder = this.recorder
-    if (!recorder || recorder.state === 'inactive') {
+    const finished = this.finished
+    if (!recorder || !finished) {
       throw new DictationRecorderError('failed', 'No active recording to stop.')
     }
 
-    const result = await new Promise<DictationRecorderResult>((resolve) => {
-      recorder.addEventListener(
-        'stop',
-        () => {
-          const contentType = this.mimeType || recorder.mimeType || 'audio/webm'
-          const blob = new Blob(this.chunks, { type: contentType })
-          resolve({ blob, contentType })
-        },
-        { once: true },
-      )
-      recorder.stop()
-    })
+    this.ending = true
+    // After an interruption the recorder is already inactive; its result is waiting.
+    if (recorder.state !== 'inactive') recorder.stop()
+    const result = await finished
 
     this.releaseStream()
     this.recorder = null
+    this.finished = null
     this.chunks = []
     return result
   }
 
   cancel(): void {
+    this.ending = true
     if (this.recorder && this.recorder.state !== 'inactive') {
       try {
         this.recorder.stop()
@@ -144,6 +181,7 @@ export class DictationRecorder implements IDictationRecorder {
     }
     this.releaseStream()
     this.recorder = null
+    this.finished = null
     this.chunks = []
   }
 
