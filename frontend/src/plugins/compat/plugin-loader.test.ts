@@ -292,6 +292,51 @@ describe('PluginLoader', () => {
       expect(deps.onStatusChange).toHaveBeenCalledWith('test-plugin', 'error', expect.any(String));
     });
 
+    it('logs a real onload() error with its stack, twice as before (rejected + failed)', async () => {
+      const err = new Error('real bug');
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn: () => { throw err; } }) });
+      loader = new PluginLoader(deps);
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(loader.activatePlugin('test-plugin')).rejects.toThrow(LifecycleError);
+
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining('onload() rejected'), err);
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining('failed during onload'), err);
+      spy.mockRestore();
+    });
+
+    it('reports a known browser limit in one console line without a stack', async () => {
+      const err = Object.assign(new Error('child_process.exec is not available'), { slatebaseUnsupported: 'child_process.exec' });
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn: () => { throw err; } }) });
+      loader = new PluginLoader(deps);
+      await loader.loadPlugin('test-plugin', 'bundle', createValidManifest());
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const failure = await loader.activatePlugin('test-plugin').catch((e: unknown) => e);
+
+      expect(failure).toBeInstanceOf(LifecycleError);
+      expect((failure as LifecycleError).unsupported).toBe('child_process.exec');
+      expect(loader.getStatus('test-plugin')).toBe('error');
+      expect(deps.onStatusChange).toHaveBeenCalledWith('test-plugin', 'error', expect.any(String));
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0]).toHaveLength(1);
+      expect(String(spy.mock.calls[0]?.[0])).toContain('child_process.exec');
+      spy.mockRestore();
+    });
+
+    it('loadAllActive adds no further line for a known browser limit', async () => {
+      const err = Object.assign(new Error('x'), { slatebaseUnsupported: 'child_process.exec' });
+      deps = createMockDeps({ bundleEvaluator: createMockBundleEvaluator({ onloadFn: () => { throw err; } }) });
+      loader = new PluginLoader(deps);
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await loader.loadAllActive([{ pluginId: 'test-plugin', bundle: 'bundle', manifest: createValidManifest() }]);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+    });
+
     it('should throw LifecycleError when onload() exceeds 60s timeout', async () => {
       vi.useFakeTimers();
 

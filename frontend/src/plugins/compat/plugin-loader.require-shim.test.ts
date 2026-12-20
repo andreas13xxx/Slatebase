@@ -187,6 +187,7 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
       })
 
       expect(result.err?.code).toBe('ENOSYS')
+      expect((result.err as { slatebaseUnsupported?: string }).slatebaseUnsupported).toBe('child_process.exec')
       expect(result.err?.message).toContain('cat /etc/machine-id')
       expect(result.out).toBe('')
       expect(warn).toHaveBeenCalledTimes(1)

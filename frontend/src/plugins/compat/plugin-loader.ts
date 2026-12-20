@@ -172,6 +172,18 @@ export function getCallingPluginId(): string | null {
   return (caller ? bundleOwners.get(caller) : undefined) ?? getCurrentPluginId();
 }
 
+/**
+ * The browser limit behind an error, if it is a known one raised by a Slatebase stub
+ * (`slatebaseUnsupported`, e.g. "fs.realpath" or "child_process.exec"); looks through `cause` once.
+ */
+function browserLimitOf(err: unknown): string | undefined {
+  for (const e of [err, (err as { cause?: unknown } | null)?.cause]) {
+    const v = (e as { slatebaseUnsupported?: unknown } | null | undefined)?.slatebaseUnsupported;
+    if (typeof v === 'string') return v;
+  }
+  return undefined;
+}
+
 export class PluginLoader implements IPluginLoader {
   private readonly plugins: Map<string, PluginRecord> = new Map();
   /**
@@ -368,7 +380,8 @@ export class PluginLoader implements IPluginLoader {
           endPluginOnload();
           return await started;
         } catch (err) {
-          console.error(`[PluginLoader] Plugin "${pluginId}" onload() rejected:`, err);
+          // A known browser limit is reported once, with its consequence, where the status is set.
+          if (browserLimitOf(err) === undefined) console.error(`[PluginLoader] Plugin "${pluginId}" onload() rejected:`, err);
           throw err;
         }
       });
@@ -422,10 +435,16 @@ export class PluginLoader implements IPluginLoader {
         return;
       }
       const detail = err instanceof Error ? err.message : String(err);
-      const lifecycleError = new LifecycleError(pluginId, 'onload', detail);
+      const limit = browserLimitOf(err);
+      const lifecycleError = new LifecycleError(pluginId, 'onload', detail, limit);
       record.status = 'error';
       this.deps.onStatusChange(pluginId, 'error', detail);
-      console.error(`[PluginLoader] Plugin "${pluginId}" failed during onload:`, err);
+      if (limit !== undefined) {
+        // The stub already warned and showed a notice; one line says what that means for the plugin.
+        console.error(`[PluginLoader] Plugin "${pluginId}" does not start: onload() needs ${limit}, which a browser cannot provide. Status: error.`);
+      } else {
+        console.error(`[PluginLoader] Plugin "${pluginId}" failed during onload:`, err);
+      }
       // Obsidian unloads a plugin whose onload() failed. Doing the same keeps children it already added from running
       // on behalf of a plugin reported as failed (they are loaded at once now that the plugin counts as loaded).
       try {
@@ -645,6 +664,8 @@ export class PluginLoader implements IPluginLoader {
         await this.loadPlugin(pluginId, bundle, manifest);
         await this.activatePlugin(pluginId);
       } catch (err) {
+        // A known browser limit was already reported in one line by activatePluginOnce().
+        if (err instanceof LifecycleError && err.unsupported !== undefined) continue;
         // Mark as error, log, continue with remaining plugins
         console.error(
           `[PluginLoader] Failed to load/activate plugin "${pluginId}":`,
@@ -1064,6 +1085,8 @@ function __childProcessStub(id) {
     err.code = 'ENOSYS';
     err.syscall = 'spawn ' + String(command);
     err.cmd = String(command);
+    // Lets the loader tell this known browser limit from a plugin bug (one console line instead of several stacks).
+    err.slatebaseUnsupported = id + '.' + name;
     return err;
   }
   function emitter() {

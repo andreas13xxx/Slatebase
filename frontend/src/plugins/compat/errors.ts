@@ -60,8 +60,10 @@ export class BundleEvaluationError extends PluginError {
  */
 export class LifecycleError extends PluginError {
   public readonly phase: 'onload' | 'onunload';
+  /** Set when the cause is a known browser limit of Slatebase itself (e.g. `child_process.exec`), not a plugin bug. */
+  public readonly unsupported: string | undefined;
 
-  constructor(pluginId: string, phase: 'onload' | 'onunload', detail: string) {
+  constructor(pluginId: string, phase: 'onload' | 'onunload', detail: string, unsupported?: string) {
     super(
       `Lifecycle error in "${pluginId}" during ${phase}: ${detail}`,
       pluginId,
@@ -69,6 +71,7 @@ export class LifecycleError extends PluginError {
     );
     this.name = 'LifecycleError';
     this.phase = phase;
+    this.unsupported = unsupported;
   }
 }
 
