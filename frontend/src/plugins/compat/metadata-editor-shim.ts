@@ -14,7 +14,7 @@ import { commitFrontmatterData } from '../../editor/frontmatter-commit'
 import { parseFrontmatter } from '../../components/context-panel/utils/parseFrontmatter'
 import { applyFrontmatterChange } from '../../utils/frontmatterWriter'
 import { getRenderedProperties, type RenderedProperty } from './metadata-editor-bridge'
-import { warnOnce } from './log'
+import { debugOnce, warnOnce } from './log'
 
 /** The part of a MarkdownView the metadata editor needs. */
 export interface MetadataEditorHost {
@@ -33,6 +33,7 @@ function editorViewFor(path: string): EditorView | null {
 /** Builds the `metadataEditor` object for one markdown view. */
 export function createMetadataEditorShim(host: MetadataEditorHost) {
   const pathOf = (): string => host.file?.path ?? ''
+  let detachedList: HTMLElement | null = null
   const currentContent = (): string => editorViewFor(pathOf())?.state.doc.toString() ?? host.getViewData()
 
   return {
@@ -44,6 +45,25 @@ export function createMetadataEditorShim(host: MetadataEditorHost) {
     /** The properties block's element, or null while the note shows its frontmatter as raw text. */
     get containerEl(): HTMLElement | null {
       return this.rendered[0]?.containerEl.closest<HTMLElement>('.metadata-container') ?? null
+    },
+
+    /**
+     * The element holding the property rows (`.metadata-properties`). In Obsidian it exists as soon as the editor
+     * does, rows or not (Iconic attaches listeners to it on every refresh); without a drawn properties block it is a
+     * detached element that never receives rows.
+     */
+    get propertyListEl(): HTMLElement {
+      const live = this.rendered[0]?.containerEl.closest<HTMLElement>('.metadata-properties')
+      if (live) return live
+      if (!detachedList) {
+        detachedList = document.createElement('div')
+        detachedList.className = 'metadata-properties'
+        debugOnce(
+          'metadata-editor-property-list-detached',
+          '[PluginCompat] metadataEditor.propertyListEl is not part of the page while the note shows no properties block; plugins observing it see no rows.',
+        )
+      }
+      return detachedList
     },
 
     /** A copy of the note's frontmatter as data. */
