@@ -386,6 +386,15 @@ export class PluginLoader implements IPluginLoader {
       const startupErrors: Error[] = [];
       const rejectionHandler = (event: PromiseRejectionEvent) => {
         startupErrors.push(event.reason instanceof Error ? event.reason : new Error(String(event.reason)));
+        const unsupported = (event.reason as { slatebaseUnsupported?: unknown } | null)?.slatebaseUnsupported;
+        if (typeof unsupported === 'string') {
+          // A browser has no filesystem: the plugin did not handle the "file not found" its startup got (Terminal:
+          // realpath of the temp folder). The notice for this call was already shown; say what stopped, once, and
+          // claim the rejection so the browser does not add a second, unexplained "Uncaught (in promise)".
+          event.preventDefault();
+          console.error(`[PluginLoader] A startup step of "${pluginId}" stopped: it needs ${unsupported}, which does not exist in a browser, and the plugin does not handle the missing file. The features that depend on it will not work.`, event.reason);
+          return;
+        }
         console.error(`[PluginLoader] Unhandled rejection during "${pluginId}" startup:`, event.reason);
       };
       window.addEventListener('unhandledrejection', rejectionHandler);
@@ -948,6 +957,8 @@ function __fsStub(id) {
     err.errno = -2;
     err.syscall = name;
     err.path = p;
+    // Lets the loader tell this failure from a plugin bug when a plugin leaves it unhandled (see startup rejection handler).
+    err.slatebaseUnsupported = id + '.' + name;
     return err;
   }
   var stub = {};

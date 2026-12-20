@@ -291,6 +291,12 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     expect((req('fs/promises') as { constants: Record<string, number> }).constants.O_CREAT).toBe(64)
   })
 
+  it('tags fs failures so an unhandled startup rejection can be explained (Terminal realpath of the temp folder)', () => {
+    const req = loadRequireShim({})
+    const fs = req('fs') as { realpathSync: (p: string) => unknown }
+    expect(() => fs.realpathSync('/tmp')).toThrowError(expect.objectContaining({ code: 'ENOENT', slatebaseUnsupported: 'fs.realpath' }))
+  })
+
   it('still fails visibly when a plugin then really opens a file', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const req = loadRequireShim({})
