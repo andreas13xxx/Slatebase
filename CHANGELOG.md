@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.115.0](https://github.com/andreas13xxx/Slatebase/compare/v0.114.1...v0.115.0) (2026-12-21)
+
+
+### Features
+
+* working audio recorder (audio-recorder:start/stop) ([#693](https://github.com/andreas13xxx/Slatebase/issues/693)) ([391e446](https://github.com/andreas13xxx/Slatebase/commit/391e4466d343dd207a0ec273007fdad4486147e6))
+
+
+### Bugfixes
+
+* **compat:** log known browser limits in onload as one line ([#691](https://github.com/andreas13xxx/Slatebase/issues/691)) ([a282ad1](https://github.com/andreas13xxx/Slatebase/commit/a282ad1cc734475a0914cda95c4e761a9ef064fa))
+* **compat:** undefined for node-only adapter members, implement changeLayout tabs ([#690](https://github.com/andreas13xxx/Slatebase/issues/690)) ([d4a5e83](https://github.com/andreas13xxx/Slatebase/commit/d4a5e83c66b37f0c71f0497ce73c14b0e5b44ad9))
+* **security:** restrict git-sync remote URLs, read XFF from the right ([#694](https://github.com/andreas13xxx/Slatebase/issues/694)) ([7ae1d92](https://github.com/andreas13xxx/Slatebase/commit/7ae1d92e3177f75ce702b75805277708c33a3f93))
+
 ## [0.114.1](https://github.com/andreas13xxx/Slatebase/compare/v0.114.0...v0.114.1) (2026-12-20)
 
 
