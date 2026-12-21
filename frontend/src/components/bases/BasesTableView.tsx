@@ -230,7 +230,8 @@ export const BasesTableView = memo(function BasesTableView({
             const raw = row.values[col]
             const text = col === 'file.name'
               ? row.fileName
-              : String((Array.isArray(raw) ? raw[0] : raw) ?? '')
+              // A list (`file.tags`, `file.links`, …) shows every item, not only the first.
+              : Array.isArray(raw) ? raw.map(String).join(', ') : String(raw ?? '')
             return <td key={col} tabIndex={-1} className={cellClass('bases-table__cell', false, widthOf(col) !== undefined)} style={sizeStyle(col)}><span className="base-cell base-cell--readonly">{text}</span></td>
           }
 
