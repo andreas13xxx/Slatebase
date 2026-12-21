@@ -25,6 +25,7 @@ import { computeNumericColumns, formulaKeyOf } from './base-numeric-columns'
 import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
 import { ColumnTypeIcon } from './base-column-icon'
+import { handleTableCellKeyDown } from './base-table-keyboard'
 
 const cellClass = (base: string, numeric: boolean, sized: boolean): string =>
   `${base}${numeric ? ' bases-table__cell--num' : ''}${sized ? ' bases-table__cell--sized' : ''}`
@@ -194,7 +195,7 @@ export const BasesTableView = memo(function BasesTableView({
               ? row.fileName
               : (Array.isArray(firstVal) ? (firstVal[0] as string | undefined) : undefined) ?? row.fileName
             return (
-              <td key={col} className={cellClass('bases-table__cell bases-table__cell--link', false, widthOf(col) !== undefined)} style={sizeStyle(col)}>
+              <td key={col} tabIndex={-1} className={cellClass('bases-table__cell bases-table__cell--link', false, widthOf(col) !== undefined)} style={sizeStyle(col)}>
                 <button type="button" className="bases-table__link" onClick={() => onOpenNote(row.path)} {...hoverPreviewProps('bases', row.path)}>
                   {linkText}
                 </button>
@@ -206,7 +207,7 @@ export const BasesTableView = memo(function BasesTableView({
           if (formulaKey !== null) {
             const result = evaluateFormulaColumn(doc, row, formulaKey, thisRow)
             return (
-              <td key={col} className={cellClass('bases-table__cell bases-table__cell--formula', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
+              <td key={col} tabIndex={-1} className={cellClass('bases-table__cell bases-table__cell--formula', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
                 {result.ok
                   ? <BaseFormulaValue value={result.value} vaultId={vaultId} sourcePath={row.path} />
                   : <span className="bases-table__formula-error" title={result.error}>#ERR</span>}
@@ -219,7 +220,7 @@ export const BasesTableView = memo(function BasesTableView({
             const text = col === 'file.name'
               ? row.fileName
               : String((Array.isArray(raw) ? raw[0] : raw) ?? '')
-            return <td key={col} className={cellClass('bases-table__cell', false, widthOf(col) !== undefined)} style={sizeStyle(col)}><span className="base-cell base-cell--readonly">{text}</span></td>
+            return <td key={col} tabIndex={-1} className={cellClass('bases-table__cell', false, widthOf(col) !== undefined)} style={sizeStyle(col)}><span className="base-cell base-cell--readonly">{text}</span></td>
           }
 
           // Obsidian writes `note.status`; the row holds frontmatter under the bare key.
@@ -231,7 +232,7 @@ export const BasesTableView = memo(function BasesTableView({
               ? []
               : [String(raw)]
           return (
-            <td key={col} className={cellClass('bases-table__cell', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
+            <td key={col} tabIndex={-1} className={cellClass('bases-table__cell', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
               <BaseCell
                 values={strValues}
                 type={inferCellType(strValues)}
@@ -328,7 +329,7 @@ export const BasesTableView = memo(function BasesTableView({
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody onKeyDown={handleTableCellKeyDown}>
           {groups
             ? groups.map((g) => (
               <Fragment key={g.key}>
