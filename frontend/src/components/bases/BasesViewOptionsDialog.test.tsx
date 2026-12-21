@@ -61,13 +61,25 @@ describe('BasesViewOptionsDialog', () => {
     expect(getViewOption(update(doc).views[0]!, 'enableSearch')).toBe(true)
   })
 
-  it('commits a rename while typing, so closing with Escape cannot lose it', () => {
+  it('writes a rename once on blur, not per keystroke', () => {
     const onChange = vi.fn()
     render(<BasesViewOptionsDialog {...props(onChange)} />)
-    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Heute' } })
+    const field = screen.getByLabelText(/Name/)
+    fireEvent.change(field, { target: { value: 'Heu' } })
+    fireEvent.change(field, { target: { value: 'Heute' } })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.blur(field)
     expect(onChange).toHaveBeenCalledTimes(1)
     const update = onChange.mock.calls[0]![0] as (d: BaseDocument) => BaseDocument
     expect(update(doc).views[0]!.name).toBe('Heute')
+  })
+
+  it('still writes the rename when the dialog closes without a blur (Escape)', () => {
+    const onChange = vi.fn()
+    const { unmount } = render(<BasesViewOptionsDialog {...props(onChange)} />)
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Heute' } })
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
   })
 
   it('says so when the view type has no settings of its own', () => {

@@ -12,7 +12,7 @@
 
 import type { IApiClient } from '../api'
 import { buildQuerySpec, buildHostQuerySpec, filterRows, wireRowToBaseRow } from '@slatebase/shared-contracts'
-import type { BaseDocument, BaseRow, BaseView, BaseQuerySpecWire, BaseQueryResultWire } from '@slatebase/shared-contracts'
+import type { BaseDocument, BaseRow, BaseView, BaseQuerySpecWire, BaseQueryResultWire, FilterError } from '@slatebase/shared-contracts'
 
 export { buildQuerySpec, rowContext } from '@slatebase/shared-contracts'
 
@@ -55,7 +55,7 @@ export async function runBaseQuery(
   view: BaseView,
   hostPath?: string,
   extraColumns?: readonly string[],
-): Promise<{ rows: BaseRow[]; total: number; truncated: boolean; propertyKeys: string[]; thisRow: BaseRow | undefined }> {
+): Promise<{ rows: BaseRow[]; total: number; truncated: boolean; filterErrors: FilterError[]; propertyKeys: string[]; thisRow: BaseRow | undefined }> {
   if (hostPath === undefined) {
     // No host: the plain single query, with no extra async hops.
     const result = await apiClient.queryBase(vaultId, buildQuerySpec(doc, view, extraColumns))

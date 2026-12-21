@@ -12,21 +12,19 @@
  * ungrouped case.
  */
 
+import { useTranslation } from '../../i18n'
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
-import { memo, useCallback, useContext, useMemo } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, useCallback, useMemo } from 'react'
+import type { CSSProperties } from 'react'
 import { useLongPress } from '../../hooks/useLongPress'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import { formatFormulaValue, evaluateFormulaColumn } from '@slatebase/shared-contracts'
 import type { FormulaValue } from '@slatebase/shared-contracts'
-import { AppContext } from '../../state'
-import { resolveWikilinkTarget } from '../../plugins/link-resolver'
 import { useCardContextMenu } from './base-card-menu'
-import { parseCardImage, vaultImageSrc } from './cardImage'
-import type { CardImage } from './cardImage'
+import { useCardCovers, rawCellText } from './CardCover'
 import { formulaKeyOf } from './base-numeric-columns'
 import { BaseFormulaValue } from './BaseFormulaValue'
-import { CARD_RATIO, CARD_SIZE, clampTo, columnLabel as baseColumnLabel } from './base-edit'
+import { CARD_SIZE, clampTo, columnLabel as baseColumnLabel } from './base-edit'
 
 export interface BasesCardsViewProps {
   doc: BaseDocument
@@ -39,18 +37,10 @@ export interface BasesCardsViewProps {
   onOpenNote: (path: string) => void
 }
 
-function firstValue(row: BaseRow, key: string): string {
-  if (key === 'file.name') return row.fileName
-  const v = row.values[key.startsWith('note.') ? key.slice('note.'.length) : key]
-  if (Array.isArray(v)) return v.map((x) => String(x)).join(', ')
-  if (v === undefined || v === null) return ''
-  return String(v)
-}
-
 export const BasesCardsView = memo(function BasesCardsView({ doc, view, rows, vaultId, readOnly, thisRow, onOpenNote }: BasesCardsViewProps) {
+  const { t } = useTranslation()
   const { openMenu, menu: cardMenu } = useCardContextMenu(vaultId, onOpenNote, readOnly)
   const longPress = useLongPress()
-  const tree = useContext(AppContext)?.state.directoryTree ?? null
   const formulaKeys = useMemo(() => new Set(Object.keys(doc.formulas ?? {})), [doc.formulas])
 
   const detailColumns = useMemo(() => {
@@ -74,50 +64,25 @@ export const BasesCardsView = memo(function BasesCardsView({ doc, view, rows, va
   const cellText = useCallback(
     (row: BaseRow, col: string): string => {
       const value = formulaValue(row, col)
-      return value !== undefined ? formatFormulaValue(value) : firstValue(row, col)
+      return value !== undefined ? formatFormulaValue(value) : rawCellText(row, col)
     },
     [formulaValue],
   )
 
-  // `file.file` is the note itself: the card shows it when it is an image.
-  const imageFor = useCallback(
-    (row: BaseRow): CardImage | null => {
-      if (!view.image) return null
-      if (view.image === 'file.file') return /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(row.path) ? { kind: 'file', target: row.path } : null
-      return parseCardImage(cellText(row, view.image))
-    },
-    [view.image, cellText],
-  )
+  // Cover images: one implementation shared with the Kanban cards.
+  const { coverFor } = useCardCovers(doc, view, vaultId, thisRow)
 
   const cardSize = (view.cardSize !== undefined ? clampTo(view.cardSize, CARD_SIZE.min, CARD_SIZE.max) : undefined) ?? CARD_SIZE.default
-  const ratio = (view.imageAspectRatio !== undefined ? clampTo(view.imageAspectRatio, CARD_RATIO.min, CARD_RATIO.max) : undefined) ?? CARD_RATIO.default
-  // Obsidian writes `contain` for "fit in"; a missing key is "fill". Tolerates a stray trailing comma.
-  const fit = view.imageFit?.trim().startsWith('contain') ? 'contain' : 'cover'
 
-  if (rows.length === 0) return <p className="bases-list__empty">Keine Einträge</p>
+  if (rows.length === 0) return <p className="bases-list__empty">{t('basesUi.noEntries')}</p>
 
   const gridStyle = { '--bases-card-size': `${cardSize}px` } as CSSProperties
 
   return (
     <>
-    <ul className="bases-cards" role="list" aria-label="Karten-Ansicht" style={gridStyle}>
+    <ul className="bases-cards" aria-label={t('basesUi.cardsView')} style={gridStyle}>
       {rows.map((row) => {
-        const image = imageFor(row)
-        let cover: ReactNode = null
-        if (image) {
-          const coverStyle: CSSProperties = { aspectRatio: String(ratio) }
-          if (image.kind === 'color') {
-            cover = <div className="bases-cards__cover" style={{ ...coverStyle, background: image.color }} aria-hidden="true" />
-          } else {
-            const path = image.kind === 'file' ? resolveWikilinkTarget(image.target, tree, row.path) ?? image.target : null
-            const src = image.kind === 'url' ? image.src : vaultImageSrc(vaultId, path!)
-            cover = (
-              <div className="bases-cards__cover" style={coverStyle}>
-                <img src={src} alt="" loading="lazy" style={{ objectFit: fit }} />
-              </div>
-            )
-          }
-        }
+        const cover = coverFor(row)
         return (
           <li key={row.path} className="bases-cards__item">
             <button type="button" className="bases-cards__card" onClick={() => onOpenNote(row.path)} onContextMenu={(e) => openMenu(e, row.path)} {...longPress} {...hoverPreviewProps('bases', row.path)}>

@@ -28,7 +28,7 @@ Think of it as a saved, structured view over your notes — the database layer t
 ## Opening and creating a base
 
 - **Open:** Click a `.base` file in the [[Basics/File Explorer|File Explorer]], follow a wikilink to it, or find it in the quick switcher (`Ctrl+O`). It renders as a view, not a Markdown editor. This also works inside a split pane.
-- **Create:** Run **"Create new Base"** from the [[Features/Command Palette|Command Palette]] (`Ctrl+P`).
+- **Create:** Run **"Bases: Create new base"** from the [[Features/Command Palette|Command Palette]] (`Ctrl+P`).
 - **Raw source:** Every base has a raw-source mode (edit the YAML directly) — useful for anything the UI doesn't expose.
 
 ---
@@ -103,7 +103,7 @@ formulas:
 
 ## Summaries (`summaries`)
 
-Each column can show a summary over the displayed rows. It lives under the view's `summaries:` as `column: function` and appears as a row under the table, or as a bar above the Kanban board.
+Each column can show a summary over the displayed rows. It lives under the view's `summaries:` as `column: function` and appears as a row under the table (with groups also under each group), as a bar above the Kanban board and in each column header, and in the list as a bar above it and under each group.
 
 ```yaml
 views:
@@ -136,7 +136,7 @@ views:
       effort: middle
 ```
 
-If the formula fails, the summary stays empty.
+If the formula fails or the name is unknown, it shows `#ERR`; hovering shows the reason.
 
 ---
 
@@ -174,9 +174,10 @@ A base can hold several views; a view switcher appears at the top. You choose a 
 - **Table** (`type: table`) — one row per note, editable cells, adjustable column widths and row height.
 - **Gallery** (`type: cards` without `groupBy`) — a grid of cards, one per note, as in Obsidian (called "Cards" there; Slatebase names it **Gallery** in the interface). Options: `image` (the property holding the cover image: an `[[attachment]]` link, an http(s) URL or a colour like `#ff8800`), `imageFit` (`cover` crops, `contain` does not), `imageAspectRatio` (width / height, default 1) and `cardSize` (card width in pixels, default 200).
 - **Grouped gallery** (`type: cards` **with** `groupBy`) — each group is its own row of cards, stacked one below the other. `cardSize` is the card width here; `image`, `imageFit` and `imageAspectRatio` work as in the gallery.
-- **Kanban** (`type: kanban`, a Slatebase type — Obsidian does not know it) — notes grouped by a property into **columns** side by side. With `groupOrder` (a list of values; `null` stands for "No …") only the listed columns show, in that order; an empty list hides them all. Each value becomes a column; notes without a value land in a "No …" column. Columns collapse and can be reordered by their grip (this writes `groupOrder`), the **+** in a column header creates an item right in that column, and clicking a card opens the note. Cards can carry a cover image (`image`, `imageFit`, `imageAspectRatio` as in the gallery); `cardSize` is the **column width** here (unset: the width adapts).
+- **Kanban** (`type: kanban`, built into Obsidian since 1.14) — notes grouped by a property into **columns** side by side. With `groupOrder` (a list of values; `null` stands for "No …") only the listed columns show, in that order; an empty list hides them all. Each value becomes a column; notes without a value land in a "No …" column. Columns collapse and can be reordered by their grip (this writes `groupOrder`), the **+** in a column header creates an item right in that column, and clicking a card opens the note. Cards can carry a cover image (`image`, `imageFit`, `imageAspectRatio` as in the gallery); `columnWidth` is the **column width** here (unset: the width adapts; an older `cardSize` is still read).
   **Drag a card to another column** to change the grouping property's value in the note; dropping on "No …" removes the property. If you group by `file.folder`, dragging moves the note into the column's folder (the "(Root)" column is the vault's top folder). (Requires write access to the vault.)
-  Right-clicking a card (in the gallery too) opens a menu: open in a tab or split pane, rename, move, delete, bookmark, reveal in the explorer, copy link.
+  Without a mouse: **"Move to column"** in a card's context menu moves it to another column.
+  Right-clicking a card (in the gallery too) or a table row opens a menu: open in a tab or split pane, rename, move, delete, bookmark, reveal in the explorer, copy link.
 - **List** (`type: list`) — a simple read-only list with one entry per note. Formula columns are evaluated, and summaries appear as a bar above the list.
 - **Groups in table and list** — a `groupBy` on a table or list view splits the rows into groups with a header (name and count). Click a header to collapse or expand its group. `groupOrder` works as in the Kanban view: only the listed groups show, in that order; `null` is the group of notes without a value; an empty list hides all groups. Without `groupOrder` the groups are sorted by value (`direction: DESC` reverses it) and the "No …" group comes last. Collapsing is not saved.
 - **More views** — map, graph, chart, timeline and tasks come from community plugins. They are described on their own page: [[Advanced/Bases/Bases Plugins]].
@@ -201,7 +202,7 @@ Other view types come from Obsidian plugins (see [[Advanced/Obsidian Plugins]]).
 
 You can set all of this without YAML, from the base's toolbar:
 
-- **Ergebnisse** (results) — set or clear the limit; in a table also "copy to clipboard" and "export as CSV".
+- **Ergebnisse** (results) — the button names the number of matches. Inside: set or clear the limit, "copy to clipboard" and "export as CSV" (for every view; the export holds the displayed columns of all matches, collapsed groups included).
 - **Eigenschaften** (properties) — the slider icon next to a column opens its options: **Anzeigename** (the header text, `properties.<column>.displayName`) and **Zusammenfassung** (the view's `summaries`).
 - **Views** — reorder them by dragging or with ↑/↓.
 - **Table** — drag a column header onto another to move the column. The handle on the header's right edge changes the width (`columnSize`, in pixels); a double click or Delete resets it, the arrow keys change it in steps.
@@ -218,7 +219,7 @@ The toolbar has a **Display** button for table, gallery, Kanban and list. It sho
 | Gallery, grouped gallery, Kanban | **Image property** (property with a link, URL or colour) | `image` | none |
 | Gallery, grouped gallery, Kanban | **Image fit** (Fill / Fit in) | `imageFit: contain` | Fill |
 | Gallery, grouped gallery, Kanban | **Image ratio** (width / height, 0.25–2.5) | `imageAspectRatio` | 1 |
-| Kanban | **Column width** (50–800 px) | `cardSize` | automatic (220–300 px) |
+| Kanban | **Column width** (50–800 px) | `columnWidth` | automatic (220–300 px) |
 | Grouped gallery | **Card width** (50–800 px) | `cardSize` | 220 |
 | List | **Marker** (Bullets, Numbers, None) | `markers: number / none` | Bullets |
 | List | **Indent properties** | `indentProperties: true` | off |
@@ -238,7 +239,7 @@ views:
       property: status
     image: cover
     imageFit: contain
-    cardSize: 300
+    columnWidth: 300
 ```
 
 ---
@@ -246,9 +247,9 @@ views:
 ## Embedding a base and adding items
 
 - **Embed:** write `![[My Base.base]]` in a note. In reading mode and Live Preview the base renders as a read-only table inside the note — handy for a dashboard that shows several bases side by side.
-- **Embed a specific view:** `![[My Base.base#View name]]` shows the view with that name instead of the first. If the name does not exist you get "Ansicht nicht gefunden" (view not found) — it never silently falls back to the first view. The example here shows the "Open tasks" view of the example table:
+- **Embed a specific view:** `![[My Base.base#View name]]` shows the view with that name instead of the first. If the name does not exist you get "Ansicht nicht gefunden" (view not found) — it never silently falls back to the first view. The example here shows the "All tasks" view of the example table:
 
-  ![[Advanced/Bases/Example Tasks (Base).base#Open tasks]]
+  ![[Advanced/Bases/Example Tasks (Base).base#All tasks]]
 
 - **Inline as a code block:** a ```` ```base ```` block holds the base's YAML right in the note, no separate `.base` file needed. Run **"Bases: Insert new base"** from the [[Features/Command Palette|Command Palette]] to insert a skeleton at the cursor. The note then shows the same read-only table; in Live Preview the raw text appears as soon as you click into the block. On a [[Features/Public Links|public share]] and while the `bases` feature toggle is off, the block stays as code; the command then inserts nothing and points to the toggle.
 - **Add an item:** run **"Bases: Add item"** from the [[Features/Command Palette|Command Palette]] while a base is open. Slatebase creates a new note in the base's scope — the target folder comes from a `file.inFolder(...)` filter (else the vault root), and the displayed properties are prepared as blank frontmatter fields (a `property == "x"` filter pre-fills the value). The note opens and appears as a new row.
@@ -308,20 +309,22 @@ So nothing surprises you:
 - Each query examines **up to 5000 notes** from the index as candidates. Where possible, Slatebase pushes the cheaply-checkable parts of your filter (property equality, `file.hasTag`, `file.inFolder`) **ahead of** that cap, so it rarely reaches real matches. If it is exceeded anyway, the view shows a visible "result truncated" notice — never a silent cut.
 
 **Expression language**
-- This is a **pragmatic subset** of Obsidian's functions (see the lists above), not the full library. An unknown function yields `#ERR` in a formula column and drops the note in a filter.
+- The functions and methods of Obsidian's function reference are implemented, plus list literals (`[1, 2, 3].contains(2)`) and `null`. An unknown function yields `#ERR` in a formula column. A filter that cannot be evaluated excludes the notes, and the view names it with the reason.
+- Frontmatter values keep their YAML type: `done: false` is false, `price: 10` a number (`price.toFixed(2)`), `zip: "007"` stays text.
+- Regular expressions with nested repetition such as `(a+)+` are refused in the browser with an error, because they can freeze it for minutes; on the server (MCP) RE2 runs them without that risk.
 - Objects exist only as `file.properties` (see above), not as literals.
 - `html()`, `icon()` and `image()` are rendered in formula columns: `html("<b>x</b>")` as sanitized HTML (no scripts, event attributes, inline CSS or forms), `icon("star")` as a Lucide icon, `image(cover)` as a picture from the vault or an `http(s)` address. CSV, clipboard and the MCP tool `query_base` carry the text behind it.
 - `file.embeds`, `file.size` and `file.backlinks` ARE supported. `file.embeds` holds `![[…]]` embeds only; on the first start after the update Slatebase rebuilds the link index once.
-- Not implemented: Obsidian's further display options beyond those listed above (for example column widths in lists); unknown keys in a view are kept unchanged when saving.
+- Not implemented: Obsidian's further display options beyond those listed above (for example column widths in lists); unknown keys in a view are kept unchanged when saving. Formula columns are read-only, the table grid has no arrow-key cell selection, and "Bases: Change view" jumps to the next view instead of opening a picker.
 
 **Lists vs. single values**
 - The index hands over every property as a list. A property that has **more than one value somewhere** in your vault — or is declared as a list/tags in the property-type registry — is treated as a list even with a single value. Only for a property that never appears as a list and is not declared one is a one-element list read like a single value.
 
 **Views and embedding**
 - **Table**, **gallery** (`cards`), **Kanban** and **list** are built in; the **map** and all other view types need a plugin, and plugin views run in the browser only, never on the server.
-- A base can be **opened as its own `.base` file, embedded via `![[…]]`, or written as a ```` ```base ```` code block right in a note** (read-only each). Embedded, it shows **one** view — the first, or the one chosen with `#View name` — in its own type: table, gallery, Kanban or list. Only plugin views (the map included) appear as a table when embedded.
+- A base can be **opened as its own `.base` file, embedded via `![[…]]`, or written as a ```` ```base ```` code block right in a note** (read-only each). Embedded, it shows **one** view — the first, or the one chosen with `#View name` — in its own type: table, gallery, Kanban or list. Plugin views (the map included) appear as the plugin view in reading view and as a table in Live Preview.
 - An embedded base refreshes itself on vault changes (including a change to the embedding note, and so to `this`); the old display stays until the new query is done.
-- `this` works in the built-in table, not in views a plugin provides. In the MCP `query_base` tool it applies only with the `thisPath` parameter, otherwise `this.…` is empty.
+- `this` works in every view, including views a plugin provides. In the MCP `query_base` tool it applies only with the `thisPath` parameter, otherwise `this.…` is empty.
 
 **AI access via MCP**
 - The `query_base` tool evaluates a `.base` server-side with the same engine ([[Advanced/MCP Context Server|MCP interface]] for AI clients), including its `summaries`. It returns 100 rows by default (maximum 1000) and returns formula values as text.
@@ -370,7 +373,7 @@ Open the table, then:
 > [!todo] Exercise
 > 1. Open the example base and change a note's `status` from the table.
 > 2. Run **"Bases: Add item"** while the base is open — a new task note should be created in the right folder and appear as a row.
-> 3. Run **"Create new Base"** and build a small base of your own with the filter `file.hasTag("features")`.
+> 3. Run **"Bases: Create new base"** and build a small base of your own with the filter `file.hasTag("features")`.
 > 4. Add a `summaries` row with `estimate: Sum` and embed the base in another note with `![[…]]`.
 > 5. Run **"Bases: Insert new base"** and adjust the `filters` block in the inserted code block.
 

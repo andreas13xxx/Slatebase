@@ -1,11 +1,11 @@
 /**
  * BasesQueryController — feeds a plugin-contributed Bases view its data.
  *
- * This is the bridge between a `Plugin_Bases_View` and Slatebase's existing
- * Bases data layer (the v1 Bases spec). It does NOT introduce a second query
- * pipeline: it calls the same `runBaseQuery` the built-in table uses, so a
- * plugin view and the built-in table see identical rows. Formula columns are
- * evaluated with the same `frontend/src/bases/formula/` interpreter.
+ * This is the bridge between a plugin's Bases view and Slatebase's Bases data
+ * layer. It does NOT introduce a second query pipeline: it calls the same
+ * `runBaseQuery` the built-in table uses, so a plugin view and the built-in
+ * table see identical rows. Formula columns are evaluated with the shared
+ * engine (`shared-contracts/src/bases/formula/`).
  *
  * Each run produces `BasesEntry` objects whose column values are wrapped as
  * `Value` objects (via `bases-value-factory`), sets them on the view
@@ -20,7 +20,7 @@ import type { IApiClient } from '../../api'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import type { PropertyType } from '../../state/propertyTypes'
 import { runBaseQuery } from '../../bases/query-engine'
-import { computeSummaries, durationMs, evaluateFormulaColumn, formatFormulaValue, isDuration, rowValueKey, type FormulaValue } from '@slatebase/shared-contracts'
+import { computeSummaries, durationMs, evaluateFormula, evaluateFormulaColumn, formatFormulaValue, isDuration, rowContext, rowValueKey, type FormulaValue } from '@slatebase/shared-contracts'
 import { groupRows, UNGROUPED } from '../../components/bases/base-groups'
 import { onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
 import { extractErrorMessage } from '../../utils/error'
@@ -29,7 +29,8 @@ import {
   StringValue, NumberValue, BooleanValue, NullValue, DateValue, DurationValue, FileValue, HTMLValue, IconValue,
   ImageValue, LinkValue, ListValue, ObjectValue, RegExpValue, type Value,
 } from './bases-values'
-import { warnOnce } from './log'
+import { debugOnce, warnOnce } from './log'
+import { translateNow } from '../../i18n'
 import { getActiveVaultShimRef, treeNodeToTFile } from './shims/vault-shim'
 import type { DirectoryTree } from '../../types'
 
@@ -57,7 +58,12 @@ export interface DrivableBasesView {
  */
 function formulaValue(doc: BaseDocument, row: BaseRow, formulaKey: string, thisRow: BaseRow | undefined): Value {
   const result = evaluateFormulaColumn(doc, row, formulaKey, thisRow)
-  if (!result.ok) return NullValue.value
+  if (!result.ok) {
+    // Obsidian hands the plugin an error value; the Value API here has none, so the plugin sees
+    // an empty value. The reason is logged once per formula and message instead of vanishing.
+    warnOnce(`bases-plugin-formula:${formulaKey}:${result.error}`, `Bases formula "${formulaKey}" failed for a plugin view: ${result.error}`)
+    return NullValue.value
+  }
   return toTypedValue(result.value)
 }
 
@@ -122,11 +128,14 @@ export type SummaryResolver = (entries: unknown[], prop: string, summaryKey: str
 export class BasesQueryController {
   private readonly apiClient: IApiClient
   private readonly vaultId: string
-  private readonly doc: BaseDocument
-  private readonly view: BaseView
+  private doc: BaseDocument
+  private view: BaseView
+  /** The host row of the last query (`this`), for `config.getEvaluatedFormula()`. */
+  private thisRow: BaseRow | undefined
   private readonly hostPath: string | undefined
   private readonly target: DrivableBasesView
   private readonly onError: (message: string) => void
+  private readonly onTruncated: (truncated: boolean) => void
   /** The row each published entry was built from, so a summary can be computed over a subset of entries. */
   private readonly entryRows = new WeakMap<object, BaseRow>()
   private unsubscribe: (() => void) | null = null
@@ -144,6 +153,8 @@ export class BasesQueryController {
     hostPath?: string
     target: DrivableBasesView
     onError?: (message: string) => void
+    /** Told after each query whether the candidate cap cut the result (the host shows the notice). */
+    onTruncated?: (truncated: boolean) => void
   }) {
     this.apiClient = opts.apiClient
     this.vaultId = opts.vaultId
@@ -152,15 +163,45 @@ export class BasesQueryController {
     this.hostPath = opts.hostPath
     this.target = opts.target
     this.onError = opts.onError ?? (() => {})
+    this.onTruncated = opts.onTruncated ?? (() => {})
+  }
+
+  /**
+   * The `.base` changed (an edit, a toolbar change, `config.set()`): re-run the query with the new
+   * document instead of remounting the plugin view, which would lose its state (map position, scroll).
+   */
+  update(doc: BaseDocument, view: BaseView): void {
+    if (this.stopped) return
+    this.doc = doc
+    this.view = view
+    void this.refresh()
+  }
+
+  /**
+   * `BasesViewConfig.getEvaluatedFormula(view, key)`: the view option `key` holds an expression
+   * (a `BasesFormulaOption`), evaluated against the host note like a formula column would be.
+   */
+  evaluateConfigFormula(source: unknown, key: string): Value {
+    if (typeof source !== 'string' || source.trim() === '') return NullValue.value
+    const host: BaseRow = this.thisRow ?? { path: this.hostPath ?? '', fileName: '', values: {} }
+    const result = evaluateFormula(source, rowContext(host, this.doc, this.thisRow))
+    if (!result.ok) {
+      warnOnce(`bases-config-formula-error:${key}:${result.error}`, `BasesViewConfig.getEvaluatedFormula("${key}") failed: ${result.error}`)
+      return NullValue.value
+    }
+    return toTypedValue(result.value)
   }
 
   /** Runs the first query, loads declared property types, and subscribes to vault:change. */
   async start(): Promise<void> {
+    const config = this.target.config as { _resolveFormula?: (key: string) => unknown; get?(key: string): unknown } | undefined
+    if (config) config._resolveFormula = (key) => this.evaluateConfigFormula(config.get?.(key), key)
     try {
       const registry = await this.apiClient.getPropertyTypes(this.vaultId)
       for (const entry of registry.entries) this.declaredTypes.set(entry.key, entry.type)
-    } catch {
+    } catch (err) {
       // A missing/failed property-type registry is non-fatal — fall back to inference.
+      debugOnce(`bases-plugin-property-types:${this.vaultId}`, 'Bases plugin view: property types not loaded, types are inferred from the values', err)
     }
     await this.refresh()
     this.unsubscribe = onRealtimeVaultChange((event) => {
@@ -204,10 +245,12 @@ export class BasesQueryController {
   /** Re-runs the query and calls the view's onDataUpdated(). */
   async refresh(): Promise<void> {
     try {
-      const { rows, thisRow } = await runBaseQuery(
+      const { rows, thisRow, truncated } = await runBaseQuery(
         this.apiClient, this.vaultId, this.doc, this.view, this.hostPath, this.pluginConfigColumns(),
       )
       if (this.stopped) return
+      this.thisRow = thisRow
+      this.onTruncated(truncated)
       this.publishIndexedLinks(rows)
       const entries = rows.map((row) => this.buildEntry(row, thisRow))
       const columns = this.view.order ?? Object.keys(this.doc.properties ?? {})
@@ -218,7 +261,7 @@ export class BasesQueryController {
       this.notifyDataUpdated()
       void this.prefetchContent(rows)
     } catch (err) {
-      if (!this.stopped) this.onError(extractErrorMessage(err, 'Die Base-Abfrage ist fehlgeschlagen'))
+      if (!this.stopped) this.onError(extractErrorMessage(err, translateNow('basesUi.queryFailed')))
     }
   }
 
@@ -337,7 +380,9 @@ export class BasesQueryController {
       } else if (col === 'file.name') {
         entry.setValue(col, new StringValue(row.fileName))
       } else {
-        entry.setValue(col, toValue(toStringList(row.values[col]), this.declaredTypes.get(col)))
+        // Obsidian writes `note.status`; the row holds frontmatter under the bare key.
+        const key = rowValueKey(col)
+        entry.setValue(col, toValue(toStringList(row.values[key]), this.declaredTypes.get(key)))
       }
     }
 
@@ -346,7 +391,7 @@ export class BasesQueryController {
     // plugin reads them via `entry.getValue(<prop>)`, so they must be present
     // on the entry even though they are not in the view's column order.
     for (const key of Object.keys(row.values)) {
-      if (columns.includes(key)) continue
+      if (columns.includes(key) || columns.includes(`note.${key}`)) continue
       entry.setValue(key, toValue(toStringList(row.values[key]), this.declaredTypes.get(key)))
     }
 

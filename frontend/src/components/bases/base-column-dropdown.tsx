@@ -11,7 +11,7 @@
 
 import { useTranslation } from '../../i18n'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check } from 'lucide-react'
 import { rowValueKey } from '@slatebase/shared-contracts'
@@ -88,7 +88,11 @@ export function ColumnDropdown({
       if (listRef.current?.contains(t)) return
       setOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      btnRef.current?.focus()
+    }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -96,6 +100,29 @@ export function ColumnDropdown({
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
+
+  // The list is portalled to the end of <body>, so Tab would never reach it: move the focus to
+  // the selected (else the first) option when it opens; ↑/↓, Home and End move between options.
+  useEffect(() => {
+    if (!open) return
+    const list = listRef.current
+    const options = list ? Array.from(list.querySelectorAll<HTMLButtonElement>('.bases-tb__col-dd-opt')) : []
+    const selectedIndex = options.findIndex((o) => o.closest('[aria-selected="true"]'))
+    options[selectedIndex >= 0 ? selectedIndex : 0]?.focus()
+  }, [open])
+  const handleListKey = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    const options = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.bases-tb__col-dd-opt'))
+    const current = options.indexOf(document.activeElement as HTMLButtonElement)
+    let next = -1
+    if (e.key === 'ArrowDown') next = Math.min(options.length - 1, current + 1)
+    else if (e.key === 'ArrowUp') next = Math.max(0, current - 1)
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = options.length - 1
+    else if (e.key === 'Tab') { setOpen(false); btnRef.current?.focus(); return }
+    if (next < 0) return
+    e.preventDefault()
+    options[next]?.focus()
+  }
 
   const selected = columns.find((c) => c.id === value)
   const selectedLabel = value === '' ? (emptyLabel ?? '—') : (selected?.label ?? value)
@@ -117,7 +144,7 @@ export function ColumnDropdown({
         <span className="bases-tb__col-dd-selected">{selectedLabel}</span>
       </button>
       {open && createPortal(
-        <ul ref={listRef} id={listId} role="listbox" aria-label={label} className="bases-tb__col-dd-list" style={pos}>
+        <ul ref={listRef} id={listId} role="listbox" aria-label={label} className="bases-tb__col-dd-list" style={pos} onKeyDown={handleListKey}>
           {allowEmpty && (
             <li role="option" aria-selected={value === ''}>
               <button type="button" className="bases-tb__col-dd-opt" onClick={() => { onChange(''); setOpen(false) }}>

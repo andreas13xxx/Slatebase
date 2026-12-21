@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
+import { STARTER_BASE_SOURCE, findFolder, freeBaseName } from './bases/base-create'
 import { useAppContext, exportVault } from '../state'
 import { useTabContext } from '../state/tabContext'
 import { useTranslation, translateNow } from '../i18n'
@@ -526,29 +527,12 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   /** Creates a starter `.base` (whole vault, table of file names) with a free name in the folder and opens it. */
   async function createBaseFile(vaultId: string, parentPath: string) {
     if (!apiClient) return
-    const starter = [
-      'properties:',
-      '  file.name:',
-      '    displayName: Name',
-      'views:',
-      '  - type: table',
-      '    name: View',
-      '    order:',
-      '      - file.name',
-      '',
-    ].join('\n')
     try {
       // The cached tree may be stale; fetch the folder's current children for a collision-free name.
       const tree = await apiClient.fetchVaultTree(vaultId)
-      let folder: DirectoryTree | undefined = tree
-      for (const segment of parentPath.split('/').filter(Boolean)) {
-        folder = folder?.children?.find((c) => c.type === 'directory' && c.name === segment)
-      }
-      const existing = new Set((folder?.children ?? []).map((c) => c.name))
-      let name = 'Neue Base.base'
-      for (let i = 2; existing.has(name); i++) name = `Neue Base ${i}.base`
+      const name = freeBaseName(findFolder(tree, parentPath), t('fileOps.newBaseName'))
       const filePath = parentPath ? `${parentPath}/${name}` : name
-      await apiClient.saveFile(vaultId, filePath, starter)
+      await apiClient.saveFile(vaultId, filePath, STARTER_BASE_SOURCE)
       setExpandedVaults((prev) => new Set(prev).add(vaultId))
       if (parentPath) {
         setExpandedPaths((prev) => new Set(prev).add(`${vaultId}::${parentPath}`))

@@ -11,7 +11,7 @@
 
 import { parseFormula } from './parser.js'
 import type { ExprNode, BinaryOp } from './ast.js'
-import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, UnsupportedRegexError } from './functions.js'
+import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, ownEntry, linkMatchesText, UnsupportedRegexError } from './functions.js'
 import type { FormulaValue } from './functions.js'
 import { callMethod, DATE_MEMBERS, DURATION_MEMBERS } from './methods.js'
 
@@ -46,6 +46,23 @@ class EvalError extends Error {}
 /** Member names the evaluator understands on a value (`x.length`, `d.year`, `link.path`). */
 const MEMBER_NAMES: ReadonlySet<string> = new Set(['length', 'path', ...Object.keys(DATE_MEMBERS), ...Object.keys(DURATION_MEMBERS)])
 
+/**
+ * File fields a link has (`file("Notes/a.md").name`, `link.asFile().folder`). A link doubles as the
+ * file reference in this value model; these are the fields derivable from its path. `size`,
+ * `ctime` and the like need the index and are only available as `file.*` of a row.
+ */
+const LINK_MEMBERS: Readonly<Record<string, (path: string) => string>> = {
+  path: (p) => p,
+  name: (p) => p.slice(p.lastIndexOf('/') + 1),
+  basename: (p) => p.slice(p.lastIndexOf('/') + 1).replace(/\.[^.]*$/, ''),
+  ext: (p) => {
+    const name = p.slice(p.lastIndexOf('/') + 1)
+    const dot = name.lastIndexOf('.')
+    return dot > 0 ? name.slice(dot + 1) : ''
+  },
+  folder: (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''),
+}
+
 /** Member access on an evaluated value. Throws on an unknown member. */
 function memberOf(obj: FormulaValue, property: string): FormulaValue {
   // Object entries win over every built-in member name: `obj.length` is the entry "length" if there is one.
@@ -56,17 +73,20 @@ function memberOf(obj: FormulaValue, property: string): FormulaValue {
   }
   // A duration — or a plain number read as milliseconds — has `.days`, `.hours`, …
   if (typeof obj === 'number' || isDuration(obj)) {
-    const unit = DURATION_MEMBERS[property]
+    const unit = ownEntry(DURATION_MEMBERS, property)
     if (unit) return unit(typeof obj === 'number' ? obj : durationMs(obj))
     if (isDuration(obj)) throw new EvalError(`Unknown member '${property}'`)
   }
   // Dates also arrive as epoch numbers (`file.ctime`) or ISO strings.
   const asDate = obj instanceof Date ? obj : typeof obj === 'number' || typeof obj === 'string' ? toDate(obj) : null
   if (asDate) {
-    const field = DATE_MEMBERS[property]
+    const field = ownEntry(DATE_MEMBERS, property)
     if (field) return field(asDate)
   }
-  if (isLink(obj) && property === 'path') return obj.path
+  if (isLink(obj)) {
+    const field = ownEntry(LINK_MEMBERS, property)
+    if (field) return field(obj.path)
+  }
   throw new EvalError(`Unknown member '${property}'`)
 }
 
@@ -94,7 +114,7 @@ function evalProperty(name: string, ctx: FormulaContext): FormulaValue {
       return null
     }
     if (base === null) return null
-    if (isObject(base) || MEMBER_NAMES.has(member)) return memberOf(base, member)
+    if (isObject(base) || MEMBER_NAMES.has(member) || (isLink(base) && ownEntry(LINK_MEMBERS, member))) return memberOf(base, member)
   }
   return null
 }
@@ -107,6 +127,10 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
       return node.value
     case 'regex':
       return { kind: 'regex', source: node.source, flags: node.flags }
+    case 'null':
+      return null
+    case 'list':
+      return node.elements.map((e) => evalNode(e, ctx))
     case 'property':
       return evalProperty(node.name, ctx)
     case 'unary': {
@@ -128,7 +152,14 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
     case 'binary':
       return evalBinary(node.op, node.left, node.right, ctx)
     case 'call': {
-      const fn = FORMULA_FUNCTIONS[node.name]
+      // `if` is lazy like Obsidian's: only the chosen branch runs, so `if(price, price.toFixed(2))`
+      // does not fail on a note without `price`.
+      if (node.name === 'if') {
+        if (node.args.length < 2) throw new EvalError('if() needs at least 2 arguments')
+        const branch = isTruthy(evalNode(node.args[0]!, ctx)) ? node.args[1] : node.args[2]
+        return branch ? evalNode(branch, ctx) : null
+      }
+      const fn = ownEntry(FORMULA_FUNCTIONS, node.name)
       if (!fn) throw new EvalError(`Unknown function '${node.name}'`)
       return fn(node.args.map((a) => evalNode(a, ctx)))
     }
@@ -148,7 +179,6 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
         if (node.method === 'hasLink') return api.hasLink(arg)
         if (node.method === 'hasProperty' && api.hasProperty) return api.hasProperty(arg)
         if (node.method === 'asLink' && api.asLink) return api.asLink(node.args.length > 0 ? arg : undefined)
-        // Fall through for other file.* methods (none supported yet).
         throw new EvalError(`Unknown file method '${node.method}'`)
       }
       const receiver = evalNode(node.object, ctx)
@@ -267,13 +297,13 @@ function evalBinary(op: BinaryOp, leftNode: ExprNode, rightNode: ExprNode, ctx: 
     if (dur && typeof other === 'number') return makeDuration(dur.months * other, dur.ms * other)
   }
 
-  // String concatenation when either side is a non-numeric string under `+`.
+  // `+` as in JavaScript: a text on either side concatenates (`"1" + "2"` is "12"), otherwise it
+  // adds. Frontmatter numbers arrive as numbers (`typedScalar`), so `price + 1` still adds.
   if (op === '+') {
+    if (typeof left === 'string' || typeof right === 'string') return stringify(left) + stringify(right)
     const ln = toNumber(left)
     const rn = toNumber(right)
-    if (ln === null || rn === null) {
-      return stringify(left) + stringify(right)
-    }
+    if (ln === null || rn === null) return stringify(left) + stringify(right)
     return ln + rn
   }
 
@@ -300,8 +330,9 @@ function looseEquals(a: FormulaValue, b: FormulaValue): boolean {
   if (isObject(a) || isObject(b)) return isObject(a) && isObject(b) && objectsEqual(a, b)
   // Link equality: same path.
   if (isLink(a) && isLink(b)) return a.path === b.path
-  if (isLink(a)) return a.path.toLowerCase() === stringify(b).toLowerCase()
-  if (isLink(b)) return b.path.toLowerCase() === stringify(a).toLowerCase()
+  // A link against stored text: `author == this` with `author: "[[Note]]"`.
+  if (isLink(a)) return b !== null && linkMatchesText(a.path, stringify(b))
+  if (isLink(b)) return a !== null && linkMatchesText(b.path, stringify(a))
   const an = toNumber(a)
   const bn = toNumber(b)
   if (an !== null && bn !== null) return an === bn
@@ -360,6 +391,19 @@ export function evaluateCondition(source: string, ctx: FormulaContext): boolean 
   }
 }
 
+/**
+ * Like `evaluateCondition`, but reports why a condition could not be evaluated, so a filter with a
+ * typo is shown to the user instead of silently emptying the view.
+ */
+export function checkCondition(source: string, ctx: FormulaContext): { ok: true; value: boolean } | { ok: false; error: string } {
+  try {
+    return { ok: true, value: isTruthy(evalNode(parseFormula(source), ctx)) }
+  } catch (err) {
+    if (err instanceof UnsupportedRegexError) throw err
+    return { ok: false, error: err instanceof Error ? err.message : 'Filter error' }
+  }
+}
+
 /** Formats a value for display in a table cell. */
 export function formatFormulaValue(value: FormulaValue): string {
   if (value === null) return ''
@@ -379,47 +423,60 @@ export function formatFormulaValue(value: FormulaValue): string {
   return stringify(value)
 }
 
-/** Walks an AST adding every property reference (`status`, `note.price`, `file.tags`, `formula.x`) to `into`. */
-function collectRefs(node: ExprNode, into: Set<string>): void {
+/** The implicit variables of a list lambda body (`map`/`filter`/`reduce`). */
+const LAMBDA_VARIABLES: ReadonlySet<string> = new Set(['value', 'index', 'acc'])
+
+/**
+ * Walks an AST adding every property reference (`status`, `note.price`, `file.tags`, `formula.x`)
+ * to `into`. Inside a lambda body `value`/`index`/`acc` are its variables, not columns.
+ */
+function collectRefs(node: ExprNode, into: Set<string>, inLambda = false): void {
   switch (node.kind) {
     case 'property': {
       // Bare `file` is only the receiver of `file.hasTag(...)` & co., not a column.
       if (node.name === 'file') return
+      if (inLambda && LAMBDA_VARIABLES.has(node.name.split('.')[0]!)) return
       // `title.length` / `due.year` read a member of `title` / `due`.
       const dot = node.name.lastIndexOf('.')
       if (dot > 0 && MEMBER_NAMES.has(node.name.slice(dot + 1))) {
-        collectRefs({ kind: 'property', name: node.name.slice(0, dot) }, into)
+        collectRefs({ kind: 'property', name: node.name.slice(0, dot) }, into, inLambda)
         return
       }
       into.add(node.name)
       return
     }
     case 'unary':
-      collectRefs(node.operand, into)
+      collectRefs(node.operand, into, inLambda)
       return
     case 'binary':
     case 'logical':
-      collectRefs(node.left, into)
-      collectRefs(node.right, into)
+      collectRefs(node.left, into, inLambda)
+      collectRefs(node.right, into, inLambda)
       return
     case 'call':
-      node.args.forEach((a) => collectRefs(a, into))
+      node.args.forEach((a) => collectRefs(a, into, inLambda))
+      return
+    case 'list':
+      node.elements.forEach((e) => collectRefs(e, into, inLambda))
       return
     case 'member':
-      collectRefs(node.object, into)
+      collectRefs(node.object, into, inLambda)
       return
-    case 'method':
-      collectRefs(node.object, into)
-      node.args.forEach((a) => collectRefs(a, into))
+    case 'method': {
+      collectRefs(node.object, into, inLambda)
+      // The first argument of map/filter/reduce is the lambda body.
+      const lambda = node.method === 'map' || node.method === 'filter' || node.method === 'reduce'
+      node.args.forEach((a, i) => collectRefs(a, into, inLambda || (lambda && i === 0)))
       return
+    }
     case 'index':
       if (node.object.kind === 'property' && node.index.kind === 'string'
         && (node.object.name === 'note' || node.object.name === 'file' || node.object.name === 'formula')) {
         into.add(`${node.object.name}.${node.index.value}`)
         return
       }
-      collectRefs(node.object, into)
-      collectRefs(node.index, into)
+      collectRefs(node.object, into, inLambda)
+      collectRefs(node.index, into, inLambda)
       return
     default:
       return

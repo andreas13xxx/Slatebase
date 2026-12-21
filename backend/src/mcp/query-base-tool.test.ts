@@ -196,7 +196,7 @@ views:
     expect(JSON.stringify(parse(result))).toContain('Open, Limited')
   })
 
-  it('evaluates a catastrophic-backtracking filter regex quickly (RE2, M4)', async () => {
+  it('evaluates a catastrophic-backtracking filter regex quickly (RE2)', async () => {
     const rows: BaseQueryRow[] = Array.from({ length: 200 }, (_, i) => ({
       path: `n${i}.md`, fileName: `n${i}`, folder: '', tags: [], values: { s: ['a'.repeat(27) + 'b'] },
     }))
@@ -279,6 +279,8 @@ views:
       // The spec the index received must stay a valid column request (no made-up property column).
       const spec = vi.mocked(linkIndex.queryForBase).mock.calls[0]![0]
       expect(spec.columns).not.toContain('file.properties')
+      // …and must ask for every property, or `file.properties` only holds the requested columns.
+      expect(spec.allProperties).toBe(true)
     })
   })
 

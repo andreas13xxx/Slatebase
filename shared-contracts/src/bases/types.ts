@@ -7,8 +7,9 @@
  * preserved via `_unknown` passthrough, mirroring the Canvas parser so a
  * round-trip never drops newer Obsidian `.base` fields.
  *
- * This file only models the on-disk shape. Query execution lives in
- * `query-engine.ts`; formula evaluation in `formula/`.
+ * This file models the on-disk shape (plus the query-route wire types). Spec building,
+ * filtering and formula columns live in `base-eval.ts`, the expression engine in `formula/`;
+ * the frontend's `bases/query-engine.ts` only adds the API round-trip.
  */
 
 // ─── Filters ────────────────────────────────────────────────────────────────
@@ -90,11 +91,17 @@ export type BaseGroupValue = string | number | boolean | null
 export type BaseSummaries = Record<string, string>
 
 /**
- * A named view within a base. `table` and `cards` render in-app; other
+ * The view types Slatebase renders itself (Obsidian's built-in layouts: table, cards, list and,
+ * since 1.14, kanban). Every other `type` belongs to a plugin (`registerBasesView`), e.g. `map`.
+ */
+export const BUILT_IN_VIEW_TYPES: ReadonlySet<string> = new Set(['table', 'cards', 'kanban', 'list'])
+
+/**
+ * A named view within a base. The `BUILT_IN_VIEW_TYPES` render in-app; other
  * `type` values are handed to a plugin-registered view or round-trip untouched.
  */
 export interface BaseView {
-  /** View type. `table`/`cards` render in-app; others via a plugin or `_unknown`. */
+  /** View type. A built-in type renders in-app; others via a plugin or `_unknown`. */
   type: string
   /** View name shown in the view switcher. */
   name?: string
@@ -103,9 +110,10 @@ export interface BaseView {
   /** Sort clauses applied in order. */
   sort?: BaseSortClause[]
   /**
-   * Grouping spec. Used by the `cards` (Kanban) view: each distinct value of
-   * `groupBy.property` becomes a column of cards; notes with no value fall into
-   * an "Ohne {property}" column. Ignored by the table view.
+   * Grouping spec, used by every built-in view: each distinct value of
+   * `groupBy.property` becomes a group (a collapsible section in table and list, a
+   * column of the Kanban board, a row of cards); notes with no value form an
+   * "Ohne {property}" group.
    */
   groupBy?: BaseGroupBy
   /** View-level filter (concatenated with the document filter via AND). */

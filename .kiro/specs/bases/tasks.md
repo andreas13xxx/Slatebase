@@ -1,5 +1,7 @@
 # Implementation Plan: Bases
 
+> **Stand 2026-12-21 (Nachtrag):** Diese Spec beschreibt die erste Ausbaustufe. Parser, Serializer, Typen und `formula/` liegen inzwischen in `shared-contracts/src/bases/` (in `frontend/src/bases/` steht nur noch `runBaseQuery`). Der Guide liegt unter `welcome-vault/Fortgeschritten/Bases/Bases.md` bzw. `welcome-vault-en/Advanced/Bases/Bases.md`. Das Toggle `bases` ist kalt und standardmäßig **an**. Weitere Ausbaustufen: `bases-expression-language/`, `bases-obsidian-parity/`, `bases-object-type/`, `bases-plugin-api/`.
+
 ## Overview
 
 Bases bringen eine deklarative Tabellenansicht über die vorhandene Metadaten-Schicht. `.base`-Dateien sind normale Vault-Dateien; die Query-Engine liest aus dem `link-index`, die Formelauswertung ist ein eigener kleiner Interpreter (kein `eval`), die Tabellenzellen nutzen die Properties-Editor-Controls. Phasen 1–3 liefern das Lesen/Rendern, Phase 4 das Editing, Phase 5 die Integration, Phase 6 das Feature-Toggle, Phase 7 die Welcome-Vault-Dokumentation.
@@ -50,7 +52,7 @@ Bases bringen eine deklarative Tabellenansicht über die vorhandene Metadaten-Sc
   - _Requirements: 1.4, 1.5, 5.1, 5.2, 5.3_
 
 - [x] 6. Feature-Toggle
-  - [x] 6.1 `backend/src/index.ts` — `featureRegistry.register('bases', …)` (kalt, default aus), Routen-Guard
+  - [x] 6.1 `backend/src/index.ts` — `featureRegistry.register('bases', …)` (kalt, default an), Routen-Guard
   - [x] 6.2 Frontend-Feature-Set um `bases` ergänzen; Erstell-Befehl + View-Routing gaten
   - _Requirements: 6.1, 6.2_
 

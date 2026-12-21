@@ -20,9 +20,6 @@ import type {
 
 export const VIEW_TYPES = ['table', 'cards', 'kanban', 'list'] as const
 
-export const VIEW_TYPE_LABELS: Record<string, string> = {
-  table: 'Tabelle', cards: 'Galerie', kanban: 'Kanban', list: 'Liste',
-}
 export type ViewType = (typeof VIEW_TYPES)[number]
 
 /** A name not yet used by another view: `base`, else `base 2`, `base 3`, … */
@@ -56,7 +53,7 @@ export function duplicateView(doc: BaseDocument, index: number): BaseDocument {
   const source = doc.views[index]
   if (!source) return doc
   const copy: BaseView = structuredClone(source)
-  copy.name = uniqueViewName(doc, `${source.name ?? source.type} (Kopie)`)
+  copy.name = uniqueViewName(doc, translateNow('basesUi.viewCopyName', { name: source.name ?? source.type }))
   const views = [...doc.views]
   views.splice(index + 1, 0, copy)
   return { ...doc, views }
@@ -142,16 +139,16 @@ export function setLimit(doc: BaseDocument, index: number, limit: number | undef
 export const SUMMARY_GROUPS: ReadonlyArray<{ label: string; names: readonly string[] }> = [
   { label: 'Alle', names: ['Empty', 'Filled', 'Unique'] },
   { label: 'Zahlen', names: ['Sum', 'Average', 'Median', 'Min', 'Max', 'Range', 'Stddev'] },
-  { label: 'Datum', names: ['Earliest', 'Latest'] },
+  { label: 'Datum', names: ['Earliest', 'Latest', 'Range'] },
   { label: 'Kontrollkästchen', names: ['Checked', 'Unchecked'] },
 ]
 
-/** German labels of the built-in summary names (the file keeps Obsidian's English names). */
-export const SUMMARY_LABELS: Record<string, string> = {
-  Empty: 'Leer', Filled: 'Gefüllt', Unique: 'Eindeutig',
-  Sum: 'Summe', Average: 'Durchschnitt', Median: 'Median', Min: 'Minimum', Max: 'Maximum', Range: 'Spanne', Stddev: 'Standardabweichung',
-  Earliest: 'Frühestes', Latest: 'Spätestes',
-  Checked: 'Angehakt', Unchecked: 'Nicht angehakt',
+/** The built-in summary names (the file keeps Obsidian's English names; the labels come from i18n). */
+export const BUILT_IN_SUMMARY_NAMES: ReadonlySet<string> = new Set(SUMMARY_GROUPS.flatMap((g) => g.names))
+
+/** Localised name of a summary (a custom summary keeps its own name). */
+export function summaryLabel(name: string): string {
+  return BUILT_IN_SUMMARY_NAMES.has(name) ? translateNow(`basesToolbar.sum_${name}` as 'basesToolbar.sum_Sum') : name
 }
 
 /**
@@ -386,6 +383,13 @@ export function addFormula(doc: BaseDocument, viewIndex: number, name: string, e
   })
 }
 
+/** Replaces the expression of an existing formula; an empty expression or an unknown name changes nothing. */
+export function setFormula(doc: BaseDocument, name: string, expression: string): BaseDocument {
+  const expr = expression.trim()
+  if (!doc.formulas || !Object.hasOwn(doc.formulas, name) || expr === '' || doc.formulas[name] === expr) return doc
+  return { ...doc, formulas: { ...doc.formulas, [name]: expr } }
+}
+
 /** Removes a formula from the document and drops its column from every view. */
 export function removeFormula(doc: BaseDocument, name: string): BaseDocument {
   if (!doc.formulas || !(name in doc.formulas)) return doc
@@ -412,23 +416,14 @@ const FILE_COLUMNS = [
 ]
 
 /**
- * Plain-language labels for the technical `file.*` pseudo-columns, so a header
- * or picker shows "Ordner" instead of "file.folder". A user-declared
+ * The technical `file.*` pseudo-columns that have a plain-language label (`basesUi.col_<field>`),
+ * so a header or picker shows "Ordner" instead of "file.folder". A user-declared
  * `properties['file.x'].displayName` still wins (handled in `columnLabel`).
  */
-export const FILE_COLUMN_LABELS: Record<string, string> = {
-  'file.name': 'Name',
-  'file.path': 'Pfad',
-  'file.folder': 'Ordner',
-  'file.ext': 'Dateiendung',
-  'file.size': 'Größe',
-  'file.ctime': 'Erstellt',
-  'file.mtime': 'Geändert',
-  'file.tags': 'Tags',
-  'file.links': 'Links',
-  'file.backlinks': 'Backlinks',
-  'file.embeds': 'Einbettungen',
-}
+export const LABELLED_FILE_COLUMNS: ReadonlySet<string> = new Set([
+  'file.name', 'file.path', 'file.folder', 'file.ext', 'file.size', 'file.ctime', 'file.mtime',
+  'file.tags', 'file.links', 'file.backlinks', 'file.embeds',
+])
 
 /**
  * The display label for a column id: a declared displayName wins, then the
@@ -439,7 +434,7 @@ export function columnLabel(doc: BaseDocument, id: string): string {
   // `status` and `note.status` name the same column: a display name declared under either spelling counts.
   const declared = columnEntry(doc.properties, id)?.displayName
   if (declared) return declared
-  if (id in FILE_COLUMN_LABELS) return translateNow(`basesUi.col_${id.slice('file.'.length)}` as 'basesUi.col_name')
+  if (LABELLED_FILE_COLUMNS.has(id)) return translateNow(`basesUi.col_${id.slice('file.'.length)}` as 'basesUi.col_name')
   if (id.startsWith('formula.')) return id.slice('formula.'.length)
   return id
 }
@@ -579,11 +574,11 @@ export interface Condition {
   value: string
 }
 
-export const OPERATOR_LABELS: Record<Operator, string> = {
-  eq: 'ist', neq: 'ist nicht', contains: 'enthält', notContains: 'enthält nicht',
-  startsWith: 'beginnt mit', endsWith: 'endet mit', empty: 'ist leer', notEmpty: 'ist nicht leer',
-  gt: '>', gte: '≥', lt: '<', lte: '≤', hasTag: 'hat Tag', inFolder: 'liegt in Ordner',
-}
+/** The operators the filter builder offers, in menu order (labels: `basesUi.op_<id>`). */
+export const OPERATORS: readonly Operator[] = [
+  'eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'empty', 'notEmpty',
+  'gt', 'gte', 'lt', 'lte', 'hasTag', 'inFolder',
+]
 
 /** Operators that take no value. */
 export const VALUELESS_OPERATORS: ReadonlySet<Operator> = new Set(['empty', 'notEmpty'])

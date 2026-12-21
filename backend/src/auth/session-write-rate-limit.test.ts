@@ -152,6 +152,17 @@ describe('route table', () => {
     expect((await call(app, 'GET', '/api/v1/vaults/v1/markdown-contents', 'other')).status).toBe(200)
   })
 
+  it('POST bases/properties queries are reads: their own bucket, not the default write bucket', async () => {
+    const app = createApp('enforce', createMockLogger(), { defaultLimit: { limit: 2, windowMs: 60_000 } })
+    for (let i = 0; i < 10; i++) expect((await call(app, 'POST', '/api/v1/vaults/v1/bases/query')).status).toBe(200)
+    expect((await call(app, 'POST', '/api/v1/vaults/v1/properties/query')).status).toBe(200)
+    // The default bucket is untouched: two writes still pass, the third is the first over the limit.
+    expect((await call(app, 'POST', '/api/v1/vaults/v1/folders')).status).toBe(200)
+    expect((await call(app, 'POST', '/api/v1/vaults/v1/folders')).status).toBe(200)
+    expect((await call(app, 'POST', '/api/v1/vaults/v1/folders')).status).toBe(429)
+    expect(EXPENSIVE_ROUTE_RULES.find((r) => r.name === 'metadata-query')?.limit).toBe(600)
+  })
+
   it('plugin/theme installs share one bucket (10 per 10 min)', async () => {
     const app = createApp('enforce', createMockLogger(), { defaultLimit: { limit: 1000, windowMs: 60_000 } })
     const paths = [

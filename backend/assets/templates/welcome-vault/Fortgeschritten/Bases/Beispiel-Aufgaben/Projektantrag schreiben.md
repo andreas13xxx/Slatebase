@@ -2,7 +2,7 @@
 type: task
 status: in-progress
 priority: high
-deadline: "2026-11-15"
+deadline: "2027-04-15"
 estimate: 8
 tags: [beispiel, task]
 ---

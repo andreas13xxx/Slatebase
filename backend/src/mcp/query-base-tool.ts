@@ -18,15 +18,18 @@ import {
   evaluateFormulaColumn,
   formatFormulaValue,
   computeSummaries,
+  rowContext,
+  isLink,
   UnsupportedRegexError,
 } from '@slatebase/shared-contracts'
-// Side effect: every `.base` regex in this process compiles with RE2 (linear time, M4).
+// Side effect: every `.base` regex in this process compiles with RE2 (linear time, no ReDoS).
 import './regex-engine.js'
-import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
+import type { BaseDocument, BaseRow, BaseView, FormulaValue } from '@slatebase/shared-contracts'
 import { VaultNotFoundError, VaultAccessDeniedError } from '../business/index.js'
 import { PathTraversalError } from '../vault/index.js'
 import type { ILinkIndex, BaseQuerySpec } from '../link-index/index.js'
 import type { ToolHandlerDeps } from './tool-handlers.js'
+import { mergeListKeys } from '../property-type/index.js'
 import { mcpToolError, mcpToolSuccess } from './tool-results.js'
 import { resolveContainedPath } from './real-path.js'
 import {
@@ -54,6 +57,8 @@ async function readWithRetry(file: string): Promise<string> {
   }
 }
 
+/** Largest `.base` file `query_base` reads (1 MiB). */
+const MAX_BASE_FILE_SIZE = 1024 * 1024
 const DEFAULT_LIMIT = 100
 const MAX_LIMIT = 1000
 
@@ -81,18 +86,30 @@ function outputColumns(doc: BaseDocument, view: BaseView): string[] {
   return columns
 }
 
-/** One cell as JSON: formulas evaluated, single-element property lists unwrapped. */
+/** A value as JSON: numbers, booleans and text stay as they are, lists element-wise, the rest as its text. */
+function toJsonValue(v: FormulaValue): unknown {
+  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v
+  if (Array.isArray(v)) return v.map(toJsonValue)
+  if (isLink(v)) return v.path
+  return formatFormulaValue(v)
+}
+
+/**
+ * One cell as JSON. Formulas are evaluated and shown as their text; every other column is resolved
+ * the way the engine (and so the web UI) resolves it: `file.path`/`file.folder`/…, the `note.`
+ * prefix, typed values, and a property that is a list in this vault stays a list with one value.
+ */
 function cellValue(doc: BaseDocument, row: BaseRow, column: string, thisRow?: BaseRow): unknown {
   const formulaId = column.startsWith('formula.') ? column.slice('formula.'.length) : column
   if (doc.formulas && formulaId in doc.formulas) {
     const r = evaluateFormulaColumn(doc, row, formulaId, thisRow)
     return r.ok ? formatFormulaValue(r.value) : `#ERR: ${r.error}`
   }
-  if (column === 'file.name') return row.fileName
-  const key = column.startsWith('note.') ? column.slice('note.'.length) : column
-  const v = row.values[key] ?? row.values[column]
-  if (Array.isArray(v)) return v.length === 1 ? v[0] : v
-  return v ?? null
+  try {
+    return toJsonValue(rowContext(row, doc, thisRow).resolve(column))
+  } catch (err) {
+    return `#ERR: ${err instanceof Error ? err.message : String(err)}`
+  }
 }
 
 /** Maps the wire spec the shared engine builds to the link index's own spec type. */
@@ -102,6 +119,8 @@ function toIndexSpec(wireSpec: ReturnType<typeof buildQuerySpec>): BaseQuerySpec
     sort: wireSpec.sort,
     filters: wireSpec.filters as BaseQuerySpec['filters'],
     fileColumns: wireSpec.fileColumns,
+    // A base reading `file.properties` needs every property of each note, not only the columns.
+    allProperties: wireSpec.allProperties,
   }
 }
 
@@ -154,9 +173,10 @@ export function registerQueryBase(
     'query_base',
     'Evaluate a Bases (.base) file and return its rows as a table: applies the base filters, formulas, sort and limit of one view and returns the view\'s columns for every matching note.',
     {
-      vaultId: z.string().min(1, 'vaultId is required'),
-      path: z.string().min(1, 'Path of the .base file is required'),
+      vaultId: z.string().min(1, 'vaultId is required').max(128),
+      path: z.string().min(1, 'Path of the .base file is required').max(4096),
       view: z.string()
+        .max(500)
         .optional()
         .describe('Name of the view to evaluate. Defaults to the first view of the base.'),
       limit: z.number()
@@ -174,6 +194,11 @@ export function registerQueryBase(
     async (args) => {
       try {
         const userId = deps.getUserId()
+
+        // Like the REST route, which the `bases` toggle switches off too.
+        if (deps.isBasesEnabled && !deps.isBasesEnabled()) {
+          return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Bases is switched off on this server (feature toggle "bases")')
+        }
 
         try {
           await deps.vaultAccessControl.checkReadAccess(args.vaultId, userId)
@@ -206,8 +231,10 @@ export function registerQueryBase(
         if (!stat.isFile()) {
           return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Path must point to a .base file')
         }
-        if (stat.size > deps.mcpConfig.maxFileSize) {
-          return mcpToolError(MCP_ERROR_FILE_TOO_LARGE, `File too large: ${stat.size} bytes (max: ${deps.mcpConfig.maxFileSize} bytes)`)
+        // A `.base` is a small YAML file; the general MCP file limit (16 MB) is far above any real one.
+        const maxBaseSize = Math.min(deps.mcpConfig.maxFileSize, MAX_BASE_FILE_SIZE)
+        if (stat.size > maxBaseSize) {
+          return mcpToolError(MCP_ERROR_FILE_TOO_LARGE, `File too large: ${stat.size} bytes (max: ${maxBaseSize} bytes)`)
         }
 
         let content: string
@@ -246,7 +273,11 @@ export function registerQueryBase(
           linkIndex.queryForBase(toIndexSpec(buildQuerySpec(doc, view))),
         ])
         const thisRow = host?.row
-        const { rows, total, truncated: candidatesTruncated } = filterRows(candidates.rows, doc, view, candidates.truncated, candidates.listKeys, thisRow)
+        // The same list keys as the REST route: observed by the index plus declared in the registry.
+        const listKeys = deps.listKeysFor
+          ? mergeListKeys(candidates.listKeys, await deps.listKeysFor(args.vaultId))
+          : candidates.listKeys
+        const { rows, total, truncated: candidatesTruncated, filterErrors } = filterRows(candidates.rows, doc, view, candidates.truncated, listKeys, thisRow)
 
         const returned = rows.slice(0, args.limit)
         // `filterRows` counts matches before the view's own limit. The view limit
@@ -257,9 +288,11 @@ export function registerQueryBase(
 
         // Column summaries over ALL matched rows (not just the returned page),
         // so a Sum/Average/Count reflects the whole filtered set.
-        const summaryMap = computeSummaries(rows, view, doc)
+        const summaryMap = computeSummaries(rows, view, doc, thisRow)
         const summaries = Object.fromEntries(
-          Object.entries(summaryMap).map(([col, s]) => [col, { summary: s.summary, value: formatFormulaValue(s.value) }]),
+          Object.entries(summaryMap).map(([col, s]) => [col, s.error !== undefined
+            ? { summary: s.summary, value: null, error: s.error }
+            : { summary: s.summary, value: formatFormulaValue(s.value) }]),
         )
 
         return mcpToolSuccess({
@@ -284,6 +317,8 @@ export function registerQueryBase(
           truncated: returned.length < available || candidatesTruncated,
           ...(candidatesTruncated ? { candidateCapHit: true } : {}),
           ...(Object.keys(summaries).length > 0 ? { summaries } : {}),
+          // A filter that cannot be evaluated matches nothing; say which one, so "0 rows" is explained.
+          ...(filterErrors.length > 0 ? { filterErrors } : {}),
           ...(parsed.errors && parsed.errors.length > 0
             ? { warnings: parsed.errors.map((e) => e.message) }
             : {}),

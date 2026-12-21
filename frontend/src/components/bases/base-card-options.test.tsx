@@ -59,17 +59,17 @@ describe('cards rendering', () => {
   it('clamps an out-of-range size and ratio', () => {
     const { container } = renderCards({ type: 'cards', image: 'cover', cardSize: 5000, imageAspectRatio: 9 })
     expect((container.querySelector('.bases-cards') as HTMLElement).style.getPropertyValue('--bases-card-size')).toBe('800px')
-    expect((container.querySelector('.bases-cards__cover') as HTMLElement).style.aspectRatio).toMatch(/^2\.5(\s*\/\s*1)?$/)
+    expect((container.querySelector('.bases-cards__cover') as HTMLElement).style.getPropertyValue('--bases-cover-ratio')).toBe('2.5')
   })
 
   it('fits the image in for contain', () => {
     const { container } = renderCards({ type: 'cards', image: 'cover', imageFit: 'contain' })
-    expect((container.querySelector('img') as HTMLElement).style.objectFit).toBe('contain')
+    expect(container.querySelector('.bases-cards__cover--contain img')).not.toBeNull()
   })
 
   it('fills by default', () => {
     const { container } = renderCards({ type: 'cards', image: 'cover' })
-    expect((container.querySelector('img') as HTMLElement).style.objectFit).toBe('cover')
+    expect(container.querySelector('.bases-cards__cover--contain')).toBeNull()
   })
 
   it('shows no image for file.file when the note is not an image', () => {

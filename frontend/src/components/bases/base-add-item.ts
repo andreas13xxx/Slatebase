@@ -29,7 +29,9 @@ function findInFolder(node: BaseFilterNode | undefined): string | null {
     const m = IN_FOLDER_RE.exec(node)
     return m ? m[1]! : null
   }
-  const children = 'and' in node ? node.and : 'or' in node ? node.or : node.not
+  // A `not` group names a folder the note must NOT be in: never a target.
+  if ('not' in node) return null
+  const children = 'and' in node ? node.and : node.or
   for (const child of children) {
     const found = findInFolder(child)
     if (found) return found
@@ -113,7 +115,9 @@ function collectPrefills(node: BaseFilterNode | undefined, into: Record<string, 
     while ((m = HAS_TAG_RE.exec(node)) !== null) into['tags'] = m[1]!
     return into
   }
-  const children = 'and' in node ? node.and : 'or' in node ? node.or : node.not
+  // A `not` group holds values the note must NOT have: never pre-fill them.
+  if ('not' in node) return into
+  const children = 'and' in node ? node.and : node.or
   for (const child of children) collectPrefills(child, into)
   return into
 }

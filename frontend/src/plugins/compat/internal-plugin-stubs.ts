@@ -16,6 +16,7 @@ import { getCurrentPluginId } from './plugin-execution-context'
 import { requestReveal } from '../../state/revealFileBridge'
 import {
   getBasesViewRegistration,
+  isBasesFeatureEnabled,
   listBasesViewIds,
   registerBasesView,
   unregisterBasesView,
@@ -234,7 +235,10 @@ export function createCoreInternalPlugins(): Record<string, CoreEntry> {
   for (const [id, enabled] of Object.entries(CORE_PLUGIN_ENABLED)) {
     plugins[id] = { enabled, instance: { options: {} } }
   }
-  plugins['bases'] = { enabled: true, instance: { options: {}, registrations: createBasesRegistrations() } }
+  const bases: CoreEntry = { enabled: true, instance: { options: {}, registrations: createBasesRegistrations() } }
+  // Plugins check `internalPlugins.plugins.bases.enabled`; it follows the server's `bases` toggle.
+  Object.defineProperty(bases, 'enabled', { get: isBasesFeatureEnabled, enumerable: true, configurable: true })
+  plugins['bases'] = bases
   plugins['file-explorer'] = { enabled: true, instance: { options: {}, revealInFolder } }
   plugins['sync'] = { enabled: false, instance: { options: {}, syncStatus: 'Sync is not available in Slatebase', syncing: false } }
   return plugins

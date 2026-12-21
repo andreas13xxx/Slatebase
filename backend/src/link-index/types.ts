@@ -294,7 +294,7 @@ export type BaseQueryNode = BaseQueryCondition | BaseQueryAnd | BaseQueryOr
 
 /** A single sort clause for a Bases query. */
 export interface BaseQuerySort {
-  /** Column id to sort by: a property key, `file.name`, `file.ctime`, or `file.mtime`. */
+  /** Column id to sort by: a property key (optionally `note.`-prefixed) or `file.name`/`basename`/`path`/`ctime`/`mtime`/`size`/`folder`/`ext`. */
   column: string
   /** Direction; defaults to ascending. */
   direction?: 'asc' | 'desc' | undefined

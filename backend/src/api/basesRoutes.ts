@@ -20,6 +20,7 @@ import type { Context } from 'hono'
 import { z } from 'zod'
 import type { ILinkIndex, BaseQueryNode, BaseQuerySpec } from '../link-index/index.js'
 import type { IPropertyTypeService } from '../property-type/index.js'
+import { declaredListKeys, mergeListKeys } from '../property-type/index.js'
 import type { ILogger } from '../logger/index.js'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -42,8 +43,6 @@ interface BasesRoutesDeps {
   logger: ILogger
 }
 
-/** Property types whose values are lists. */
-const LIST_PROPERTY_TYPES: ReadonlySet<string> = new Set(['list', 'tags', 'aliases'])
 
 // ─── Validation ──────────────────────────────────────────────────────────────
 
@@ -57,7 +56,23 @@ const conditionSchema = z.object({
   op: operatorSchema.optional(),
   value: z.union([z.string().max(1000), z.number(), z.boolean()]).optional(),
   not: z.boolean().optional(),
-})
+}).refine(
+  // One condition tests one thing; `{}` (always false) or `{ tag, property }` (tag silently won) is a malformed request.
+  (c) => [c.property, c.tag, c.path, c.file].filter((x) => x !== undefined).length === 1,
+  { message: 'A condition needs exactly one of property, tag, path or file' },
+)
+
+/** Deepest and/or nesting accepted (the prefilter the frontend builds is a few levels deep). */
+const MAX_FILTER_DEPTH = 16
+
+/** Nesting depth of a validated filter node (a condition is depth 1). */
+function filterDepth(node: unknown): number {
+  if (node !== null && typeof node === 'object') {
+    const group = (node as { and?: unknown[]; or?: unknown[] }).and ?? (node as { or?: unknown[] }).or
+    if (Array.isArray(group)) return 1 + group.reduce<number>((max, child) => Math.max(max, filterDepth(child)), 0)
+  }
+  return 1
+}
 
 // Recursive filter node: a condition, or an `and`/`or` group. Zod needs a lazy
 // type here because the node references itself.
@@ -102,11 +117,7 @@ export function createBasesRoutes(deps: BasesRoutesDeps): Hono {
   app.post('/vaults/:vaultId/bases/query', async (c: Context) => {
     const vaultId = c.req.param('vaultId') as string
 
-    const linkIndex = await linkIndexResolver(vaultId)
-    if (!linkIndex || !linkIndex.isReady()) {
-      return c.json(createApiError('NOT_READY', 'Link index not yet available for this vault'), 503)
-    }
-
+    // The request is validated first: a malformed body is a 400 even while the index is still loading.
     let body: unknown
     try {
       body = await c.req.json()
@@ -119,6 +130,14 @@ export function createBasesRoutes(deps: BasesRoutesDeps): Hono {
       const firstIssue = parsed.error.issues[0]
       const message = firstIssue !== undefined ? firstIssue.message : 'Invalid input'
       return c.json(createApiError('VALIDATION_ERROR', message), 400)
+    }
+    if (parsed.data.filters !== undefined && filterDepth(parsed.data.filters) > MAX_FILTER_DEPTH) {
+      return c.json(createApiError('VALIDATION_ERROR', `Filter nesting deeper than ${MAX_FILTER_DEPTH} levels`), 400)
+    }
+
+    const linkIndex = await linkIndexResolver(vaultId)
+    if (!linkIndex || !linkIndex.isReady()) {
+      return c.json(createApiError('NOT_READY', 'Link index not yet available for this vault'), 503)
     }
 
     try {
@@ -137,22 +156,8 @@ export function createBasesRoutes(deps: BasesRoutesDeps): Hono {
       // from the property-type registry, so a genuinely list-typed property
       // with a single current value is still treated as a list.
       if (propertyTypeService) {
-        try {
-          const registry = await propertyTypeService.getRegistry(vaultId)
-          const declared = registry.entries
-            .filter((e) => LIST_PROPERTY_TYPES.has(e.type))
-            .map((e) => e.key)
-          if (declared.length > 0) {
-            result.listKeys = [...new Set([...(result.listKeys ?? []), ...declared])]
-          }
-        } catch (error) {
-          // A missing/unreadable registry must not fail the query — the
-          // index-observed list keys and the engine's static fallback remain.
-          logger.warn('Failed to read property-type registry for base query', {
-            vaultId,
-            error: String(error),
-          })
-        }
+        const merged = mergeListKeys(result.listKeys, await declaredListKeys(propertyTypeService, vaultId, logger))
+        if (merged) result.listKeys = merged
       }
 
       return c.json(result, 200)

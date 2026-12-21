@@ -1,7 +1,7 @@
 /**
  * Bases parser — validates and parses `.base` YAML files into a typed
  * `BaseDocument`, in the real Obsidian `.base` format (verified against
- * https://help.obsidian.md/bases/syntax). Manual validation with `_unknown`
+ * https://help.obsidian.md/bases/syntax, now obsidian.md/help/bases/syntax). Manual validation with `_unknown`
  * passthrough for forward compatibility, mirroring the Canvas parser.
  *
  * Filters are EXPRESSION STRINGS in `and`/`or`/`not` groups (the shared
@@ -250,6 +250,17 @@ function parseView(raw: unknown, index: number, errors: BaseValidationError[]): 
   for (const key of ['rowHeight', 'markers', 'separator'] as const) {
     if (raw[key] !== undefined && !isString(raw[key])) {
       errors.push({ message: `view "${key}" must be a string`, path: `views[${index}].${key}` })
+    }
+  }
+  // A wrongly typed option is reported (a visible parse warning) rather than dropped without a word.
+  for (const key of ['image', 'imageFit'] as const) {
+    if (raw[key] !== undefined && !isString(raw[key])) {
+      errors.push({ message: `view "${key}" must be a string`, path: `views[${index}].${key}` })
+    }
+  }
+  for (const key of ['imageAspectRatio', 'cardSize', 'columnWidth'] as const) {
+    if (raw[key] !== undefined && typeof raw[key] !== 'number') {
+      errors.push({ message: `view "${key}" must be a number`, path: `views[${index}].${key}` })
     }
   }
   if (raw['indentProperties'] !== undefined && typeof raw['indentProperties'] !== 'boolean') {

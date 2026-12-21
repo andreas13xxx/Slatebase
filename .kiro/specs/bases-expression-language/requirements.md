@@ -35,6 +35,8 @@ Datums-Logik bereits.
 
 ## Nicht-Ziele (bewusst außen vor)
 
+> **Nachtrag 2026-12-21:** Lambdas (`map`/`filter`/`reduce`), die `summaries`-Auswertung und `this` sind inzwischen umgesetzt (Spec `bases-obsidian-parity/`). Die Liste unten ist der Stand bei Abschluss dieser Spec.
+
 - **Vollständige Obsidian-Funktionsbibliothek** 1:1. Umfang ist „pragmatisch": die in echten
   `.base`-Dateien gängigen Funktionen/Methoden (siehe Design, Funktionsliste), nicht jede exotische.
   Fehlende Funktionen ergeben einen sichtbaren Zellen-/Filter-Fehler, keinen Absturz.

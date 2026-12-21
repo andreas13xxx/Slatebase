@@ -8,8 +8,9 @@
  * round-trip in the file exactly where the plugin reads them back (`config.get(key)`).
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n'
+import { warnFailure } from '../../utils/reportFailure'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import type { BaseDocument, BaseView } from '@slatebase/shared-contracts'
 import { getBasesViewRegistration } from '../../plugins/compat/bases-view-registry'
@@ -28,6 +29,8 @@ interface OptionDef {
   max?: number
   step?: number
   shouldHide?: () => boolean
+  /** `BasesPropertyOption.filter`: which properties the picker offers. */
+  filter?: (propertyId: string) => boolean
 }
 
 interface ConfigLike {
@@ -72,8 +75,25 @@ function readOptionDefs(view: BaseView, config: ConfigLike): OptionDef[] {
   }
 }
 
+/** Whether a property passes a property option's `filter`; a throwing filter keeps it (logged). */
+function passesFilter(def: OptionDef, propertyId: string): boolean {
+  if (!def.filter) return true
+  try {
+    return def.filter(propertyId) !== false
+  } catch (err) {
+    warnFailure('bases', err, 'A plugin view property option filter() threw')
+    return true
+  }
+}
+
 function isHidden(def: OptionDef): boolean {
-  try { return def.shouldHide?.() === true } catch { return false }
+  try {
+    return def.shouldHide?.() === true
+  } catch (err) {
+    // A throwing plugin callback shows the option rather than hiding it, but not silently.
+    warnFailure('bases', err, 'A plugin view option shouldHide() callback threw')
+    return false
+  }
 }
 
 /**
@@ -89,6 +109,18 @@ export function BasesViewOptionsDialog({ doc, index, columns, typeOptions, disab
   const [config] = useState<ConfigLike>(() => (view ? buildConfig(view) : {}))
   const [, bump] = useState(0)
   const defs = useMemo(() => (view ? readOptionDefs(view, config) : []), [view, config])
+
+  // The view name being typed; written once (blur, Enter, dialog closed), see the name field.
+  const nameDraftRef = useRef<string | null>(null)
+  const commitNameRef = useRef<() => void>(() => {})
+  const commitName = useCallback(() => {
+    const name = nameDraftRef.current
+    nameDraftRef.current = null
+    if (name !== null && name.trim() !== '' && name.trim() !== (doc.views[index]?.name ?? '')) onChange((d) => renameView(d, index, name))
+  }, [doc, index, onChange])
+  useEffect(() => { commitNameRef.current = commitName }, [commitName])
+  // Escape or a click outside unmounts the dialog without a blur: commit the draft then too.
+  useEffect(() => () => commitNameRef.current(), [])
 
   if (!view) return null
 
@@ -149,7 +181,7 @@ export function BasesViewOptionsDialog({ doc, index, columns, typeOptions, disab
           <select id={id} className="bases-tb__select" value={typeof value === 'string' ? value : ''} disabled={disabled} onChange={(e) => setOption(key, e.target.value === '' ? undefined : e.target.value)}>
             <option value="">{def.placeholder ?? '—'}</option>
             {typeof value === 'string' && value !== '' && !columns.some((c) => c.id === value) && <option value={value}>{value}</option>}
-            {columns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            {columns.filter((c) => passesFilter(def, c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         )
         break
@@ -208,9 +240,11 @@ export function BasesViewOptionsDialog({ doc, index, columns, typeOptions, disab
               className="bases-tb__input"
               defaultValue={view.name ?? ''}
               disabled={disabled}
-              // Committed per keystroke, not on blur: closing with Escape unmounts the
-              // field without a blur event, which would drop the pending rename.
-              onChange={(e) => { const name = e.target.value; if (name.trim() !== '' && name.trim() !== (view.name ?? '')) onChange((d) => renameView(d, index, name)) }}
+              // A draft, written on blur/Enter and when the dialog closes (Escape unmounts the
+              // field without a blur), not per keystroke: each write rewrites the `.base` file.
+              onChange={(e) => { nameDraftRef.current = e.target.value }}
+              onBlur={commitName}
+              onKeyDown={(e) => { if (e.key === 'Enter') commitName() }}
             />
           </div>
           <div className="bases-opts__row">

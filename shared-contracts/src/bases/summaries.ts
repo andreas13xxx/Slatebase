@@ -3,7 +3,7 @@
  * a card group header). Pure logic shared by the frontend table/card views and
  * the backend MCP `query_base` tool, so both compute identical totals.
  *
- * Covers Obsidian's built-in summary functions (help.obsidian.md/bases/views/table):
+ * Covers Obsidian's built-in summary functions (the summaries table on help.obsidian.md/bases/syntax):
  *   - All types: Count, Empty, Filled, Unique
  *   - Numbers:   Sum, Average, Min, Max, Median, Range, Stddev
  *   - Dates:     Earliest, Latest, Range
@@ -11,14 +11,15 @@
  *
  * Custom summaries: a name defined in the base's top-level `summaries:` map is a
  * formula over the column's `values` list (`values.mean().round(3)`,
- * `values.reduce(acc + value, 0)`). An unknown summary name yields `null`
- * (no value, no error), never a thrown exception.
+ * `values.reduce(acc + value, 0)`). An unknown summary name or a failing custom
+ * formula yields `null` with an `error` the view shows, never a thrown exception.
+ * `Count` and `Avg` are Slatebase additions (Obsidian: `Filled`, `Average`).
  */
 
 import type { BaseDocument, BaseRow, BaseView } from './types.js'
 import { rowContext } from './base-eval.js'
 import type { FormulaValue } from './formula/functions.js'
-import { toDate, isDuration, durationMs } from './formula/functions.js'
+import { toDate, toNumber, isDuration, durationMs, makeDuration } from './formula/functions.js'
 import { evaluateFormula } from './formula/evaluator.js'
 
 /** One computed summary: the function that was applied and its resulting value. */
@@ -27,6 +28,8 @@ export interface ColumnSummary {
   summary: string
   /** The aggregate value, or null when it is not computable for this column. */
   value: FormulaValue
+  /** Why there is no value: an unknown summary name or a failing custom summary formula. */
+  error?: string
 }
 
 /** Column id → computed summary, for every column the view assigns a summary to. */
@@ -57,31 +60,36 @@ const KNOWN_SUMMARIES: ReadonlySet<string> = new Set([
  * rows (already filtered + typed). Values are resolved via the shared row
  * context, so a summary works over a property OR a formula column alike.
  */
-export function computeSummaries(rows: BaseRow[], view: BaseView, doc: BaseDocument): ComputedSummaries {
+export function computeSummaries(rows: BaseRow[], view: BaseView, doc: BaseDocument, thisRow?: BaseRow): ComputedSummaries {
   const assignments = view.summaries
   if (!assignments) return {}
 
   const out: ComputedSummaries = {}
   for (const [column, summaryName] of Object.entries(assignments)) {
-    const values = resolveColumnValues(rows, column, doc)
+    const values = resolveColumnValues(rows, column, doc, thisRow)
     // A name defined in the top-level `summaries:` map is a custom formula over `values`.
     const custom = doc.summaries?.[summaryName]
-    out[column] = { summary: summaryName, value: custom !== undefined ? computeCustom(custom, values) : computeOne(summaryName, values) }
+    if (custom !== undefined) {
+      const r = evaluateFormula(custom, { resolve: (name) => (name === 'values' ? values : null) })
+      out[column] = r.ok ? { summary: summaryName, value: r.value } : { summary: summaryName, value: null, error: r.error }
+    } else if (!KNOWN_SUMMARIES.has(summaryName.trim().toLowerCase())) {
+      out[column] = { summary: summaryName, value: null, error: `Unknown summary '${summaryName}'` }
+    } else {
+      out[column] = { summary: summaryName, value: computeOne(summaryName, values) }
+    }
   }
   return out
 }
 
-/** Custom summary: the formula sees the column's values as the list `values`. A failing formula yields null. */
-function computeCustom(source: string, values: FormulaValue[]): FormulaValue {
-  const r = evaluateFormula(source, { resolve: (name) => (name === 'values' ? values : null) })
-  return r.ok ? r.value : null
-}
-
-/** Resolves one column's value for every row; a failing formula contributes null. */
-function resolveColumnValues(rows: BaseRow[], column: string, doc: BaseDocument): FormulaValue[] {
+/**
+ * Resolves one column's value for every row. A row whose formula fails contributes null, like an
+ * empty cell (the cell itself shows the formula error). `thisRow` is the host note, so a column
+ * that reads `this.*` sums the same values the cells show.
+ */
+function resolveColumnValues(rows: BaseRow[], column: string, doc: BaseDocument, thisRow?: BaseRow): FormulaValue[] {
   return rows.map((row) => {
     try {
-      return rowContext(row, doc).resolve(column)
+      return rowContext(row, doc, thisRow).resolve(column)
     } catch {
       return null
     }
@@ -104,9 +112,10 @@ function toNumbers(values: FormulaValue[]): number[] {
       nums.push(v)
     } else if (isDuration(v)) {
       nums.push(durationMs(v))
-    } else if (typeof v === 'string' && v.trim() !== '') {
-      const n = Number(v)
-      if (Number.isFinite(n)) nums.push(n)
+    } else if (typeof v === 'string') {
+      // The same reading as the engine's `toNumber` (plain decimals only, no `0x10` or `Infinity`).
+      const n = toNumber(v)
+      if (n !== null && Number.isFinite(n)) nums.push(n)
     }
   }
   return nums
@@ -173,11 +182,11 @@ function computeOne(summaryName: string, values: FormulaValue[]): FormulaValue {
     }
     case 'min': {
       const nums = toNumbers(values)
-      return nums.length === 0 ? null : Math.min(...nums)
+      return nums.length === 0 ? null : smallest(nums)
     }
     case 'max': {
       const nums = toNumbers(values)
-      return nums.length === 0 ? null : Math.max(...nums)
+      return nums.length === 0 ? null : largest(nums)
     }
     case 'median': {
       const nums = toNumbers(values).slice().sort((a, b) => a - b)
@@ -193,25 +202,36 @@ function computeOne(summaryName: string, values: FormulaValue[]): FormulaValue {
       return Math.sqrt(variance)
     }
     case 'range': {
-      // Numeric range when the column is numeric; otherwise a date range in days.
+      // Numbers: Max - Min. Dates: Latest - Earliest as a duration (Obsidian: "the difference
+      // between Latest and Earliest"), so it reads `3d`, not a bare number.
       const nums = toNumbers(values)
-      if (nums.length > 0) return Math.max(...nums) - Math.min(...nums)
+      if (nums.length > 0) return largest(nums) - smallest(nums)
       const dates = toDates(values)
       if (dates.length === 0) return null
       const times = dates.map((d) => d.getTime())
-      return (Math.max(...times) - Math.min(...times)) / 86_400_000
+      return makeDuration(0, largest(times) - smallest(times))
     }
     case 'earliest': {
       const dates = toDates(values)
       if (dates.length === 0) return null
-      return new Date(Math.min(...dates.map((d) => d.getTime())))
+      return new Date(smallest(dates.map((d) => d.getTime())))
     }
     case 'latest': {
       const dates = toDates(values)
       if (dates.length === 0) return null
-      return new Date(Math.max(...dates.map((d) => d.getTime())))
+      return new Date(largest(dates.map((d) => d.getTime())))
     }
     default:
       return null
   }
+}
+
+/** Smallest number of a non-empty list (a loop: `Math.min(...xs)` overflows the stack on huge lists). */
+function smallest(xs: number[]): number {
+  return xs.reduce((a, b) => (b < a ? b : a))
+}
+
+/** Largest number of a non-empty list. */
+function largest(xs: number[]): number {
+  return xs.reduce((a, b) => (b > a ? b : a))
 }

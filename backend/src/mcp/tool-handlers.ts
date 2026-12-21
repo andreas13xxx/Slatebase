@@ -173,6 +173,10 @@ export interface ToolHandlerDeps {
    * is registered (it evaluates a `.base` file against the index's metadata).
    */
   linkIndexResolver?: (vaultId: string) => Promise<ILinkIndex | undefined>
+  /** Optional — the `bases` feature toggle; `query_base` refuses while it is off (like the REST route). */
+  isBasesEnabled?: () => boolean
+  /** Optional — the list keys the vault's property-type registry declares (same as the REST route adds). */
+  listKeysFor?: (vaultId: string) => Promise<string[]>
   /**
    * Optional — when set, the admin-only `list_error_reports` / `get_error_report` tools are
    * registered (read only; the feature `error-reporting` decides whether new reports arrive).

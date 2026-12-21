@@ -5,7 +5,7 @@ Stand 2026-11-03. Quelle: Abgleich von Code gegen die Obsidian-Hilfe (obsidian.m
 
 ## Status (2026-11-03)
 P1, P2, P3, P5 umgesetzt. P4 teilweise: `groupOrder`, Cards-Raster und -Optionen, `type: kanban` umgesetzt; Tabellen-`rowHeight` und
-Listen-Optionen **nicht** (YAML-Schlüssel in der Obsidian-Doku nicht belegt; Raten würde das Dateiformat verbiegen); Copy/CSV offen.
+Listen-Optionen **nicht** (YAML-Schlüssel in der Obsidian-Doku nicht belegt; Raten würde das Dateiformat verbiegen); Copy/CSV inzwischen umgesetzt (`bases:copy-table`, `bases:export-csv`).
 Nachprüfung 2026-11-14: Die Doku nennt die Optionen (Zeilenhöhe: short/medium/tall/extra tall; Liste: Markierung, Einrücken, Trennzeichen),
 aber keinen YAML-Schlüssel. Zwei in Obsidian erzeugte `.base`-Dateien belegen sie, umgesetzt am 2026-11-14: `rowHeight` (`medium`/`tall`/`extra`), `markers` (`number`/`none`), `indentProperties`, `separator`; Panel „Anzeige" in der Toolbar. Objekt-Typ: umgesetzt in `bases-object-type/` (`file.properties`, `keys`/`values`/`isEmpty`).
 Abweichungen: `file()`/`image()` liefern einen Link, `icon()`/`html()` Text;
@@ -44,9 +44,9 @@ Cards-Schlüssel (`image`, `imageFit`, `imageAspectRatio`, `cardSize`) stammen a
 - R5.2 Einbettung aktualisiert sich bei `vault:change`.
 
 ### P6 — Doku
-- Spec-Status, `implementation-plan.md`, `Features/Bases.md` DE/EN (Welcome-Vault), README-Funktionsliste, steering.
+- Spec-Status, `implementation-plan.md`, `Fortgeschritten/Bases/Bases.md` DE/EN (Welcome-Vault), README-Funktionsliste, steering.
 
 ## Nicht-Ziele
-- `this` im MCP-Tool `query_base` (kein Host-Kontext), Base in der Seitenleiste, Bearbeiten in der Einbettung.
+- Bearbeiten in der Einbettung. (`this` im MCP-Tool `query_base` über `thisPath` und die Base in der Seitenleiste wurden später doch umgesetzt.)
 - Serverseitige Plugin-Views. Pro-Ansicht-Kartenkacheln der Map (Tiles bleiben Operator-Konfiguration).
 - Verhalten des Obsidian-Kanban-Layouts: nicht gegen die Doku verifiziert, bleibt offen.

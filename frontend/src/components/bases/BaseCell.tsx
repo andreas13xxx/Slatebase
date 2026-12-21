@@ -1,14 +1,12 @@
 /**
- * BaseCell — one table cell in a Bases table view.
+ * BaseCell — one property cell in a Bases table view. (Formula and `file.*` cells are
+ * rendered read-only by the table itself.)
  *
- * - A formula column is read-only: it shows the evaluated value, no edit UI.
- * - A `file.*` pseudo-column (name/ctime/mtime) is read-only text.
- * - A property column is editable, reusing the Properties-editor typed controls
- *   (text/number/checkbox/date/list). An edit writes back through `onCommit`,
- *   which the table wires to a frontmatter save on the row's note.
- *
- * Type is inferred from the raw value (same spirit as the Properties editor):
- * a declared Property-Type registry refinement is a later addition.
+ * Editable, reusing the Properties-editor typed controls (text/number/checkbox/date/list);
+ * read-only text with `readOnly` (an embed, the side panel, no write access). An edit
+ * writes back through `onCommit`, which the table wires to a frontmatter save on the row's
+ * note. The editing type is inferred from the raw value, not taken from the Property-Type
+ * registry.
  */
 
 import { memo, useCallback } from 'react'

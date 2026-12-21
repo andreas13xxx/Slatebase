@@ -19,7 +19,7 @@ properties:
     displayName: "Days left"
 views:
   - type: table
-    name: "Open tasks"
+    name: "All tasks"
     order:
       - file.name
       - status

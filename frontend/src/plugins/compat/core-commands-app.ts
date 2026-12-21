@@ -943,40 +943,47 @@ function buildSpecs(): CoreAppCommandSpec[] {
     // bases:new-file is registered with the canvas commands above.
     { id: 'bases:add-item', name: 'Bases: Add item', run: async () => {
       const controller = getActiveBasesController()
-      if (!controller) { showToast('error', 'Keine Base geöffnet'); return }
+      if (!controller) { showToast('error', translateNow('basesUi.noBaseOpen')); return }
       const path = await controller.addItem()
-      if (path) showToast('success', 'Neue Notiz angelegt')
-      else showToast('error', 'Notiz konnte nicht angelegt werden')
+      if (path) showToast('success', translateNow('basesUi.noteCreated'))
+      else showToast('error', translateNow('basesUi.noteCreateFailed'))
     } },
     { id: 'bases:insert', name: 'Bases: Insert new base', editor: true, run: (h, editor) => {
-      if (!h.basesEnabled) { showToast('info', 'Bases ist nicht aktiviert — ein Administrator kann es unter Feature-Toggles einschalten'); return }
+      if (!h.basesEnabled) { showToast('info', translateNow('basesUi.basesDisabled')); return }
       insertInlineBase(editor)
     } },
     {
       id: 'bases:add-view',
       name: 'Bases: Add view',
-      run: () => { if (!getActiveBasesController()?.addView()) showToast('error', 'Keine bearbeitbare Base geöffnet') },
+      run: () => { if (!getActiveBasesController()?.addView()) showToast('error', translateNow('basesUi.noEditableBase')) },
     },
     {
       id: 'bases:change-view',
       name: 'Bases: Change view',
-      run: () => { if (!getActiveBasesController()?.nextView()) showToast('info', 'Diese Base hat nur eine Ansicht') },
+      run: () => {
+        const controller = getActiveBasesController()
+        if (!controller) showToast('info', translateNow('basesUi.noBaseOpen'))
+        else if (!controller.nextView()) showToast('info', translateNow('basesUi.onlyOneView'))
+      },
     },
     {
       id: 'bases:copy-table',
       name: 'Bases: Copy table to clipboard',
       run: async () => {
         const controller = getActiveBasesController()
-        if (await controller?.copyTable()) showToast('success', 'Tabelle in die Zwischenablage kopiert')
-        else showToast('error', 'Keine Tabellenansicht einer Base geöffnet')
+        if (!controller) showToast('error', translateNow('basesUi.noBaseOpen'))
+        else if (await controller.copyTable()) showToast('success', translateNow('basesUi.tableCopied'))
+        else showToast('error', translateNow('basesUi.tableCopyFailed'))
       },
     },
     {
       id: 'bases:export-csv',
       name: 'Bases: Export table as CSV',
       run: () => {
-        if (getActiveBasesController()?.exportCsv()) showToast('success', 'Tabelle als CSV exportiert')
-        else showToast('error', 'Keine Tabellenansicht einer Base geöffnet')
+        const controller = getActiveBasesController()
+        if (!controller) showToast('error', translateNow('basesUi.noBaseOpen'))
+        else if (controller.exportCsv()) showToast('success', translateNow('basesUi.tableExported'))
+        else showToast('error', translateNow('basesUi.tableExportFailed'))
       },
     },
     { id: 'open-with-default-app:open', name: 'Open in default app', run: openActiveFileRaw },

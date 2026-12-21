@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { sortRowsByFormula } from './base-formula-sort'
-import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
+import { sortRowsByFormula } from './formula-sort.js'
+import type { BaseDocument, BaseRow, BaseView } from './index.js'
 
 const row = (name: string, values: Record<string, unknown>): BaseRow => ({ path: `${name}.md`, fileName: name, values })
 

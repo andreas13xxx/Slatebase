@@ -128,6 +128,33 @@ describe('Bases Query Route', () => {
     expect(res.status).toBe(400)
   })
 
+  it.each([
+    ['limit above 1000', { columns: [], limit: 1001 }],
+    ['more than 50 columns', { columns: Array.from({ length: 51 }, (_, i) => `c${i}`) }],
+    ['an over-long column id', { columns: ['x'.repeat(201)] }],
+    ['an over-long value', { columns: [], filters: { property: 'x', value: 'v'.repeat(1001) } }],
+    ['an unknown file field', { columns: [], filters: { file: 'size' } }],
+    ['an empty condition', { columns: [], filters: {} }],
+    ['a condition with two targets', { columns: [], filters: { tag: 'a', property: 'b' } }],
+  ])('returns 400 for %s', async (_label, body) => {
+    const res = await postQuery(createTestApp(), body)
+    expect(res.status).toBe(400)
+    const json = await res.json() as { code: string; message: string; timestamp: string }
+    expect(json.code).toBe('VALIDATION_ERROR')
+    expect(typeof json.timestamp).toBe('string')
+  })
+
+  it('returns 400 for a filter nested deeper than 16 levels', async () => {
+    let node: unknown = { tag: 'x' }
+    for (let i = 0; i < 17; i++) node = { and: [node] }
+    expect((await postQuery(createTestApp(), { columns: [], filters: node })).status).toBe(400)
+  })
+
+  it('validates the body before it checks the index', async () => {
+    const app = createTestApp({ linkIndex: createMockLinkIndex({ isReady: () => false }) })
+    expect((await postQuery(app, '{ not json')).status).toBe(400)
+  })
+
   it('returns 500 when the query throws', async () => {
     const linkIndex = createMockLinkIndex({
       queryForBase: async () => { throw new Error('boom') },

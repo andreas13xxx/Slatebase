@@ -32,7 +32,6 @@ describe('RE2 regex engine for .base formulas', () => {
       '"Ab aB".replace(/ab/gi, "x")',
       '"a1b22c".split(/[0-9]+/)',
       '"a, b,c".split(/,\\s*/, 2)',
-      '/(/.matches("x")',
     ]
     setRegexFactory(null)
     const native = cases.map(ev)
@@ -40,6 +39,12 @@ describe('RE2 regex engine for .base formulas', () => {
     const re2 = cases.map(ev)
     expect(re2).toEqual(native)
     expect(native.every((r) => r.ok)).toBe(true)
+    // An invalid pattern is the same visible error on both engines.
+    setRegexFactory(null)
+    const nativeInvalid = ev('/(/.matches("x")')
+    installRe2RegexEngine()
+    expect(ev('/(/.matches("x")')).toEqual(nativeInvalid)
+    expect(nativeInvalid.ok).toBe(false)
   })
 
   it('reports lookaround and backreferences as unsupported', () => {
@@ -60,6 +65,6 @@ describe('RE2 regex engine for .base formulas', () => {
   it('rejects a flag JavaScript does not know, like the browser (RE2 alone accepts /a/x)', () => {
     expect(() => re2RegexFactory('a', 'x')).toThrow(SyntaxError)
     installRe2RegexEngine()
-    expect(ev('/a/x.matches("a")')).toEqual({ ok: true, value: false })
+    expect(ev('/a/x.matches("a")')).toMatchObject({ ok: false, error: expect.stringMatching(/Invalid regex/) })
   })
 })

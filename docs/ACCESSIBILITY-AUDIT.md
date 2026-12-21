@@ -22,10 +22,10 @@ Queries und proportionale Skalierung verhindern Unbedienbarkeit.
 | `eslint-plugin-jsx-a11y-x` | Statische JSX-Lint-Regeln. Der `-x`-Fork von `es-tooling` statt des Originals, weil dessen `peerDependency` bei ESLint 9 endet — gleiche Regeln, gleiche API |
 
 axe-Tests laufen als Teil von `npm run test:coverage`, kein separater CI-Schritt.
-Vorhandene Suites (13, je `*.a11y.test.tsx`): `ActivityStatPanel`, `AvatarEditor`,
-`BasesFilterEditor`, `CardTables`, `CommandPalette`, `ConfirmModal`, `ContextMenu`,
-`DictationIndicator`, `FileExplorer`, `OAuthAppSettings`, `SettingsPanel`, `TabBar`,
-`ThemeManager`. Neue Kern-Komponenten (Modals, Panels, Listen) sollen eine bekommen.
+Vorhandene Suites (16, je `*.a11y.test.tsx`): `ActivityStatPanel`, `AdminErrorReportsPanel`,
+`AudioRecorderIndicator`, `AvatarEditor`, `BasesFilterEditor`, `CardTables`, `CommandPalette`,
+`ConfirmModal`, `ContextMenu`, `DictationIndicator`, `ExplorerFilterInput`, `FileExplorer`,
+`OAuthAppSettings`, `SettingsPanel`, `TabBar`, `ThemeManager`. Neue Kern-Komponenten (Modals, Panels, Listen) sollen eine bekommen.
 
 Acht jsx-a11y-Regeln stehen auf `warn` statt `error`, weil sie an über 20 Stellen
 anschlagen würden — sie sollen schrittweise auf `error` hochgezogen werden:

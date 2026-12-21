@@ -9,7 +9,7 @@ import { memo, useCallback, useRef, useState, type PointerEvent as ReactPointerE
 import type { BaseDocument, BaseFilterNode, BaseRow } from '@slatebase/shared-contracts'
 import {
   addFilterChild, childrenOf, conditionToExpression, groupKeyOf, parseCondition, removeFilterNode,
-  OPERATOR_LABELS, replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
+  OPERATORS, replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
   type ColumnChoice, type Condition, type FilterGroupKey, type FilterPath, type Operator,
 } from './base-edit'
 import { moveFilterNode, nudgeFilterNode } from './base-filter-tree'
@@ -77,7 +77,7 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
         <CommitInput
           className="bases-tb__input bases-tb__input--grow"
           label={t('basesUi.filterExpression')}
-          placeholder='z. B. status == "offen"'
+          placeholder={t('basesUi.filterExpressionPh')}
           value={expression}
           disabled={disabled}
           onCommit={onChange}
@@ -108,7 +108,7 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
               emit({ ...condition, operator, property })
             }}
           >
-            {(Object.keys(OPERATOR_LABELS) as Operator[]).map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
+            {OPERATORS.map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
           </select>
           {!VALUELESS_OPERATORS.has(condition.operator) && (
             <CommitInput
@@ -314,10 +314,10 @@ const GroupEditor = memo(function GroupEditor({ node, path, doc, rows, columns, 
       {!disabled && (
         <div className="bases-tb__group-actions">
           <button type="button" className="bases-tb__link-btn" onClick={() => onChange((r) => addFilterChild(r, path, conditionToExpression(DEFAULT_CONDITION)))}>
-            + Bedingung
+            {t('basesUi.addCondition')}
           </button>
           <button type="button" className="bases-tb__link-btn" onClick={() => onChange((r) => addFilterChild(r, path, { and: [] }))}>
-            + Gruppe
+            {t('basesUi.addGroup')}
           </button>
         </div>
       )}

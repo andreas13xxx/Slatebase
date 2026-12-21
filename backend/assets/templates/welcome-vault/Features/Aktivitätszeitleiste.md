@@ -9,7 +9,7 @@ Die Aktivitätszeitleiste zeigt dir chronologisch, was in deinem Vault passiert 
 Stell es dir als Journal deines Vaults vor: nicht der Inhalt der Notizen, sondern die Chronik dessen, was mit ihnen geschah.
 
 > [!warning] Experimentell
-> Die Aktivitätszeitleiste steht hinter dem Feature-Toggle `activity-timeline` (standardmäßig aus). Siehst du sie nicht, ist das Toggle serverseitig aus — frag eine:n Administrator:in (siehe [[Admin/Feature Toggles]]). Solange das Toggle aus ist, wird auch keine Aktivität aufgezeichnet.
+> Die Aktivitätszeitleiste steht hinter dem Feature-Toggle `activity-timeline` (standardmäßig aus). Siehst du sie nicht, ist das Toggle serverseitig aus — frag eine:n Administrator:in (siehe [[Admin/Feature-Toggles]]). Solange das Toggle aus ist, wird auch keine Aktivität aufgezeichnet.
 
 ---
 

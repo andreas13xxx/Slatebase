@@ -35,8 +35,8 @@ describe('BasesCardsView', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     const img = container.querySelector('img')!
     expect(img.getAttribute('src')).toBe('https://x.test/a.png')
-    expect(img.style.objectFit).toBe('contain')
-    expect((container.querySelector('.bases-cards__cover') as HTMLElement).style.aspectRatio).toMatch(/^2( \/ 1)?$/)
+    expect(img.closest('.bases-cards__cover')?.classList.contains('bases-cards__cover--contain')).toBe(true)
+    expect((container.querySelector('.bases-cards__cover') as HTMLElement).style.getPropertyValue('--bases-cover-ratio')).toBe('2')
     expect((container.querySelector('.bases-cards') as HTMLElement).style.getPropertyValue('--bases-card-size')).toBe('300px')
     expect(screen.getByText('open')).toBeTruthy()
   })

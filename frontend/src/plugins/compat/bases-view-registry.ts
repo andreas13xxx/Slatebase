@@ -54,9 +54,8 @@ export type BasesViewFactory = (controller: unknown, containerEl: HTMLElement) =
 /**
  * The registration object. Mirrors Obsidian's `BasesViewRegistration`:
  * a user-facing `name`, an `icon` for the view selector, the `factory`, and
- * optional `options` describing per-view config controls (unused by Slatebase
- * today — we render the view, not an options toolbar — but preserved so a
- * plugin that supplies it is not treated as incompatible).
+ * optional `options` describing per-view config controls, which the view
+ * options dialog (`BasesViewOptionsDialog`) renders.
  *
  * Deliberate deviation from `obsidian.d.ts` (verified against 1.10.0): the
  * official `BasesViewRegistration.icon` is REQUIRED (`icon: IconName`); we keep
@@ -108,12 +107,30 @@ export function getBasesViewRegistryVersion(): number {
   return registryVersion
 }
 
+/** Whether the server's `bases` feature toggle is on (set by `PluginProvider`; on until told otherwise). */
+let basesFeatureEnabled = true
+
+/** Mirrors the `bases` feature toggle for `registerBasesView()` and the `bases` core plugin stub. */
+export function setBasesFeatureEnabled(enabled: boolean): void {
+  basesFeatureEnabled = enabled
+}
+
+/** The `bases` feature toggle as last set by `PluginProvider`. */
+export function isBasesFeatureEnabled(): boolean {
+  return basesFeatureEnabled
+}
+
 /**
  * Register a Bases view type under `viewId`. Returns `true` if it was stored,
  * `false` if the id was already taken (Obsidian's `registerBasesView` returns
- * a boolean; a duplicate id does not overwrite the earlier registration).
+ * a boolean; a duplicate id does not overwrite the earlier registration) or
+ * Bases is switched off (Obsidian: "false if bases are not enabled in this vault").
  */
 export function registerBasesView(viewId: string, registration: BasesViewRegistration, pluginId: string): boolean {
+  if (!basesFeatureEnabled) {
+    warnOnce(`BasesViewRegistry.disabled:${pluginId}:${viewId}`, `[BasesViewRegistry] Plugin "${pluginId}" registered Bases view "${viewId}", but the "bases" feature is switched off on this server; not registered.`)
+    return false
+  }
   if (!viewId || typeof registration?.factory !== 'function') {
     warnOnce(`BasesViewRegistry.invalid:${pluginId}:${viewId}`, `[BasesViewRegistry] Plugin "${pluginId}" called registerBasesView with an invalid id or factory; ignored.`)
     return false

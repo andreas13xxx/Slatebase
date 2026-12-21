@@ -41,7 +41,7 @@ Jede Phase wird einzeln grün (tsc, `npm run lint`, betroffene Tests, `npm run b
 ## Phase 3 — Anzeige und Doku
 
 - [x] 3.1 Zelltext in Tabelle/Karten/Liste/Kanban über `formatFormulaValue`, Sortierung nach Textform
-- [x] 3.2 Welcome-Vault `Features/Bases.md` DE/EN: Abschnitt „Objekte“, Slatebase-Wahlen kenntlich machen
+- [x] 3.2 Welcome-Vault `Fortgeschritten/Bases/Bases.md` DE/EN: Abschnitt „Objekte“, Slatebase-Wahlen kenntlich machen
 - [x] 3.3 `product.md`, `structure.md`, `implementation-plan.md` (Objekt-Typ erledigt), `bases-obsidian-parity/spec.md`
 
 ## Nicht in dieser Spec

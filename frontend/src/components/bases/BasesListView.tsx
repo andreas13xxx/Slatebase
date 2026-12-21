@@ -23,6 +23,8 @@ import { computeSummaries, formatFormulaValue, evaluateFormulaColumn } from '@sl
 import { columnLabel as baseColumnLabel } from './base-edit'
 import { formulaKeyOf } from './base-numeric-columns'
 import { BaseFormulaValue } from './BaseFormulaValue'
+import { BasesSummaryBar } from './BasesSummaryBar'
+import { rawCellText } from './CardCover'
 
 export interface BasesListViewProps {
   doc: BaseDocument
@@ -34,15 +36,6 @@ export interface BasesListViewProps {
   thisRow?: BaseRow | undefined
   /** Open a note by its vault-relative path. */
   onOpenNote: (path: string) => void
-}
-
-/** First scalar value of a row property, as a display string ('' when absent). */
-function firstValue(row: BaseRow, key: string): string {
-  if (key === 'file.name') return row.fileName
-  const v = row.values[key]
-  if (Array.isArray(v)) return v.map((x) => String(x)).join(', ')
-  if (v === undefined || v === null) return ''
-  return String(v)
 }
 
 export const BasesListView = memo(function BasesListView({
@@ -79,7 +72,7 @@ export const BasesListView = memo(function BasesListView({
   const cellText = useCallback(
     (row: BaseRow, col: string): string => {
       const value = formulaValue(row, col)
-      return value !== undefined ? formatFormulaValue(value) : firstValue(row, col)
+      return value !== undefined ? formatFormulaValue(value) : rawCellText(row, col)
     },
     [formulaValue],
   )
@@ -94,12 +87,8 @@ export const BasesListView = memo(function BasesListView({
   )
 
   const summaries: ComputedSummaries = useMemo(
-    () => computeSummaries(rows, view, doc),
-    [rows, view, doc],
-  )
-  const summaryEntries = useMemo(
-    () => Object.entries(summaries).map(([col, s]) => ({ col, ...s })),
-    [summaries],
+    () => computeSummaries(rows, view, doc, thisRow),
+    [rows, view, doc, thisRow],
   )
 
   const groups = useMemo(() => groupRows(rows, view), [rows, view])
@@ -157,17 +146,7 @@ export const BasesListView = memo(function BasesListView({
 
   return (
     <div className="bases-list-view">
-      {summaryEntries.length > 0 && (
-        <div className="bases-list__summary-bar" role="status">
-          {summaryEntries.map((s) => (
-            <span key={s.col} className="bases-list__summary">
-              <span className="bases-list__summary-col">{columnLabel(s.col)}</span>
-              <span className="bases-list__summary-label">{s.summary}</span>
-              <span className="bases-list__summary-value">{formatFormulaValue(s.value)}</span>
-            </span>
-          ))}
-        </div>
-      )}
+      <BasesSummaryBar summaries={summaries} block="bases-list" columnLabel={columnLabel} />
       {groups ? (
         <div className="bases-list-groups" role="list" aria-label={t('basesUi.listView')}>
           {groups.map((g) => (
@@ -183,6 +162,9 @@ export const BasesListView = memo(function BasesListView({
                 <span className="bases-list__group-count"> ({g.rows.length})</span>
               </button>
               {!collapsed[g.key] && <ul className={listClass}>{g.rows.map(renderItem)}</ul>}
+              {!collapsed[g.key] && view.summaries && (
+                <BasesSummaryBar summaries={computeSummaries(g.rows, view, doc, thisRow)} block="bases-list" columnLabel={columnLabel} />
+              )}
             </section>
           ))}
         </div>

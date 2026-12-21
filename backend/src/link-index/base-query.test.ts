@@ -125,6 +125,24 @@ describe('LinkIndexService.queryForBase', () => {
     expect(result.rows.map((r) => r.path)).toEqual(['Tasks/a.md'])
   })
 
+  it('matches nested tags with a tag filter (Obsidian file.hasTag)', async () => {
+    await fs.writeFile(path.join(tempDir, 'n.md'), '---\ntags: [proj/sub]\n---\n# N')
+    await service.rebuild()
+    const result = await service.queryForBase({ filters: { tag: 'proj' }, columns: [] })
+    expect(result.rows.map((r) => r.path)).toEqual(['n.md'])
+    const none = await service.queryForBase({ filters: { tag: 'pro' }, columns: [] })
+    expect(none.rows).toHaveLength(0)
+  })
+
+  it('sorts by a note.-prefixed property id and by file.size', async () => {
+    await setupVault()
+    const byNote = await service.queryForBase({ filters: { path: 'Tasks/**' }, columns: ['priority'], sort: [{ column: 'note.priority', direction: 'asc' }] })
+    expect(byNote.rows.map((r) => r.path)).toEqual(['Tasks/b.md', 'Tasks/c.md', 'Tasks/a.md'])
+    const bySize = await service.queryForBase({ filters: { path: 'Tasks/**' }, columns: [], fileColumns: ['file.size'], sort: [{ column: 'file.size', direction: 'desc' }] })
+    const sizes = bySize.rows.map((r) => r.size ?? 0)
+    expect([...sizes].sort((a, b) => b - a)).toEqual(sizes)
+  })
+
   it('supports a path glob filter', async () => {
     await setupVault()
     const spec: BaseQuerySpec = {

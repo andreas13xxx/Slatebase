@@ -42,7 +42,7 @@ Der Ist-Zustand ist bewusst sicher: Ein Plugin, das `registerBasesView()` aufruf
 1. THE Query_Controller SHALL die Zeilenmenge aus der vorhandenen Backend-Query-Route der Bases-Spec beziehen (`POST /vaults/:vaultId/bases/query` via `runBaseQuery`), nicht aus einer zweiten Datenpipeline.
 2. THE Query_Controller SHALL einer Plugin_Bases_View ihre Daten als Bases_Entry-Objekte bereitstellen, deren Spaltenwerte als Value_Object verpackt sind.
 3. WHEN sich der Vault-Inhalt ändert (`vault:change`), THE Query_Controller SHALL die Abfrage erneut ausführen und `onDataUpdated()` auf der Plugin_Bases_View aufrufen.
-4. THE Query_Controller SHALL Formel-Spalten über den vorhandenen Formel-Interpreter (`frontend/src/bases/formula/`) auswerten und das Ergebnis als Value_Object liefern.
+4. THE Query_Controller SHALL Formel-Spalten über den vorhandenen Formel-Interpreter (`shared-contracts/src/bases/formula/`) auswerten und das Ergebnis als Value_Object liefern.
 
 ### Requirement 3: Value-Typhierarchie funktional machen
 
