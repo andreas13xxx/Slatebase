@@ -328,8 +328,9 @@ function evalBinary(op: BinaryOp, leftNode: ExprNode, rightNode: ExprNode, ctx: 
 function looseEquals(a: FormulaValue, b: FormulaValue): boolean {
   // Objects are equal when structurally equal (Slatebase's choice, the docs are silent); never equal to a non-object.
   if (isObject(a) || isObject(b)) return isObject(a) && isObject(b) && objectsEqual(a, b)
-  // Link equality: same path.
-  if (isLink(a) && isLink(b)) return a.path === b.path
+  // Link equality: same target file, found like Obsidian finds files (case-blind, `.md` optional,
+  // a bare name matches the note in a folder).
+  if (isLink(a) && isLink(b)) return linkMatchesText(a.path, b.path)
   // A link against stored text: `author == this` with `author: "[[Note]]"`.
   if (isLink(a)) return b !== null && linkMatchesText(a.path, stringify(b))
   if (isLink(b)) return a !== null && linkMatchesText(b.path, stringify(a))
