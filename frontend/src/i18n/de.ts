@@ -2021,7 +2021,7 @@ export const de = {
     col_links: 'Links',
     col_backlinks: 'Backlinks',
     col_embeds: 'Einbettungen',
-    pasteRejected: 'Der eingefügte Text passt nicht in eine Zelle vom Typ „{type}“.',
+    pasteRejected: 'Der eingefügte Text passt in {count} Zelle(n) nicht zum Typ „{type}“.',
     cellSaveFailed: 'Zelle konnte nicht gespeichert werden',
     sourceChangedOutside: 'Die Datei wurde geändert, während du hier bearbeitet hast. Übernehmen überschreibt diese Änderung.',
     reloadSource: 'Neu laden',
