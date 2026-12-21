@@ -17,6 +17,8 @@ import { rowValueKey } from '@slatebase/shared-contracts'
 import type { BaseDocument, BaseFilterNode, BaseRow, BaseSortClause, BaseView } from '@slatebase/shared-contracts'
 import { useTranslation, translateNow } from '../../i18n'
 import { ColumnTypeIcon } from './base-column-icon'
+import { columnType } from './base-column-type'
+import { sortLabelKeys } from './base-operators'
 import { ViewTypeIcon } from './ViewTypeIcon'
 import { BasesViewOptionsDialog } from './BasesViewOptionsDialog'
 import { ColumnDropdown, ColumnOptionText } from './base-column-dropdown'
@@ -206,8 +208,8 @@ const SortPanel = memo(function SortPanel({ doc, index, columns, rows, disabled,
             disabled={disabled}
             onChange={(e) => update(i, { direction: e.target.value as 'asc' | 'desc' })}
           >
-            <option value="asc">{t('basesToolbar.asc')}</option>
-            <option value="desc">{t('basesToolbar.desc')}</option>
+            <option value="asc">{t(`basesToolbar.${sortLabelKeys(columnType(doc, s.column, rows)).asc}` as 'basesToolbar.asc')}</option>
+            <option value="desc">{t(`basesToolbar.${sortLabelKeys(columnType(doc, s.column, rows)).desc}` as 'basesToolbar.desc')}</option>
           </select>
           <button type="button" className="bases-tb__icon-btn" aria-label={t('basesToolbar.moveUp')} disabled={disabled || i === 0} onClick={() => move(i, -1)}>↑</button>
           <button type="button" className="bases-tb__icon-btn" aria-label={t('basesToolbar.moveDown')} disabled={disabled || i === sort.length - 1} onClick={() => move(i, 1)}>↓</button>
