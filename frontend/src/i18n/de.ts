@@ -2059,6 +2059,8 @@ export const de = {
     ungroupedLabel: 'Ohne {property}',
     rootFolder: '(Wurzel)',
     menuMoveToColumn: 'In Spalte verschieben',
+    newInColumn: 'Neu in {column}',
+    newCard: 'Neu',
     addInColumn: 'Neuer Eintrag in {column}',
     noBaseGiven: 'Keine Base angegeben',
     embedStale: 'Aktualisierung fehlgeschlagen — die Anzeige ist eventuell veraltet.',

@@ -389,6 +389,17 @@ export const BasesKanbanView = memo(function BasesKanbanView({
                     })}
                   </button>
                 ))}
+                {onAddCard && groupByKey && groupWritable && (
+                  <button
+                    type="button"
+                    className="bases-kanban__new"
+                    aria-label={t('basesUi.newInColumn', { column: column.label })}
+                    onClick={() => onAddCard(groupByKey, columnValue)}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    {t('basesUi.newCard')}
+                  </button>
+                )}
               </div>
             )}
           </section>

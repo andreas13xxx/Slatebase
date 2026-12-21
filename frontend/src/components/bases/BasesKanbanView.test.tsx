@@ -164,6 +164,17 @@ describe('BasesKanbanView', () => {
     expect(onAddCard).toHaveBeenCalledWith('status', '')
   })
 
+  it('offers "Neu" at the end of each column, pre-filled like the header "+"', () => {
+    const onAddCard = vi.fn()
+    const { rerender } = render(<BasesKanbanView doc={doc} view={view} rows={rows()} onOpenNote={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /^Neu in/ })).toBeNull()
+    rerender(<BasesKanbanView doc={doc} view={view} rows={rows()} onOpenNote={vi.fn()} onAddCard={onAddCard} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Neu in done' }))
+    expect(onAddCard).toHaveBeenCalledWith('status', 'done')
+    fireEvent.click(screen.getByRole('button', { name: 'Neu in Ohne status' }))
+    expect(onAddCard).toHaveBeenLastCalledWith('status', '')
+  })
+
   // ── Column reorder (#4) ─────────────────────────────────────────────────────
 
   it('column headers are draggable only when onReorderColumns is supplied', () => {
