@@ -2024,6 +2024,7 @@ export const en: TranslationShape = {
     col_links: 'Links',
     col_backlinks: 'Backlinks',
     col_embeds: 'Embeds',
+    pasteRejected: 'The pasted text does not fit a cell of type “{type}”.',
     cellSaveFailed: 'Cell could not be saved',
     sourceChangedOutside: 'The file changed while you were editing here. Applying overwrites that change.',
     reloadSource: 'Reload',
