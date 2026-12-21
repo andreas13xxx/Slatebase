@@ -17,7 +17,7 @@ import type { IApiClient } from '../../api'
 import { parseBase } from '@slatebase/shared-contracts'
 import { serializeBase } from '@slatebase/shared-contracts'
 import { runBaseQuery } from '../../bases/query-engine'
-import type { BaseDocument, BaseGroupValue, BaseRow, BaseSortClause, BaseView, FileContent } from '@slatebase/shared-contracts'
+import type { BaseDocument, BaseGroupValue, BaseRow, BaseSortClause, BaseView, FileContent, FilterError } from '@slatebase/shared-contracts'
 import { applyFrontmatterChange } from '../../utils/frontmatterWriter'
 import { parseFrontmatter } from '../context-panel/utils/parseFrontmatter'
 import { dispatchRealtimeVaultChange, onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
@@ -37,13 +37,15 @@ import { BasesSourceView } from './BasesSourceView'
 import { BasesToolbar } from './BasesToolbar'
 import { BasesPluginViewHost } from './BasesPluginViewHost'
 import { deriveBaseScopeFolder, buildBlankFrontmatter, resolveNewNotePath } from './base-add-item'
-import { effectiveColumns, moveItem, setColumnSize, setGroupOrder, setOrder } from './base-edit'
-import { sortRowsByFormula } from './base-formula-sort'
+import { effectiveColumns, moveItem, setColumnSize, setGroupOrder, setOrder, setViewOption } from './base-edit'
 import { FOLDER_GROUP_PROPERTY, folderMoveTarget } from './base-folder-move'
 import { filterRowsByText } from './base-row-search'
 import { showToast } from '../ToastNotification'
 import { typedLike } from './base-cell-type'
 import './BasesView.css'
+
+/** Quiet time after the last vault change before the view queries again. */
+const VAULT_CHANGE_DEBOUNCE_MS = 250
 
 export interface BasesViewProps {
   apiClient: IApiClient
@@ -96,6 +98,7 @@ export const BasesView = memo(function BasesView({
   // The row `this` stands for in filters and formulas (the host note); undefined when the base is opened on its own.
   const [thisRow, setThisRow] = useState<BaseRow | undefined>(undefined)
   const [truncated, setTruncated] = useState(false)
+  const [filterErrors, setFilterErrors] = useState<FilterError[]>([])
   // Every frontmatter property key across the matched notes, so the toolbar can
   // offer the base's own properties as columns (Obsidian's behaviour) even when
   // no view currently requests them.
@@ -169,35 +172,35 @@ export const BasesView = memo(function BasesView({
   // Confirmed: a non-built-in type with no plugin and the grace window elapsed.
   const isUnknownViewType = isNonBuiltInType && !pluginRegistered && pluginGraceElapsed
 
-  // Formula columns are not sortable server-side (buildQuerySpec drops them),
-  // so when the active view's first sort clause targets a formula column we
-  // sort the already-fetched rows here by the evaluated value, stable on ties.
-  const sortedRows = useMemo(
-    () => (doc ? sortRowsByFormula(rows, doc, activeView, thisRow) : rows),
-    [rows, doc, activeView, thisRow],
-  )
-  // Quick-search narrows the rendered rows (file name + visible values), after
-  // sorting so the order is stable; empty query passes everything through.
+  // Quick-search narrows the rendered rows (file name + visible values). The rows arrive sorted,
+  // a formula-column sort included (`filterRows`); an empty query passes everything through.
   const displayRows = useMemo(
-    () => filterRowsByText(sortedRows, searchQuery),
-    [sortedRows, searchQuery],
+    () => filterRowsByText(rows, searchQuery),
+    [rows, searchQuery],
   )
 
+  // Each query carries a number; only the newest one may write its result, so a slow older
+  // answer (view switch, quick edits) never overwrites a newer one or ends its loading state.
+  const querySeqRef = useRef(0)
   const runQuery = useCallback(async () => {
     if (!doc || !activeView) return
+    const seq = ++querySeqRef.current
     setLoading(true)
     try {
-      const { rows: resultRows, total: resultTotal, truncated: resultTruncated, propertyKeys, thisRow: resultThisRow } = await runBaseQuery(apiClient, vaultId, doc, activeView, hostPath)
+      const { rows: resultRows, total: resultTotal, truncated: resultTruncated, propertyKeys, thisRow: resultThisRow, filterErrors: resultFilterErrors } = await runBaseQuery(apiClient, vaultId, doc, activeView, hostPath)
+      if (seq !== querySeqRef.current) return
       setRows(resultRows)
       setThisRow(resultThisRow)
       setTotalMatches(resultTotal)
       setTruncated(resultTruncated)
+      setFilterErrors(resultFilterErrors)
       setObservedProperties(propertyKeys)
       setQueryError(null)
     } catch (err) {
-      setQueryError(extractErrorMessage(err, 'Die Base-Abfrage ist fehlgeschlagen'))
+      if (seq !== querySeqRef.current) return
+      setQueryError(extractErrorMessage(err, translateNow('basesUi.queryFailed')))
     } finally {
-      setLoading(false)
+      if (seq === querySeqRef.current) setLoading(false)
     }
   }, [apiClient, vaultId, doc, activeView, hostPath])
 
@@ -210,10 +213,15 @@ export const BasesView = memo(function BasesView({
   // the plugin host's QueryController handles its own live refresh).
   const runQueryRef = useRef(runQuery)
   useEffect(() => { runQueryRef.current = runQuery }, [runQuery])
+  // Changes arrive in bursts (a sync, a multi-file move): one query per burst, not per file.
   useEffect(() => {
-    return onRealtimeVaultChange((event) => {
-      if (event.vaultId === vaultId && tableIsActive) void runQueryRef.current()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const off = onRealtimeVaultChange((event) => {
+      if (event.vaultId !== vaultId || !tableIsActive) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => { timer = null; void runQueryRef.current() }, VAULT_CHANGE_DEBOUNCE_MS)
     })
+    return () => { off(); if (timer) clearTimeout(timer) }
   }, [vaultId, tableIsActive])
 
   // Reset a plugin-view error when the user switches to a different view
@@ -320,6 +328,11 @@ export const BasesView = memo(function BasesView({
     pendingDocRef.current = next
     onSaveSource(serializeBase(next))
   }, [readOnly, doc, onSaveSource])
+
+  // `config.set(key, value)` of a plugin view: stored in the active view of the `.base` file.
+  const handlePluginSetOption = useCallback((key: string, value: unknown) => {
+    handleDocChange((d) => setViewOption(d, safeIndex, key, value))
+  }, [handleDocChange, safeIndex])
 
   // Expose this base to the `bases:*` core commands (single-active-instance,
   // same as activeCanvasBridge).
@@ -498,7 +511,14 @@ export const BasesView = memo(function BasesView({
       )}
       {truncated && !queryError && (
         <div className="bases-view__warning" role="status" aria-live="polite">
-          Es werden nicht alle Treffer angezeigt — das Ergebnis wurde gekappt. Verfeinere die Filter, um alle passenden Notizen zu sehen.
+          {t('basesUi.truncatedHint')}
+        </div>
+      )}
+      {!queryError && filterErrors.length > 0 && (
+        <div className="bases-view__error" role="alert">
+          {filterErrors.map((e) => (
+            <div key={e.filter}>{t('basesUi.filterError', { filter: e.filter, message: e.message })}</div>
+          ))}
         </div>
       )}
       {!queryError && activeView?.limit !== undefined && totalMatches > rows.length && (
@@ -532,8 +552,9 @@ export const BasesView = memo(function BasesView({
             doc={doc}
             view={activeView}
             hostPath={hostPath}
-            onOpenNote={onOpenNote}
             onAddItem={addItem}
+            {...(readOnly ? {} : { onSetOption: handlePluginSetOption })}
+            onTruncated={setTruncated}
             onError={handlePluginViewError}
           />
         </ErrorBoundary>

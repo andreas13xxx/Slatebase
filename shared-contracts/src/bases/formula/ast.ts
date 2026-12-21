@@ -1,8 +1,6 @@
 /**
  * Bases expression AST — the node types produced by `parser.ts` and consumed
- * by `evaluator.ts`. Extracted into its own module (Phase 1 of the Bases
- * expression-language migration) so the growing node set has one home shared
- * by parser and evaluator.
+ * by `evaluator.ts`, in one module shared by both.
  *
  * The grammar is the Obsidian Bases expression language (used by BOTH filters
  * and formulas): primitives, property references with `note.`/`file.`/
@@ -42,10 +40,3 @@ export type ExprNode =
   | { kind: 'method'; object: ExprNode; method: string; args: ExprNode[] }
   /** Index access, e.g. `list[0]`, `obj["key"]`. */
   | { kind: 'index'; object: ExprNode; index: ExprNode }
-
-/**
- * Legacy alias kept so existing importers (`evaluateFormula`, tests) keep
- * compiling while the engine is renamed from "formula" to the broader
- * "expression" concept. New code should use `ExprNode`.
- */
-export type FormulaNode = ExprNode

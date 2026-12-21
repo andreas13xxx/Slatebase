@@ -13,7 +13,7 @@ import { tokenize } from './tokenizer.js'
 import type { Token } from './tokenizer.js'
 import type { ExprNode, BinaryOp, LogicalOp } from './ast.js'
 
-export type { ExprNode, FormulaNode, BinaryOp, LogicalOp } from './ast.js'
+export type { ExprNode, BinaryOp, LogicalOp } from './ast.js'
 
 /** Raised on a malformed expression. */
 export class FormulaParseError extends Error {

@@ -10,6 +10,7 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from '../../i18n'
+import { warnFailure } from '../../utils/reportFailure'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import type { BaseDocument, BaseView } from '@slatebase/shared-contracts'
 import { getBasesViewRegistration } from '../../plugins/compat/bases-view-registry'
@@ -73,7 +74,13 @@ function readOptionDefs(view: BaseView, config: ConfigLike): OptionDef[] {
 }
 
 function isHidden(def: OptionDef): boolean {
-  try { return def.shouldHide?.() === true } catch { return false }
+  try {
+    return def.shouldHide?.() === true
+  } catch (err) {
+    // A throwing plugin callback shows the option rather than hiding it, but not silently.
+    warnFailure('bases', err, 'A plugin view option shouldHide() callback threw')
+    return false
+  }
 }
 
 /**

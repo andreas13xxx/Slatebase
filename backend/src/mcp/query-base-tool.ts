@@ -18,11 +18,13 @@ import {
   evaluateFormulaColumn,
   formatFormulaValue,
   computeSummaries,
+  rowContext,
+  isLink,
   UnsupportedRegexError,
 } from '@slatebase/shared-contracts'
 // Side effect: every `.base` regex in this process compiles with RE2 (linear time, M4).
 import './regex-engine.js'
-import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
+import type { BaseDocument, BaseRow, BaseView, FormulaValue } from '@slatebase/shared-contracts'
 import { VaultNotFoundError, VaultAccessDeniedError } from '../business/index.js'
 import { PathTraversalError } from '../vault/index.js'
 import type { ILinkIndex, BaseQuerySpec } from '../link-index/index.js'
@@ -81,18 +83,30 @@ function outputColumns(doc: BaseDocument, view: BaseView): string[] {
   return columns
 }
 
-/** One cell as JSON: formulas evaluated, single-element property lists unwrapped. */
+/** A value as JSON: numbers, booleans and text stay as they are, lists element-wise, the rest as its text. */
+function toJsonValue(v: FormulaValue): unknown {
+  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v
+  if (Array.isArray(v)) return v.map(toJsonValue)
+  if (isLink(v)) return v.path
+  return formatFormulaValue(v)
+}
+
+/**
+ * One cell as JSON. Formulas are evaluated and shown as their text; every other column is resolved
+ * the way the engine (and so the web UI) resolves it: `file.path`/`file.folder`/…, the `note.`
+ * prefix, typed values, and a property that is a list in this vault stays a list with one value.
+ */
 function cellValue(doc: BaseDocument, row: BaseRow, column: string, thisRow?: BaseRow): unknown {
   const formulaId = column.startsWith('formula.') ? column.slice('formula.'.length) : column
   if (doc.formulas && formulaId in doc.formulas) {
     const r = evaluateFormulaColumn(doc, row, formulaId, thisRow)
     return r.ok ? formatFormulaValue(r.value) : `#ERR: ${r.error}`
   }
-  if (column === 'file.name') return row.fileName
-  const key = column.startsWith('note.') ? column.slice('note.'.length) : column
-  const v = row.values[key] ?? row.values[column]
-  if (Array.isArray(v)) return v.length === 1 ? v[0] : v
-  return v ?? null
+  try {
+    return toJsonValue(rowContext(row, doc, thisRow).resolve(column))
+  } catch (err) {
+    return `#ERR: ${err instanceof Error ? err.message : String(err)}`
+  }
 }
 
 /** Maps the wire spec the shared engine builds to the link index's own spec type. */
@@ -222,6 +236,11 @@ export function registerQueryBase(
           return mcpToolError(MCP_ERROR_STORAGE, 'Could not read the .base file (temporarily locked?) — try again')
         }
 
+        // Like the REST route, which the `bases` toggle switches off too.
+        if (deps.isBasesEnabled && !deps.isBasesEnabled()) {
+          return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Bases is switched off on this server (feature toggle "bases")')
+        }
+
         const parsed = parseBase(content)
         if (!parsed.success) {
           return mcpToolError(MCP_ERROR_INVALID_PARAMS, `Invalid .base file: ${parsed.errors.map((e) => e.message).join('; ')}`)
@@ -248,7 +267,7 @@ export function registerQueryBase(
           linkIndex.queryForBase(toIndexSpec(buildQuerySpec(doc, view))),
         ])
         const thisRow = host?.row
-        const { rows, total, truncated: candidatesTruncated } = filterRows(candidates.rows, doc, view, candidates.truncated, candidates.listKeys, thisRow)
+        const { rows, total, truncated: candidatesTruncated, filterErrors } = filterRows(candidates.rows, doc, view, candidates.truncated, candidates.listKeys, thisRow)
 
         const returned = rows.slice(0, args.limit)
         // `filterRows` counts matches before the view's own limit. The view limit
@@ -259,9 +278,11 @@ export function registerQueryBase(
 
         // Column summaries over ALL matched rows (not just the returned page),
         // so a Sum/Average/Count reflects the whole filtered set.
-        const summaryMap = computeSummaries(rows, view, doc)
+        const summaryMap = computeSummaries(rows, view, doc, thisRow)
         const summaries = Object.fromEntries(
-          Object.entries(summaryMap).map(([col, s]) => [col, { summary: s.summary, value: formatFormulaValue(s.value) }]),
+          Object.entries(summaryMap).map(([col, s]) => [col, s.error !== undefined
+            ? { summary: s.summary, value: null, error: s.error }
+            : { summary: s.summary, value: formatFormulaValue(s.value) }]),
         )
 
         return mcpToolSuccess({
@@ -286,6 +307,8 @@ export function registerQueryBase(
           truncated: returned.length < available || candidatesTruncated,
           ...(candidatesTruncated ? { candidateCapHit: true } : {}),
           ...(Object.keys(summaries).length > 0 ? { summaries } : {}),
+          // A filter that cannot be evaluated matches nothing; say which one, so "0 rows" is explained.
+          ...(filterErrors.length > 0 ? { filterErrors } : {}),
           ...(parsed.errors && parsed.errors.length > 0
             ? { warnings: parsed.errors.map((e) => e.message) }
             : {}),

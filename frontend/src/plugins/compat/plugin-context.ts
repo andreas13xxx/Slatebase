@@ -17,6 +17,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -65,7 +66,8 @@ import { getActiveEditorView, registerPluginExtension, removePluginExtensions, r
 import { getEditorSuggestManager, destroyEditorSuggestManager } from './editor-suggest-manager'
 import type { EditorSuggestInstance } from './editor-suggest-manager'
 import { createEditorSuggestExtension, isEditorSuggestExtensionRegistered, markEditorSuggestExtensionRegistered, resetEditorSuggestExtensionState } from './editor-suggest-extension'
-import { clearForPlugin as clearBasesViewsForPlugin, resetForVault as resetBasesViewsForVault } from './bases-view-registry'
+import { clearForPlugin as clearBasesViewsForPlugin, resetForVault as resetBasesViewsForVault, setBasesFeatureEnabled } from './bases-view-registry'
+import { FeatureContext } from '../../state/featureContext'
 import { createSlashSuggestSource } from '../../editor/slash/slash-suggest-source'
 import type { SlashLocale } from '../../editor/slash/slash-command-i18n'
 import { registerMarkdownRendererGlobal } from './shims/markdown-renderer-shim'
@@ -339,6 +341,14 @@ export function PluginProvider({
   tabState,
 }: PluginProviderProps) {
   const { locale } = useTranslation()
+  // `registerBasesView()` and `internalPlugins.plugins.bases.enabled` follow the `bases` toggle.
+  // A layout effect, so the flag is set before the plugin-loading effects of the same commit run.
+  // Only a toggle the server reported as off counts: while the feature list is still loading (or
+  // outside a FeatureProvider) Bases counts as on, so early plugins are not refused by a race.
+  const features = useContext(FeatureContext)
+  const basesToggle = features?.state.features.find((f) => f.name === 'bases')
+  const basesEnabled = basesToggle ? basesToggle.enabled : true
+  useLayoutEffect(() => { setBasesFeatureEnabled(basesEnabled) }, [basesEnabled])
   const [isLoading, setIsLoading] = useState(false)
   const [plugins, setPlugins] = useState<PluginRegistryEntry[]>([])
   const [activeViews, setActiveViews] = useState<Map<string, { viewType: string; displayText: string; containerEl: HTMLElement }>>(new Map())

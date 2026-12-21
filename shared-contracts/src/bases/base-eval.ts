@@ -8,11 +8,12 @@
  */
 
 import type { BaseDocument, BaseFilterNode, BaseRow, BaseView, BaseQuerySpecWire, BaseQueryRowWire } from './types.js'
-import { evaluateCondition, evaluateFormula, collectExpressionRefs } from './formula/evaluator.js'
+import { checkCondition, evaluateFormula, collectExpressionRefs } from './formula/evaluator.js'
 import type { FormulaContext, FormulaResult } from './formula/evaluator.js'
 import type { FormulaValue } from './formula/functions.js'
 import { makeObject, typedScalar, UnsupportedRegexError } from './formula/functions.js'
 import { buildCombinedPrefilter } from './prefilter.js'
+import { sortRowsByFormula } from './formula-sort.js'
 
 // ─── Filter column collection ──────────────────────────────────────────────────
 
@@ -311,14 +312,23 @@ function buildContext(row: BaseRow, doc: BaseDocument | undefined, active: Reado
   }
 }
 
-/** Evaluate a filter tree against one row's context. */
-function matchesFilter(node: BaseFilterNode | undefined, ctx: FormulaContext): boolean {
+/**
+ * Evaluate a filter tree against one row's context. A condition that cannot be evaluated does not
+ * match (as in Obsidian) and its message goes into `errors` (filter text → message), so the view
+ * can say which filter is broken instead of showing an unexplained empty result.
+ */
+function matchesFilter(node: BaseFilterNode | undefined, ctx: FormulaContext, errors?: Map<string, string>): boolean {
   if (!node) return true
-  if (typeof node === 'string') return evaluateCondition(node, ctx)
-  if ('and' in node) return node.and.every((n) => matchesFilter(n, ctx))
-  if ('or' in node) return node.or.some((n) => matchesFilter(n, ctx))
+  if (typeof node === 'string') {
+    const r = checkCondition(node, ctx)
+    if (r.ok) return r.value
+    if (errors && !errors.has(node)) errors.set(node, r.error)
+    return false
+  }
+  if ('and' in node) return node.and.every((n) => matchesFilter(n, ctx, errors))
+  if ('or' in node) return node.or.some((n) => matchesFilter(n, ctx, errors))
   // 'not': none of the children may match.
-  return node.not.every((n) => !matchesFilter(n, ctx))
+  return node.not.every((n) => !matchesFilter(n, ctx, errors))
 }
 
 // ─── Wire rows → filtered rows ──────────────────────────────────────────────
@@ -346,8 +356,9 @@ export function wireRowToBaseRow(r: BaseQueryRowWire, listKeys?: ReadonlySet<str
 /**
  * Maps the query route's wire rows to `BaseRow`s (file metadata folded into
  * `values` under `file.*`), keeps those passing BOTH the document filter and
- * the view filter, then applies the view `limit`. `total` is the match count
- * before the limit. `truncated` propagates the backend's candidate-cap flag so
+ * the view filter, sorts by a formula column if the view asks for one, then
+ * applies the view `limit`. `total` is the match count before the limit.
+ * `filterErrors` lists filter expressions that could not be evaluated. `truncated` propagates the backend's candidate-cap flag so
  * the view can warn the result may be incomplete. `listKeys` (the backend's
  * vault-wide list-property set) is attached to every row so the engine treats
  * a one-element value for such a key as a list, not a scalar.
@@ -359,16 +370,27 @@ export function filterRows(
   truncated?: boolean,
   listKeys?: readonly string[],
   thisRow?: BaseRow,
-): { rows: BaseRow[]; total: number; truncated: boolean } {
+): { rows: BaseRow[]; total: number; truncated: boolean; filterErrors: FilterError[] } {
   const listKeySet = listKeys && listKeys.length > 0 ? new Set(listKeys) : undefined
   const allRows: BaseRow[] = wireRows.map((r) => wireRowToBaseRow(r, listKeySet))
 
+  const errors = new Map<string, string>()
   const matched = allRows.filter((row) => {
     const ctx = rowContext(row, doc, thisRow)
-    return matchesFilter(doc.filters, ctx) && matchesFilter(view.filters, ctx)
+    return matchesFilter(doc.filters, ctx, errors) && matchesFilter(view.filters, ctx, errors)
   })
-  const rows = view.limit !== undefined ? matched.slice(0, view.limit) : matched
-  return { rows, total: matched.length, truncated: truncated ?? false }
+  // A sort by a formula column is not done by the backend: sort here, before the limit, so the
+  // limit keeps the first N rows of the sorted result.
+  const sorted = sortRowsByFormula(matched, doc, view, thisRow)
+  const rows = view.limit !== undefined ? sorted.slice(0, view.limit) : sorted
+  const filterErrors = Array.from(errors, ([filter, message]) => ({ filter, message }))
+  return { rows, total: matched.length, truncated: truncated ?? false, filterErrors }
+}
+
+/** A filter expression that could not be evaluated, and why. */
+export interface FilterError {
+  filter: string
+  message: string
 }
 
 // ─── Formula columns ────────────────────────────────────────────────────────

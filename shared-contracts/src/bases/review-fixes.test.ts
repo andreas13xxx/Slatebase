@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { evaluateFormulaColumn, wireRowToBaseRow, buildQuerySpec, filterRows } from './base-eval.js'
 import { buildPrefilterNode } from './prefilter.js'
+import { computeSummaries } from './summaries.js'
 import type { BaseDocument, BaseQueryRowWire } from './types.js'
 
 const wire = (path: string, values: Record<string, string[]>, extra: Partial<BaseQueryRowWire> = {}): BaseQueryRowWire => ({
@@ -49,8 +50,7 @@ describe('literals', () => {
     expect(ev('null.isEmpty()')).toBe(true)
     expect(ev('null')).toBe(null)
   })
-  it('an unknown escape keeps its backslash', () => {
-    expect(ev('"a1b22".replace("\\d", "x")')).toBe('a1b22')
+  it('string escapes follow JavaScript', () => {
     expect(ev('"say \\"hi\\""')).toBe('say "hi"')
   })
 })
@@ -117,5 +117,27 @@ describe('prefilter and sort spec', () => {
   it('sorts by the row key of a note. column and leaves formula sorts to the client', () => {
     const doc: BaseDocument = { formulas: { f: '1' }, views: [{ type: 'table', name: 'T', sort: [{ column: 'note.status', direction: 'desc' }, { column: 'formula.f' }] }] }
     expect(buildQuerySpec(doc, doc.views[0]!).sort).toEqual([{ column: 'status', direction: 'desc' }])
+  })
+})
+
+describe('errors are reported, not swallowed', () => {
+  it('filterRows lists a filter that cannot be evaluated', () => {
+    const doc: BaseDocument = { filters: 'status.nope(', views: [{ type: 'table', name: 'T' }] }
+    const out = filterRows([wire('a.md', { status: ['x'] })], doc, doc.views[0]!)
+    expect(out.rows).toHaveLength(0)
+    expect(out.filterErrors).toHaveLength(1)
+    expect(out.filterErrors[0]!.filter).toBe('status.nope(')
+  })
+  it('summaries carry the error of a broken custom summary and of an unknown name', () => {
+    const doc: BaseDocument = { summaries: { bad: 'values.nope()' }, views: [{ type: 'table', name: 'T', summaries: { price: 'bad', title: 'Wat' } }] }
+    const rows = [row({ price: ['1'] })]
+    const s = computeSummaries(rows, doc.views[0]!, doc)
+    expect(s['price']!.error).toMatch(/nope/)
+    expect(s['title']!.error).toMatch(/Unknown summary/)
+  })
+  it('sorts by a formula before the view limit', () => {
+    const doc: BaseDocument = { formulas: { neg: '0 - n' }, views: [{ type: 'table', name: 'T', sort: [{ column: 'formula.neg' }], limit: 1 }] }
+    const out = filterRows([wire('a.md', { n: ['1'] }), wire('b.md', { n: ['5'] })], doc, doc.views[0]!)
+    expect(out.rows.map((r) => r.path)).toEqual(['b.md'])
   })
 })

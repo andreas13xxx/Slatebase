@@ -9,7 +9,7 @@ import { memo, useCallback, useRef, useState, type PointerEvent as ReactPointerE
 import type { BaseDocument, BaseFilterNode, BaseRow } from '@slatebase/shared-contracts'
 import {
   addFilterChild, childrenOf, conditionToExpression, groupKeyOf, parseCondition, removeFilterNode,
-  OPERATOR_LABELS, replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
+  OPERATORS, replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
   type ColumnChoice, type Condition, type FilterGroupKey, type FilterPath, type Operator,
 } from './base-edit'
 import { moveFilterNode, nudgeFilterNode } from './base-filter-tree'
@@ -108,7 +108,7 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
               emit({ ...condition, operator, property })
             }}
           >
-            {(Object.keys(OPERATOR_LABELS) as Operator[]).map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
+            {OPERATORS.map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
           </select>
           {!VALUELESS_OPERATORS.has(condition.operator) && (
             <CommitInput

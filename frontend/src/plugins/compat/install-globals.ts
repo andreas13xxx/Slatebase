@@ -986,11 +986,22 @@ export function installObsidianGlobals(): void {
           }))
       }
       set(key: string, value: unknown): void {
+        const prev = this._data[key]
         if (value === null || value === undefined) delete this._data[key]
         else this._data[key] = value
+        // Obsidian stores view configuration in the `.base` file. Unchanged values are not written,
+        // so a plugin that re-sets its options on every render does not rewrite the file.
+        if (JSON.stringify(prev) === JSON.stringify(value ?? undefined)) return
+        if (this._onSet) this._onSet(key, value ?? undefined)
+        else warnOnce(`bases-config-set:${key}`, `BasesViewConfig.set("${key}"): this base is read-only here (embed, side panel or no write access), so the value is kept for this session only`)
       }
+      /** Host-injected writer that stores `set()` values in the `.base` file; absent when read-only. */
+      _onSet?: (key: string, value: unknown) => void
       getEvaluatedFormula(_view: unknown, key: string): unknown {
-        return this._resolveFormula ? this._resolveFormula(key) : nullValue()
+        if (this._resolveFormula) return this._resolveFormula(key)
+        // Only a config built outside the host (a plugin's own `new BasesViewConfig()`) has no resolver.
+        warnOnce(`bases-config-formula:${key}`, `BasesViewConfig.getEvaluatedFormula("${key}"): this config is not attached to a base, so the formula is not evaluated`)
+        return nullValue()
       }
       setViewData(key: string, value: unknown): void { this._data[key] = value }
       getViewData(key: string): unknown { return this._data[key] }
@@ -1045,8 +1056,11 @@ export function installObsidianGlobals(): void {
     /** `class RenderContext implements HoverParent` — passed to Value.renderTo(). */
     window.obsidian.RenderContext = class RenderContext {
       hoverPopover: unknown = null
-      /** Host-injected note-open callback so LinkValue renders a working link. */
-      onOpenNote?: (path: string) => void
+      /**
+       * Opens a link a `LinkValue`/`FileValue` rendered. Obsidian's RenderContext navigates through
+       * the workspace, so a context a plugin builds itself (`new RenderContext()`) opens links too.
+       */
+      onOpenNote?: (path: string) => void = (path: string) => { void getActiveWorkspaceShim()?.openLinkText(path, '') }
     } as unknown as Record<string, unknown>
     /**
      * `class BasesEntry implements FormulaContext` — one result row. Carries

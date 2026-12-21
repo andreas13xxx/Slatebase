@@ -2,10 +2,10 @@
  * BasesEmbed — a read-only embedded Bases view for `![[file.base]]` and for an
  * inline ```` ```base ```` code block (bases:insert).
  *
- * Fetches the referenced `.base` (or takes the code block's YAML as `source`), parses it, runs its first (or named) view's
- * query against the vault, and renders a read-only table. Deliberately a
- * trimmed variant of BasesView: no view switcher, no cell editing, no sort
- * write-back — an embed is a snapshot inside another note, not the full editor.
+ * Fetches the referenced `.base` (or takes the code block's YAML as `source`), parses it, runs its
+ * first (or named) view's query against the vault, and renders that view in its own type (table,
+ * cards, Kanban, list) read-only. Deliberately a trimmed variant of BasesView: no view switcher,
+ * no cell editing, no sort write-back — an embed is a snapshot inside another note, not the full editor.
  * A view whose type a plugin registered (Maps, Base Graph, …) renders via that
  * plugin's view, same as the full `BasesView` — but only when the resolved
  * client is the real `IApiClient` (reading view, via `AppContext`); the Live
@@ -22,7 +22,8 @@
 
 import { useTranslation, translateNow } from '../../i18n'
 import { memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { BaseDocument, BaseQueryResultWire, BaseQuerySpecWire, BaseRow, BaseView } from '@slatebase/shared-contracts'
+import type { BaseDocument, BaseQueryResultWire, BaseQuerySpecWire, BaseRow, BaseView, FilterError } from '@slatebase/shared-contracts'
+import { warnFailure } from '../../utils/reportFailure'
 import { parseBase, runBaseQuery } from '../../bases'
 import type { IApiClient } from '../../api'
 import { AppContext } from '../../state'
@@ -37,6 +38,9 @@ import { BasesPluginViewHost } from './BasesPluginViewHost'
 import { pickEmbedView } from './pickEmbedView'
 import { hasBasesViewRegistration, subscribeBasesViewRegistry, getBasesViewRegistryVersion } from '../../plugins/compat/bases-view-registry'
 import './BasesView.css'
+
+/** Quiet time after the last vault change before an embed re-queries. */
+const EMBED_REFRESH_DEBOUNCE_MS = 250
 
 /** View types the embed's own renderers cover; anything else may go to a plugin view instead. */
 const BUILT_IN_EMBED_TYPES = new Set(['table', 'cards', 'kanban', 'list'])
@@ -82,6 +86,11 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
   const [doc, setDoc] = useState<BaseDocument | null>(null)
   const [view, setView] = useState<BaseView | null>(null)
   const [rows, setRows] = useState<BaseRow[]>([])
+  const [thisRow, setThisRow] = useState<BaseRow | undefined>(undefined)
+  const [truncated, setTruncated] = useState(false)
+  const [filterErrors, setFilterErrors] = useState<FilterError[]>([])
+  // A background refresh failed: the rows shown are the last good ones.
+  const [stale, setStale] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -109,7 +118,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
         let content = source
         if (content === undefined) {
           if (filePath === undefined) {
-            setError('Keine Base angegeben')
+            setError(translateNow('basesUi.noBaseGiven'))
             setLoading(false)
             return
           }
@@ -137,11 +146,17 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
         setDoc(parsed.document)
         setView(picked.view)
         setRows(result.rows)
+        setThisRow(result.thisRow)
+        setTruncated(result.truncated)
+        setFilterErrors(result.filterErrors)
+        setStale(false)
         setError(null)
         setLoading(false)
-      } catch {
+      } catch (err) {
         if (cancelled) return
-        if (silent) return // a failed background refresh keeps the last good rows
+        warnFailure('bases', err, `embedded base ${target ?? filePath ?? 'code block'} could not be loaded`)
+        // A failed background refresh keeps the last good rows, marked as possibly outdated.
+        if (silent) { setStale(true); return }
         setError(translateNow('basesUi.loadFailed', { name: target ?? 'Base' }))
         setLoading(false)
       }
@@ -152,10 +167,15 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
 
   // Live refresh: any change in this vault (the host note's `this.*`, a target
   // note, or the .base file itself) re-runs the query.
+  // Changes come in bursts (a sync, a folder move): one refresh per burst.
   useEffect(() => {
-    return onRealtimeVaultChange((event) => {
-      if (event.vaultId === vaultId) setRefreshTick((n) => n + 1)
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const off = onRealtimeVaultChange((event) => {
+      if (event.vaultId !== vaultId) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => { timer = null; setRefreshTick((n) => n + 1) }, EMBED_REFRESH_DEBOUNCE_MS)
     })
+    return () => { off(); if (timer) clearTimeout(timer) }
   }, [vaultId])
 
   const [pluginViewError, setPluginViewError] = useState<string | null>(null)
@@ -198,10 +218,17 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
           <span className="view-mode-embed-title">{viewName ? `${target} › ${view?.name ?? viewName}` : target}</span>
         </span>
       )}
+      {stale && <div className="bases-view__warning" role="status">{t('basesUi.embedStale')}</div>}
+      {truncated && <div className="bases-view__warning" role="status">{t('basesUi.truncatedHint')}</div>}
+      {filterErrors.length > 0 && (
+        <div className="bases-view__error" role="alert">
+          {filterErrors.map((e) => <div key={e.filter}>{t('basesUi.filterError', { filter: e.filter, message: e.message })}</div>)}
+        </div>
+      )}
       {isPluginView && isFullApiClient(apiClient) && (
         <ErrorBoundary
           onError={(err) => setPluginViewError(err.message)}
-          fallback={<BasesTableView doc={doc} view={{ ...view, type: 'table' }} rows={rows} onOpenNote={onOpenNote} readOnly />}
+          fallback={<BasesTableView doc={doc} view={{ ...view, type: 'table' }} rows={rows} thisRow={thisRow} onOpenNote={onOpenNote} readOnly />}
         >
           <BasesPluginViewHost
             apiClient={apiClient}
@@ -209,7 +236,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
             doc={doc}
             view={view}
             hostPath={hostPath}
-            onOpenNote={onOpenNote}
+            onTruncated={setTruncated}
             onError={setPluginViewError}
           />
         </ErrorBoundary>
@@ -218,16 +245,18 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
         <BasesKanbanView doc={doc} view={view} rows={rows} vaultId={vaultId} onOpenNote={onOpenNote} />
       )}
       {!isPluginView && kind === 'cards' && (
-        <BasesCardsView doc={doc} view={view} rows={rows} vaultId={vaultId} onOpenNote={onOpenNote} />
+        <BasesCardsView doc={doc} view={view} rows={rows} vaultId={vaultId} thisRow={thisRow} onOpenNote={onOpenNote} />
       )}
       {!isPluginView && kind === 'list' && (
-        <BasesListView doc={doc} view={view} rows={rows} vaultId={vaultId} onOpenNote={onOpenNote} />
+        <BasesListView doc={doc} view={view} rows={rows} vaultId={vaultId} thisRow={thisRow} onOpenNote={onOpenNote} />
       )}
       {!isPluginView && kind === 'table' && (
         <BasesTableView
           doc={doc}
           view={{ ...view, type: 'table' }}
           rows={rows}
+          vaultId={vaultId}
+          thisRow={thisRow}
           onOpenNote={onOpenNote}
           readOnly
         />

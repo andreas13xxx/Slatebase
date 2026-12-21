@@ -432,6 +432,7 @@ if (featureToggleService.isEnabled('mcp')) {
       userIgnore: (vaultId: string) => userIgnoreResolver(vaultId),
       // Closure: linkIndexCache is declared further down, like linkMigrationService below.
       linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
+      isBasesEnabled: () => featureToggleService.isEnabled('bases'),
       errorReports: {
         service: errorReportStore,
         isAdmin: async (userId: string) => (await userRepository.findById(userId))?.role === 'admin',

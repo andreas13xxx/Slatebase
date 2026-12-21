@@ -1,14 +1,14 @@
 /**
- * Pure client-side formula-column sorting for Bases table/card views.
- *
- * Formula columns are not sortable server-side (buildQuerySpec drops a formula
- * key from the backend sort), so when a view's sort targets a formula column we
- * sort the already-fetched rows here by the evaluated value — stable on ties.
- * Kept out of BasesView so it is unit-testable without the component.
+ * Formula-column sorting. Formula columns are not sortable server-side (buildQuerySpec drops a
+ * formula key from the backend sort), so when a view's sort targets a formula column the
+ * filtered rows are sorted here by the evaluated value — stable on ties. `filterRows` calls it
+ * before the view `limit`, so the UI, plugin views and MCP `query_base` cut the same rows.
  */
 
-import { durationMs, evaluateFormulaColumn, formatFormulaValue, isDuration } from '@slatebase/shared-contracts'
-import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
+import { evaluateFormulaColumn } from './base-eval.js'
+import { durationMs, isDuration } from './formula/functions.js'
+import { formatFormulaValue } from './formula/evaluator.js'
+import type { BaseDocument, BaseRow, BaseView } from './types.js'
 
 /**
  * Returns `rows` sorted by the view's first sort clause when that clause

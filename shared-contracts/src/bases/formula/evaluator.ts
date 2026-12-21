@@ -371,6 +371,19 @@ export function evaluateCondition(source: string, ctx: FormulaContext): boolean 
   }
 }
 
+/**
+ * Like `evaluateCondition`, but reports why a condition could not be evaluated, so a filter with a
+ * typo is shown to the user instead of silently emptying the view.
+ */
+export function checkCondition(source: string, ctx: FormulaContext): { ok: true; value: boolean } | { ok: false; error: string } {
+  try {
+    return { ok: true, value: isTruthy(evalNode(parseFormula(source), ctx)) }
+  } catch (err) {
+    if (err instanceof UnsupportedRegexError) throw err
+    return { ok: false, error: err instanceof Error ? err.message : 'Filter error' }
+  }
+}
+
 /** Formats a value for display in a table cell. */
 export function formatFormulaValue(value: FormulaValue): string {
   if (value === null) return ''

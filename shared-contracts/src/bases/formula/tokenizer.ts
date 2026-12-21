@@ -98,9 +98,9 @@ export function tokenize(source: string): Token[] {
       while (i < n && source[i] !== quote) {
         if (source[i] === '\\' && i + 1 < n) {
           const next = source[i + 1]!
-          // `\n`, `\t`, an escaped quote or backslash; any other escape keeps its backslash, so a
-          // pattern string such as "\\d+" for `replace()`/`split()` is not silently changed into "d+".
-          value += next === 'n' ? '\n' : next === 't' ? '\t' : next === quote || next === '\\' ? next : '\\' + next
+          // JavaScript string semantics (Obsidian: "Bases functions follow JavaScript behavior"):
+          // `\n`, `\t`, and any other escaped character stands for itself (`"\d"` is `"d"`).
+          value += next === 'n' ? '\n' : next === 't' ? '\t' : next
           i += 2
         } else {
           value += source[i]

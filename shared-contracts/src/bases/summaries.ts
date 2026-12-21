@@ -11,8 +11,9 @@
  *
  * Custom summaries: a name defined in the base's top-level `summaries:` map is a
  * formula over the column's `values` list (`values.mean().round(3)`,
- * `values.reduce(acc + value, 0)`). An unknown summary name yields `null`
- * (no value, no error), never a thrown exception.
+ * `values.reduce(acc + value, 0)`). An unknown summary name or a failing custom
+ * formula yields `null` with an `error` the view shows, never a thrown exception.
+ * `Count` and `Avg` are Slatebase additions (Obsidian: `Filled`, `Average`).
  */
 
 import type { BaseDocument, BaseRow, BaseView } from './types.js'
@@ -27,6 +28,8 @@ export interface ColumnSummary {
   summary: string
   /** The aggregate value, or null when it is not computable for this column. */
   value: FormulaValue
+  /** Why there is no value: an unknown summary name or a failing custom summary formula. */
+  error?: string
 }
 
 /** Column id → computed summary, for every column the view assigns a summary to. */
@@ -57,31 +60,36 @@ const KNOWN_SUMMARIES: ReadonlySet<string> = new Set([
  * rows (already filtered + typed). Values are resolved via the shared row
  * context, so a summary works over a property OR a formula column alike.
  */
-export function computeSummaries(rows: BaseRow[], view: BaseView, doc: BaseDocument): ComputedSummaries {
+export function computeSummaries(rows: BaseRow[], view: BaseView, doc: BaseDocument, thisRow?: BaseRow): ComputedSummaries {
   const assignments = view.summaries
   if (!assignments) return {}
 
   const out: ComputedSummaries = {}
   for (const [column, summaryName] of Object.entries(assignments)) {
-    const values = resolveColumnValues(rows, column, doc)
+    const values = resolveColumnValues(rows, column, doc, thisRow)
     // A name defined in the top-level `summaries:` map is a custom formula over `values`.
     const custom = doc.summaries?.[summaryName]
-    out[column] = { summary: summaryName, value: custom !== undefined ? computeCustom(custom, values) : computeOne(summaryName, values) }
+    if (custom !== undefined) {
+      const r = evaluateFormula(custom, { resolve: (name) => (name === 'values' ? values : null) })
+      out[column] = r.ok ? { summary: summaryName, value: r.value } : { summary: summaryName, value: null, error: r.error }
+    } else if (!KNOWN_SUMMARIES.has(summaryName.trim().toLowerCase())) {
+      out[column] = { summary: summaryName, value: null, error: `Unknown summary '${summaryName}'` }
+    } else {
+      out[column] = { summary: summaryName, value: computeOne(summaryName, values) }
+    }
   }
   return out
 }
 
-/** Custom summary: the formula sees the column's values as the list `values`. A failing formula yields null. */
-function computeCustom(source: string, values: FormulaValue[]): FormulaValue {
-  const r = evaluateFormula(source, { resolve: (name) => (name === 'values' ? values : null) })
-  return r.ok ? r.value : null
-}
-
-/** Resolves one column's value for every row; a failing formula contributes null. */
-function resolveColumnValues(rows: BaseRow[], column: string, doc: BaseDocument): FormulaValue[] {
+/**
+ * Resolves one column's value for every row. A row whose formula fails contributes null, like an
+ * empty cell (the cell itself shows the formula error). `thisRow` is the host note, so a column
+ * that reads `this.*` sums the same values the cells show.
+ */
+function resolveColumnValues(rows: BaseRow[], column: string, doc: BaseDocument, thisRow?: BaseRow): FormulaValue[] {
   return rows.map((row) => {
     try {
-      return rowContext(row, doc).resolve(column)
+      return rowContext(row, doc, thisRow).resolve(column)
     } catch {
       return null
     }

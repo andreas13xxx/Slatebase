@@ -18,7 +18,7 @@ import { setRegexFactory, UnsupportedRegexError, type RegexFactory } from '@slat
 
 export const re2RegexFactory: RegexFactory = (source, flags) => {
   // JavaScript decides validity first, as in the browser: an invalid pattern or flag (`/a/x`)
-  // throws here and keeps the shared "invalid pattern = no match" behaviour. Compiling natively
+  // throws here and becomes the same visible "Invalid regex" error as in the browser. Compiling natively
   // is cheap and safe; only matching backtracks.
   new RegExp(source, flags)
   try {

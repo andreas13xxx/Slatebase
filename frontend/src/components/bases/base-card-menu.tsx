@@ -4,6 +4,7 @@
  * Rename, move and delete go through the File Explorer's own flows, so tree, tabs
  * and bookmarks are updated the same way as everywhere else.
  */
+import { warnFailure } from '../../utils/reportFailure'
 import { translateNow } from '../../i18n'
 import { createElement, useCallback, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react'
@@ -85,7 +86,8 @@ export function useCardContextMenu(
         y={state.y}
         items={buildCardMenuItems(vaultId, state.path, onOpenNote, readOnly)}
         onClose={() => setState(null)}
-        onSelect={() => {}}
+        // Every card-menu item carries its own `run`; an id-only item would be a bug, so it is logged.
+        onSelect={(id) => warnFailure('bases', new Error(`card menu item "${id}" has no action`))}
       />
     )
     : null

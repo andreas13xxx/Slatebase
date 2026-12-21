@@ -68,3 +68,11 @@ describe('buildBlankFrontmatter', () => {
     expect(fm).toBe('---\nstatus: done\n---\n')
   })
 })
+
+describe('not groups', () => {
+  it('never use a folder or value the note must NOT have', () => {
+    const doc: BaseDocument = { filters: { not: ['file.inFolder("Archiv")', 'status == "done"'] }, views: [] }
+    expect(deriveBaseScopeFolder(doc, undefined)).toBe('')
+    expect(buildBlankFrontmatter(['status'], doc, undefined)).not.toContain('done')
+  })
+})

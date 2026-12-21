@@ -101,6 +101,8 @@ export class PrimitiveValue extends NotNullValue {}
 
 /** Boolean value. Renders a checkbox-like glyph. */
 export class BooleanValue extends PrimitiveValue {
+  // obsidian.d.ts declares `static type` on these classes; each names its own type.
+  static type = 'boolean'
   isTruthy(): boolean { return this.value === true }
   toString(): string { return this.value === true ? 'true' : 'false' }
   renderTo(el: HTMLElement): void { el.textContent = this.value === true ? '✓' : '✗' }
@@ -108,6 +110,7 @@ export class BooleanValue extends PrimitiveValue {
 
 /** Number value. */
 export class NumberValue extends PrimitiveValue {
+  static type = 'number'
   isTruthy(): boolean { return typeof this.value === 'number' && this.value !== 0 }
   toString(): string {
     return typeof this.value === 'number' && Number.isFinite(this.value) ? String(this.value) : ''
@@ -116,6 +119,7 @@ export class NumberValue extends PrimitiveValue {
 
 /** String value. */
 export class StringValue extends PrimitiveValue {
+  static type = 'string'
   isTruthy(): boolean { return typeof this.value === 'string' && this.value.length > 0 }
 }
 
@@ -232,6 +236,14 @@ function wrapPlainValue(raw: unknown): Value {
 
 /** Date / datetime value. Formats a parsed date; falls back to the raw string. */
 export class DateValue extends NotNullValue {
+  static type = 'date'
+  /** The same moment in time, whatever form it was written in (`2024-01-01` and `2024-01-01T00:00`). */
+  equals(other: unknown): boolean {
+    if (!(other instanceof DateValue)) return false
+    const a = Date.parse(this.toString())
+    const b = Date.parse(other.toString())
+    return Number.isNaN(a) || Number.isNaN(b) ? this.toString() === other.toString() : a === b
+  }
   /**
    * Machine-readable form (`YYYY-MM-DD`, or the ISO date-time as stored).
    * Plugins parse this string (Bases Timeline View, Bases Charts via
@@ -387,6 +399,17 @@ export class ListValue extends NotNullValue {
     return this.items().map((v) => (v instanceof Value ? v.toString() : String(v))).join(', ')
   }
   isTruthy(): boolean { return this.items().length > 0 }
+  static type = 'list'
+  /** Element-wise: two lists are equal when they hold equal entries in the same order. */
+  equals(other: unknown): boolean {
+    if (!(other instanceof ListValue)) return false
+    const a = this.items()
+    const b = other.items()
+    return a.length === b.length && a.every((item, i) => {
+      const o = b[i]
+      return item instanceof Value ? item.equals(o) : o instanceof Value ? o.equals(item) : Object.is(item, o)
+    })
+  }
 
   /** Whether an entry equals `value` (compared like `Value.equals`, so plain entries match their wrapped form). */
   includes(value: Value): boolean {
@@ -427,6 +450,7 @@ export class ListValue extends NotNullValue {
 
 /** Object/record value (a plain record or a `Map`; entries may themselves be `Value`s). */
 export class ObjectValue extends NotNullValue {
+  static type = 'object'
   private plain(): Record<string, unknown> {
     const v = this.value
     if (v instanceof Map) return Object.fromEntries(v)

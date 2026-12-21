@@ -20,9 +20,9 @@ import { BasesViewOptionsDialog } from './BasesViewOptionsDialog'
 import { ColumnDropdown, ColumnOptionText } from './base-column-dropdown'
 import {
   addFormula, addView, availableColumns, columnEntry, columnLabel, deleteView, duplicateView, effectiveColumns, indexAfterMove, isValidFormulaName,
-  moveView, removeFormula, renameView, rootGroup, setDisplayName, setLimit, setViewSummary, SUMMARY_GROUPS, SUMMARY_LABELS,
+  moveView, removeFormula, renameView, rootGroup, setDisplayName, setLimit, setViewSummary, SUMMARY_GROUPS, BUILT_IN_SUMMARY_NAMES,
   CARD_RATIO, CARD_SIZE, setCardImageAspectRatio, setBoardSize, setColumnWidth, setCardImageFit, setCardImageProperty, setCardSize, resetColumnSizes,
-  setDocFilter, setGroupBy, setGroupOrder, setListIndentProperties, setListMarkers, setListSeparator, setOrder, setRowHeight, setSort, setViewFilter, setViewType, VIEW_TYPES, VIEW_TYPE_LABELS,
+  setDocFilter, setGroupBy, setGroupOrder, setListIndentProperties, setListMarkers, setListSeparator, setOrder, setRowHeight, setSort, setViewFilter, setViewType, VIEW_TYPES,
   type ColumnChoice,
 } from './base-edit'
 import {
@@ -39,19 +39,19 @@ import { groupLabel, groupRows, UNGROUPED } from './base-groups'
  * Maps plugin's "Map"), else the raw technical type as a last resort.
  */
 function viewTypeLabel(type: string): string {
-  return (type in VIEW_TYPE_LABELS ? translateNow(`basesToolbar.type_${type}` as 'basesToolbar.type_table') : undefined) ?? getBasesViewRegistration(type)?.name ?? type
+  return ((VIEW_TYPES as readonly string[]).includes(type) ? translateNow(`basesToolbar.type_${type}` as 'basesToolbar.type_table') : undefined) ?? getBasesViewRegistration(type)?.name ?? type
 }
 
 /** Localised name of a built-in summary function (the file keeps Obsidian's English names). */
 function summaryName(name: string): string {
-  return name in SUMMARY_LABELS ? translateNow(`basesToolbar.sum_${name}` as 'basesToolbar.sum_Sum') : name
+  return BUILT_IN_SUMMARY_NAMES.has(name) ? translateNow(`basesToolbar.sum_${name}` as 'basesToolbar.sum_Sum') : name
 }
 
 /** Localised heading of a summary group. */
 function groupName(label: string): string {
-  return label in SUMMARY_GROUP_KEYS ? translateNow(`basesToolbar.sumgroup_${label}` as 'basesToolbar.sumgroup_Alle') : label
+  return SUMMARY_GROUP_KEYS.has(label) ? translateNow(`basesToolbar.sumgroup_${label}` as 'basesToolbar.sumgroup_Alle') : label
 }
-const SUMMARY_GROUP_KEYS: Record<string, true> = { Alle: true, Zahlen: true, Datum: true, Kontrollkästchen: true }
+const SUMMARY_GROUP_KEYS: ReadonlySet<string> = new Set(SUMMARY_GROUPS.map((g) => g.label))
 
 /** Drag payload type for reordering views (a custom type, so the file drop zone ignores it). */
 const VIEW_DRAG_TYPE = 'application/x-slatebase-bases-view'
