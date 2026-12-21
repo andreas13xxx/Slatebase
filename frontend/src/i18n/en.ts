@@ -2065,6 +2065,8 @@ export const en: TranslationShape = {
     ungroupedLabel: 'No {property}',
     rootFolder: '(Root)',
     menuMoveToColumn: 'Move to column',
+    newInColumn: 'New in {column}',
+    newCard: 'New',
     addInColumn: 'New item in {column}',
     noBaseGiven: 'No base given',
     embedStale: 'Refresh failed — the view may be out of date.',
