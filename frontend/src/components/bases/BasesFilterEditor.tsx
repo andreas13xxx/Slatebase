@@ -9,11 +9,13 @@ import { memo, useCallback, useRef, useState, type PointerEvent as ReactPointerE
 import type { BaseDocument, BaseFilterNode, BaseRow } from '@slatebase/shared-contracts'
 import {
   addFilterChild, childrenOf, conditionToExpression, groupKeyOf, parseCondition, removeFilterNode,
-  OPERATORS, replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
+  replaceFilterNode, setGroupKey, VALUELESS_OPERATORS,
   type ColumnChoice, type Condition, type FilterGroupKey, type FilterPath, type Operator,
 } from './base-edit'
 import { moveFilterNode, nudgeFilterNode } from './base-filter-tree'
 import { ColumnDropdown } from './base-column-dropdown'
+import { columnType } from './base-column-type'
+import { operatorsForType } from './base-operators'
 
 const DEFAULT_CONDITION: Condition = { property: 'file.name', operator: 'contains', value: '' }
 
@@ -94,7 +96,12 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
               value={condition.property}
               label={t('basesUi.property')}
               disabled={disabled}
-              onChange={(property) => emit({ ...condition, property })}
+              onChange={(property) => {
+                // Keep the operator when it still fits the new column; otherwise take the first one that does.
+                const fits = operatorsForType(columnType(doc, property, rows))
+                const operator = fits.includes(condition.operator) ? condition.operator : (fits[0] ?? condition.operator)
+                emit({ ...condition, property, operator })
+              }}
             />
           )}
           <select
@@ -108,7 +115,7 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
               emit({ ...condition, operator, property })
             }}
           >
-            {OPERATORS.map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
+            {operatorsForType(columnType(doc, condition.property, rows), condition.operator).map((op) => <option key={op} value={op}>{t(`basesUi.op_${op}`)}</option>)}
           </select>
           {!VALUELESS_OPERATORS.has(condition.operator) && (
             <CommitInput

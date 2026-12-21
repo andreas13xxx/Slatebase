@@ -574,12 +574,6 @@ export interface Condition {
   value: string
 }
 
-/** The operators the filter builder offers, in menu order (labels: `basesUi.op_<id>`). */
-export const OPERATORS: readonly Operator[] = [
-  'eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'empty', 'notEmpty',
-  'gt', 'gte', 'lt', 'lte', 'hasTag', 'inFolder',
-]
-
 /** Operators that take no value. */
 export const VALUELESS_OPERATORS: ReadonlySet<Operator> = new Set(['empty', 'notEmpty'])
 
