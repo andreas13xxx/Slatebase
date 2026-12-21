@@ -23,7 +23,7 @@ Löst die inerten Bases-Plugin-API-No-Ops durch echte Implementierungen ab, soda
 
 - [x] 3. QueryController mit echten Daten
   - [x] 3.1 `frontend/src/plugins/compat/bases-query-controller.ts` — ruft `runBaseQuery` (Bases-v1), baut `BasesEntry[]` mit `Value_Object`-Spalten
-  - [x] 3.2 Formel-Spalten über `frontend/src/bases/formula/` auswerten → `Value_Object`
+  - [x] 3.2 Formel-Spalten über `shared-contracts/src/bases/formula/` auswerten → `Value_Object`
   - [x] 3.3 `vault:change` (über `realtimeVaultBridge`) → erneute Query + `onDataUpdated()`
   - [x] 3.4 `QueryController`/`BasesView`/`BasesViewConfig`/`BasesEntry`/`RenderContext` in `install-globals.ts` von Platzhaltern auf funktionsfähige Basisklassen heben (Lifecycle real)
   - [x] 3.5 Tests: dieselben Zeilen wie die Tabelle, Live-Refresh löst `onDataUpdated()` aus

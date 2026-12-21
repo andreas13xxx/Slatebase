@@ -52,7 +52,7 @@ Umsetzung in Phasen; jede Phase einzeln committbar + grün (tsc/build/test/lint)
 
 ## Phase 6 — Optional
 - [ ] 6.1 (optional) Formelspalten editierbar — nur falls 1–5 stabil (R5, realistisch offen)
-- [ ] 6.2 (später) `summaries`-Auswertung/Summenzeile — ausdrücklich NICHT in dieser Spec
+- [x] 6.2 (später) `summaries`-Auswertung/Summenzeile — nicht in dieser Spec, erledigt in `bases-obsidian-parity/` (P2)
 
 ## Abschluss-Gate (vor „fertig")
 - [x] Backend `npx tsc --noEmit` + `npm run test:coverage` grün (117 Dateien, Schwellen gehalten)

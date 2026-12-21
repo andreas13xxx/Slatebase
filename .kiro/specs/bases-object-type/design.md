@@ -50,7 +50,7 @@
 - `base-eval.test.ts`: `file.properties` aus einer Zeile, `this.file.properties`, Listen-Erkennung wie `note.x`.
 - `parity.test.ts`: dieselben Ausdrücke Frontend vs. MCP.
 - Backend: `queryForBase` mit `allProperties` (Grenzen, nicht angeforderte Properties erscheinen).
-- Welcome-Vault `Features/Bases.md` (DE/EN): Abschnitt „Objekte“ mit den dokumentierten Methoden und dem Hinweis auf die Slatebase-Wahl bei der Textform.
+- Welcome-Vault `Fortgeschritten/Bases/Bases.md` (DE/EN): Abschnitt „Objekte“ mit den dokumentierten Methoden und dem Hinweis auf die Slatebase-Wahl bei der Textform.
 
 ## Offene Fragen (vor Phase 3 klären)
 1. Wird ein verschachtelter Frontmatter-Schlüssel in Obsidian als Objekt über `note.meta` lesbar? → mit einem echten Obsidian und einer

@@ -9,7 +9,7 @@ Bases machen aus den Metadaten, die ohnehin schon in deinem Vault stecken, eine 
 Stell es dir als gespeicherte, strukturierte Ansicht über deine Notizen vor — die Datenbank-Schicht über [[Features/Tags und Properties|Tags und Properties]].
 
 > [!info] Feature-Toggle
-> Bases steht hinter dem Feature-Toggle `bases` (standardmäßig an). Rendert die Tabelle nicht, ist das Toggle serverseitig aus — frag eine:n Administrator:in, siehe [[Admin/Feature Toggles]]. Das Dateiformat ist das **echte Obsidian-`.base`-Format**: Eine `.base`-Datei aus Obsidian lässt sich hier öffnen und umgekehrt. Nicht jede Obsidian-Funktion ist aber umgesetzt — die [[#Grenzen und Lücken|Liste unten]] sagt ehrlich, was fehlt.
+> Bases steht hinter dem Feature-Toggle `bases` (standardmäßig an). Rendert die Tabelle nicht, ist das Toggle serverseitig aus — frag eine:n Administrator:in, siehe [[Admin/Feature-Toggles]]. Das Dateiformat ist das **echte Obsidian-`.base`-Format**: Eine `.base`-Datei aus Obsidian lässt sich hier öffnen und umgekehrt. Nicht jede Obsidian-Funktion ist aber umgesetzt — die [[#Grenzen und Lücken|Liste unten]] sagt ehrlich, was fehlt.
 
 ---
 
@@ -28,7 +28,7 @@ Stell es dir als gespeicherte, strukturierte Ansicht über deine Notizen vor —
 ## Eine Base öffnen und erstellen
 
 - **Öffnen:** Klicke eine `.base`-Datei im [[Grundlagen/Datei-Explorer|Datei-Explorer]] an, folge einem Wikilink darauf oder finde sie im Schnellwechsler (`Ctrl+O`). Sie rendert als Ansicht, nicht als Markdown-Editor. Das funktioniert auch in einem geteilten Bereich (Split Panes).
-- **Erstellen:** Führe **„Neue Base erstellen"** über die [[Features/Command Palette|Command Palette]] (`Ctrl+P`) aus.
+- **Erstellen:** Führe **„Bases: Neue Base erstellen"** über die [[Features/Command Palette|Command Palette]] (`Ctrl+P`) aus.
 - **Rohquelle:** Jede Base hat einen Rohquellen-Modus (YAML direkt bearbeiten) — nützlich für alles, was die Oberfläche nicht abbildet.
 
 ---
@@ -161,7 +161,7 @@ Klick auf einen Spalten-Header sortiert; die Sortierung wird in die `.base`-Date
 - **Eigenschaften:** festlegen, welche Spalten angezeigt werden und in welcher Reihenfolge — auch Datei-Felder (`file.ctime` …) und Formeln; eigene Eigenschaften trägst du per Namen ein.
 - **Anzeige:** Darstellungsoptionen, die zum Typ der Ansicht passen — siehe [[#Anzeige-Optionen je Ansicht]].
 - **Suchen:** filtert die angezeigten Einträge nach Dateiname und sichtbaren Werten (Akzente und Groß-/Kleinschreibung egal), ohne die Base zu ändern.
-- **Neuer Eintrag:** legt eine neue Notiz im Geltungsbereich der Base an (wie „Bases: Add item").
+- **Neuer Eintrag:** legt eine neue Notiz im Geltungsbereich der Base an (wie „Bases: Element hinzufügen").
 
 Das Symbol rechts in der Pfadzeile (Breadcrumb) wechselt zwischen Ansicht und Quelltext (rohes YAML, das den ganzen verfügbaren Platz nutzt).
 
@@ -174,7 +174,7 @@ Eine Base kann mehrere Ansichten enthalten; oben erscheint dann ein Umschalter. 
 - **Tabelle** (`type: table`) — eine Zeile pro Notiz, editierbare Zellen, Spaltenbreiten und Zeilenhöhe einstellbar.
 - **Galerie** (`type: cards` ohne `groupBy`) — ein Raster aus Karten, eine pro Notiz, wie in Obsidian (dort heißt die Ansicht „Cards", Slatebase nennt sie in der Oberfläche **Galerie**). Optionen: `image` (Property mit dem Titelbild: `[[Anhang]]`-Link, http(s)-URL oder Farbe wie `#ff8800`), `imageFit` (`cover` schneidet zu, `contain` nicht), `imageAspectRatio` (Breite / Höhe, Standard 1) und `cardSize` (Kartenbreite in Pixeln, Standard 200).
 - **Gruppierte Galerie** (`type: cards` **mit** `groupBy`) — jede Gruppe ist eine eigene Zeile aus Karten, untereinander gestapelt. `cardSize` ist hier die Kartenbreite; `image`, `imageFit` und `imageAspectRatio` wirken wie in der Galerie.
-- **Kanban** (`type: kanban`, ein Slatebase-Typ — Obsidian kennt ihn nicht) — Notizen nach einer Property in **Spalten** nebeneinander gruppiert. Mit `groupOrder` (Liste von Werten, `null` steht für „Ohne …") zeigst du nur die genannten Spalten in dieser Reihenfolge; eine leere Liste blendet alle aus. Jeder Wert wird eine Spalte, Notizen ohne Wert landen in „Ohne …". Spalten sind einklappbar und lassen sich per Griff umsortieren (das schreibt `groupOrder`), das **+** in der Spaltenüberschrift legt einen Eintrag direkt in dieser Spalte an, und ein Klick auf eine Karte öffnet die Notiz. Karten können ein Titelbild tragen (`image`, `imageFit`, `imageAspectRatio` wie in der Galerie); `cardSize` ist hier die **Spaltenbreite** (ohne Angabe passt sich die Breite an).
+- **Kanban** (`type: kanban`, seit Obsidian 1.14 eingebaut) — Notizen nach einer Property in **Spalten** nebeneinander gruppiert. Mit `groupOrder` (Liste von Werten, `null` steht für „Ohne …") zeigst du nur die genannten Spalten in dieser Reihenfolge; eine leere Liste blendet alle aus. Jeder Wert wird eine Spalte, Notizen ohne Wert landen in „Ohne …". Spalten sind einklappbar und lassen sich per Griff umsortieren (das schreibt `groupOrder`), das **+** in der Spaltenüberschrift legt einen Eintrag direkt in dieser Spalte an, und ein Klick auf eine Karte öffnet die Notiz. Karten können ein Titelbild tragen (`image`, `imageFit`, `imageAspectRatio` wie in der Galerie); `columnWidth` ist hier die **Spaltenbreite** (ohne Angabe passt sich die Breite an; ein älteres `cardSize` wird noch gelesen).
   **Ziehe eine Karte in eine andere Spalte**, um den Wert der Gruppierungs-Property in der Notiz zu ändern; das Ziehen in „Ohne …" entfernt die Property. Gruppierst du nach `file.folder`, verschiebt das Ziehen die Notiz in den Ordner der Spalte (die Spalte „(Wurzel)" ist der Vault-Hauptordner). (Nur mit Schreibrecht auf den Vault.)
   Ein Rechtsklick auf eine Karte (auch in der Galerie) öffnet ein Menü: in Tab oder geteiltem Bereich öffnen, umbenennen, verschieben, löschen, Lesezeichen setzen, im Explorer zeigen, Link kopieren.
 - **Liste** (`type: list`) — eine einfache, schreibgeschützte Liste mit einem Eintrag pro Notiz. Formelspalten werden ausgewertet, Zusammenfassungen erscheinen als Leiste über der Liste.
@@ -218,7 +218,7 @@ Die Werkzeugleiste hat eine Schaltfläche **Anzeige** für Tabelle, Galerie, Kan
 | Galerie, gruppierte Galerie, Kanban | **Bild-Eigenschaft** (Property mit Link, URL oder Farbe) | `image` | keine |
 | Galerie, gruppierte Galerie, Kanban | **Bildanpassung** (Ausfüllen / Einpassen) | `imageFit: contain` | Ausfüllen |
 | Galerie, gruppierte Galerie, Kanban | **Bildformat** (Breite / Höhe, 0,25–2,5) | `imageAspectRatio` | 1 |
-| Kanban | **Spaltenbreite** (50–800 px) | `cardSize` | automatisch (220–300 px) |
+| Kanban | **Spaltenbreite** (50–800 px) | `columnWidth` | automatisch (220–300 px) |
 | gruppierte Galerie | **Kartenbreite** (50–800 px) | `cardSize` | 220 |
 | Liste | **Markierung** (Aufzählungszeichen, Nummern, Keine) | `markers: number / none` | Aufzählungszeichen |
 | Liste | **Eigenschaften einrücken** | `indentProperties: true` | aus |
@@ -238,7 +238,7 @@ views:
       property: status
     image: cover
     imageFit: contain
-    cardSize: 300
+    columnWidth: 300
 ```
 
 ---
@@ -246,12 +246,12 @@ views:
 ## Eine Base einbetten und Einträge anlegen
 
 - **Einbetten:** Schreibe `![[Meine Base.base]]` in eine Notiz. Im Lesemodus und in der Live-Vorschau erscheint die Base als schreibgeschützte Tabelle direkt in der Notiz — nützlich für ein Dashboard, das mehrere Bases nebeneinander zeigt.
-- **Eine bestimmte Ansicht einbetten:** `![[Meine Base.base#Ansichtsname]]` zeigt die Ansicht mit diesem Namen statt der ersten. Existiert der Name nicht, steht dort „Ansicht nicht gefunden" — es springt nie stillschweigend auf die erste Ansicht. Das Beispiel hier zeigt die Ansicht „Offene Aufgaben" der Beispiel-Tabelle:
+- **Eine bestimmte Ansicht einbetten:** `![[Meine Base.base#Ansichtsname]]` zeigt die Ansicht mit diesem Namen statt der ersten. Existiert der Name nicht, steht dort „Ansicht nicht gefunden" — es springt nie stillschweigend auf die erste Ansicht. Das Beispiel hier zeigt die Ansicht „Alle Aufgaben" der Beispiel-Tabelle:
 
-  ![[Fortgeschritten/Bases/Beispiel-Aufgaben (Base).base#Offene Aufgaben]]
+  ![[Fortgeschritten/Bases/Beispiel-Aufgaben (Base).base#Alle Aufgaben]]
 
 - **Inline als Codeblock:** Ein ```` ```base ````-Block enthält das YAML der Base direkt in der Notiz, ganz ohne eigene `.base`-Datei. Führe **„Bases: Neue Base einfügen"** über die [[Features/Command Palette|Command Palette]] aus, um ein Gerüst an der Cursorposition einzufügen. Die Notiz zeigt dann dieselbe schreibgeschützte Tabelle; in der Live-Vorschau erscheint der Rohtext, sobald du in den Block klickst. Auf einer [[Features/Öffentliche Links|öffentlichen Freigabe]] und solange das Feature-Toggle `bases` aus ist, bleibt der Block als Code stehen; der Befehl fügt dann nichts ein, sondern verweist auf das Toggle.
-- **Eintrag hinzufügen:** Führe **„Bases: Add item"** über die [[Features/Command Palette|Command Palette]] aus, während eine Base geöffnet ist. Slatebase legt eine neue Notiz im Geltungsbereich der Base an — der Zielordner stammt aus einem `file.inFolder(...)`-Filter (sonst Vault-Wurzel), und die angezeigten Properties werden als leere Frontmatter-Felder vorbereitet (ein `property == "x"`-Filter füllt den Wert vor). Die Notiz öffnet sich und erscheint als neue Zeile.
+- **Eintrag hinzufügen:** Führe **„Bases: Element hinzufügen"** über die [[Features/Command Palette|Command Palette]] aus, während eine Base geöffnet ist. Slatebase legt eine neue Notiz im Geltungsbereich der Base an — der Zielordner stammt aus einem `file.inFolder(...)`-Filter (sonst Vault-Wurzel), und die angezeigten Properties werden als leere Frontmatter-Felder vorbereitet (ein `property == "x"`-Filter füllt den Wert vor). Die Notiz öffnet sich und erscheint als neue Zeile.
 
 ---
 
@@ -321,7 +321,7 @@ Damit du nicht überrascht wirst:
 - Eingebaut sind **Tabelle**, **Galerie** (`cards`), **Kanban** und **Liste**; die **Karte** (Map) und alle anderen Ansichtstypen brauchen ein Plugin, und Plugin-Ansichten laufen nur im Browser, nicht auf dem Server.
 - Eine Base lässt sich **als eigene `.base`-Datei öffnen, per `![[…]]` einbetten oder als ```` ```base ````-Codeblock direkt in eine Notiz schreiben** (jeweils schreibgeschützt). Eingebettet zeigt sie **eine** Ansicht — die erste oder die per `#Ansichtsname` gewählte — in ihrem eigenen Typ: Tabelle, Galerie, Kanban oder Liste. Nur Plugin-Ansichten (auch die Karte) erscheinen eingebettet als Tabelle.
 - Eine eingebettete Base aktualisiert sich bei Änderungen im Vault von selbst (auch wenn sich die einbettende Notiz und damit `this` ändert); die alte Anzeige bleibt stehen, bis die neue Abfrage fertig ist.
-- `this` gilt in der eingebauten Tabelle, nicht in Ansichten, die ein Plugin liefert. Im MCP-Werkzeug `query_base` gilt es nur mit dem Parameter `thisPath`, sonst ergibt `this.…` einen leeren Wert.
+- `this` gilt in allen Ansichten, auch in Ansichten, die ein Plugin liefert. Im MCP-Werkzeug `query_base` gilt es nur mit dem Parameter `thisPath`, sonst ergibt `this.…` einen leeren Wert.
 
 **KI-Zugriff über MCP**
 - Das Werkzeug `query_base` wertet eine `.base` serverseitig mit derselben Engine aus ([[Fortgeschritten/MCP Context Server|MCP-Schnittstelle]] für KI-Clients), inklusive der `summaries`. Es liefert standardmäßig 100 Zeilen (maximal 1000) und gibt Formelwerte als Text zurück.
@@ -369,8 +369,8 @@ views:
 
 > [!todo] Übung
 > 1. Öffne die Beispiel-Base und ändere den `status` einer Notiz aus der Tabelle heraus.
-> 2. Führe **„Bases: Add item"** aus, während die Base geöffnet ist — eine neue Aufgaben-Notiz sollte im richtigen Ordner entstehen und als Zeile erscheinen.
-> 3. Führe **„Neue Base erstellen"** aus und baue eine kleine eigene Base mit dem Filter `file.hasTag("features")`.
+> 2. Führe **„Bases: Element hinzufügen"** aus, während die Base geöffnet ist — eine neue Aufgaben-Notiz sollte im richtigen Ordner entstehen und als Zeile erscheinen.
+> 3. Führe **„Bases: Neue Base erstellen"** aus und baue eine kleine eigene Base mit dem Filter `file.hasTag("features")`.
 > 4. Füge eine `summaries`-Zeile mit `estimate: Sum` hinzu und bette die Base per `![[…]]` in eine andere Notiz ein.
 > 5. Führe **„Bases: Neue Base einfügen"** aus und passe den `filters`-Block im eingefügten Codeblock an.
 
@@ -382,4 +382,4 @@ views:
 - [[Features/Suche und Ersetzen]] — Die `path:`/`tag:`/`property:`-Operatoren
 - [[Features/Context Panel]] — Pro-Notiz-Ansicht derselben Properties
 - [[Fortgeschritten/Plugins/Dataview]] — Die Plugin-basierte Alternative zum Abfragen von Notizen
-- [[Admin/Feature Toggles]] — Bases serverweit ein-/ausschalten
+- [[Admin/Feature-Toggles]] — Bases serverweit ein-/ausschalten

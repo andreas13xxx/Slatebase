@@ -28,7 +28,7 @@ Architektur-Leitplanken:
 |------|---------------|
 | `frontend/src/plugins/compat/bases-view-registry.ts` | Modul-Level-Registry der Bases_View_Registration (gleiches Muster wie `view-registry.ts`/`embed-registry.ts`): `registerBasesView(id, registration, pluginId)`, `getBasesViewRegistration(type)`, `clearForPlugin(pluginId)`, `resetForVault()`. |
 | `frontend/src/plugins/compat/bases-value-factory.ts` | Wandelt einen Property-Rohwert (string-Liste) + optionalen deklarierten Typ in das passende `Value_Object` um (nutzt dieselbe `inferCellType`-Logik wie die Tabellenzelle). |
-| `frontend/src/plugins/compat/bases-query-controller.ts` | Echter `QueryController`: ruft `runBaseQuery`, baut `BasesEntry[]` mit `Value_Object`-Spalten, hört auf `vault:change` und löst `onDataUpdated()` aus; wertet Formel-Spalten über `frontend/src/bases/formula/` aus. |
+| `frontend/src/plugins/compat/bases-query-controller.ts` | Echter `QueryController`: ruft `runBaseQuery`, baut `BasesEntry[]` mit `Value_Object`-Spalten, hört auf `vault:change` und löst `onDataUpdated()` aus; wertet Formel-Spalten über `shared-contracts/src/bases/formula/` aus. |
 | `frontend/src/plugins/compat/*.test.ts` | Tests: Registrierung/Deregistrierung, Factory-Aufruf + Lifecycle, Fehler-Isolation, Value-`renderTo`-Typen, QueryController-Daten + Live-Refresh. |
 
 ### Geänderte Dateien (Bases-View-Container)
@@ -48,7 +48,7 @@ Architektur-Leitplanken:
 ## Wiederverwendung aus der Bases-v1-Spec
 
 - **Query:** `frontend/src/bases/query-engine.ts` (`buildQuerySpec`, `runBaseQuery`) + Backend-Route `basesRoutes.ts`. Unverändert.
-- **Formeln:** `frontend/src/bases/formula/` (`evaluateFormula`, `formatFormulaValue`). Unverändert; der `QueryController` ruft sie für Formel-Spalten.
+- **Formeln:** `shared-contracts/src/bases/formula/` (`evaluateFormula`, `formatFormulaValue`). Unverändert; der `QueryController` ruft sie für Formel-Spalten.
 - **Typinferenz:** `frontend/src/components/bases/base-cell-type.ts` (`inferCellType`) als gemeinsame Quelle für die Value-Fabrik.
 
 ## Sicherheit

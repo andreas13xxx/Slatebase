@@ -28,7 +28,7 @@ Think of it as a saved, structured view over your notes — the database layer t
 ## Opening and creating a base
 
 - **Open:** Click a `.base` file in the [[Basics/File Explorer|File Explorer]], follow a wikilink to it, or find it in the quick switcher (`Ctrl+O`). It renders as a view, not a Markdown editor. This also works inside a split pane.
-- **Create:** Run **"Create new Base"** from the [[Features/Command Palette|Command Palette]] (`Ctrl+P`).
+- **Create:** Run **"Bases: Create new base"** from the [[Features/Command Palette|Command Palette]] (`Ctrl+P`).
 - **Raw source:** Every base has a raw-source mode (edit the YAML directly) — useful for anything the UI doesn't expose.
 
 ---
@@ -174,7 +174,7 @@ A base can hold several views; a view switcher appears at the top. You choose a 
 - **Table** (`type: table`) — one row per note, editable cells, adjustable column widths and row height.
 - **Gallery** (`type: cards` without `groupBy`) — a grid of cards, one per note, as in Obsidian (called "Cards" there; Slatebase names it **Gallery** in the interface). Options: `image` (the property holding the cover image: an `[[attachment]]` link, an http(s) URL or a colour like `#ff8800`), `imageFit` (`cover` crops, `contain` does not), `imageAspectRatio` (width / height, default 1) and `cardSize` (card width in pixels, default 200).
 - **Grouped gallery** (`type: cards` **with** `groupBy`) — each group is its own row of cards, stacked one below the other. `cardSize` is the card width here; `image`, `imageFit` and `imageAspectRatio` work as in the gallery.
-- **Kanban** (`type: kanban`, a Slatebase type — Obsidian does not know it) — notes grouped by a property into **columns** side by side. With `groupOrder` (a list of values; `null` stands for "No …") only the listed columns show, in that order; an empty list hides them all. Each value becomes a column; notes without a value land in a "No …" column. Columns collapse and can be reordered by their grip (this writes `groupOrder`), the **+** in a column header creates an item right in that column, and clicking a card opens the note. Cards can carry a cover image (`image`, `imageFit`, `imageAspectRatio` as in the gallery); `cardSize` is the **column width** here (unset: the width adapts).
+- **Kanban** (`type: kanban`, built into Obsidian since 1.14) — notes grouped by a property into **columns** side by side. With `groupOrder` (a list of values; `null` stands for "No …") only the listed columns show, in that order; an empty list hides them all. Each value becomes a column; notes without a value land in a "No …" column. Columns collapse and can be reordered by their grip (this writes `groupOrder`), the **+** in a column header creates an item right in that column, and clicking a card opens the note. Cards can carry a cover image (`image`, `imageFit`, `imageAspectRatio` as in the gallery); `columnWidth` is the **column width** here (unset: the width adapts; an older `cardSize` is still read).
   **Drag a card to another column** to change the grouping property's value in the note; dropping on "No …" removes the property. If you group by `file.folder`, dragging moves the note into the column's folder (the "(Root)" column is the vault's top folder). (Requires write access to the vault.)
   Right-clicking a card (in the gallery too) opens a menu: open in a tab or split pane, rename, move, delete, bookmark, reveal in the explorer, copy link.
 - **List** (`type: list`) — a simple read-only list with one entry per note. Formula columns are evaluated, and summaries appear as a bar above the list.
@@ -218,7 +218,7 @@ The toolbar has a **Display** button for table, gallery, Kanban and list. It sho
 | Gallery, grouped gallery, Kanban | **Image property** (property with a link, URL or colour) | `image` | none |
 | Gallery, grouped gallery, Kanban | **Image fit** (Fill / Fit in) | `imageFit: contain` | Fill |
 | Gallery, grouped gallery, Kanban | **Image ratio** (width / height, 0.25–2.5) | `imageAspectRatio` | 1 |
-| Kanban | **Column width** (50–800 px) | `cardSize` | automatic (220–300 px) |
+| Kanban | **Column width** (50–800 px) | `columnWidth` | automatic (220–300 px) |
 | Grouped gallery | **Card width** (50–800 px) | `cardSize` | 220 |
 | List | **Marker** (Bullets, Numbers, None) | `markers: number / none` | Bullets |
 | List | **Indent properties** | `indentProperties: true` | off |
@@ -238,7 +238,7 @@ views:
       property: status
     image: cover
     imageFit: contain
-    cardSize: 300
+    columnWidth: 300
 ```
 
 ---
@@ -246,9 +246,9 @@ views:
 ## Embedding a base and adding items
 
 - **Embed:** write `![[My Base.base]]` in a note. In reading mode and Live Preview the base renders as a read-only table inside the note — handy for a dashboard that shows several bases side by side.
-- **Embed a specific view:** `![[My Base.base#View name]]` shows the view with that name instead of the first. If the name does not exist you get "Ansicht nicht gefunden" (view not found) — it never silently falls back to the first view. The example here shows the "Open tasks" view of the example table:
+- **Embed a specific view:** `![[My Base.base#View name]]` shows the view with that name instead of the first. If the name does not exist you get "Ansicht nicht gefunden" (view not found) — it never silently falls back to the first view. The example here shows the "All tasks" view of the example table:
 
-  ![[Advanced/Bases/Example Tasks (Base).base#Open tasks]]
+  ![[Advanced/Bases/Example Tasks (Base).base#All tasks]]
 
 - **Inline as a code block:** a ```` ```base ```` block holds the base's YAML right in the note, no separate `.base` file needed. Run **"Bases: Insert new base"** from the [[Features/Command Palette|Command Palette]] to insert a skeleton at the cursor. The note then shows the same read-only table; in Live Preview the raw text appears as soon as you click into the block. On a [[Features/Public Links|public share]] and while the `bases` feature toggle is off, the block stays as code; the command then inserts nothing and points to the toggle.
 - **Add an item:** run **"Bases: Add item"** from the [[Features/Command Palette|Command Palette]] while a base is open. Slatebase creates a new note in the base's scope — the target folder comes from a `file.inFolder(...)` filter (else the vault root), and the displayed properties are prepared as blank frontmatter fields (a `property == "x"` filter pre-fills the value). The note opens and appears as a new row.
@@ -321,7 +321,7 @@ So nothing surprises you:
 - **Table**, **gallery** (`cards`), **Kanban** and **list** are built in; the **map** and all other view types need a plugin, and plugin views run in the browser only, never on the server.
 - A base can be **opened as its own `.base` file, embedded via `![[…]]`, or written as a ```` ```base ```` code block right in a note** (read-only each). Embedded, it shows **one** view — the first, or the one chosen with `#View name` — in its own type: table, gallery, Kanban or list. Only plugin views (the map included) appear as a table when embedded.
 - An embedded base refreshes itself on vault changes (including a change to the embedding note, and so to `this`); the old display stays until the new query is done.
-- `this` works in the built-in table, not in views a plugin provides. In the MCP `query_base` tool it applies only with the `thisPath` parameter, otherwise `this.…` is empty.
+- `this` works in every view, including views a plugin provides. In the MCP `query_base` tool it applies only with the `thisPath` parameter, otherwise `this.…` is empty.
 
 **AI access via MCP**
 - The `query_base` tool evaluates a `.base` server-side with the same engine ([[Advanced/MCP Context Server|MCP interface]] for AI clients), including its `summaries`. It returns 100 rows by default (maximum 1000) and returns formula values as text.
@@ -370,7 +370,7 @@ Open the table, then:
 > [!todo] Exercise
 > 1. Open the example base and change a note's `status` from the table.
 > 2. Run **"Bases: Add item"** while the base is open — a new task note should be created in the right folder and appear as a row.
-> 3. Run **"Create new Base"** and build a small base of your own with the filter `file.hasTag("features")`.
+> 3. Run **"Bases: Create new base"** and build a small base of your own with the filter `file.hasTag("features")`.
 > 4. Add a `summaries` row with `estimate: Sum` and embed the base in another note with `![[…]]`.
 > 5. Run **"Bases: Insert new base"** and adjust the `filters` block in the inserted code block.
 

@@ -19,7 +19,7 @@ properties:
     displayName: "Tage übrig"
 views:
   - type: table
-    name: "Offene Aufgaben"
+    name: "Alle Aufgaben"
     order:
       - file.name
       - status

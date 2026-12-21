@@ -1,5 +1,7 @@
 # Design Document: Bases
 
+> **Stand 2026-12-21 (Nachtrag):** Diese Spec beschreibt die erste Ausbaustufe. Parser, Serializer, Typen und `formula/` liegen inzwischen in `shared-contracts/src/bases/` (in `frontend/src/bases/` steht nur noch `runBaseQuery`). Der Guide liegt unter `welcome-vault/Fortgeschritten/Bases/Bases.md` bzw. `welcome-vault-en/Advanced/Bases/Bases.md`. Das Toggle `bases` ist kalt und standardmäßig **an**. Weitere Ausbaustufen: `bases-expression-language/`, `bases-obsidian-parity/`, `bases-object-type/`, `bases-plugin-api/`.
+
 ## Overview
 
 Bases bringen eine deklarative Datenbank-/Tabellenansicht über die Metadaten eines Vaults. Eine `.base`-Datei (YAML) beschreibt Filter, berechnete Spalten (Formeln) und benannte Views; Slatebase rendert daraus eine editierbare Tabelle, die sich wie ein Datei-Tab öffnet.
@@ -62,7 +64,7 @@ Mögliche Erweiterung von `backend/src/link-index/link-index-service.ts`: eine `
 
 | Pfad | Änderung |
 |------|----------|
-| `backend/src/index.ts` | `featureRegistry.register('bases', …)` (kalt, default aus); `basesRoutes` mit Feature-Guard mounten; Query-Route an `LinkIndexService` verdrahten. |
+| `backend/src/index.ts` | `featureRegistry.register('bases', …)` (kalt, default an); `basesRoutes` mit Feature-Guard mounten; Query-Route an `LinkIndexService` verdrahten. |
 | `backend/src/link-index/link-index-service.ts` | Optional `queryForBase(spec)` (siehe oben), falls `queryByProperties` die UND/ODER-/Pfad-/Sort-Anforderungen nicht abdeckt. |
 
 ### Welcome-Vault — geänderte/neue Dateien

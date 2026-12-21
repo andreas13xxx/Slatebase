@@ -1,5 +1,7 @@
 # Requirements Document
 
+> **Stand 2026-12-21 (Nachtrag):** Diese Spec beschreibt die erste Ausbaustufe. Parser, Serializer, Typen und `formula/` liegen inzwischen in `shared-contracts/src/bases/` (in `frontend/src/bases/` steht nur noch `runBaseQuery`). Der Guide liegt unter `welcome-vault/Fortgeschritten/Bases/Bases.md` bzw. `welcome-vault-en/Advanced/Bases/Bases.md`. Das Toggle `bases` ist kalt und standardmäßig **an**. Weitere Ausbaustufen: `bases-expression-language/`, `bases-obsidian-parity/`, `bases-object-type/`, `bases-plugin-api/`.
+
 ## Introduction
 
 Bases sind Obsidians Datenbank-/Tabellenansicht über die Properties-/Metadaten-Schicht eines Vaults: eine `.base`-Datei beschreibt deklarativ Filter, berechnete Spalten (Formeln) und eine oder mehrere Ansichten (zuerst Tabelle, später Karten/Board) über eine Menge von Notizen. Slatebase hat die Grundlage dafür bereits — die Property-Type-Registry, den Frontmatter-Editor, den `property:`-Suchoperator und die inverse Property-Value-Index-Schicht im `link-index`-Modul — aber keine Query-/View-Ebene darüber. Dieses Feature liefert sie: Lesen und Schreiben des Obsidian-kompatiblen `.base`-Formats, eine Query-Engine auf der vorhandenen Metadaten-Schicht und eine editierbare Tabellenansicht, die sich wie ein Datei-Tab öffnet.
@@ -88,7 +90,7 @@ Diese Spec war ein Roadmap-Punkt (`.kiro/specs/implementation-plan.md`, inzwisch
 
 #### Acceptance Criteria
 
-1. THE Feature_Registry SHALL ein Feature-Toggle `bases` registrieren (kalt, default aus, admin-schaltbar), analog zu `git-sync`/`mail-import`.
+1. THE Feature_Registry SHALL ein Feature-Toggle `bases` registrieren (kalt, default an, admin-schaltbar), analog zu `git-sync`/`mail-import`.
 2. WHEN das `bases`-Toggle aus ist, THE Bases_View SHALL nicht als Datei-View aktiv sein und der Erstell-Befehl SHALL nicht erscheinen; vorhandene `.base`-Dateien bleiben als normale Dateien sichtbar.
 3. THE Welcome_Vault (DE und EN) SHALL eine Feature-Anleitung „Bases" (DE) / „Bases" (EN) enthalten, strukturiert wie die übrigen Feature-Guides (Kurzbeschreibung, Schritt-für-Schritt, Beispiel, Tipps, Übung, verwandte Features), mit einer funktionsfähigen Beispiel-`.base`-Datei und Beispielnotizen, auf die sie sich bezieht.
 4. THE Welcome_Vault Features-Übersicht (DE: `Features/Übersicht.md`, EN: `Features/Overview.md`) SHALL die neue Bases-Anleitung in der Liste „Weitere Features" / „More Features" verlinken.
