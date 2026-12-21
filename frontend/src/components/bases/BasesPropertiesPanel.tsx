@@ -46,10 +46,24 @@ export const PropertiesPanel = memo(function PropertiesPanel({ doc, index, colum
           const summary = columnEntry(view?.summaries, id) ?? ''
           const known = customSummaries.includes(summary) || SUMMARY_GROUPS.some((g) => g.names.includes(summary))
           return (
-            <li key={id} className="bases-tb__prop">
+            <li
+              key={id}
+              className="bases-tb__prop"
+              onKeyDown={(e) => {
+                // Alt+↑/↓ moves the property the focus is in, like Obsidian's list; focus stays on the control.
+                if (disabled || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                const by = e.key === 'ArrowUp' ? -1 : 1
+                if (i + by < 0 || i + by >= shown.length) return
+                e.preventDefault()
+                const focused = e.target instanceof HTMLElement ? e.target : null
+                move(i, by)
+                // A keyed re-order moves the DOM node, which drops focus: put it back once the list re-rendered.
+                requestAnimationFrame(() => { if (focused?.isConnected) focused.focus() })
+              }}
+            >
               <div className="bases-tb__row">
                 <label className="bases-tb__check">
-                  <input type="checkbox" checked disabled={disabled} onChange={() => edit((cur) => cur.filter((c) => c !== id))} />
+                  <input type="checkbox" checked disabled={disabled} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onChange={() => edit((cur) => cur.filter((c) => c !== id))} />
                   <ColumnTypeIcon doc={doc} col={id} rows={rows} />
                   <ColumnOptionText choice={choiceOf(id)} />
                 </label>
