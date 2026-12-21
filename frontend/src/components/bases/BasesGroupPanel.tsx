@@ -33,12 +33,23 @@ export const GroupPanel = memo(function GroupPanel({ doc, index, columns, rows, 
           <select
             className="bases-tb__select"
             aria-label={t('basesToolbar.groupOrder')}
-            value={groupBy.direction?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC'}
+            value={view?.groupOrder ? 'MANUAL' : groupBy.direction?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC'}
             disabled={disabled}
-            onChange={(e) => { const direction = e.target.value; onChange((d) => setGroupBy(d, index, { property: groupBy.property, direction })) }}
+            onChange={(e) => {
+              const choice = e.target.value
+              if (choice === 'MANUAL') {
+                // Manual order starts from the order the groups show in now.
+                const keys = view ? groupRows(rows, { ...view, groupOrder: undefined })?.map((g) => g.key) ?? [] : []
+                onChange((d) => setGroupOrder(d, index, keys.map((k) => (k === UNGROUPED ? null : k)), true))
+              } else {
+                // Back to automatic: drop the explicit list, then sort by the chosen direction.
+                onChange((d) => setGroupBy(setGroupOrder(d, index, []), index, { property: groupBy.property, direction: choice }))
+              }
+            }}
           >
             <option value="ASC">{t('basesToolbar.asc')}</option>
             <option value="DESC">{t('basesToolbar.desc')}</option>
+            <option value="MANUAL">{t('basesToolbar.manual')}</option>
           </select>
         )}
       </div>
@@ -70,6 +81,12 @@ const GroupValuesSection = memo(function GroupValuesSection({ doc, index, view, 
   return (
     <>
       <p className="bases-tb__hint">{t('basesToolbar.groups')}</p>
+      {!disabled && (
+        <div className="bases-tb__row">
+          <button type="button" className="bases-tb__link-btn" disabled={hidden.length === 0} onClick={() => write([...visible, ...hidden])}>{t('basesToolbar.showAllGroups')}</button>
+          <button type="button" className="bases-tb__link-btn" disabled={visible.length === 0} onClick={() => write([])}>{t('basesToolbar.hideAllGroups')}</button>
+        </div>
+      )}
       <ul className="bases-tb__list" aria-label={t('basesToolbar.shownGroups')}>
         {visible.map((key, i) => (
           <li key={key} className="bases-tb__row">
