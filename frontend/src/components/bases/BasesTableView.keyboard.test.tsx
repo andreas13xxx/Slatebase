@@ -188,5 +188,39 @@ describe('BasesTableView — cell keyboard navigation', () => {
         ['b.md', 'status', ['p']], ['b.md', 'note', ['q']], ['c.md', 'status', ['r']], ['c.md', 'note', ['s']],
       ])
     })
+
+    it('selects a rectangle by dragging the mouse across cells', () => {
+      const { cell, container } = setup()
+      fireEvent.pointerDown(cell(0, 1), { pointerType: 'mouse', button: 0, buttons: 1 })
+      fireEvent.pointerOver(cell(1, 2), { pointerType: 'mouse', buttons: 1 })
+      expect(selected(container)).toEqual(['open', 'x', 'done', 'y'])
+      expect(document.activeElement).toBe(cell(1, 2))
+      fireEvent.pointerUp(cell(1, 2), { pointerType: 'mouse' })
+      // After the drag the moves no longer change it; the selection stays for Ctrl+C / Delete.
+      fireEvent.pointerOver(cell(2, 2), { pointerType: 'mouse', buttons: 0 })
+      expect(selected(container).length).toBe(4)
+    })
+
+    it('ignores touch, a non-primary button and a press inside a text editor', () => {
+      const { cell, container } = setup()
+      fireEvent.pointerDown(cell(0, 1), { pointerType: 'touch', button: 0, buttons: 1 })
+      fireEvent.pointerOver(cell(1, 2), { pointerType: 'touch', buttons: 1 })
+      fireEvent.pointerDown(cell(0, 1), { pointerType: 'mouse', button: 2, buttons: 2 })
+      fireEvent.pointerOver(cell(1, 2), { pointerType: 'mouse', buttons: 2 })
+      cell(0, 1).focus()
+      fireEvent.keyDown(cell(0, 1), { key: 'Enter' })
+      const input = cell(0, 1).querySelector('input') as HTMLElement
+      fireEvent.pointerDown(input, { pointerType: 'mouse', button: 0, buttons: 1 })
+      fireEvent.pointerOver(cell(1, 2), { pointerType: 'mouse', buttons: 1 })
+      expect(selected(container)).toEqual([])
+    })
+
+    it('ends the drag when the button was released outside the table', () => {
+      const { cell, container } = setup()
+      fireEvent.pointerDown(cell(0, 1), { pointerType: 'mouse', button: 0, buttons: 1 })
+      fireEvent.pointerOver(cell(2, 2), { pointerType: 'mouse', buttons: 0 })
+      fireEvent.pointerOver(cell(1, 2), { pointerType: 'mouse', buttons: 1 })
+      expect(selected(container)).toEqual([])
+    })
   })
 })

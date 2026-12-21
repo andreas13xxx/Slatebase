@@ -25,7 +25,10 @@ import { computeNumericColumns, formulaKeyOf } from './base-numeric-columns'
 import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
 import { ColumnTypeIcon } from './base-column-icon'
-import { handleTableCellClick, handleTableCellKeyDown, handleTableCellPaste, markSelection, type CellRange } from './base-table-keyboard'
+import {
+  handleTableCellClick, handleTableCellKeyDown, handleTableCellPaste, handleTableCellPointerDown, handleTableCellPointerOver,
+  handleTableCellPointerUp, markSelection, type CellDrag, type CellRange,
+} from './base-table-keyboard'
 import { showToast } from '../ToastNotification'
 
 const cellClass = (base: string, numeric: boolean, sized: boolean): string =>
@@ -194,6 +197,7 @@ export const BasesTableView = memo(function BasesTableView({
   const range = selection.rows === rows ? selection.range : null
   const grid = { onEdit: cellEdit, range, setRange: (r: CellRange | null) => setSelection({ range: r, rows }) }
   const tbodyRef = useRef<HTMLTableSectionElement>(null)
+  const dragRef = useRef<CellDrag>({ anchor: null })
   useLayoutEffect(() => { if (tbodyRef.current) markSelection(tbodyRef.current, range) })
 
   const renderRow = (row: BaseRow) => (
@@ -354,6 +358,10 @@ export const BasesTableView = memo(function BasesTableView({
           onKeyDown={(e) => handleTableCellKeyDown(e, grid)}
           onPaste={(e) => handleTableCellPaste(e, grid, rejectPaste)}
           onClick={(e) => handleTableCellClick(e, grid)}
+          onPointerDown={(e) => handleTableCellPointerDown(e, dragRef.current)}
+          onPointerOver={(e) => handleTableCellPointerOver(e, dragRef.current, grid)}
+          onPointerUp={() => handleTableCellPointerUp(dragRef.current)}
+          onPointerCancel={() => handleTableCellPointerUp(dragRef.current)}
         >
           {groups
             ? groups.map((g) => (

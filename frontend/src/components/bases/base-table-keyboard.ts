@@ -2,15 +2,15 @@
  * Keyboard and selection handling of the Bases table cells, like a spreadsheet: arrow keys move
  * between cells, Home/End jump within a row, Ctrl+Home/End to the first/last cell, Enter or F2
  * edits the focused cell (or opens the note in the first column), Escape leaves an editor.
- * Shift+arrows, Shift+Home/End and Shift+click extend a rectangular selection, Ctrl/Cmd+A selects
- * all. Ctrl/Cmd+C copies the cell or the selection as tab-separated text, Delete/Backspace clears
+ * Shift+arrows, Shift+Home/End, Shift+click and dragging the mouse across cells select a rectangle,
+ * Ctrl/Cmd+A selects all. Ctrl/Cmd+C copies the cell or the selection as tab-separated text, Delete/Backspace clears
  * the editable cells in it, and pasting text replaces them: one value fills every selected cell,
  * a tab/line-separated block lands cell by cell from the top-left of the selection.
  * Pure DOM logic on the rendered `tbody` (the selection itself is `[row, column]` positions of the
  * data rows), so every view state (groups, collapsed groups, summaries) is handled the same.
  */
 
-import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
+import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { parseCellPaste, type BaseCellType } from './base-cell-type'
 
 const CELL = 'td.bases-table__cell'
@@ -158,6 +158,50 @@ export function handleTableCellPaste(e: ReactClipboardEvent<HTMLElement>, ctx: C
   if (rejected > 0) onReject(rejected, rejectedType)
 }
 
+/** Where a mouse drag across cells started; null while no drag runs. Owned by the table, one per table. */
+export interface CellDrag { anchor: CellPos | null }
+
+/** The cell under a pointer event, unless it is a text editor (dragging there selects text, not cells). */
+function dragCell(target: EventTarget | null): HTMLTableCellElement | null {
+  if (!(target instanceof HTMLElement)) return null
+  if (target.matches('input:not([type="checkbox"]), textarea, select, [contenteditable="true"]')) return null
+  return target.closest<HTMLTableCellElement>(CELL)
+}
+
+/**
+ * `onPointerDown` for the table body: a primary mouse press on a cell may start a drag selection.
+ * Touch and pen are left alone (they scroll the table); Shift+press is the Shift+click path.
+ */
+export function handleTableCellPointerDown(e: ReactPointerEvent<HTMLElement>, drag: CellDrag): void {
+  drag.anchor = null
+  if (e.pointerType !== 'mouse' || e.button !== 0 || e.shiftKey) return
+  const cell = dragCell(e.target)
+  if (cell) drag.anchor = posOf(e.currentTarget, cell)
+}
+
+/**
+ * `onPointerOver` for the table body: while the button is held, moving onto another cell selects
+ * the rectangle from the start cell to it, and the browser's own text selection is dropped.
+ */
+export function handleTableCellPointerOver(e: ReactPointerEvent<HTMLElement>, drag: CellDrag, ctx: CellGridContext): void {
+  if (!drag.anchor) return
+  if ((e.buttons & 1) === 0) { drag.anchor = null; return }
+  const cell = e.target instanceof HTMLElement ? e.target.closest<HTMLTableCellElement>(CELL) : null
+  const pos = cell ? posOf(e.currentTarget, cell) : null
+  if (!cell || !pos) return
+  const same = pos[0] === drag.anchor[0] && pos[1] === drag.anchor[1]
+  if (same && !ctx.range) return
+  window.getSelection()?.removeAllRanges()
+  ctx.setRange({ anchor: drag.anchor, focus: pos })
+  // Focus follows the moving corner, so Ctrl+C / Delete act on the selection right after the drag.
+  cell.focus({ preventScroll: true })
+}
+
+/** `onPointerUp` (and cancel) for the table body: the drag ends, the selection stays. */
+export function handleTableCellPointerUp(drag: CellDrag): void {
+  drag.anchor = null
+}
+
 /** `onClick` for the table body: Shift+click extends the selection to the clicked cell, any other click ends it. */
 export function handleTableCellClick(e: ReactMouseEvent<HTMLElement>, ctx: CellGridContext): void {
   const tbody = e.currentTarget
@@ -165,6 +209,8 @@ export function handleTableCellClick(e: ReactMouseEvent<HTMLElement>, ctx: CellG
   if (!cell) return
   const pos = posOf(tbody, cell)
   if (!pos) return
+  // A click that ends a drag lands on the common ancestor (a row or the body), not a cell, so it
+  // never gets here; a plain click on one cell ends a selection.
   if (!e.shiftKey) { if (ctx.range) ctx.setRange(null); return }
   const active = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>(CELL) : null
   const anchor = ctx.range?.anchor ?? (active ? posOf(tbody, active) : null) ?? pos
