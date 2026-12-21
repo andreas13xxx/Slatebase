@@ -17,17 +17,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import type { IApiClient } from '../../api'
 import { parseBase, BUILT_IN_VIEW_TYPES } from '@slatebase/shared-contracts'
 import { serializeBase } from '@slatebase/shared-contracts'
-import { runBaseQuery } from '../../bases/query-engine'
-import type { BaseDocument, BaseGroupValue, BaseRow, BaseSortClause, BaseView, FileContent, FilterError } from '@slatebase/shared-contracts'
-import { applyFrontmatterChange } from '../../utils/frontmatterWriter'
-import { parseFrontmatter } from '../context-panel/utils/parseFrontmatter'
-import { dispatchRealtimeVaultChange, onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
+import type { BaseDocument, BaseGroupValue, BaseSortClause, BaseView } from '@slatebase/shared-contracts'
 import { requestVaultTreeRefresh } from '../../state/vaultTreeRefreshBridge'
 import { requestReveal } from '../../state/revealFileBridge'
 import { consumePendingBasesView, onBasesViewRequest } from '../../state/basesViewBridge'
-import { setActiveBasesController, clearActiveBasesController, matrixToTsv, matrixToCsv, csvFileName } from '../../state/activeBasesBridge'
-import { viewToMatrix } from './base-export'
-import { warnFailure } from '../../utils/reportFailure'
+import { setActiveBasesController, clearActiveBasesController } from '../../state/activeBasesBridge'
 import type { ActiveBasesController } from '../../state/activeBasesBridge'
 import { extractErrorMessage } from '../../utils/error'
 import { hasBasesViewRegistration, subscribeBasesViewRegistry, getBasesViewRegistryVersion } from '../../plugins/compat/bases-view-registry'
@@ -43,13 +37,13 @@ import { deriveBaseScopeFolder, buildBlankFrontmatter, resolveNewNotePath } from
 import { addView as addViewToDoc, effectiveColumns, moveItem, setColumnSize, setGroupOrder, setOrder, setViewOption } from './base-edit'
 import { FOLDER_GROUP_PROPERTY, folderMoveTarget } from './base-folder-move'
 import { filterRowsByText } from './base-row-search'
-import { showToast } from '../ToastNotification'
 import { typedLike } from './base-cell-type'
 import { BasesViewPicker } from './BasesViewPicker'
+import { useBaseQuery } from './use-base-query'
+import { useFrontmatterWriter } from './use-frontmatter-writer'
+import { useBaseExport } from './use-base-export'
 import './BasesView.css'
 
-/** Quiet time after the last vault change before the view queries again. */
-const VAULT_CHANGE_DEBOUNCE_MS = 250
 
 export interface BasesViewProps {
   apiClient: IApiClient
@@ -100,23 +94,10 @@ export const BasesView = memo(function BasesView({
     return onBasesViewRequest(hostPath, setRequestedViewName)
   }, [hostPath])
   const [searchQuery, setSearchQuery] = useState('')
-  const [rows, setRows] = useState<BaseRow[]>([])
-  // The row `this` stands for in filters and formulas (the host note); undefined when the base is opened on its own.
-  const [thisRow, setThisRow] = useState<BaseRow | undefined>(undefined)
-  const [truncated, setTruncated] = useState(false)
-  const [filterErrors, setFilterErrors] = useState<FilterError[]>([])
-  // Every frontmatter property key across the matched notes, so the toolbar can
-  // offer the base's own properties as columns (Obsidian's behaviour) even when
-  // no view currently requests them.
-  const [observedProperties, setObservedProperties] = useState<string[]>([])
-  // Matches before the view's `limit` (Obsidian 1.15: "Showing 10 of 40").
-  const [totalMatches, setTotalMatches] = useState(0)
-  const [queryError, setQueryError] = useState<string | null>(null)
   // A failed user action (create an entry, move a card to another folder): shown next to the board,
   // not as a query failure, so it neither hides the truncation/limit notices nor outlives the next action.
   const [actionError, setActionError] = useState<string | null>(null)
   const [pluginViewError, setPluginViewError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
 
   // Parse the base source. A parse failure keeps the raw source reachable.
   const parseResult = useMemo(() => parseBase(source), [source])
@@ -177,6 +158,12 @@ export const BasesView = memo(function BasesView({
   // Confirmed: a non-built-in type with no plugin and the grace window elapsed.
   const isUnknownViewType = isNonBuiltInType && !pluginRegistered && pluginGraceElapsed
 
+  // The built-in views own the row fetch; a plugin view fetches via its own QueryController.
+  const tableIsActive = mode === 'view' && !isPluginView
+  const {
+    rows, thisRow, truncated, setTruncated, filterErrors, observedProperties, totalMatches, queryError, loading, runQueryRef,
+  } = useBaseQuery({ apiClient, vaultId, doc, view: activeView, hostPath, active: tableIsActive })
+
   // Quick-search narrows the rendered rows (file name + visible values). The rows arrive sorted,
   // a formula-column sort included (`filterRows`); an empty query passes everything through.
   const searchColumns = useMemo(() => (doc && activeView ? effectiveColumns(doc, activeView) : undefined), [doc, activeView])
@@ -184,51 +171,6 @@ export const BasesView = memo(function BasesView({
     () => filterRowsByText(rows, searchQuery, searchColumns),
     [rows, searchQuery, searchColumns],
   )
-
-  // Each query carries a number; only the newest one may write its result, so a slow older
-  // answer (view switch, quick edits) never overwrites a newer one or ends its loading state.
-  const querySeqRef = useRef(0)
-  const runQuery = useCallback(async () => {
-    if (!doc || !activeView) return
-    const seq = ++querySeqRef.current
-    setLoading(true)
-    try {
-      const { rows: resultRows, total: resultTotal, truncated: resultTruncated, propertyKeys, thisRow: resultThisRow, filterErrors: resultFilterErrors } = await runBaseQuery(apiClient, vaultId, doc, activeView, hostPath)
-      if (seq !== querySeqRef.current) return
-      setRows(resultRows)
-      setThisRow(resultThisRow)
-      setTotalMatches(resultTotal)
-      setTruncated(resultTruncated)
-      setFilterErrors(resultFilterErrors)
-      setObservedProperties(propertyKeys)
-      setQueryError(null)
-    } catch (err) {
-      if (seq !== querySeqRef.current) return
-      setQueryError(extractErrorMessage(err, translateNow('basesUi.queryFailed')))
-    } finally {
-      if (seq === querySeqRef.current) setLoading(false)
-    }
-  }, [apiClient, vaultId, doc, activeView, hostPath])
-
-  // The built-in table owns the row fetch; a plugin view fetches via its own
-  // QueryController, so only query here when the table is what renders.
-  const tableIsActive = mode === 'view' && !isPluginView
-  useEffect(() => { if (tableIsActive) void runQuery() }, [runQuery, tableIsActive])
-
-  // Live refresh: re-query when any note in this vault changes (table only;
-  // the plugin host's QueryController handles its own live refresh).
-  const runQueryRef = useRef(runQuery)
-  useEffect(() => { runQueryRef.current = runQuery }, [runQuery])
-  // Changes arrive in bursts (a sync, a multi-file move): one query per burst, not per file.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const off = onRealtimeVaultChange((event) => {
-      if (event.vaultId !== vaultId || !tableIsActive) return
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => { timer = null; void runQueryRef.current() }, VAULT_CHANGE_DEBOUNCE_MS)
-    })
-    return () => { off(); if (timer) clearTimeout(timer) }
-  }, [vaultId, tableIsActive])
 
   // Reset a plugin-view error when the user switches to a different view
   // (but not on the initial mount, where the host may legitimately raise one).
@@ -240,58 +182,7 @@ export const BasesView = memo(function BasesView({
     }
   }, [safeIndex])
 
-  // Write one note's frontmatter back to disk with optimistic concurrency:
-  // read (capturing its ETag), apply `mutate`, save with `If-Match`. If the
-  // file changed between read and write the backend returns CONFLICT; we then
-  // re-read the current content, re-apply the mutation on top of it and retry
-  // once, so a concurrent edit elsewhere is merged rather than overwritten.
-  // Backs both the cell edit and the Kanban card move — one code path so the
-  // two cannot drift. The backend's vault:change excludes the writing user, so
-  // we announce our own save locally; that re-runs this view's query (and every
-  // embed / plugin view / open tab on the note). No optimistic row state.
-  const writeFrontmatterNow = useCallback(async (
-    path: string,
-    mutate: (fm: Record<string, unknown>) => void,
-    conflictFallbackError: string,
-  ): Promise<void> => {
-    const applyAndSave = async (file: FileContent): Promise<void> => {
-      const { data } = parseFrontmatter(file.content)
-      const fm: Record<string, unknown> = { ...(data ?? {}) }
-      mutate(fm)
-      const next = applyFrontmatterChange(file.content, fm, Object.keys(fm))
-      await apiClient.saveFile(vaultId, path, next, file.etag)
-      dispatchRealtimeVaultChange({ vaultId, action: 'saved', path, userId: '', username: '' })
-    }
-    try {
-      try {
-        await applyAndSave(await apiClient.fetchFileContent(vaultId, path))
-      } catch (err) {
-        if ((err as { code?: string }).code !== 'CONFLICT') throw err
-        // The note changed since we read it — re-read and re-apply on top of
-        // the current content, then save once more. A second failure is reported below.
-        await applyAndSave(await apiClient.fetchFileContent(vaultId, path))
-      }
-    } catch (err) {
-      // An action error, not a query error: it must not hide the truncation notice or linger
-      // until the next successful query, and the user can dismiss it.
-      setActionError(extractErrorMessage(err, conflictFallbackError))
-    }
-  }, [apiClient, vaultId])
-
-  // Writes to the same note run one after another: two quick edits of one note would otherwise
-  // both read the same ETag, and the second would only succeed through the CONFLICT retry.
-  const writeChainsRef = useRef(new Map<string, Promise<void>>())
-  const writeFrontmatter = useCallback((
-    path: string,
-    mutate: (fm: Record<string, unknown>) => void,
-    conflictFallbackError: string,
-  ): Promise<void> => {
-    const chains = writeChainsRef.current
-    const run = (chains.get(path) ?? Promise.resolve()).then(() => writeFrontmatterNow(path, mutate, conflictFallbackError))
-    chains.set(path, run)
-    void run.finally(() => { if (chains.get(path) === run) chains.delete(path) })
-    return run
-  }, [writeFrontmatterNow])
+  const writeFrontmatter = useFrontmatterWriter(apiClient, vaultId, setActionError)
 
   // Commit a property-cell edit into the target note's frontmatter.
   const handleCommitCell = useCallback((path: string, property: string, values: string[]) => {
@@ -428,59 +319,8 @@ export const BasesView = memo(function BasesView({
     handleDocChange((d) => setOrder(d, safeIndex, moveItem(effectiveColumns(d, d.views[safeIndex]), from, to)))
   }, [handleDocChange, safeIndex])
 
-  // Copy / export what the table shows. Shared by the `bases:*` commands (via the controller below)
-  // and the toolbar's Results panel, so they cannot drift.
-  // Copy and export take the rows the view shows (search applied, collapsed groups included) in
-  // its column order, whatever the view type — like Obsidian's Results menu.
-  const exportMatrix = useCallback((): string[][] | null => {
-    if (!doc || !activeView) return null
-    return viewToMatrix(doc, activeView, displayRows, thisRow)
-  }, [doc, activeView, displayRows, thisRow])
-
-  const copyTable = useCallback(async (): Promise<boolean> => {
-    const matrix = exportMatrix()
-    if (!matrix) return false
-    try {
-      await navigator.clipboard.writeText(matrixToTsv(matrix))
-      return true
-    } catch (err) {
-      warnFailure('bases', err, 'the table could not be copied to the clipboard')
-      return false
-    }
-  }, [exportMatrix])
-
-  const exportCsv = useCallback((): boolean => {
-    const matrix = exportMatrix()
-    if (!matrix) return false
-    // BOM first: spreadsheets otherwise guess the encoding and mangle umlauts.
-    const blob = new Blob(['﻿', matrixToCsv(matrix)], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = csvFileName(hostPath)
-    // Attached while clicking, and revoked later: some browsers start the download asynchronously
-    // and would otherwise read an already-revoked URL.
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    // The file holds what the table shows. If the result was cut short, say so instead of
-    // letting a success toast pass for a complete export.
-    if (truncated) showToast('warning', translateNow('basesUi.tableTruncated'))
-    return true
-  }, [exportMatrix, hostPath, truncated])
-
-  // The toolbar buttons report the outcome themselves (the commands do so in `core-commands-app.ts`).
-  const handleCopyTable = useCallback(() => {
-    void copyTable().then((ok) => {
-      if (ok) showToast('success', translateNow('basesUi.tableCopied'))
-      else showToast('error', translateNow('basesUi.tableCopyFailed'))
-    })
-  }, [copyTable])
-  const handleExportCsv = useCallback(() => {
-    if (exportCsv()) showToast('success', translateNow('basesUi.tableExported'))
-    else showToast('error', translateNow('basesUi.tableExportFailed'))
-  }, [exportCsv])
+  // Copy / export what the view shows, shared by the `bases:*` commands and the Results panel.
+  const { copyTable, exportCsv, handleCopyTable, handleExportCsv } = useBaseExport({ doc, view: activeView, displayRows, thisRow, hostPath, truncated })
 
   useEffect(() => {
     const controller: ActiveBasesController = {
