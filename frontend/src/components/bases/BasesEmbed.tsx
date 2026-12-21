@@ -201,7 +201,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
       {isPluginView && isFullApiClient(apiClient) && (
         <ErrorBoundary
           onError={(err) => setPluginViewError(err.message)}
-          fallback={<BasesTableView doc={doc} view={{ ...view, type: 'table' }} rows={rows} onOpenNote={onOpenNote} onCommitCell={() => {}} onSortChange={() => {}} />}
+          fallback={<BasesTableView doc={doc} view={{ ...view, type: 'table' }} rows={rows} onOpenNote={onOpenNote} readOnly />}
         >
           <BasesPluginViewHost
             apiClient={apiClient}
@@ -229,8 +229,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
           view={{ ...view, type: 'table' }}
           rows={rows}
           onOpenNote={onOpenNote}
-          onCommitCell={() => { /* read-only in an embed */ }}
-          onSortChange={() => { /* read-only in an embed */ }}
+          readOnly
         />
       )}
     </div>

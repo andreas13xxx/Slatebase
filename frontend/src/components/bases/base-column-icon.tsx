@@ -12,6 +12,7 @@ import {
   Hash, Calendar, CheckSquare, List, Type, FunctionSquare, Link2, Tag, Clock, FileText,
 } from 'lucide-react'
 import type { BaseDocument, BaseRow } from '@slatebase/shared-contracts'
+import { rowValueKey } from '@slatebase/shared-contracts'
 import { inferCellType } from './base-cell-type'
 
 export type BaseColumnType =
@@ -44,7 +45,7 @@ function columnType(doc: BaseDocument, col: string, rows: BaseRow[]): BaseColumn
   let scalar: BaseColumnType = 'text'
   let sawValue = false
   for (const row of rows) {
-    const raw = row.values[col]
+    const raw = row.values[rowValueKey(col)]
     const values = Array.isArray(raw) ? raw.map(String) : raw === undefined || raw === null ? [] : [String(raw)]
     if (values.length > 1) return 'list'
     if (values.length === 0 || values[0] === '') continue

@@ -19,7 +19,7 @@ import { Fragment, memo, useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { BaseDocument, BaseRow, BaseView, ComputedSummaries, FormulaValue } from '@slatebase/shared-contracts'
 import { groupRows, groupLabel, useCollapsedGroups } from './base-groups'
-import { computeSummaries, formatFormulaValue, evaluateFormulaColumn } from '@slatebase/shared-contracts'
+import { computeSummaries, formatFormulaValue, evaluateFormulaColumn, rowValueKey } from '@slatebase/shared-contracts'
 import { columnLabel as baseColumnLabel } from './base-edit'
 import { formulaKeyOf } from './base-numeric-columns'
 import { BaseFormulaValue } from './BaseFormulaValue'
@@ -39,7 +39,7 @@ export interface BasesListViewProps {
 /** First scalar value of a row property, as a display string ('' when absent). */
 function firstValue(row: BaseRow, key: string): string {
   if (key === 'file.name') return row.fileName
-  const v = row.values[key]
+  const v = row.values[rowValueKey(key)]
   if (Array.isArray(v)) return v.map((x) => String(x)).join(', ')
   if (v === undefined || v === null) return ''
   return String(v)

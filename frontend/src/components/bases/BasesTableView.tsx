@@ -15,7 +15,7 @@ import { useTranslation } from '../../i18n'
 import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { BaseDocument, BaseRow, BaseView, BaseSortClause } from '@slatebase/shared-contracts'
-import { evaluateFormulaColumn, formatFormulaValue, computeSummaries } from '@slatebase/shared-contracts'
+import { evaluateFormulaColumn, formatFormulaValue, computeSummaries, rowValueKey } from '@slatebase/shared-contracts'
 import type { ComputedSummaries } from '@slatebase/shared-contracts'
 import { BaseCell } from './BaseCell'
 import { BaseFormulaValue } from './BaseFormulaValue'
@@ -44,10 +44,12 @@ export interface BasesTableViewProps {
   thisRow?: BaseRow | undefined
   /** Open a note by its vault-relative path. */
   onOpenNote: (path: string) => void
-  /** Commit new values for one property on one note. */
-  onCommitCell: (path: string, property: string, values: string[]) => void
-  /** Toggle sort on a column; the container persists it. */
-  onSortChange: (sort: BaseSortClause[]) => void
+  /** Cells are shown but not editable (an embed, the side panel, a vault without write access). */
+  readOnly?: boolean
+  /** Commit new values for one property on one note. The property is the frontmatter key (no `note.`). */
+  onCommitCell?: (path: string, property: string, values: string[]) => void
+  /** Toggle sort on a column; the container persists it. Without it the headers do not sort. */
+  onSortChange?: (sort: BaseSortClause[]) => void
   /** Set a column's width in px (`undefined` resets it). Without it the columns cannot be resized. */
   onColumnResize?: (column: string, width: number | undefined) => void
   /** Move the column at index `from` to index `to`. Without it the columns cannot be dragged. */
@@ -55,7 +57,7 @@ export interface BasesTableViewProps {
 }
 
 export const BasesTableView = memo(function BasesTableView({
-  doc, view, rows, vaultId, thisRow, onOpenNote, onCommitCell, onSortChange, onColumnResize, onReorderColumns,
+  doc, view, rows, vaultId, thisRow, onOpenNote, readOnly = false, onCommitCell, onSortChange, onColumnResize, onReorderColumns,
 }: BasesTableViewProps) {
   const { t } = useTranslation()
   const formulaKeys = useMemo(() => new Set(Object.keys(doc.formulas ?? {})), [doc.formulas])
@@ -79,6 +81,7 @@ export const BasesTableView = memo(function BasesTableView({
   // toggling the clicked column's direction in place if it is already a sort key, else
   // appending it ascending, so a carefully built multi-column sort is never lost by accident.
   const handleHeaderClick = useCallback((col: string, additive: boolean) => {
+    if (!onSortChange) return
     if (!additive) {
       const current = sortByColumn.get(col)
       const next: BaseSortClause = { column: col, direction: current === 'asc' ? 'desc' : 'asc' }
@@ -166,7 +169,7 @@ export const BasesTableView = memo(function BasesTableView({
         {columns.map((col, colIndex) => {
           // First column links to the note.
           if (colIndex === 0) {
-            const firstVal = row.values[col]
+            const firstVal = row.values[rowValueKey(col)]
             const linkText = col === 'file.name'
               ? row.fileName
               : (Array.isArray(firstVal) ? (firstVal[0] as string | undefined) : undefined) ?? row.fileName
@@ -199,7 +202,9 @@ export const BasesTableView = memo(function BasesTableView({
             return <td key={col} className={cellClass('bases-table__cell', false, widthOf(col) !== undefined)} style={sizeStyle(col)}><span className="base-cell base-cell--readonly">{text}</span></td>
           }
 
-          const raw = row.values[col]
+          // Obsidian writes `note.status`; the row holds frontmatter under the bare key.
+          const key = rowValueKey(col)
+          const raw = row.values[key]
           const strValues = Array.isArray(raw)
             ? raw.map((v) => String(v))
             : raw === undefined || raw === null
@@ -210,8 +215,8 @@ export const BasesTableView = memo(function BasesTableView({
               <BaseCell
                 values={strValues}
                 type={inferCellType(strValues)}
-                readOnly={false}
-                onCommit={(newValues) => onCommitCell(row.path, col, newValues)}
+                readOnly={readOnly || !onCommitCell}
+                onCommit={(newValues) => onCommitCell?.(row.path, key, newValues)}
               />
             </td>
           )
@@ -262,7 +267,8 @@ export const BasesTableView = memo(function BasesTableView({
                   <button
                     type="button"
                     className="bases-table__header-btn"
-                    title={t('basesUi.headerHint')}
+                    title={onSortChange ? t('basesUi.headerHint') : undefined}
+                    aria-disabled={onSortChange ? undefined : true}
                     onClick={(e) => handleHeaderClick(col, e.shiftKey)}
                     onKeyDown={(e) => {
                       // Keyboard path for the header drag: Alt+←/→ moves the column one place.

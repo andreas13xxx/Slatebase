@@ -45,12 +45,15 @@ describe('regex literals', () => {
 })
 
 describe('regex limits', () => {
-  it('an oversized pattern never matches and never throws', () => {
+  it('an oversized pattern is a visible error, not a silent "no match"', () => {
     const big = 'a'.repeat(300)
-    expect(ev(`/${big}/.matches("${big}")`)).toBe(false)
+    expect(() => ev(`/${big}/.matches("${big}")`)).toThrow(/longer than 200/)
   })
-  it('an invalid pattern is treated as no match', () => {
-    expect(ev('/(/.matches("x")')).toBe(false)
+  it('an invalid pattern is a visible error', () => {
+    expect(() => ev('/(/.matches("x")')).toThrow(/Invalid regex/)
+  })
+  it('refuses a nested quantifier in the browser engine instead of hanging', () => {
+    expect(() => ev('"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".replace(/(a+)+$/, "x")')).toThrow(/nested quantifier/)
   })
 })
 

@@ -21,6 +21,7 @@
 
 import { parseFormula } from './formula/parser.js'
 import type { ExprNode } from './formula/ast.js'
+import { toNumber } from './formula/functions.js'
 import type { BaseFilterNode } from './types.js'
 
 /**
@@ -49,6 +50,9 @@ export interface PrefilterOr {
 }
 
 /** A literal AST node whose value we can read directly. */
+/** No formulas: the default when a caller has no document at hand. */
+const NO_FORMULAS: ReadonlySet<string> = new Set()
+
 function literalValue(node: ExprNode): string | number | boolean | null {
   if (node.kind === 'string' || node.kind === 'number' || node.kind === 'boolean') return node.value
   return null
@@ -72,13 +76,15 @@ function literalValue(node: ExprNode): string | number | boolean | null {
  */
 function pushableEqLiteral(value: string | number | boolean | null): value is string {
   if (typeof value !== 'string') return false
-  const n = Number(value)
-  return value.trim() === '' || Number.isNaN(n)
+  return toNumber(value) === null
 }
 
 /** A bare/`note.`-prefixed property reference → its plain key, else null. */
-function propertyKey(node: ExprNode): string | null {
+function propertyKey(node: ExprNode, formulaKeys: ReadonlySet<string>): string | null {
   if (node.kind !== 'property') return null
+  // A bare formula id (`ppu`) resolves to that formula, not to a frontmatter property: the backend
+  // has no property of that name and would drop every row.
+  if (formulaKeys.has(node.name)) return null
   if (node.name === 'file' || node.name === 'formula') return null
   if (node.name.startsWith('file.') || node.name.startsWith('formula.')) return null
   // `this` is the host note, not a column of the candidate rows: pushing it would
@@ -103,12 +109,12 @@ function propertyKey(node: ExprNode): string | null {
  * Everything else (negation, `!=`, `<`, methods other than the two above,
  * arithmetic) yields null — the client filter still applies it.
  */
-function extractFromNode(node: ExprNode): PrefilterNode | null {
+function extractFromNode(node: ExprNode, formulaKeys: ReadonlySet<string>): PrefilterNode | null {
   switch (node.kind) {
     case 'logical': {
       if (node.op === '&&') {
-        const left = extractFromNode(node.left)
-        const right = extractFromNode(node.right)
+        const left = extractFromNode(node.left, formulaKeys)
+        const right = extractFromNode(node.right, formulaKeys)
         const parts = [left, right].filter((p): p is PrefilterNode => p !== null)
         if (parts.length === 0) return null
         if (parts.length === 1) return parts[0]!
@@ -116,18 +122,18 @@ function extractFromNode(node: ExprNode): PrefilterNode | null {
       }
       // '||': only safe if BOTH branches narrow — otherwise one branch could
       // match rows the prefilter would wrongly exclude.
-      const left = extractFromNode(node.left)
-      const right = extractFromNode(node.right)
+      const left = extractFromNode(node.left, formulaKeys)
+      const right = extractFromNode(node.right, formulaKeys)
       if (left === null || right === null) return null
       return { or: [left, right] }
     }
     case 'binary': {
       // `prop == literal` (either operand order).
       if (node.op === '==') {
-        const lk = propertyKey(node.left)
+        const lk = propertyKey(node.left, formulaKeys)
         const lv = literalValue(node.right)
         if (lk !== null && pushableEqLiteral(lv)) return { property: lk, op: 'eq', value: lv }
-        const rk = propertyKey(node.right)
+        const rk = propertyKey(node.right, formulaKeys)
         const rv = literalValue(node.left)
         if (rk !== null && pushableEqLiteral(rv)) return { property: rk, op: 'eq', value: rv }
       }
@@ -160,7 +166,7 @@ function extractFromNode(node: ExprNode): PrefilterNode | null {
     case 'property': {
       // A bare property used as a condition (`status && ...`) is truthiness: a truthy value
       // implies the index holds a non-empty value for it, so `exists` is a necessary condition.
-      const key = propertyKey(node)
+      const key = propertyKey(node, formulaKeys)
       return key === null ? null : { property: key, op: 'exists' }
     }
     default:
@@ -172,9 +178,9 @@ function extractFromNode(node: ExprNode): PrefilterNode | null {
  * Parses one expression-string filter leaf and extracts its safe prefilter,
  * or null when the expression is unparseable or nothing can be pushed.
  */
-function extractFromExpression(source: string): PrefilterNode | null {
+function extractFromExpression(source: string, formulaKeys: ReadonlySet<string>): PrefilterNode | null {
   try {
-    return extractFromNode(parseFormula(source))
+    return extractFromNode(parseFormula(source), formulaKeys)
   } catch {
     return null
   }
@@ -193,19 +199,19 @@ function extractFromExpression(source: string): PrefilterNode | null {
  *  - `not`: never pushed (negation can turn a necessary condition into an
  *    optional one).
  */
-export function buildPrefilterNode(filter: BaseFilterNode | undefined): PrefilterNode | null {
+export function buildPrefilterNode(filter: BaseFilterNode | undefined, formulaKeys: ReadonlySet<string> = NO_FORMULAS): PrefilterNode | null {
   if (filter === undefined) return null
-  if (typeof filter === 'string') return extractFromExpression(filter)
+  if (typeof filter === 'string') return extractFromExpression(filter, formulaKeys)
   if ('and' in filter) {
     const parts = filter.and
-      .map(buildPrefilterNode)
+      .map((f) => buildPrefilterNode(f, formulaKeys))
       .filter((p): p is PrefilterNode => p !== null)
     if (parts.length === 0) return null
     if (parts.length === 1) return parts[0]!
     return { and: parts }
   }
   if ('or' in filter) {
-    const parts = filter.or.map(buildPrefilterNode)
+    const parts = filter.or.map((f) => buildPrefilterNode(f, formulaKeys))
     if (parts.some((p) => p === null)) return null
     const safe = parts.filter((p): p is PrefilterNode => p !== null)
     if (safe.length === 0) return null
@@ -223,8 +229,9 @@ export function buildPrefilterNode(filter: BaseFilterNode | undefined): Prefilte
 export function buildCombinedPrefilter(
   docFilter: BaseFilterNode | undefined,
   viewFilter: BaseFilterNode | undefined,
+  formulaKeys: ReadonlySet<string> = NO_FORMULAS,
 ): PrefilterNode | null {
-  const parts = [buildPrefilterNode(docFilter), buildPrefilterNode(viewFilter)]
+  const parts = [buildPrefilterNode(docFilter, formulaKeys), buildPrefilterNode(viewFilter, formulaKeys)]
     .filter((p): p is PrefilterNode => p !== null)
   if (parts.length === 0) return null
   if (parts.length === 1) return parts[0]!

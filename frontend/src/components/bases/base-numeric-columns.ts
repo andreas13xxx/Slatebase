@@ -4,7 +4,7 @@
  */
 
 import type { BaseDocument, BaseRow } from '@slatebase/shared-contracts'
-import { evaluateFormulaColumn } from '@slatebase/shared-contracts'
+import { evaluateFormulaColumn, rowValueKey } from '@slatebase/shared-contracts'
 import { inferCellType } from './base-cell-type'
 
 /** The formula id behind a column (`formula.x` or a bare formula id), or null for a non-formula column. */
@@ -32,7 +32,7 @@ export function computeNumericColumns(doc: BaseDocument, columns: string[], rows
         seen = true
         if (typeof result.value !== 'number') { allNumbers = false; break }
       } else {
-        const raw = row.values[col]
+        const raw = row.values[rowValueKey(col)]
         const values = Array.isArray(raw) ? raw.map(String) : raw === undefined || raw === null ? [] : [String(raw)]
         if (values.length === 0 || values[0] === '') continue
         seen = true

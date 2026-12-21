@@ -102,6 +102,8 @@ function toIndexSpec(wireSpec: ReturnType<typeof buildQuerySpec>): BaseQuerySpec
     sort: wireSpec.sort,
     filters: wireSpec.filters as BaseQuerySpec['filters'],
     fileColumns: wireSpec.fileColumns,
+    // A base reading `file.properties` needs every property of each note, not only the columns.
+    allProperties: wireSpec.allProperties,
   }
 }
 

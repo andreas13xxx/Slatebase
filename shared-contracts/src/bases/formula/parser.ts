@@ -2,7 +2,7 @@
  * Bases expression parser — a Pratt (precedence-climbing) parser turning a
  * token stream into an `ExprNode` AST. Supports logical `&&`/`||`, comparisons,
  * additive/multiplicative arithmetic (incl. `%`), unary `-`/`!`, parenthesised
- * groups, global function calls, dotted property references, member access,
+ * groups, list literals, `null`, global function calls, dotted property references, member access,
  * indexing and method calls. No `eval`.
  *
  * Precedence (loosest → tightest): `||` < `&&` < comparison < `+ -` < `* / %`
@@ -167,6 +167,20 @@ class Parser {
         this.expect('rparen')
         return expr
       }
+      case 'lbracket': {
+        // List literal `[a, b, c]` (Obsidian: `[1,2,3].contains(2)`, `[].isEmpty()`).
+        this.next()
+        const elements: ExprNode[] = []
+        if (this.peek().type !== 'rbracket') {
+          elements.push(this.parseExpression(0))
+          while (this.peek().type === 'comma') {
+            this.next()
+            elements.push(this.parseExpression(0))
+          }
+        }
+        this.expect('rbracket')
+        return { kind: 'list', elements }
+      }
       case 'identifier': {
         this.next()
         // A dotted identifier whose tail is immediately followed by `(` is a
@@ -185,6 +199,7 @@ class Parser {
           const args = this.parseCallArgs()
           return { kind: 'call', name: tok.value, args }
         }
+        if (tok.value === 'null') return { kind: 'null' }
         return { kind: 'property', name: tok.value }
       }
       default:

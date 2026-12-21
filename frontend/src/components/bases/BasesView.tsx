@@ -42,6 +42,7 @@ import { sortRowsByFormula } from './base-formula-sort'
 import { FOLDER_GROUP_PROPERTY, folderMoveTarget } from './base-folder-move'
 import { filterRowsByText } from './base-row-search'
 import { showToast } from '../ToastNotification'
+import { typedLike } from './base-cell-type'
 import './BasesView.css'
 
 export interface BasesViewProps {
@@ -248,24 +249,28 @@ export const BasesView = memo(function BasesView({
       dispatchRealtimeVaultChange({ vaultId, action: 'saved', path, userId: '', username: '' })
     }
     try {
-      await applyAndSave(await apiClient.fetchFileContent(vaultId, path))
-    } catch (err) {
-      if ((err as { code?: string }).code === 'CONFLICT') {
-        // The note changed since we read it — re-read and re-apply on top of
-        // the current content, then save once more.
+      try {
         await applyAndSave(await apiClient.fetchFileContent(vaultId, path))
-        return
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'CONFLICT') throw err
+        // The note changed since we read it — re-read and re-apply on top of
+        // the current content, then save once more. A second failure is reported below.
+        await applyAndSave(await apiClient.fetchFileContent(vaultId, path))
       }
-      setQueryError(extractErrorMessage(err, conflictFallbackError))
+    } catch (err) {
+      // An action error, not a query error: it must not hide the truncation notice or linger
+      // until the next successful query, and the user can dismiss it.
+      setActionError(extractErrorMessage(err, conflictFallbackError))
     }
   }, [apiClient, vaultId])
 
   // Commit a property-cell edit into the target note's frontmatter.
   const handleCommitCell = useCallback((path: string, property: string, values: string[]) => {
     void writeFrontmatter(path, (fm) => {
+      const original = fm[property]
       if (values.length === 0) fm[property] = undefined
-      else if (values.length === 1) fm[property] = values[0]
-      else fm[property] = values
+      else if (values.length === 1 && !Array.isArray(original)) fm[property] = typedLike(original, values[0]!)
+      else fm[property] = values.map((v, i) => typedLike(Array.isArray(original) ? original[i] ?? original[0] : original, v))
     }, translateNow('basesUi.cellSaveFailed'))
   }, [writeFrontmatter])
 
@@ -293,7 +298,7 @@ export const BasesView = memo(function BasesView({
     }
     void writeFrontmatter(path, (fm) => {
       if (newValue === '') fm[property] = undefined
-      else fm[property] = newValue
+      else fm[property] = typedLike(fm[property], newValue)
     }, translateNow('basesUi.cardMoveFailed'))
   }, [writeFrontmatter, apiClient, vaultId])
 
@@ -579,9 +584,8 @@ export const BasesView = memo(function BasesView({
           vaultId={vaultId}
           thisRow={thisRow}
           onOpenNote={onOpenNote}
-          onCommitCell={handleCommitCell}
-          onSortChange={handleSortChange}
-          {...(readOnly ? {} : { onColumnResize: handleColumnResize, onReorderColumns: handleReorderTableColumns })}
+          readOnly={readOnly}
+          {...(readOnly ? {} : { onCommitCell: handleCommitCell, onSortChange: handleSortChange, onColumnResize: handleColumnResize, onReorderColumns: handleReorderTableColumns })}
         />
       )}
 

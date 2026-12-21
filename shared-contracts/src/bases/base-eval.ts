@@ -11,7 +11,7 @@ import type { BaseDocument, BaseFilterNode, BaseRow, BaseView, BaseQuerySpecWire
 import { evaluateCondition, evaluateFormula, collectExpressionRefs } from './formula/evaluator.js'
 import type { FormulaContext, FormulaResult } from './formula/evaluator.js'
 import type { FormulaValue } from './formula/functions.js'
-import { makeObject, UnsupportedRegexError } from './formula/functions.js'
+import { makeObject, typedScalar, UnsupportedRegexError } from './formula/functions.js'
 import { buildCombinedPrefilter } from './prefilter.js'
 
 // ─── Filter column collection ──────────────────────────────────────────────────
@@ -67,16 +67,18 @@ export function buildQuerySpec(doc: BaseDocument, view: BaseView, extraColumns?:
   const spec: BaseQuerySpecWire = { columns: Array.from(new Set(propertyColumns)) }
 
   if (view.sort && view.sort.length > 0) {
+    // Rows hold `note.status` under `status` (see `rowValueKey`), so the backend sorts by that key.
+    // Formula columns are sorted client-side (`filterRows`).
     const serverSort = view.sort
-      .filter((s) => !formulaKeys.has(s.column))
-      .map((s) => (s.direction ? { column: s.column, direction: s.direction } : { column: s.column }))
+      .filter((s) => !formulaKeys.has(s.column) && !s.column.startsWith('formula.'))
+      .map((s) => (s.direction ? { column: rowValueKey(s.column), direction: s.direction } : { column: rowValueKey(s.column) }))
     if (serverSort.length > 0) spec.sort = serverSort
   }
 
   // Conservative structured prefilter: a necessary-condition subset of the
   // document + view filters, so the backend narrows candidates before its row
   // cap. The full expression filter still runs client-side in `filterRows`.
-  const prefilter = buildCombinedPrefilter(doc.filters, view.filters)
+  const prefilter = buildCombinedPrefilter(doc.filters, view.filters, formulaKeys)
   if (prefilter !== null) spec.filters = prefilter
 
   // file.* pseudo-columns referenced anywhere (columns/filters/formulas/sort),
@@ -173,13 +175,15 @@ const LIST_KEYS: ReadonlySet<string> = new Set(['tags', 'aliases', 'cssclasses',
  * keeps a genuinely list-typed property with a single current value a list.
  */
 function toExprValue(key: string, v: unknown, extraListKeys?: ReadonlySet<string>): FormulaValue {
+  // `file.*` metadata is already typed (numbers, paths); frontmatter text gets its YAML type back.
+  const typed = key.startsWith('file.') ? (x: unknown) => (x as FormulaValue) ?? null : typedScalar
   if (Array.isArray(v)) {
-    if (LIST_KEYS.has(key) || extraListKeys?.has(key)) return v as FormulaValue[]
+    if (LIST_KEYS.has(key) || extraListKeys?.has(key)) return v.map(typed)
     if (v.length === 0) return null
-    if (v.length === 1) return v[0] as FormulaValue
-    return v as FormulaValue[]
+    if (v.length === 1) return typed(v[0])
+    return v.map(typed)
   }
-  return (v as FormulaValue) ?? null
+  return typed(v)
 }
 
 /**
@@ -224,6 +228,8 @@ export function rowContext(row: BaseRow, doc?: BaseDocument, thisRow?: BaseRow):
  */
 function resolveThis(name: string, thisRow: BaseRow | undefined): FormulaValue {
   if (!thisRow) return null
+  // Bare `this` is the host note as a link, so `author == this` and `authors.contains(this)` work.
+  if (name === 'this') return { kind: 'link', path: thisRow.path }
   if (name === 'this.file') return thisRow.path
   if (name === 'this.file.name' || name === 'this.file.basename') return thisRow.fileName
   if (name === 'this.file.path') return thisRow.path
@@ -269,8 +275,13 @@ function buildContext(row: BaseRow, doc: BaseDocument | undefined, active: Reado
     },
     fileApi: {
       hasTag: (tag: string) => {
+        // Obsidian: `hasTag("a")` also matches the nested tags `#a/b`, `#a/b/c`.
         const needle = tag.replace(/^#/, '').toLowerCase()
-        return tags.some((t) => t.replace(/^#/, '').toLowerCase() === needle)
+        if (needle === '') return false
+        return tags.some((t) => {
+          const own = t.replace(/^#/, '').toLowerCase()
+          return own === needle || own.startsWith(needle + '/')
+        })
       },
       inFolder: (f: string) => {
         const target = f.replace(/\/+$/, '').toLowerCase()

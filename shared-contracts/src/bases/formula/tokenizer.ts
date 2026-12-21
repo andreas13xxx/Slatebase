@@ -98,7 +98,9 @@ export function tokenize(source: string): Token[] {
       while (i < n && source[i] !== quote) {
         if (source[i] === '\\' && i + 1 < n) {
           const next = source[i + 1]!
-          value += next === 'n' ? '\n' : next === 't' ? '\t' : next
+          // `\n`, `\t`, an escaped quote or backslash; any other escape keeps its backslash, so a
+          // pattern string such as "\\d+" for `replace()`/`split()` is not silently changed into "d+".
+          value += next === 'n' ? '\n' : next === 't' ? '\t' : next === quote || next === '\\' ? next : '\\' + next
           i += 2
         } else {
           value += source[i]
@@ -147,7 +149,8 @@ export function tokenize(source: string): Token[] {
     // a dotted identifier (handled in the identifier branch below).
     if (ch === '.') {
       const prev = lastSignificant()
-      if (prev && (prev.type === 'rparen' || prev.type === 'rbracket' || prev.type === 'string' || prev.type === 'number' || prev.type === 'regex')) {
+      if (prev && (prev.type === 'rparen' || prev.type === 'rbracket' || prev.type === 'string' || prev.type === 'number' || prev.type === 'regex'
+        || prev.type === 'boolean' || (prev.type === 'identifier' && prev.value === 'null'))) {
         tokens.push({ type: 'dot', value: '.', pos: i })
         i++
         continue
@@ -221,6 +224,14 @@ export function tokenize(source: string): Token[] {
         } else {
           break
         }
+      }
+      // `true.isType("boolean")`, `null.isEmpty()`: a literal followed by a method, not a dotted
+      // property name. Emit the literal alone and re-read from the dot.
+      const head = value.split('.')[0]!
+      if (head !== value && (head === 'true' || head === 'false' || head === 'null')) {
+        tokens.push(head === 'null' ? { type: 'identifier', value: head, pos: start } : { type: 'boolean', value: head, pos: start })
+        i = start + head.length
+        continue
       }
       if (value === 'true' || value === 'false') {
         tokens.push({ type: 'boolean', value, pos: start })

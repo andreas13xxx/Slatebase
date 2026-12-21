@@ -22,6 +22,10 @@ export type ExprNode =
   | { kind: 'number'; value: number }
   | { kind: 'string'; value: string }
   | { kind: 'boolean'; value: boolean }
+  /** The `null` literal. */
+  | { kind: 'null' }
+  /** List literal, e.g. `[1, 2, 3]`, `[]`. */
+  | { kind: 'list'; elements: ExprNode[] }
   /** Regex literal, e.g. `/abc/g`. */
   | { kind: 'regex'; source: string; flags: string }
   /** A bare or dotted property reference, e.g. `status`, `note.price`, `file.name`. */

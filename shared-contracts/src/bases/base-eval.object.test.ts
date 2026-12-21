@@ -40,7 +40,7 @@ describe('file.properties', () => {
   })
 
   it('has the compact JSON text form', () => {
-    expect(evalFormula('file.properties.toString()', row({ status: ['open'], n: ['1', '2'] }))).toBe('{"status":"open","n":["1","2"]}')
+    expect(evalFormula('file.properties.toString()', row({ status: ['open'], n: ['1', '2'] }))).toBe('{"status":"open","n":[1,2]}')
   })
 
   it('works in filters', () => {

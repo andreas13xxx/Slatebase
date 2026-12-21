@@ -15,6 +15,7 @@
  */
 
 import moment from 'moment'
+import { hasNestedQuantifier } from './regex-safety.js'
 
 /** A link value: a vault path with optional display text. */
 export interface LinkValue {
@@ -194,13 +195,23 @@ export type RegexFactory = (source: string, flags: string) => RegExp
  */
 export class UnsupportedRegexError extends Error {}
 
-const nativeRegexFactory: RegexFactory = (source, flags) => new RegExp(source, flags)
+/**
+ * The browser default. The native engine backtracks, so a nested quantifier such as `(a+)+$` can
+ * block the tab for minutes on a short input (no timeout can interrupt one `exec()`). Such a
+ * pattern is refused with a visible error instead; RE2 on the server runs it in linear time.
+ */
+const nativeRegexFactory: RegexFactory = (source, flags) => {
+  if (hasNestedQuantifier(source)) {
+    throw new UnsupportedRegexError('Regex with a nested quantifier (e.g. (a+)+) is refused: it can freeze the browser')
+  }
+  return new RegExp(source, flags)
+}
 let regexFactory: RegexFactory = nativeRegexFactory
 
 /** Most compiled regexes kept; a base uses a handful, so this only caps a hostile one. */
 const REGEX_CACHE_MAX = 256
-/** source + '/' + flags -> compiled regex, null for an invalid pattern, or the unsupported error. */
-const regexCache = new Map<string, RegExp | UnsupportedRegexError | null>()
+/** source + '/' + flags -> compiled regex, or the error compiling it raised (invalid or unsupported). */
+const regexCache = new Map<string, RegExp | Error>()
 
 /**
  * Replaces the engine `toRegExp` compiles with. The backend installs RE2 (linear time, so a
@@ -217,13 +228,16 @@ export function regexCacheSize(): number {
 }
 
 /**
- * Builds a regex from a regex value; null for an invalid or over-long pattern. Throws
- * `UnsupportedRegexError` when the installed engine rejects a pattern JavaScript accepts.
+ * Builds a regex from a regex value. Throws for an invalid pattern (a visible `#ERR` in a formula,
+ * no match in a filter) and `UnsupportedRegexError` for an over-long one or one the installed engine
+ * refuses, which also surfaces out of a filter.
  */
 export function toRegExp(value: RegexValue, extraFlags = ''): RegExp | null {
-  // Server-side (MCP `query_base`) the backend installs RE2, so matching time is linear; the
-  // length cap keeps a pasted pattern small. The native browser engine has no such bound.
-  if (value.source.length > MAX_REGEX_SOURCE) return null
+  // Server-side (MCP `query_base`) the backend installs RE2, so matching time is linear; in the
+  // browser the native factory refuses nested quantifiers. The length cap keeps a pattern small.
+  if (value.source.length > MAX_REGEX_SOURCE) {
+    throw new UnsupportedRegexError(`Regex longer than ${MAX_REGEX_SOURCE} characters`)
+  }
   const flags = [...new Set(value.flags + extraFlags)].join('')
   const key = value.source + '/' + flags
   // Compiled once per pattern, not once per row: RE2's native memory is invisible to V8's GC,
@@ -233,14 +247,14 @@ export function toRegExp(value: RegexValue, extraFlags = ''): RegExp | null {
     try {
       re = regexFactory(value.source, flags)
     } catch (err) {
-      // An unsupported pattern is cached too, so a formula column does not recompile it per row.
-      re = err instanceof UnsupportedRegexError ? err : null
+      // A failed pattern is cached too, so a formula column does not recompile it per row.
+      re = err instanceof UnsupportedRegexError ? err : new Error(`Invalid regex /${value.source}/${flags}: ${err instanceof Error ? err.message : String(err)}`)
     }
     // shortcut: drop-oldest, not LRU; fine while a base holds far fewer than 256 patterns.
     if (regexCache.size >= REGEX_CACHE_MAX) regexCache.delete(regexCache.keys().next().value as string)
     regexCache.set(key, re)
   }
-  if (re instanceof UnsupportedRegexError) throw re
+  if (re instanceof Error) throw re
   // A shared `g`/`y` regex carries lastIndex from its last use; start every use at 0.
   if (re) re.lastIndex = 0
   return re
@@ -248,6 +262,17 @@ export function toRegExp(value: RegexValue, extraFlags = ''): RegExp | null {
 
 /** A bare calendar date `YYYY-MM-DD` with no time component. */
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** An ISO date with a time (`2024-01-02T10:00`, `2024-01-02 10:00:00`, optional seconds, fraction, zone). */
+const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?$/
+
+/** True for a string that reads as a date (`YYYY-MM-DD`, optionally with a time) — the forms Obsidian writes. */
+export function isDateString(value: string): boolean {
+  return DATE_ONLY_RE.test(value) || DATE_TIME_RE.test(value)
+}
+
+/** A plain decimal number as YAML writes it (`3`, `-1.5`, `2e3`); no hex, binary, `Infinity` or blanks. */
+const DECIMAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
 /** Coerces a value to a Date, or null when it cannot be parsed. */
 export function toDate(value: FormulaValue): Date | null {
@@ -269,7 +294,9 @@ export function toDate(value: FormulaValue): Date | null {
       if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null
       return date
     }
-    const d = new Date(value)
+    // Only the ISO forms: `new Date(str)` is engine-specific and lax (`new Date("5")` is a date in V8).
+    if (!DATE_TIME_RE.test(value)) return null
+    const d = new Date(value.replace(' ', 'T'))
     return Number.isNaN(d.getTime()) ? null : d
   }
   return null
@@ -282,10 +309,48 @@ export function toNumber(v: FormulaValue): number | null {
   if (v instanceof Date) return v.getTime()
   if (isDuration(v)) return durationMs(v)
   if (typeof v === 'string') {
-    const n = Number(v)
-    return v.trim() !== '' && !Number.isNaN(n) ? n : null
+    const t = v.trim()
+    return DECIMAL_RE.test(t) ? Number(t) : null
   }
   return null
+}
+
+/**
+ * Reads one stored frontmatter value the way Obsidian's YAML types it. The link index hands every
+ * value over as text, so `done: false` arrives as `"false"` (truthy as text) and `price: 10` as
+ * `"10"` (no number methods). `true`/`false` become booleans and a plain decimal number whose text
+ * form round-trips (`"10"`, not `"007"` or `"1.50"`) becomes a number; everything else stays text.
+ */
+export function typedScalar(value: unknown): FormulaValue {
+  if (typeof value !== 'string') return (value as FormulaValue) ?? null
+  if (value === 'true') return true
+  if (value === 'false') return false
+  if (DECIMAL_RE.test(value)) {
+    const n = Number(value)
+    if (Number.isFinite(n) && String(n) === value) return n
+  }
+  return value
+}
+
+/**
+ * Own-property lookup in a name → implementation table. A plain `table[name]` would also find
+ * `Object.prototype` members, so `toString`/`constructor`/`valueOf` called from a formula ran the
+ * wrong function or threw a TypeError.
+ */
+export function ownEntry<T>(table: Readonly<Record<string, T>>, name: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined
+}
+
+/**
+ * True when a link value and a stored text name the same note. Frontmatter holds links as written
+ * (`[[Note]]`, `[[Folder/Note|Alias]]`, `Note`), a link value as a vault path (`Folder/Note.md`).
+ */
+export function linkMatchesText(linkPath: string, text: string): boolean {
+  const inner = text.trim().replace(/^!?\[\[/, '').replace(/\]\]$/, '').split('|')[0]!.split('#')[0]!
+  const a = linkPath.replace(/\.md$/i, '').toLowerCase()
+  const b = inner.replace(/\.md$/i, '').toLowerCase()
+  if (a === '' || b === '') return false
+  return a === b || a.endsWith('/' + b) || b.endsWith('/' + a)
 }
 
 /** Renders a value to a display string (used by concat and string coercion). */
@@ -357,12 +422,6 @@ export function durationMs(d: DurationValue): number {
   return (years * 365 + (d.months - years * 12) * DAYS_PER_MONTH) * MS_PER_DAY + d.ms
 }
 
-/** Parses an Obsidian duration string to milliseconds, or null (a year counts as 365 days, a month as 30). */
-export function parseDurationMs(spec: string): number | null {
-  const d = parseDuration(spec)
-  return d ? durationMs(d) : null
-}
-
 /**
  * Moves a date by a duration: whole months by the calendar (clamped to the month's last day), the
  * rest as fixed time. `sign` is `1` to add, `-1` to subtract.
@@ -400,6 +459,8 @@ export function formatDuration(source: DurationValue): string {
 /** The built-in global function table, keyed by name. */
 export const FORMULA_FUNCTIONS: Record<string, FormulaFn> = {
   /** if(condition, thenValue, elseValue) */
+  // The evaluator handles `if` itself so only the chosen branch runs; this entry is the eager
+  // fallback for callers that already hold evaluated arguments.
   if: (args) => {
     if (args.length < 2) throw new Error('if() needs at least 2 arguments')
     return isTruthy(args[0] ?? null) ? (args[1] ?? null) : (args[2] ?? null)
@@ -440,7 +501,7 @@ export const FORMULA_FUNCTIONS: Record<string, FormulaFn> = {
   },
 
   /** file(path) — a link value to a vault file. */
-  file: (args) => FORMULA_FUNCTIONS['link']!(args.slice(0, 1)),
+  file: (args) => ownEntry(FORMULA_FUNCTIONS, 'link')!(args.slice(0, 1)),
 
   /** image(path) — an image by vault path, link or URL; the view renders it, text contexts show the path. */
   image: (args) => {

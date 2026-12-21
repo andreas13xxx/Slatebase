@@ -337,7 +337,9 @@ export class BasesQueryController {
       } else if (col === 'file.name') {
         entry.setValue(col, new StringValue(row.fileName))
       } else {
-        entry.setValue(col, toValue(toStringList(row.values[col]), this.declaredTypes.get(col)))
+        // Obsidian writes `note.status`; the row holds frontmatter under the bare key.
+        const key = rowValueKey(col)
+        entry.setValue(col, toValue(toStringList(row.values[key]), this.declaredTypes.get(key)))
       }
     }
 
@@ -346,7 +348,7 @@ export class BasesQueryController {
     // plugin reads them via `entry.getValue(<prop>)`, so they must be present
     // on the entry even though they are not in the view's column order.
     for (const key of Object.keys(row.values)) {
-      if (columns.includes(key)) continue
+      if (columns.includes(key) || columns.includes(`note.${key}`)) continue
       entry.setValue(key, toValue(toStringList(row.values[key]), this.declaredTypes.get(key)))
     }
 

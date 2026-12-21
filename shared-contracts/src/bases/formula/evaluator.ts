@@ -11,7 +11,7 @@
 
 import { parseFormula } from './parser.js'
 import type { ExprNode, BinaryOp } from './ast.js'
-import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, UnsupportedRegexError } from './functions.js'
+import { FORMULA_FUNCTIONS, toDate, toNumber, stringify, isTruthy, isLink, isObject, isDuration, objectsEqual, parseDuration, makeDuration, addDuration, durationMs, ownEntry, linkMatchesText, UnsupportedRegexError } from './functions.js'
 import type { FormulaValue } from './functions.js'
 import { callMethod, DATE_MEMBERS, DURATION_MEMBERS } from './methods.js'
 
@@ -56,14 +56,14 @@ function memberOf(obj: FormulaValue, property: string): FormulaValue {
   }
   // A duration — or a plain number read as milliseconds — has `.days`, `.hours`, …
   if (typeof obj === 'number' || isDuration(obj)) {
-    const unit = DURATION_MEMBERS[property]
+    const unit = ownEntry(DURATION_MEMBERS, property)
     if (unit) return unit(typeof obj === 'number' ? obj : durationMs(obj))
     if (isDuration(obj)) throw new EvalError(`Unknown member '${property}'`)
   }
   // Dates also arrive as epoch numbers (`file.ctime`) or ISO strings.
   const asDate = obj instanceof Date ? obj : typeof obj === 'number' || typeof obj === 'string' ? toDate(obj) : null
   if (asDate) {
-    const field = DATE_MEMBERS[property]
+    const field = ownEntry(DATE_MEMBERS, property)
     if (field) return field(asDate)
   }
   if (isLink(obj) && property === 'path') return obj.path
@@ -107,6 +107,10 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
       return node.value
     case 'regex':
       return { kind: 'regex', source: node.source, flags: node.flags }
+    case 'null':
+      return null
+    case 'list':
+      return node.elements.map((e) => evalNode(e, ctx))
     case 'property':
       return evalProperty(node.name, ctx)
     case 'unary': {
@@ -128,7 +132,14 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
     case 'binary':
       return evalBinary(node.op, node.left, node.right, ctx)
     case 'call': {
-      const fn = FORMULA_FUNCTIONS[node.name]
+      // `if` is lazy like Obsidian's: only the chosen branch runs, so `if(price, price.toFixed(2))`
+      // does not fail on a note without `price`.
+      if (node.name === 'if') {
+        if (node.args.length < 2) throw new EvalError('if() needs at least 2 arguments')
+        const branch = isTruthy(evalNode(node.args[0]!, ctx)) ? node.args[1] : node.args[2]
+        return branch ? evalNode(branch, ctx) : null
+      }
+      const fn = ownEntry(FORMULA_FUNCTIONS, node.name)
       if (!fn) throw new EvalError(`Unknown function '${node.name}'`)
       return fn(node.args.map((a) => evalNode(a, ctx)))
     }
@@ -148,7 +159,6 @@ function evalNode(node: ExprNode, ctx: FormulaContext): FormulaValue {
         if (node.method === 'hasLink') return api.hasLink(arg)
         if (node.method === 'hasProperty' && api.hasProperty) return api.hasProperty(arg)
         if (node.method === 'asLink' && api.asLink) return api.asLink(node.args.length > 0 ? arg : undefined)
-        // Fall through for other file.* methods (none supported yet).
         throw new EvalError(`Unknown file method '${node.method}'`)
       }
       const receiver = evalNode(node.object, ctx)
@@ -300,8 +310,9 @@ function looseEquals(a: FormulaValue, b: FormulaValue): boolean {
   if (isObject(a) || isObject(b)) return isObject(a) && isObject(b) && objectsEqual(a, b)
   // Link equality: same path.
   if (isLink(a) && isLink(b)) return a.path === b.path
-  if (isLink(a)) return a.path.toLowerCase() === stringify(b).toLowerCase()
-  if (isLink(b)) return b.path.toLowerCase() === stringify(a).toLowerCase()
+  // A link against stored text: `author == this` with `author: "[[Note]]"`.
+  if (isLink(a)) return b !== null && linkMatchesText(a.path, stringify(b))
+  if (isLink(b)) return a !== null && linkMatchesText(b.path, stringify(a))
   const an = toNumber(a)
   const bn = toNumber(b)
   if (an !== null && bn !== null) return an === bn
@@ -404,6 +415,9 @@ function collectRefs(node: ExprNode, into: Set<string>): void {
       return
     case 'call':
       node.args.forEach((a) => collectRefs(a, into))
+      return
+    case 'list':
+      node.elements.forEach((e) => collectRefs(e, into))
       return
     case 'member':
       collectRefs(node.object, into)

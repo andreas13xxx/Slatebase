@@ -839,8 +839,12 @@ export class LinkIndexService implements ILinkIndex {
       // both sides). A case-sensitive `tags.has(cond.tag)` here would silently
       // under-exclude rows whose tag differs only in case from the pushed
       // prefilter value — a match the client would have kept.
+      // Nested tags count too (`a` matches `a/b`), like Obsidian's `file.hasTag`.
       const needle = cond.tag.toLowerCase()
-      const has = tags ? [...tags].some((t) => t.toLowerCase() === needle) : false
+      const has = tags ? [...tags].some((t) => {
+        const own = t.toLowerCase()
+        return own === needle || own.startsWith(needle + '/')
+      }) : false
       // Default operator for a tag is presence; `op: 'empty'` means "not present".
       return cond.op === 'empty' ? !has : has
     }
@@ -1022,10 +1026,15 @@ export class LinkIndexService implements ILinkIndex {
 
   /** Resolves a column id to a comparable scalar for one row. */
   private rowColumnValue(row: BaseQueryRow, column: string): string | number | undefined {
-    if (column === 'file.name') return row.fileName
+    if (column === 'file.name' || column === 'file.basename') return row.fileName
+    if (column === 'file.path') return row.path
     if (column === 'file.ctime') return row.ctime
     if (column === 'file.mtime') return row.mtime
-    const values = row.values[column]
+    if (column === 'file.size') return row.size
+    if (column === 'file.folder') return row.folder
+    if (column === 'file.ext') return row.ext
+    // Rows hold frontmatter without the optional `note.` prefix.
+    const values = row.values[column.startsWith('note.') ? column.slice('note.'.length) : column]
     return values && values.length > 0 ? values[0] : undefined
   }
 

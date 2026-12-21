@@ -47,11 +47,11 @@ describe('regex factory and compile cache', () => {
     expect(ev('"a-b-c".replace(/-/y, "+")')).toEqual({ ok: true, value: 'a-b-c' })
   })
 
-  it('an invalid pattern is cached as no match', () => {
+  it('an invalid pattern is cached as a visible error', () => {
     const factory = vi.fn<RegexFactory>((s, f) => new RegExp(s, f))
     setRegexFactory(factory)
-    expect(ev('/(/.matches("x")')).toEqual({ ok: true, value: false })
-    expect(ev('/(/.matches("x")')).toEqual({ ok: true, value: false })
+    expect(ev('/(/.matches("x")')).toMatchObject({ ok: false, error: expect.stringMatching(/Invalid regex/) })
+    expect(ev('/(/.matches("x")')).toMatchObject({ ok: false, error: expect.stringMatching(/Invalid regex/) })
     expect(factory).toHaveBeenCalledTimes(1)
   })
 })

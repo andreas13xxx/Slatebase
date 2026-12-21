@@ -279,6 +279,8 @@ views:
       // The spec the index received must stay a valid column request (no made-up property column).
       const spec = vi.mocked(linkIndex.queryForBase).mock.calls[0]![0]
       expect(spec.columns).not.toContain('file.properties')
+      // …and must ask for every property, or `file.properties` only holds the requested columns.
+      expect(spec.allProperties).toBe(true)
     })
   })
 

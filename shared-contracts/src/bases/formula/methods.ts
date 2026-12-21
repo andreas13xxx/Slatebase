@@ -1,14 +1,14 @@
 /**
  * Bases expression methods — the per-value-type method table (`value.method(args)`).
  *
- * Deliberately pragmatic (see the Bases expression-language spec): the methods
- * that appear in real `.base` files, not Obsidian's full surface. An unknown
- * method throws, which the evaluator turns into a visible error value (never a
- * crash). Methods receive the already-evaluated receiver and argument values.
+ * Covers the methods of Obsidian's function reference (help.obsidian.md/bases/functions) per value
+ * type, plus a few list aggregates (`sum`, `mean`, `min`, `max`, `first`, `last`) and `upper` that
+ * Obsidian does not document. An unknown method throws, which the evaluator turns into a visible
+ * error value (never a crash). Methods receive the already-evaluated receiver and argument values.
  */
 
 import moment from 'moment'
-import { toDate, toNumber, durationMs, stringify, isLink, isRegex, isObject, isDuration, isTruthy, toRegExp, type FormulaValue } from './functions.js'
+import { toDate, toNumber, durationMs, stringify, isLink, isRegex, isObject, isDuration, isTruthy, toRegExp, ownEntry, isDateString, linkMatchesText, type FormulaValue } from './functions.js'
 
 /** A method implementation: receiver + evaluated args → value. */
 export type MethodFn = (receiver: FormulaValue, args: FormulaValue[]) => FormulaValue
@@ -47,7 +47,9 @@ const stringMethods: Record<string, MethodFn> = {
   repeat: (r, a) => stringify(r).repeat(Math.max(0, Math.min(10_000, Math.trunc(toNumber(a[0] ?? null) ?? 0)))),
   reverse: (r) => [...stringify(r)].reverse().join(''),
   slice: (r, a) => stringify(r).slice(toNumber(a[0] ?? null) ?? 0, toNumber(a[1] ?? null) ?? undefined),
-  title: (r) => stringify(r).replace(/\b\p{L}[\p{L}\p{N}']*/gu, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()),
+  // A word starts after anything that is not a letter, digit or apostrophe. `\b` is an ASCII word
+  // boundary, so it split `über` into `ü` + `ber` and gave `üBer`.
+  title: (r) => stringify(r).replace(/(^|[^\p{L}\p{N}'])(\p{L})([\p{L}\p{N}']*)/gu, (_m, pre: string, first: string, rest: string) => pre + first.toUpperCase() + rest.toLowerCase()),
 }
 
 /** Regexp receiver: `/abc/.matches("abcd")`. */
@@ -110,11 +112,7 @@ const dateMethods: Record<string, MethodFn> = {
 }
 
 const listMethods: Record<string, MethodFn> = {
-  contains: (r, a) => {
-    if (!Array.isArray(r)) return false
-    const needle = stringify(a[0] ?? null).toLowerCase()
-    return r.some((item) => stringify(item).toLowerCase() === needle)
-  },
+  contains: (r, a) => Array.isArray(r) && listHas(r, a[0] ?? null),
   length: (r) => (Array.isArray(r) ? r.length : 0),
   join: (r, a) => (Array.isArray(r) ? r.map(stringify).join(stringify(a[0] ?? null)) : stringify(r)),
   first: (r) => (Array.isArray(r) && r.length > 0 ? r[0]! : null),
@@ -153,8 +151,10 @@ const listMethods: Record<string, MethodFn> = {
 }
 
 function listHas(list: FormulaValue[], needle: FormulaValue): boolean {
+  // A link (`this`, `link("x")`) matches a stored link text such as `[[x]]`.
+  if (isLink(needle)) return list.some((item) => (isLink(item) ? item.path === needle.path : linkMatchesText(needle.path, stringify(item))))
   const n = stringify(needle).toLowerCase()
-  return list.some((item) => stringify(item).toLowerCase() === n)
+  return list.some((item) => (isLink(item) ? linkMatchesText(item.path, n) : stringify(item).toLowerCase() === n))
 }
 
 function numbersOf(list: FormulaValue): number[] {
@@ -183,6 +183,8 @@ function typeName(v: FormulaValue): string {
   if (isDuration(v)) return 'duration'
   // html / icon / image are strings with a rendering hint (Obsidian: subclasses of its string value).
   if (typeof v === 'object') return 'string'
+  // The index keeps dates as their ISO text; Obsidian types a `YYYY-MM-DD` property as a date.
+  if (typeof v === 'string' && isDateString(v)) return 'date'
   return typeof v
 }
 
@@ -190,6 +192,7 @@ const universalMethods: Record<string, MethodFn> = {
   isEmpty: (r) => r === null || r === '' || (Array.isArray(r) && r.length === 0) || (isObject(r) && r.entries.size === 0),
   isTruthy: (r) => isTruthy(r),
   isType: (r, a) => typeName(r) === stringify(a[0] ?? null).toLowerCase(),
+  toString: (r: FormulaValue) => stringify(r),
 }
 
 /**
@@ -199,12 +202,9 @@ const universalMethods: Record<string, MethodFn> = {
 const objectMethods: Record<string, MethodFn> = {
   keys: (r) => (isObject(r) ? [...r.entries.keys()] : null),
   values: (r) => (isObject(r) ? [...r.entries.values()] : null),
-  toString: (r: FormulaValue) => stringify(r),
 }
 
 const linkMethods: Record<string, MethodFn> = {
-  // asLink/toString-ish helpers plugins occasionally call on links.
-  toString: (r: FormulaValue) => stringify(r),
   // A link doubles as its file reference in this value model.
   asFile: (r) => r,
   linksTo: (r, a) => {
@@ -246,40 +246,43 @@ export const DURATION_MEMBERS: Record<string, (ms: number) => number> = {
  */
 export function callMethod(receiver: FormulaValue, method: string, args: FormulaValue[]): FormulaValue {
   if (isRegex(receiver)) {
-    const fn = regexMethods[method]
+    const fn = ownEntry(regexMethods, method)
     if (fn) return fn(receiver, args)
   }
   // Type-specific tables first, then the methods every value has.
   if (Array.isArray(receiver)) {
-    const fn = listMethods[method]
+    const fn = ownEntry(listMethods, method)
     if (fn) return fn(receiver, args)
   } else if (receiver instanceof Date) {
-    const fn = dateMethods[method]
+    const fn = ownEntry(dateMethods, method)
     if (fn) return fn(receiver, args)
   } else if (isLink(receiver)) {
-    const fn = linkMethods[method] ?? stringMethods[method]
+    const fn = ownEntry(linkMethods, method) ?? ownEntry(stringMethods, method)
     if (fn) return fn(receiver, args)
   } else if (isDuration(receiver)) {
     // A duration has only the methods every value has (below).
   } else if (isObject(receiver)) {
     // No string/list fallback: `obj.contains(...)` must be a visible error, not a silent text match.
-    const fn = objectMethods[method]
+    const fn = ownEntry(objectMethods, method)
     if (fn) return fn(receiver, args)
   } else if (typeof receiver === 'number' || typeof receiver === 'boolean') {
-    const fn = numberMethods[method] ?? stringMethods[method]
+    const fn = ownEntry(numberMethods, method) ?? ownEntry(stringMethods, method)
     if (fn) return fn(receiver, args)
     // An epoch number (`file.mtime`) used as a date: `.format(...)`, `.date()`.
-    const dateFn = typeof receiver === 'number' && toDate(receiver) ? dateMethods[method] : undefined
+    const dateFn = typeof receiver === 'number' && toDate(receiver) ? ownEntry(dateMethods, method) : undefined
     if (dateFn) return dateFn(receiver, args)
   } else {
     // string or null → string methods (null stringifies to '')
-    const fn = stringMethods[method]
+    const fn = ownEntry(stringMethods, method)
     if (fn) return fn(receiver, args)
+    // A number written as text (`price: "10.50"`) still has the number methods.
+    const numberFn = typeof receiver === 'string' && toNumber(receiver) !== null ? ownEntry(numberMethods, method) : undefined
+    if (numberFn) return numberFn(receiver, args)
     // A date-like string (`due: 2026-10-01`) used as a date.
-    const dateFn = typeof receiver === 'string' && toDate(receiver) ? dateMethods[method] : undefined
+    const dateFn = typeof receiver === 'string' && toDate(receiver) ? ownEntry(dateMethods, method) : undefined
     if (dateFn) return dateFn(receiver, args)
   }
-  const universal = universalMethods[method]
+  const universal = ownEntry(universalMethods, method)
   if (universal) return universal(receiver, args)
   throw new MethodError(`Unknown method '${method}' on ${describeType(receiver)}`)
 }
