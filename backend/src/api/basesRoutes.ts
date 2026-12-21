@@ -96,6 +96,7 @@ const queryBodySchema = z.object({
   limit: z.number().int().min(1).max(1000).optional(),
   fileColumns: z.array(z.string().min(1).max(50)).max(20).optional(),
   allProperties: z.boolean().optional(),
+  linkFields: z.array(z.enum(['file.links', 'file.embeds', 'file.backlinks'])).max(3).optional(),
 })
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -148,6 +149,7 @@ export function createBasesRoutes(deps: BasesRoutesDeps): Hono {
         limit: parsed.data.limit,
         fileColumns: parsed.data.fileColumns,
         allProperties: parsed.data.allProperties,
+        linkFields: parsed.data.linkFields,
       }
 
       const result = await linkIndex.queryForBase(spec)

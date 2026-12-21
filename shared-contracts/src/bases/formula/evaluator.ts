@@ -463,6 +463,10 @@ function collectRefs(node: ExprNode, into: Set<string>, inLambda = false): void 
       collectRefs(node.object, into, inLambda)
       return
     case 'method': {
+      // `file.hasLink(x)` reads the note's link list, which the query must then carry.
+      if (node.method === 'hasLink' && node.object.kind === 'property' && (node.object.name === 'file' || node.object.name === 'this.file')) {
+        into.add(`${node.object.name}.links`)
+      }
       collectRefs(node.object, into, inLambda)
       // The first argument of map/filter/reduce is the lambda body.
       const lambda = node.method === 'map' || node.method === 'filter' || node.method === 'reduce'

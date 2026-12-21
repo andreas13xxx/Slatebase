@@ -79,6 +79,21 @@ describe('Bases Query Route', () => {
     expect(seen?.filters).toEqual({ and: [{ property: 'status', op: 'eq', value: 'open' }] })
   })
 
+  it('forwards linkFields and rejects an unknown field', async () => {
+    let seen: BaseQuerySpec | undefined
+    const linkIndex = createMockLinkIndex({
+      queryForBase: async (spec) => {
+        seen = spec
+        return { rows: [], total: 0 }
+      },
+    })
+    const app = createTestApp({ linkIndex })
+
+    expect((await postQuery(app, { columns: [], linkFields: ['file.backlinks'] })).status).toBe(200)
+    expect(seen?.linkFields).toEqual(['file.backlinks'])
+    expect((await postQuery(app, { columns: [], linkFields: ['file.name'] })).status).toBe(400)
+  })
+
   it('forwards allProperties and rejects a non-boolean value', async () => {
     let seen: BaseQuerySpec | undefined
     const linkIndex = createMockLinkIndex({
