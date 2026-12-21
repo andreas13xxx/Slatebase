@@ -15,6 +15,8 @@ import { useFocusTrap } from '../../hooks/useFocusTrap'
 import type { BaseDocument, BaseView } from '@slatebase/shared-contracts'
 import { getBasesViewRegistration } from '../../plugins/compat/bases-view-registry'
 import { getViewOption, renameView, setViewOption, setViewType, type ColumnChoice } from './base-edit'
+import { formulaSyntaxError } from '@slatebase/shared-contracts'
+import { optionPaths } from './base-option-paths'
 
 /** A plugin-declared option or option group (subset of Obsidian's `BasesAllOptions`). */
 interface OptionDef {
@@ -29,8 +31,8 @@ interface OptionDef {
   max?: number
   step?: number
   shouldHide?: () => boolean
-  /** `BasesPropertyOption.filter`: which properties the picker offers. */
-  filter?: (propertyId: string) => boolean
+  /** Which entries the picker offers: a property id (`property`), a `TFile` (`file`) or a `TFolder` (`folder`). */
+  filter?: (entry: never) => boolean
 }
 
 interface ConfigLike {
@@ -79,7 +81,7 @@ function readOptionDefs(view: BaseView, config: ConfigLike): OptionDef[] {
 function passesFilter(def: OptionDef, propertyId: string): boolean {
   if (!def.filter) return true
   try {
-    return def.filter(propertyId) !== false
+    return def.filter(propertyId as never) !== false
   } catch (err) {
     warnFailure('bases', err, 'A plugin view property option filter() threw')
     return true
@@ -197,8 +199,49 @@ export function BasesViewOptionsDialog({ doc, index, columns, typeOptions, disab
           />
         )
         break
+      case 'file':
+      case 'folder':
+        control = (
+          <>
+            <input
+              id={id}
+              type="text"
+              className="bases-tb__input"
+              list={`${id}-paths`}
+              placeholder={def.placeholder}
+              value={typeof value === 'string' ? value : ''}
+              disabled={disabled}
+              onChange={(e) => setOption(key, e.target.value === '' ? undefined : e.target.value)}
+            />
+            <datalist id={`${id}-paths`}>
+              {optionPaths(def.type, def.filter).map((p) => <option key={p} value={p} />)}
+            </datalist>
+          </>
+        )
+        break
+      case 'formula': {
+        const text = typeof value === 'string' ? value : ''
+        const error = text.trim() === '' ? null : formulaSyntaxError(text)
+        control = (
+          <>
+            <input
+              id={id}
+              type="text"
+              className="bases-tb__input bases-tb__formula-expr"
+              placeholder={def.placeholder}
+              value={text}
+              disabled={disabled}
+              aria-invalid={error !== null}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onChange={(e) => setOption(key, e.target.value === '' ? undefined : e.target.value)}
+            />
+            {error && <span id={`${id}-error`} className="bases-opts__error" role="alert">{t('basesToolbar.formulaInvalid', { error })}</span>}
+          </>
+        )
+        break
+      }
       default:
-        // text, formula, file, folder — a plain text field is the honest fallback for each.
+        // `text` and any type this dialog does not know yet: a plain text field.
         control = (
           <input
             id={id}

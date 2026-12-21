@@ -1914,6 +1914,7 @@ export const de = {
     configureView: 'Diese Ansicht konfigurieren',
     configureViewNamed: 'Konfigurieren: {label}',
     viewOptionsTitle: 'Ansicht konfigurieren: {label}',
+    formulaInvalid: 'Formel ungültig: {error}',
     viewOptionsNone: 'Dieser Ansichtstyp bietet keine weiteren Einstellungen.',
     viewName: 'Name der Ansicht',
     viewType: 'Typ der Ansicht',

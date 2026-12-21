@@ -1920,6 +1920,7 @@ export const en: TranslationShape = {
     configureView: 'Configure this view',
     configureViewNamed: 'Configure: {label}',
     viewOptionsTitle: 'Configure view: {label}',
+    formulaInvalid: 'Invalid formula: {error}',
     viewOptionsNone: 'This view type has no further settings.',
     viewName: 'View name',
     viewType: 'View type',
