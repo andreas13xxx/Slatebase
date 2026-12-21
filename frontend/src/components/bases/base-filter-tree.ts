@@ -82,3 +82,10 @@ export function moveFilterBetweenScopes(
   }
   return setViewFilter(setDocFilter(doc, remaining), viewIndex, withNode)
 }
+
+export function countConditions(node: BaseFilterNode | undefined): number {
+  if (node === undefined) return 0
+  if (typeof node === 'string') return node === '' ? 0 : 1
+  const kids = 'and' in node ? node.and : 'or' in node ? node.or : node.not
+  return kids.reduce((n, k) => n + countConditions(k), 0)
+}
