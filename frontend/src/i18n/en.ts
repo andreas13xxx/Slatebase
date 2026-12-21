@@ -2056,6 +2056,8 @@ export const en: TranslationShape = {
     tableExported: 'Table exported as CSV',
     tableExportFailed: 'The table could not be exported',
     noBaseOpen: 'No base is open',
+    pickView: 'Choose a view',
+    currentView: 'current',
     onlyOneView: 'This base has only one view',
     ungroupedLabel: 'No {property}',
     rootFolder: '(Root)',

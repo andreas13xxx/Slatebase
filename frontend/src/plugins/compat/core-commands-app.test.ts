@@ -1463,7 +1463,7 @@ describe('registerCoreAppCommands — footnotes and commands without an equivale
 
   it('routes bases:change-view / add-view / copy-table / add-item to the active base', async () => {
     const toastSpy = vi.spyOn(ToastNotificationModule, 'showToast').mockImplementation(() => {})
-    const controller = { nextView: vi.fn(() => true), addView: vi.fn(() => true), copyTable: vi.fn(async () => true), exportCsv: vi.fn(() => true), addItem: vi.fn(async () => 'Tasks/Unbenannt.md') }
+    const controller = { pickView: vi.fn(() => true), addView: vi.fn(() => true), copyTable: vi.fn(async () => true), exportCsv: vi.fn(() => true), addItem: vi.fn(async () => 'Tasks/Unbenannt.md') }
     setActiveBasesController(controller)
     const registry = new CommandRegistry()
     registerCoreAppCommands(registry, () => makeMinimalHandlers({ activeTab: makeTab() }))
@@ -1476,7 +1476,7 @@ describe('registerCoreAppCommands — footnotes and commands without an equivale
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(controller.nextView).toHaveBeenCalled()
+    expect(controller.pickView).toHaveBeenCalled()
     expect(controller.addView).toHaveBeenCalled()
     expect(controller.copyTable).toHaveBeenCalled()
     expect(controller.exportCsv).toHaveBeenCalled()
