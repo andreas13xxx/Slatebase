@@ -1,6 +1,7 @@
 // Git-Sync Validation — Zod schemas and ID/branch validators
 
 import { z } from 'zod'
+import { checkGitRemoteUrl } from './remote-url.js'
 
 /** Same shape as PLUGIN_ID_PATTERN — lowercase, digits, hyphens, starts alphanumeric. */
 export const GIT_SYNC_REMOTE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -28,6 +29,10 @@ const remoteUrlSchema = z.string()
   .max(2048, 'remoteUrl too long')
   .refine((val) => !val.includes('\0') && !val.includes('\n'), {
     message: 'remoteUrl contains invalid characters',
+  })
+  .superRefine((val, ctx) => {
+    const problem = checkGitRemoteUrl(val)
+    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem })
   })
 
 const branchSchema = z.string().refine(isValidGitBranchName, {

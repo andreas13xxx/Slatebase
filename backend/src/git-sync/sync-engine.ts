@@ -21,6 +21,7 @@ import type { IVaultAccessControl } from '../business/index.js'
 import type { IEventBus } from '../realtime/types.js'
 import type { GitAuthContext, GitSyncResult } from './types.js'
 import { GitSyncRemoteNotFoundError } from './errors.js'
+import { checkGitRemoteUrl } from './remote-url.js'
 
 export const GIT_SYNC_SECRET_MODULE_ID = 'git-sync'
 const GITIGNORE_BLOCK_START = '# >>> slatebase managed (do not edit) >>>'
@@ -122,6 +123,14 @@ export class GitSyncEngine implements IGitSyncEngine {
     const vaultData = await this.configStore.getVaultData(vaultId)
     const cwd = vaultEntry.storagePath
     const remoteName = gitRemoteNameFor(remoteId)
+
+    // Remotes saved before the URL policy existed are checked again here, so a
+    // local path or `file://` URL stored earlier never reaches `git`.
+    const urlProblem = checkGitRemoteUrl(remote.remoteUrl)
+    if (urlProblem !== null) {
+      this.logger.warn('Git-sync: remote URL refused by policy, skipping run', { vaultId, remoteId, reason: urlProblem })
+      return this.finish(vaultId, remoteId, { result: 'error', error: urlProblem })
+    }
 
     try {
       // A previous run may have left the working tree mid-merge with conflict

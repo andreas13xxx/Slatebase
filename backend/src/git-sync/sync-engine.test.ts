@@ -357,6 +357,21 @@ describe('GitSyncEngine', () => {
   it('throws when the remote config does not exist', async () => {
     await expect(engine.runOne('vault-1', 'missing-remote')).rejects.toThrow()
   })
+
+  it('refuses a stored local-path remote (saved before the URL policy) without invoking git', async () => {
+    const vaultData: GitSyncVaultData = { branch: 'main', remotes: [makeRemote({ remoteUrl: '/app/data/vaults/abcdef123456' })] }
+    configStore = {
+      getVaultData: async () => vaultData,
+      getRemote: async (_vaultId: string, remoteId: string) => vaultData.remotes.find((r) => r.id === remoteId) ?? null,
+    } as unknown as IGitSyncConfigStore
+    engine = new GitSyncEngine(gitCli, vaultRegistry, configStore, statusStore, secretStore, vaultPath, createMockLogger())
+
+    const outcome = await engine.runOne('vault-1', 'remote-1')
+
+    expect(outcome.result).toBe('error')
+    expect(outcome.error).toMatch(/local paths are not allowed/)
+    expect(gitCli.calls).toEqual([])
+  })
 })
 
 describe('GitSyncEngine — sync.completed recording (Task 2.6, L3)', () => {
