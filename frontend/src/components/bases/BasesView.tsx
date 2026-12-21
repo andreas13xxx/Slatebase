@@ -246,7 +246,7 @@ export const BasesView = memo(function BasesView({
   // two cannot drift. The backend's vault:change excludes the writing user, so
   // we announce our own save locally; that re-runs this view's query (and every
   // embed / plugin view / open tab on the note). No optimistic row state.
-  const writeFrontmatter = useCallback(async (
+  const writeFrontmatterNow = useCallback(async (
     path: string,
     mutate: (fm: Record<string, unknown>) => void,
     conflictFallbackError: string,
@@ -274,6 +274,21 @@ export const BasesView = memo(function BasesView({
       setActionError(extractErrorMessage(err, conflictFallbackError))
     }
   }, [apiClient, vaultId])
+
+  // Writes to the same note run one after another: two quick edits of one note would otherwise
+  // both read the same ETag, and the second would only succeed through the CONFLICT retry.
+  const writeChainsRef = useRef(new Map<string, Promise<void>>())
+  const writeFrontmatter = useCallback((
+    path: string,
+    mutate: (fm: Record<string, unknown>) => void,
+    conflictFallbackError: string,
+  ): Promise<void> => {
+    const chains = writeChainsRef.current
+    const run = (chains.get(path) ?? Promise.resolve()).then(() => writeFrontmatterNow(path, mutate, conflictFallbackError))
+    chains.set(path, run)
+    void run.finally(() => { if (chains.get(path) === run) chains.delete(path) })
+    return run
+  }, [writeFrontmatterNow])
 
   // Commit a property-cell edit into the target note's frontmatter.
   const handleCommitCell = useCallback((path: string, property: string, values: string[]) => {
@@ -355,9 +370,20 @@ export const BasesView = memo(function BasesView({
     const frontmatter = buildBlankFrontmatter(columns, doc, view, overrides)
     const baseName = baseNameOverride?.replace(/[\\/]/g, '-').trim() || translateNow('basesUi.untitled')
     try {
-      // Resolve a non-colliding file name under the target folder.
-      const path = await resolveNewNotePath(apiClient, vaultId, folder, baseName)
-      await apiClient.saveFile(vaultId, path, frontmatter)
+      // Resolve a non-colliding file name under the target folder. The tree can be stale (another
+      // user or tab created the same name meanwhile), so the write is create-only: on CONFLICT the
+      // name is resolved again instead of overwriting the other note.
+      let path = ''
+      for (let attempt = 0; ; attempt++) {
+        path = await resolveNewNotePath(apiClient, vaultId, folder, baseName)
+        try {
+          await apiClient.saveFile(vaultId, path, frontmatter, undefined, { createOnly: true })
+          break
+        } catch (err) {
+          if ((err as { code?: string }).code !== 'CONFLICT' || attempt >= 2) throw err
+          requestVaultTreeRefresh(vaultId)
+        }
+      }
       // The backend's vault:change excludes the user who triggered the write,
       // so our own SSE live-refresh never fires for a note we just created —
       // re-query directly so the new row shows up, and refresh the File

@@ -68,4 +68,15 @@ describe('BasesView — creating an entry', () => {
     await waitFor(() => expect(saveFile).toHaveBeenCalled())
     expect(saveFile.mock.calls[0]?.[2]).toContain('status: "Phase: 2"')
   })
+
+  it('creates create-only and picks a new name when the file appeared meanwhile', async () => {
+    const conflict = Object.assign(new Error('exists'), { code: 'CONFLICT' })
+    const saveFile = vi.fn().mockRejectedValueOnce(conflict).mockResolvedValue({ path: 'x', name: 'x', size: 0, etag: 'e' })
+    render(<BasesView apiClient={makeApi(saveFile)} vaultId="v1" source={source} readOnly={false} onOpenNote={() => {}} onSaveSource={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Task A')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag in todo' }))
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2))
+    expect(saveFile.mock.calls[0]?.[4]).toEqual({ createOnly: true })
+    expect(screen.queryByText(/exists/)).toBeNull()
+  })
 })
