@@ -65,13 +65,42 @@ describe('getClientIp', () => {
   describe('with trusted proxies', () => {
     const config: TrustedProxyConfig = { trustedProxies: ['172.17.0.1', '10.0.0.0/8'] }
 
-    it('returns X-Forwarded-For leftmost IP when connection is from trusted proxy', () => {
+    it('returns the rightmost non-proxy X-Forwarded-For entry when connection is from trusted proxy', () => {
       mockGetConnInfo.mockReturnValue({ remote: { address: '172.17.0.1' } } as ReturnType<typeof getConnInfo>)
       const c = createMockContext({ 'X-Forwarded-For': '203.0.113.50, 172.17.0.1' })
 
       const ip = getClientIp(c, config)
 
       expect(ip).toBe('203.0.113.50')
+    })
+
+    it('ignores a client-supplied X-Forwarded-For prefix (NPM -> nginx -> backend chain)', () => {
+      // The client sent `X-Forwarded-For: 6.6.6.6`; NPM appended the real client
+      // (198.51.100.7), the frontend nginx appended NPM (10.0.0.5).
+      mockGetConnInfo.mockReturnValue({ remote: { address: '172.17.0.1' } } as ReturnType<typeof getConnInfo>)
+      const c = createMockContext({ 'X-Forwarded-For': '6.6.6.6, 198.51.100.7, 10.0.0.5' })
+
+      const ip = getClientIp(c, config)
+
+      expect(ip).toBe('198.51.100.7')
+    })
+
+    it('returns the leftmost entry when every hop is a trusted proxy', () => {
+      mockGetConnInfo.mockReturnValue({ remote: { address: '172.17.0.1' } } as ReturnType<typeof getConnInfo>)
+      const c = createMockContext({ 'X-Forwarded-For': '10.1.1.1, 10.0.0.5' })
+
+      const ip = getClientIp(c, config)
+
+      expect(ip).toBe('10.1.1.1')
+    })
+
+    it('trusts an IPv4-mapped IPv6 socket address of a trusted proxy', () => {
+      mockGetConnInfo.mockReturnValue({ remote: { address: '::ffff:172.17.0.1' } } as ReturnType<typeof getConnInfo>)
+      const c = createMockContext({ 'X-Forwarded-For': '6.6.6.6, 198.51.100.7' })
+
+      const ip = getClientIp(c, config)
+
+      expect(ip).toBe('198.51.100.7')
     })
 
     it('returns X-Real-IP when X-Forwarded-For is absent and connection is trusted', () => {
@@ -156,6 +185,15 @@ describe('getClientIp', () => {
       const ip = getClientIp(c, config)
 
       expect(ip).toBe('1.1.1.1')
+    })
+
+    it('takes only the entry appended by the immediate peer, not a client-supplied prefix', () => {
+      mockGetConnInfo.mockReturnValue({ remote: { address: '99.99.99.99' } } as ReturnType<typeof getConnInfo>)
+      const c = createMockContext({ 'X-Forwarded-For': '6.6.6.6, 198.51.100.7' })
+
+      const ip = getClientIp(c, config)
+
+      expect(ip).toBe('198.51.100.7')
     })
   })
 

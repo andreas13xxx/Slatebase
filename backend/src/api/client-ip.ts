@@ -81,8 +81,9 @@ function ipv4ToNumber(ip: string): number | null {
  * IPv6 loopback (::1) is matched against 127.0.0.1 for convenience.
  */
 function matchesTrustedProxy(clientIp: string, proxyEntry: string): boolean {
-  // Normalize IPv6 loopback to IPv4
-  const normalizedIp = clientIp === '::1' ? '127.0.0.1' : clientIp
+  // Normalize IPv4-mapped IPv6 (`::ffff:172.19.0.3`, what a dual-stack socket reports)
+  const unmapped = clientIp.toLowerCase().startsWith('::ffff:') && clientIp.includes('.') ? clientIp.slice(7) : clientIp
+  const normalizedIp = unmapped === '::1' ? '127.0.0.1' : unmapped
 
   // Special case: wildcard trusts everything
   if (proxyEntry === '*') return true
@@ -134,10 +135,18 @@ function isTrustedRemote(remoteIp: string | undefined, config: TrustedProxyConfi
  *
  * Logic:
  * 1. Get the direct connection IP from the socket (via getConnInfo).
- * 2. If the direct IP is in the trustedProxies list, parse X-Forwarded-For
- *    and return the leftmost (client) IP.
+ * 2. If the direct IP is in the trustedProxies list, walk X-Forwarded-For
+ *    from the right and return the first entry that is not a trusted proxy.
  * 3. If not trusted, return the direct connection IP (ignoring forwarded headers).
  * 4. Fallback: '0.0.0.0' if no IP can be determined.
+ *
+ * Why from the right: every proxy (`$proxy_add_x_forwarded_for` in nginx,
+ * Nginx Proxy Manager) APPENDS the address it saw. The leftmost entries are
+ * whatever the client sent, so `X-Forwarded-For: 1.2.3.4` from the internet
+ * would otherwise give each request a fresh, made-up IP and defeat every
+ * per-IP limit (login, OwnTracks lockout, share unlock). Only the entries our
+ * own proxies appended can be trusted, and the first one written by an
+ * untrusted hop is the real client.
  *
  * @param c - Hono request context
  * @param config - Trusted proxy configuration
@@ -147,12 +156,27 @@ export function getClientIp(c: Context, config: TrustedProxyConfig): string {
   const remoteIp = getRemoteIp(c)
 
   if (isTrustedRemote(remoteIp, config)) {
-    // Trust X-Forwarded-For — take the leftmost IP (original client)
     const forwarded = c.req.header('X-Forwarded-For')
     if (forwarded !== undefined && forwarded.length > 0) {
-      const firstIp = forwarded.split(',')[0]?.trim()
-      if (firstIp !== undefined && firstIp.length > 0) {
-        return firstIp
+      const hops = forwarded.split(',').map((hop) => hop.trim()).filter((hop) => hop.length > 0)
+      // `*` trusts every address, so walking would always end at the
+      // client-supplied leftmost entry. Trust only the immediate peer's word.
+      const rightmost = hops[hops.length - 1]
+      if (config.trustedProxies.includes('*') && rightmost !== undefined) {
+        return rightmost
+      }
+      for (let i = hops.length - 1; i >= 0; i--) {
+        const hop = hops[i]
+        if (hop === undefined) continue
+        if (!config.trustedProxies.some((proxy) => matchesTrustedProxy(hop, proxy))) {
+          return hop
+        }
+      }
+      // Every hop is a trusted proxy (e.g. a request from inside the proxy
+      // network): the leftmost is the closest thing to a client we have.
+      const leftmost = hops[0]
+      if (leftmost !== undefined) {
+        return leftmost
       }
     }
 
