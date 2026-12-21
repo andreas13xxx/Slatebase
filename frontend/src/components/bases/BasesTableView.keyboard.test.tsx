@@ -123,4 +123,70 @@ describe('BasesTableView — cell keyboard navigation', () => {
     fireEvent(target, ev)
     expect(onCommitCell).toHaveBeenCalledWith('a.md', 'status', ['in progress'])
   })
+
+  describe('cell range selection', () => {
+    const selected = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('td[data-selected]')).map((td) => td.textContent)
+
+    it('extends with Shift+arrows and ends with a plain arrow or Escape', () => {
+      const { cell, container } = setup()
+      cell(0, 1).focus()
+      fireEvent.keyDown(cell(0, 1), { key: 'ArrowDown', shiftKey: true })
+      fireEvent.keyDown(cell(1, 1), { key: 'ArrowRight', shiftKey: true })
+      expect(selected(container)).toEqual(['open', 'x', 'done', 'y'])
+      fireEvent.keyDown(cell(1, 2), { key: 'Escape' })
+      expect(selected(container)).toEqual([])
+      fireEvent.keyDown(cell(1, 2), { key: 'ArrowDown', shiftKey: true })
+      expect(selected(container).length).toBe(2)
+      fireEvent.keyDown(cell(2, 2), { key: 'ArrowUp' })
+      expect(selected(container)).toEqual([])
+    })
+
+    it('extends with Shift+click and selects everything with Ctrl+A', () => {
+      const { cell, container } = setup()
+      cell(0, 1).focus()
+      fireEvent.click(cell(2, 2), { shiftKey: true })
+      expect(selected(container).length).toBe(6)
+      fireEvent.click(cell(0, 0))
+      expect(selected(container)).toEqual([])
+      fireEvent.keyDown(cell(0, 0), { key: 'a', ctrlKey: true })
+      expect(selected(container).length).toBe(9)
+    })
+
+    it('copies the selection as tab-separated text', () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      const { cell } = setup()
+      cell(0, 1).focus()
+      fireEvent.keyDown(cell(0, 1), { key: 'ArrowDown', shiftKey: true })
+      fireEvent.keyDown(cell(1, 1), { key: 'ArrowRight', shiftKey: true })
+      fireEvent.keyDown(cell(1, 2), { key: 'c', ctrlKey: true })
+      expect(writeText).toHaveBeenCalledWith('open\tx\ndone\ty')
+    })
+
+    it('clears every editable cell of the selection', () => {
+      const { cell, onCommitCell } = setup()
+      cell(0, 1).focus()
+      fireEvent.keyDown(cell(0, 1), { key: 'ArrowDown', shiftKey: true })
+      fireEvent.keyDown(cell(1, 1), { key: 'Delete' })
+      expect(onCommitCell.mock.calls).toEqual([['a.md', 'status', []], ['b.md', 'status', []]])
+    })
+
+    it('pastes one value into all selected cells', () => {
+      const { cell, onCommitCell } = setup()
+      cell(0, 1).focus()
+      fireEvent.keyDown(cell(0, 1), { key: 'ArrowDown', shiftKey: true })
+      fireEvent(cell(1, 1), createEvent.paste(cell(1, 1), { clipboardData: { getData: () => 'blocked' } }))
+      expect(onCommitCell.mock.calls).toEqual([['a.md', 'status', ['blocked']], ['b.md', 'status', ['blocked']]])
+    })
+
+    it('pastes a tab/line block cell by cell from the focused cell and clips at the edge', () => {
+      const { cell, onCommitCell } = setup()
+      cell(1, 1).focus()
+      fireEvent(cell(1, 1), createEvent.paste(cell(1, 1), { clipboardData: { getData: () => 'p\tq\nr\ts\nt\tu\n' } }))
+      expect(onCommitCell.mock.calls).toEqual([
+        ['b.md', 'status', ['p']], ['b.md', 'note', ['q']], ['c.md', 'status', ['r']], ['c.md', 'note', ['s']],
+      ])
+    })
+  })
 })

@@ -120,7 +120,11 @@
   background: var(--bg-hover, var(--bg-base));
 }
 
-.bases-table__row:hover > .bases-table__cell:focus-visible {
+.bases-table__row:hover > .bases-table__cell[data-selected] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.bases-table__cell:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

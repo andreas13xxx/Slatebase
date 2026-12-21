@@ -12,7 +12,7 @@
 
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
 import { useTranslation } from '../../i18n'
-import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { BaseDocument, BaseRow, BaseView, BaseSortClause } from '@slatebase/shared-contracts'
 import { evaluateFormulaColumn, formatFormulaValue, computeSummaries, rowValueKey } from '@slatebase/shared-contracts'
@@ -25,7 +25,7 @@ import { computeNumericColumns, formulaKeyOf } from './base-numeric-columns'
 import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
 import { ColumnTypeIcon } from './base-column-icon'
-import { handleTableCellKeyDown, handleTableCellPaste } from './base-table-keyboard'
+import { handleTableCellClick, handleTableCellKeyDown, handleTableCellPaste, markSelection, type CellRange } from './base-table-keyboard'
 import { showToast } from '../ToastNotification'
 
 const cellClass = (base: string, numeric: boolean, sized: boolean): string =>
@@ -188,7 +188,13 @@ export const BasesTableView = memo(function BasesTableView({
 
   // Keyboard edits (Delete, paste) write through the same path as the cell editors.
   const cellEdit = !readOnly && onCommitCell ? onCommitCell : undefined
-  const rejectPaste = (type: string) => showToast('warning', t('basesUi.pasteRejected', { type: t(`basesUi.colType_${type}` as 'basesUi.colType_text') }))
+  const rejectPaste = (count: number, type: string) => showToast('warning', t('basesUi.pasteRejected', { count: String(count), type: t(`basesUi.colType_${type}` as 'basesUi.colType_text') }))
+  // The selected cell range belongs to the rows it was made on: new rows (a refresh, a sort) end it.
+  const [selection, setSelection] = useState<{ range: CellRange | null; rows: BaseRow[] }>({ range: null, rows })
+  const range = selection.rows === rows ? selection.range : null
+  const grid = { onEdit: cellEdit, range, setRange: (r: CellRange | null) => setSelection({ range: r, rows }) }
+  const tbodyRef = useRef<HTMLTableSectionElement>(null)
+  useLayoutEffect(() => { if (tbodyRef.current) markSelection(tbodyRef.current, range) })
 
   const renderRow = (row: BaseRow) => (
       <tr key={row.path} className="bases-table__row" onContextMenu={(e) => openMenu(e, row.path)}>
@@ -343,8 +349,10 @@ export const BasesTableView = memo(function BasesTableView({
           </tr>
         </thead>
         <tbody
-          onKeyDown={(e) => handleTableCellKeyDown(e, cellEdit)}
-          onPaste={(e) => handleTableCellPaste(e, cellEdit, rejectPaste)}
+          ref={tbodyRef}
+          onKeyDown={(e) => handleTableCellKeyDown(e, grid)}
+          onPaste={(e) => handleTableCellPaste(e, grid, rejectPaste)}
+          onClick={(e) => handleTableCellClick(e, grid)}
         >
           {groups
             ? groups.map((g) => (
