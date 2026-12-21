@@ -1687,3 +1687,9 @@
   padding: 0 var(--spacing-xs, 4px);
   color: var(--text-secondary);
 }
+
+.bases-opts__error {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-size: 0.85em;
+}

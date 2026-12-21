@@ -227,3 +227,16 @@ export function parseFormula(source: string): ExprNode {
   parseCache.set(source, ast)
   return ast
 }
+
+/**
+ * The syntax error of an expression, or null when it parses. For editors that check a formula
+ * while it is typed (a plugin view's `formula` option, the formula fields of the toolbar).
+ */
+export function formulaSyntaxError(source: string): string | null {
+  try {
+    parseFormula(source)
+    return null
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
+}

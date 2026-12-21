@@ -5,6 +5,7 @@ import { installObsidianGlobals } from '../../plugins/compat/install-globals'
 import { registerBasesView, resetForVault } from '../../plugins/compat/bases-view-registry'
 import { BasesViewOptionsDialog } from './BasesViewOptionsDialog'
 import { getViewOption, setViewOption } from './base-edit'
+import { setActiveVaultShimRef } from '../../plugins/compat/shims/vault-shim'
 
 const doc: BaseDocument = {
   properties: {},
@@ -59,6 +60,46 @@ describe('BasesViewOptionsDialog', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     const update = onChange.mock.calls[0]![0] as (d: BaseDocument) => BaseDocument
     expect(getViewOption(update(doc).views[0]!, 'enableSearch')).toBe(true)
+  })
+
+  it('offers the vault files and folders a file/folder option lets through', () => {
+    setActiveVaultShimRef({
+      getFiles: () => [{ path: 'Notes/a.md', extension: 'md' }, { path: 'img/b.png', extension: 'png' }],
+      getAllLoadedFiles: () => [{ path: '/', children: [] }, { path: 'Notes', children: [] }, { path: 'img', children: [] }, { path: 'Notes/a.md' }],
+    } as never)
+    registerBasesView('taskList', {
+      name: 'Task list',
+      factory: (_c, el) => ({ containerEl: el, load() {}, onDataUpdated() {} }),
+      options: () => [
+        { key: 'source', type: 'file', displayName: 'Source', filter: (f: { extension: string }) => f.extension === 'md' },
+        { key: 'target', type: 'folder', displayName: 'Target' },
+      ],
+    }, 'tasks-plugin')
+    const onChange = vi.fn()
+    render(<BasesViewOptionsDialog {...props(onChange)} />)
+    const fileList = (screen.getByLabelText('Source') as HTMLInputElement).list!
+    expect(Array.from(fileList.options).map((o) => o.value)).toEqual(['Notes/a.md'])
+    const folderList = (screen.getByLabelText('Target') as HTMLInputElement).list!
+    expect(Array.from(folderList.options).map((o) => o.value)).toEqual(['img', 'Notes'])
+    fireEvent.change(screen.getByLabelText('Target'), { target: { value: 'Notes' } })
+    const update = onChange.mock.calls.at(-1)![0] as (d: BaseDocument) => BaseDocument
+    expect(getViewOption(update(doc).views[0]!, 'target')).toBe('Notes')
+    setActiveVaultShimRef(null)
+  })
+
+  it('checks a formula option and names the syntax error', () => {
+    registerBasesView('taskList', {
+      name: 'Task list',
+      factory: (_c, el) => ({ containerEl: el, load() {}, onDataUpdated() {} }),
+      options: () => [{ key: 'score', type: 'formula', displayName: 'Score' }],
+    }, 'tasks-plugin')
+    const view = { ...doc, views: [{ type: 'taskList', name: 'Today', _unknown: { score: 'price * (2' } }] } as BaseDocument
+    const { rerender } = render(<BasesViewOptionsDialog {...props(vi.fn())} doc={view} />)
+    expect(screen.getByLabelText('Score').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('alert').textContent).toMatch(/Formel ungültig/)
+    const ok = { ...doc, views: [{ type: 'taskList', name: 'Today', _unknown: { score: 'price * 2' } }] } as BaseDocument
+    rerender(<BasesViewOptionsDialog {...props(vi.fn())} doc={ok} />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('writes a rename once on blur, not per keystroke', () => {
