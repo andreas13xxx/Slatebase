@@ -59,7 +59,7 @@ Umgesetzt ist der Rest (siehe `product.md`; Specs `bases/`, `bases-plugin-api/`,
 - Kandidaten-Obergrenze 5000 mit konservativem Prädikat-Pushdown und sichtbarem `truncated`-Hinweis.
 - Plugin-Views laufen nur im Browser (Architekturgrenze, kein Serverpfad).
 - Aus der Bases-Prüfung (PR #695) noch offen: Zellauswahl per Maus-Ziehen und Screenreader-Ansage der Auswahl;
-  `relative()` nur englisch; `==` auf Text ohne
+  `==` auf Text ohne
   Groß-/Kleinschreibung.
 - **Absicht, kein Gap:** Objekt-Literale (`{...}`) — Obsidians Doku kennt nur `file.properties` als Quelle
   (siehe `bases-object-type/`).
