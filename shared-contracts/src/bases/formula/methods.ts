@@ -152,7 +152,8 @@ const listMethods: Record<string, MethodFn> = {
 
 function listHas(list: FormulaValue[], needle: FormulaValue): boolean {
   // A link (`this`, `link("x")`) matches a stored link text such as `[[x]]`.
-  if (isLink(needle)) return list.some((item) => (isLink(item) ? item.path === needle.path : linkMatchesText(needle.path, stringify(item))))
+  // Two links match like a link and its text: `[[b]]` is the note `b.md`, `[[Alpha]]` is `Projects/Alpha.md`.
+  if (isLink(needle)) return list.some((item) => linkMatchesText(needle.path, isLink(item) ? item.path : stringify(item)))
   const n = stringify(needle).toLowerCase()
   return list.some((item) => (isLink(item) ? linkMatchesText(item.path, n) : stringify(item).toLowerCase() === n))
 }

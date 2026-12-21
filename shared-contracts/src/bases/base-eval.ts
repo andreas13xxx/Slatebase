@@ -168,6 +168,9 @@ export function buildHostQuerySpec(doc: BaseDocument, view: BaseView, hostPath: 
  */
 const LIST_KEYS: ReadonlySet<string> = new Set(['tags', 'aliases', 'cssclasses', 'file.tags', 'file.links', 'file.embeds', 'file.backlinks'])
 
+/** The `file.*` keys whose items are vault paths of linked notes, read as link values. */
+const LINK_LIST_KEYS: ReadonlySet<string> = new Set(['file.links', 'file.embeds', 'file.backlinks'])
+
 /**
  * Converts an index value to an expression value. A one-element list reads as a
  * scalar UNLESS the key is a known list key — either a static Obsidian list key
@@ -176,6 +179,9 @@ const LIST_KEYS: ReadonlySet<string> = new Set(['tags', 'aliases', 'cssclasses',
  * keeps a genuinely list-typed property with a single current value a list.
  */
 function toExprValue(key: string, v: unknown, extraListKeys?: ReadonlySet<string>): FormulaValue {
+  // Obsidian's `file.links`, `file.embeds` and `file.backlinks` are lists of links, not text: a
+  // link renders as one, has `asFile()`/`linksTo()`, and still compares equal to its path as text.
+  if (LINK_LIST_KEYS.has(key)) return Array.isArray(v) ? v.map((p) => ({ kind: 'link', path: String(p) })) : []
   // `file.*` metadata is already typed (numbers, paths); frontmatter text gets its YAML type back.
   const typed = key.startsWith('file.') ? (x: unknown) => (x as FormulaValue) ?? null : typedScalar
   if (Array.isArray(v)) {
