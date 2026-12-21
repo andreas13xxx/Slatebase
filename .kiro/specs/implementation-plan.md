@@ -59,7 +59,7 @@ Umgesetzt ist der Rest (siehe `product.md`; Specs `bases/`, `bases-plugin-api/`,
 - Kandidaten-Obergrenze 5000 mit konservativem Prädikat-Pushdown und sichtbarem `truncated`-Hinweis.
 - Plugin-Views laufen nur im Browser (Architekturgrenze, kein Serverpfad).
 - Aus der Bases-Prüfung (PR #695) noch offen: Mehrfachauswahl von Zellen; „Ansicht wechseln"
-  als Auswahl; Gruppen „Manuell" und „Alle ein/aus";
+  als Auswahl;
   Alt+↑/↓ bei Eigenschaften; „Neu" am Ende einer Kanban-Spalte; Datei-/Ordner-/Formel-Felder in
   Plugin-Optionen; `file.links` als Link-Werte; `relative()` nur englisch; `BasesView.tsx` aufteilen; Links/Backlinks nur bei Bedarf aus dem Backend liefern; `==` auf Text ohne
   Groß-/Kleinschreibung.
