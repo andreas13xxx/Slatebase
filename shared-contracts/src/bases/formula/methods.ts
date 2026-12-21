@@ -16,8 +16,13 @@ export type MethodFn = (receiver: FormulaValue, args: FormulaValue[]) => Formula
 /** Raised for an unknown method on a value; caught by the evaluator. */
 export class MethodError extends Error {}
 
+/** Text search ignoring case, as Obsidian's `contains` family does since 1.9.1. */
+function includesFolded(haystack: FormulaValue, needle: FormulaValue): boolean {
+  return stringify(haystack).toLowerCase().includes(stringify(needle).toLowerCase())
+}
+
 const stringMethods: Record<string, MethodFn> = {
-  contains: (r, a) => stringify(r).includes(stringify(a[0] ?? null)),
+  contains: (r, a) => includesFolded(r, a[0] ?? null),
   startsWith: (r, a) => stringify(r).startsWith(stringify(a[0] ?? null)),
   endsWith: (r, a) => stringify(r).endsWith(stringify(a[0] ?? null)),
   lower: (r) => stringify(r).toLowerCase(),
@@ -42,8 +47,8 @@ const stringMethods: Record<string, MethodFn> = {
     return limit !== null && limit >= 0 ? parts.slice(0, Math.trunc(limit)) : parts
   },
   length: (r) => stringify(r).length,
-  containsAll: (r, a) => a.every((x) => stringify(r).includes(stringify(x))),
-  containsAny: (r, a) => a.some((x) => stringify(r).includes(stringify(x))),
+  containsAll: (r, a) => a.every((x) => includesFolded(r, x)),
+  containsAny: (r, a) => a.some((x) => includesFolded(r, x)),
   repeat: (r, a) => stringify(r).repeat(Math.max(0, Math.min(10_000, Math.trunc(toNumber(a[0] ?? null) ?? 0)))),
   reverse: (r) => [...stringify(r)].reverse().join(''),
   slice: (r, a) => stringify(r).slice(toNumber(a[0] ?? null) ?? 0, toNumber(a[1] ?? null) ?? undefined),
