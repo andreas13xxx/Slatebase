@@ -22,6 +22,7 @@
 
 import { useTranslation, translateNow } from '../../i18n'
 import { memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { BUILT_IN_VIEW_TYPES } from '@slatebase/shared-contracts'
 import type { BaseDocument, BaseQueryResultWire, BaseQuerySpecWire, BaseRow, BaseView, FilterError } from '@slatebase/shared-contracts'
 import { warnFailure } from '../../utils/reportFailure'
 import { parseBase, runBaseQuery } from '../../bases'
@@ -42,8 +43,6 @@ import './BasesView.css'
 /** Quiet time after the last vault change before an embed re-queries. */
 const EMBED_REFRESH_DEBOUNCE_MS = 250
 
-/** View types the embed's own renderers cover; anything else may go to a plugin view instead. */
-const BUILT_IN_EMBED_TYPES = new Set(['table', 'cards', 'kanban', 'list'])
 
 /**
  * True when `client` is the real `IApiClient` (not the Live Preview widget's
@@ -194,7 +193,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
   // plugin-only) embed switches from the table fallback to the real view once it registers.
   const registryVersion = useSyncExternalStore(subscribeBasesViewRegistry, getBasesViewRegistryVersion)
   const isPluginView = useMemo(
-    () => !!view && !BUILT_IN_EMBED_TYPES.has(view.type) && hasBasesViewRegistration(view.type) && isFullApiClient(apiClient) && !pluginViewError,
+    () => !!view && !BUILT_IN_VIEW_TYPES.has(view.type) && hasBasesViewRegistration(view.type) && isFullApiClient(apiClient) && !pluginViewError,
     [view, apiClient, pluginViewError, registryVersion],
   )
 

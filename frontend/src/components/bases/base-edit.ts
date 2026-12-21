@@ -53,7 +53,7 @@ export function duplicateView(doc: BaseDocument, index: number): BaseDocument {
   const source = doc.views[index]
   if (!source) return doc
   const copy: BaseView = structuredClone(source)
-  copy.name = uniqueViewName(doc, `${source.name ?? source.type} (Kopie)`)
+  copy.name = uniqueViewName(doc, translateNow('basesUi.viewCopyName', { name: source.name ?? source.type }))
   const views = [...doc.views]
   views.splice(index + 1, 0, copy)
   return { ...doc, views }

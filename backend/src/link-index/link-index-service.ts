@@ -105,6 +105,12 @@ export function extractFrontmatterTags(properties: Record<string, string[]>): st
   return result
 }
 
+/** Times and size of a file, as a Bases query reads them (`file.ctime`, `file.mtime`, `file.size`). */
+interface FileStat { ctime: number; mtime: number; size: number }
+
+/** Candidate files a Bases query checks between two yields to the event loop. */
+const QUERY_YIELD_EVERY = 500
+
 export class LinkIndexService implements ILinkIndex {
   private readonly forwardLinks: Map<string, Set<string>> = new Map()
   /** Embed targets (`![[x]]`) per file — a subset of what `forwardLinks` holds. */
@@ -699,7 +705,7 @@ export class LinkIndexService implements ILinkIndex {
    */
   async queryForBase(spec: BaseQuerySpec): Promise<BaseQueryResult> {
     // Candidate rows are capped so a pathological vault cannot allocate without
-    // bound. The client re-applies the full expression filter on what it gets;
+    // bound. The caller (web UI or MCP `query_base`) re-applies the full expression filter on what it gets;
     // a conservative structured prefilter (spec.filters) narrows candidates
     // BEFORE this cap, so the cap bites prefiltered rows, not arbitrary ones.
     // When the cap is still hit, the result is flagged `truncated` so the view
@@ -724,23 +730,64 @@ export class LinkIndexService implements ILinkIndex {
       (spec.fileColumns ?? []).includes('file.size') ||
       this.baseFilterTouchesFileTime(spec.filters)
 
-    const rows: BaseQueryRow[] = []
+    // One stat() per file and query, however many conditions and the row builder ask for it.
+    const stats = new Map<string, Promise<FileStat | undefined>>()
+    const statOf = (filePath: string): Promise<FileStat | undefined> => {
+      let pending = stats.get(filePath)
+      if (!pending) { pending = this.statFile(filePath); stats.set(filePath, pending) }
+      return pending
+    }
+
+    const matched: string[] = []
     // Every property key seen across the matched notes — the toolbar offers
     // these so a user can pick any property of the base's own files, not only
     // the columns the query requested (Obsidian's behaviour).
     const propertyKeys = new Set<string>()
+    let seen = 0
     for (const filePath of candidates) {
-      if (spec.filters && !(await this.evaluateBaseNode(spec.filters, filePath, needsStat))) {
-        continue
-      }
+      // A large vault is scanned in slices so other requests are served in between.
+      if (++seen % QUERY_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve))
+      if (spec.filters && !(await this.evaluateBaseNode(spec.filters, filePath, statOf))) continue
       const props = this.fileProperties.get(filePath)
       if (props) for (const key of props.keys()) propertyKeys.add(key)
-      rows.push(await this.buildBaseRow(filePath, this.rowColumns(spec, filePath), needsStat))
+      matched.push(filePath)
     }
 
-    const total = rows.length
+    const total = matched.length
+    let kept = matched
+    if (total > limit) {
+      // Only the rows that are returned are built in full (links, backlinks, all columns): sort by
+      // light rows that carry just what the sort reads, then build the first `limit`.
+      const sortColumns = (spec.sort ?? []).map((c) => (c.column.startsWith('note.') ? c.column.slice('note.'.length) : c.column))
+      // One after the other: a sort by `file.mtime` over a large vault must not start thousands of stat() calls at once.
+      const light: BaseQueryRow[] = []
+      for (const filePath of matched) light.push(await this.buildSortRow(filePath, sortColumns, needsStat, statOf))
+      this.sortBaseRows(light, spec.sort ?? [])
+      kept = light.slice(0, limit).map((r) => r.path)
+    }
+    const rows = await Promise.all(kept.map((filePath) => this.buildBaseRow(filePath, this.rowColumns(spec, filePath), needsStat, statOf)))
     this.sortBaseRows(rows, spec.sort ?? [])
-    return { rows: rows.slice(0, limit), total, truncated: total > limit, listKeys: this.collectObservedListKeys(), propertyKeys: [...propertyKeys] }
+    return { rows, total, truncated: total > limit, listKeys: this.collectObservedListKeys(), propertyKeys: [...propertyKeys] }
+  }
+
+  /** The fields `sortBaseRows` reads for one note, and nothing else (no links, backlinks or other columns). */
+  private async buildSortRow(filePath: string, columns: string[], needsStat: boolean, statOf: (p: string) => Promise<FileStat | undefined>): Promise<BaseQueryRow> {
+    const propsMap = this.fileProperties.get(filePath)
+    const values: Record<string, string[]> = {}
+    for (const col of columns) {
+      if (col.startsWith('file.')) continue
+      const v = propsMap?.get(col) ?? propsMap?.get(col.toLowerCase())
+      if (v) values[col] = v
+    }
+    const slash = filePath.lastIndexOf('/')
+    const basename = slash === -1 ? filePath : filePath.slice(slash + 1)
+    const dot = basename.lastIndexOf('.')
+    const row: BaseQueryRow = { path: filePath, fileName: this.extractLabel(filePath), values, folder: slash === -1 ? '' : filePath.slice(0, slash), ext: dot > 0 ? basename.slice(dot + 1) : '' }
+    if (needsStat) {
+      const stat = await statOf(filePath)
+      if (stat) { row.ctime = stat.ctime; row.mtime = stat.mtime; row.size = stat.size }
+    }
+    return row
   }
 
   /**
@@ -814,25 +861,25 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /** Recursively evaluates a Bases filter node against one file. */
-  private async evaluateBaseNode(node: BaseQueryNode, filePath: string, needsStat: boolean): Promise<boolean> {
+  private async evaluateBaseNode(node: BaseQueryNode, filePath: string, statOf: (p: string) => Promise<FileStat | undefined>): Promise<boolean> {
     if ('and' in node) {
       for (const child of node.and) {
-        if (!(await this.evaluateBaseNode(child, filePath, needsStat))) return false
+        if (!(await this.evaluateBaseNode(child, filePath, statOf))) return false
       }
       return true
     }
     if ('or' in node) {
       for (const child of node.or) {
-        if (await this.evaluateBaseNode(child, filePath, needsStat)) return true
+        if (await this.evaluateBaseNode(child, filePath, statOf)) return true
       }
       return false
     }
-    const matched = await this.evaluateBaseCondition(node, filePath)
+    const matched = await this.evaluateBaseCondition(node, filePath, statOf)
     return node.not ? !matched : matched
   }
 
   /** Evaluates a single leaf condition against one file. */
-  private async evaluateBaseCondition(cond: BaseQueryCondition, filePath: string): Promise<boolean> {
+  private async evaluateBaseCondition(cond: BaseQueryCondition, filePath: string, statOf: (p: string) => Promise<FileStat | undefined>): Promise<boolean> {
     if (cond.tag !== undefined) {
       const tags = this.fileTags.get(filePath)
       // Case-insensitive, matching the client's `file.hasTag` (which lowercases
@@ -858,7 +905,7 @@ export class LinkIndexService implements ILinkIndex {
       if (cond.file === 'name') {
         fieldValue = this.extractLabel(filePath)
       } else {
-        const stat = await this.statFile(filePath)
+        const stat = await statOf(filePath)
         if (!stat) return cond.op === 'empty'
         fieldValue = cond.file === 'ctime' ? stat.ctime : stat.mtime
       }
@@ -939,7 +986,7 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /** Builds a result row with the requested column values and (optionally) file times. */
-  private async buildBaseRow(filePath: string, columns: string[], needsStat: boolean): Promise<BaseQueryRow> {
+  private async buildBaseRow(filePath: string, columns: string[], needsStat: boolean, statOf: (p: string) => Promise<FileStat | undefined>): Promise<BaseQueryRow> {
     const propsMap = this.fileProperties.get(filePath)
     const values: Record<string, string[]> = {}
     for (const col of columns) {
@@ -973,7 +1020,7 @@ export class LinkIndexService implements ILinkIndex {
     if (backlinks.length > 0) row.backlinks = backlinks
 
     if (needsStat) {
-      const stat = await this.statFile(filePath)
+      const stat = await statOf(filePath)
       if (stat) {
         row.ctime = stat.ctime
         row.mtime = stat.mtime
@@ -985,7 +1032,7 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /** Reads a file's ctime/mtime/size from disk; returns undefined when unreadable. */
-  private async statFile(filePath: string): Promise<{ ctime: number; mtime: number; size: number } | undefined> {
+  private async statFile(filePath: string): Promise<FileStat | undefined> {
     try {
       const abs = path.join(this.vaultPath, filePath)
       const stat = await fs.stat(abs)

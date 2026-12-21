@@ -54,9 +54,8 @@ export type BasesViewFactory = (controller: unknown, containerEl: HTMLElement) =
 /**
  * The registration object. Mirrors Obsidian's `BasesViewRegistration`:
  * a user-facing `name`, an `icon` for the view selector, the `factory`, and
- * optional `options` describing per-view config controls (unused by Slatebase
- * today — we render the view, not an options toolbar — but preserved so a
- * plugin that supplies it is not treated as incompatible).
+ * optional `options` describing per-view config controls, which the view
+ * options dialog (`BasesViewOptionsDialog`) renders.
  *
  * Deliberate deviation from `obsidian.d.ts` (verified against 1.10.0): the
  * official `BasesViewRegistration.icon` is REQUIRED (`icon: IconName`); we keep

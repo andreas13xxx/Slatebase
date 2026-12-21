@@ -27,7 +27,7 @@ import { BasesSummaryBar } from './BasesSummaryBar'
 import type { ContextMenuItem } from '../ContextMenu'
 import { CARD_SIZE, clampTo, columnLabel as baseColumnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
-import { useCardCovers } from './CardCover'
+import { useCardCovers, rawCellText } from './CardCover'
 import { FOLDER_GROUP_PROPERTY, rootFolderLabel } from './base-folder-move'
 
 export interface BasesKanbanViewProps {
@@ -66,15 +66,6 @@ export interface BasesKanbanViewProps {
   onReorderColumns?: (groupOrder: BaseGroupValue[]) => void
 }
 
-/** First scalar value of a row property, as a display string ('' when absent). */
-function firstValue(row: BaseRow, key: string): string {
-  if (key === 'file.name') return row.fileName
-  const v = row.values[rowValueKey(key)]
-  if (Array.isArray(v)) return v.length > 0 ? String(v[0]) : ''
-  if (v === undefined || v === null) return ''
-  return String(v)
-}
-
 interface KanbanColumn {
   /** Grouping value, or the UNGROUPED sentinel. */
   key: string
@@ -88,7 +79,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
 }: BasesKanbanViewProps) {
   const { t } = useTranslation()
   const longPress = useLongPress({ suppressNativeDrag: true })
-  const { coverFor } = useCardCovers(doc, view, vaultId ?? '')
+  const { coverFor } = useCardCovers(doc, view, vaultId ?? '', thisRow)
   // A Kanban board takes its column width from `columnWidth` (what Obsidian writes); `cardSize`, which
   // older Slatebase versions wrote there, still counts when `columnWidth` is absent. Grouped cards laid
   // out as rows take the card width from `cardSize`. Unset keeps the stylesheet defaults.
@@ -100,7 +91,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
   // The frontmatter key to write when moving/adding a card: the row-value key
   // (`note.`-prefixed group ids strip to the bare frontmatter key, same as the
   // row values are keyed), so a move/add writes `task_status:`, not
-  // `note.task_status:`. Reads already go through `rowValueKey` in `firstValue`.
+  // `note.task_status:`. Reads go through `rowValueKey` too (`groupRows`, `rawCellText`).
   const groupByKey = groupBy ? rowValueKey(groupBy) : undefined
   // Chip columns: the view's configured columns minus the grouping property
   // itself (redundant on every card in a column) and the file name (it is the
@@ -117,7 +108,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
       const result = evaluateFormulaColumn(doc, row, formulaKey, thisRow)
       return result.ok ? formatFormulaValue(result.value) : '#ERR'
     }
-    return firstValue(row, col)
+    return rawCellText(row, col)
   }, [formulaKeys, doc, thisRow])
 
   const columnLabel = useCallback(

@@ -77,7 +77,7 @@ const ConditionRow = memo(function ConditionRow({ expression, doc, rows, columns
         <CommitInput
           className="bases-tb__input bases-tb__input--grow"
           label={t('basesUi.filterExpression')}
-          placeholder='z. B. status == "offen"'
+          placeholder={t('basesUi.filterExpressionPh')}
           value={expression}
           disabled={disabled}
           onCommit={onChange}
@@ -314,10 +314,10 @@ const GroupEditor = memo(function GroupEditor({ node, path, doc, rows, columns, 
       {!disabled && (
         <div className="bases-tb__group-actions">
           <button type="button" className="bases-tb__link-btn" onClick={() => onChange((r) => addFilterChild(r, path, conditionToExpression(DEFAULT_CONDITION)))}>
-            + Bedingung
+            {t('basesUi.addCondition')}
           </button>
           <button type="button" className="bases-tb__link-btn" onClick={() => onChange((r) => addFilterChild(r, path, { and: [] }))}>
-            + Gruppe
+            {t('basesUi.addGroup')}
           </button>
         </div>
       )}

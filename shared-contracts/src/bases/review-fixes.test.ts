@@ -150,3 +150,18 @@ describe('links as file references', () => {
     expect(ev('link("Notes/a.md").asFile().ext')).toBe('md')
   })
 })
+
+describe('quality fixes', () => {
+  it('+ concatenates text like JavaScript and adds numbers', () => {
+    expect(ev('"1" + "2"')).toBe('12')
+    expect(ev('price + 1', row({ price: ['2'] }))).toBe(3)
+  })
+  it('lambda variables are not requested as columns', () => {
+    const doc: BaseDocument = { formulas: { f: 'tags.map(value.upper())' }, views: [{ type: 'table', name: 'T' }] }
+    expect(buildQuerySpec(doc, doc.views[0]!).columns).toEqual(['tags'])
+  })
+  it('does not push a folder with glob characters', () => {
+    expect(buildPrefilterNode('file.inFolder("a[1]")')).toBe(null)
+    expect(buildPrefilterNode('file.inFolder("Projects")')).toEqual({ path: 'Projects/**' })
+  })
+})

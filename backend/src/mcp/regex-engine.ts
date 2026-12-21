@@ -9,6 +9,9 @@
  * Imported statically: when the `re2` native addon is missing or does not load, the server fails
  * to start with Node's module-load error rather than silently falling back to the unsafe engine.
  *
+ * Also used by `obsidian-config/user-ignore.ts` (the vault's ignore patterns). Importing this
+ * module installs RE2 process-wide as a side effect.
+ *
  * Trade-off: RE2 has no lookahead/lookbehind or backreferences. Such a pattern (valid JS, so it
  * works in the browser) raises `UnsupportedRegexError` here, which `query_base` reports.
  */

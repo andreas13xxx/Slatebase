@@ -22,13 +22,14 @@ import {
   isLink,
   UnsupportedRegexError,
 } from '@slatebase/shared-contracts'
-// Side effect: every `.base` regex in this process compiles with RE2 (linear time, M4).
+// Side effect: every `.base` regex in this process compiles with RE2 (linear time, no ReDoS).
 import './regex-engine.js'
 import type { BaseDocument, BaseRow, BaseView, FormulaValue } from '@slatebase/shared-contracts'
 import { VaultNotFoundError, VaultAccessDeniedError } from '../business/index.js'
 import { PathTraversalError } from '../vault/index.js'
 import type { ILinkIndex, BaseQuerySpec } from '../link-index/index.js'
 import type { ToolHandlerDeps } from './tool-handlers.js'
+import { mergeListKeys } from '../property-type/index.js'
 import { mcpToolError, mcpToolSuccess } from './tool-results.js'
 import { resolveContainedPath } from './real-path.js'
 import {
@@ -56,6 +57,8 @@ async function readWithRetry(file: string): Promise<string> {
   }
 }
 
+/** Largest `.base` file `query_base` reads (1 MiB). */
+const MAX_BASE_FILE_SIZE = 1024 * 1024
 const DEFAULT_LIMIT = 100
 const MAX_LIMIT = 1000
 
@@ -170,9 +173,10 @@ export function registerQueryBase(
     'query_base',
     'Evaluate a Bases (.base) file and return its rows as a table: applies the base filters, formulas, sort and limit of one view and returns the view\'s columns for every matching note.',
     {
-      vaultId: z.string().min(1, 'vaultId is required'),
-      path: z.string().min(1, 'Path of the .base file is required'),
+      vaultId: z.string().min(1, 'vaultId is required').max(128),
+      path: z.string().min(1, 'Path of the .base file is required').max(4096),
       view: z.string()
+        .max(500)
         .optional()
         .describe('Name of the view to evaluate. Defaults to the first view of the base.'),
       limit: z.number()
@@ -190,6 +194,11 @@ export function registerQueryBase(
     async (args) => {
       try {
         const userId = deps.getUserId()
+
+        // Like the REST route, which the `bases` toggle switches off too.
+        if (deps.isBasesEnabled && !deps.isBasesEnabled()) {
+          return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Bases is switched off on this server (feature toggle "bases")')
+        }
 
         try {
           await deps.vaultAccessControl.checkReadAccess(args.vaultId, userId)
@@ -222,8 +231,10 @@ export function registerQueryBase(
         if (!stat.isFile()) {
           return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Path must point to a .base file')
         }
-        if (stat.size > deps.mcpConfig.maxFileSize) {
-          return mcpToolError(MCP_ERROR_FILE_TOO_LARGE, `File too large: ${stat.size} bytes (max: ${deps.mcpConfig.maxFileSize} bytes)`)
+        // A `.base` is a small YAML file; the general MCP file limit (16 MB) is far above any real one.
+        const maxBaseSize = Math.min(deps.mcpConfig.maxFileSize, MAX_BASE_FILE_SIZE)
+        if (stat.size > maxBaseSize) {
+          return mcpToolError(MCP_ERROR_FILE_TOO_LARGE, `File too large: ${stat.size} bytes (max: ${maxBaseSize} bytes)`)
         }
 
         let content: string
@@ -234,11 +245,6 @@ export function registerQueryBase(
           // antivirus/OneDrive is routine on Windows) — say so explicitly.
           deps.logger.warn('query_base could not read the base file', { error: error instanceof Error ? error.message : String(error) })
           return mcpToolError(MCP_ERROR_STORAGE, 'Could not read the .base file (temporarily locked?) — try again')
-        }
-
-        // Like the REST route, which the `bases` toggle switches off too.
-        if (deps.isBasesEnabled && !deps.isBasesEnabled()) {
-          return mcpToolError(MCP_ERROR_INVALID_PARAMS, 'Bases is switched off on this server (feature toggle "bases")')
         }
 
         const parsed = parseBase(content)
@@ -267,7 +273,11 @@ export function registerQueryBase(
           linkIndex.queryForBase(toIndexSpec(buildQuerySpec(doc, view))),
         ])
         const thisRow = host?.row
-        const { rows, total, truncated: candidatesTruncated, filterErrors } = filterRows(candidates.rows, doc, view, candidates.truncated, candidates.listKeys, thisRow)
+        // The same list keys as the REST route: observed by the index plus declared in the registry.
+        const listKeys = deps.listKeysFor
+          ? mergeListKeys(candidates.listKeys, await deps.listKeysFor(args.vaultId))
+          : candidates.listKeys
+        const { rows, total, truncated: candidatesTruncated, filterErrors } = filterRows(candidates.rows, doc, view, candidates.truncated, listKeys, thisRow)
 
         const returned = rows.slice(0, args.limit)
         // `filterRows` counts matches before the view's own limit. The view limit

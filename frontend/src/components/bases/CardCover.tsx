@@ -8,22 +8,18 @@
 import { useCallback, useContext, useMemo } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
-import { formatFormulaValue, evaluateFormula, rowContext } from '@slatebase/shared-contracts'
+import { formatFormulaValue, evaluateFormulaColumn, rowValueKey } from '@slatebase/shared-contracts'
 import { AppContext } from '../../state'
 import { resolveWikilinkTarget } from '../../plugins/link-resolver'
-import { parseCardImage } from './cardImage'
+import { parseCardImage, vaultImageSrc } from './cardImage'
 import type { CardImage } from './cardImage'
 import { CARD_RATIO, clampTo } from './base-edit'
+import { formulaKeyOf } from './base-numeric-columns'
 
-/** Vault file URL for an image path (same raw endpoint the note viewer uses). */
-function vaultImageSrc(vaultId: string, path: string): string {
-  return `/api/v1/vaults/${encodeURIComponent(vaultId)}/files?path=${encodeURIComponent(path)}&raw=true`
-}
-
-/** Display text of one cell: formula columns are evaluated, `file.name` is the file name. */
-function rawCellText(row: BaseRow, col: string): string {
+/** Display text of one property cell (all values of a list, comma-separated); `file.name` is the file name. */
+export function rawCellText(row: BaseRow, col: string): string {
   if (col === 'file.name') return row.fileName
-  const v = row.values[col.startsWith('note.') ? col.slice('note.'.length) : col]
+  const v = row.values[rowValueKey(col)]
   if (Array.isArray(v)) return v.map((x) => String(x)).join(', ')
   if (v === undefined || v === null) return ''
   return String(v)
@@ -36,20 +32,25 @@ export interface CardCovers {
   coverFor: (row: BaseRow) => ReactNode
 }
 
-/** Builds the cover renderer for a view. `vaultId` addresses attachment links. */
-export function useCardCovers(doc: BaseDocument, view: BaseView, vaultId: string): CardCovers {
+/**
+ * Builds the cover renderer for a view. `vaultId` addresses attachment links; `thisRow` is the
+ * host note, so an image or formula that reads `this.*` resolves like in the table.
+ */
+export function useCardCovers(doc: BaseDocument, view: BaseView, vaultId: string, thisRow?: BaseRow): CardCovers {
   const tree = useContext(AppContext)?.state.directoryTree ?? null
   const formulaKeys = useMemo(() => new Set(Object.keys(doc.formulas ?? {})), [doc.formulas])
 
   const cellText = useCallback(
     (row: BaseRow, col: string): string => {
-      if (formulaKeys.has(col)) {
-        const result = evaluateFormula(doc.formulas?.[col] ?? '', rowContext(row))
+      // `formula.x` and the bare id `x` both name the formula (as in every other view).
+      const key = formulaKeyOf(col, formulaKeys)
+      if (key !== null) {
+        const result = evaluateFormulaColumn(doc, row, key, thisRow)
         return result.ok ? formatFormulaValue(result.value) : '#ERR'
       }
       return rawCellText(row, col)
     },
-    [formulaKeys, doc],
+    [formulaKeys, doc, thisRow],
   )
 
   const ratio = (view.imageAspectRatio !== undefined ? clampTo(view.imageAspectRatio, CARD_RATIO.min, CARD_RATIO.max) : undefined) ?? CARD_RATIO.default
@@ -70,15 +71,16 @@ export function useCardCovers(doc: BaseDocument, view: BaseView, vaultId: string
     (row: BaseRow): ReactNode => {
       const image = imageFor(row)
       if (!image) return null
-      const coverStyle: CSSProperties = { aspectRatio: String(ratio) }
+      // Per-view values reach the stylesheet as custom properties (no inline layout styles).
+      const coverStyle = { '--bases-cover-ratio': String(ratio) } as CSSProperties
       if (image.kind === 'color') {
-        return <div className="bases-cards__cover" style={{ ...coverStyle, background: image.color }} aria-hidden="true" />
+        return <div className="bases-cards__cover bases-cards__cover--color" style={{ ...coverStyle, '--bases-cover-color': image.color } as CSSProperties} aria-hidden="true" />
       }
       const path = image.kind === 'file' ? resolveWikilinkTarget(image.target, tree, row.path) ?? image.target : null
       const src = image.kind === 'url' ? image.src : vaultImageSrc(vaultId, path!)
       return (
-        <div className="bases-cards__cover" style={coverStyle}>
-          <img src={src} alt="" loading="lazy" style={{ objectFit: fit }} />
+        <div className={fit === 'contain' ? 'bases-cards__cover bases-cards__cover--contain' : 'bases-cards__cover'} style={coverStyle}>
+          <img src={src} alt="" loading="lazy" />
         </div>
       )
     },

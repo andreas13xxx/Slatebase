@@ -943,19 +943,19 @@ function buildSpecs(): CoreAppCommandSpec[] {
     // bases:new-file is registered with the canvas commands above.
     { id: 'bases:add-item', name: 'Bases: Add item', run: async () => {
       const controller = getActiveBasesController()
-      if (!controller) { showToast('error', 'Keine Base geöffnet'); return }
+      if (!controller) { showToast('error', translateNow('basesUi.noBaseOpen')); return }
       const path = await controller.addItem()
-      if (path) showToast('success', 'Neue Notiz angelegt')
-      else showToast('error', 'Notiz konnte nicht angelegt werden')
+      if (path) showToast('success', translateNow('basesUi.noteCreated'))
+      else showToast('error', translateNow('basesUi.noteCreateFailed'))
     } },
     { id: 'bases:insert', name: 'Bases: Insert new base', editor: true, run: (h, editor) => {
-      if (!h.basesEnabled) { showToast('info', 'Bases ist nicht aktiviert — ein Administrator kann es unter Feature-Toggles einschalten'); return }
+      if (!h.basesEnabled) { showToast('info', translateNow('basesUi.basesDisabled')); return }
       insertInlineBase(editor)
     } },
     {
       id: 'bases:add-view',
       name: 'Bases: Add view',
-      run: () => { if (!getActiveBasesController()?.addView()) showToast('error', 'Keine bearbeitbare Base geöffnet') },
+      run: () => { if (!getActiveBasesController()?.addView()) showToast('error', translateNow('basesUi.noEditableBase')) },
     },
     {
       id: 'bases:change-view',

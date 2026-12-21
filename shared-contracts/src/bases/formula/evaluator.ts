@@ -297,13 +297,13 @@ function evalBinary(op: BinaryOp, leftNode: ExprNode, rightNode: ExprNode, ctx: 
     if (dur && typeof other === 'number') return makeDuration(dur.months * other, dur.ms * other)
   }
 
-  // String concatenation when either side is a non-numeric string under `+`.
+  // `+` as in JavaScript: a text on either side concatenates (`"1" + "2"` is "12"), otherwise it
+  // adds. Frontmatter numbers arrive as numbers (`typedScalar`), so `price + 1` still adds.
   if (op === '+') {
+    if (typeof left === 'string' || typeof right === 'string') return stringify(left) + stringify(right)
     const ln = toNumber(left)
     const rn = toNumber(right)
-    if (ln === null || rn === null) {
-      return stringify(left) + stringify(right)
-    }
+    if (ln === null || rn === null) return stringify(left) + stringify(right)
     return ln + rn
   }
 
@@ -423,50 +423,60 @@ export function formatFormulaValue(value: FormulaValue): string {
   return stringify(value)
 }
 
-/** Walks an AST adding every property reference (`status`, `note.price`, `file.tags`, `formula.x`) to `into`. */
-function collectRefs(node: ExprNode, into: Set<string>): void {
+/** The implicit variables of a list lambda body (`map`/`filter`/`reduce`). */
+const LAMBDA_VARIABLES: ReadonlySet<string> = new Set(['value', 'index', 'acc'])
+
+/**
+ * Walks an AST adding every property reference (`status`, `note.price`, `file.tags`, `formula.x`)
+ * to `into`. Inside a lambda body `value`/`index`/`acc` are its variables, not columns.
+ */
+function collectRefs(node: ExprNode, into: Set<string>, inLambda = false): void {
   switch (node.kind) {
     case 'property': {
       // Bare `file` is only the receiver of `file.hasTag(...)` & co., not a column.
       if (node.name === 'file') return
+      if (inLambda && LAMBDA_VARIABLES.has(node.name.split('.')[0]!)) return
       // `title.length` / `due.year` read a member of `title` / `due`.
       const dot = node.name.lastIndexOf('.')
       if (dot > 0 && MEMBER_NAMES.has(node.name.slice(dot + 1))) {
-        collectRefs({ kind: 'property', name: node.name.slice(0, dot) }, into)
+        collectRefs({ kind: 'property', name: node.name.slice(0, dot) }, into, inLambda)
         return
       }
       into.add(node.name)
       return
     }
     case 'unary':
-      collectRefs(node.operand, into)
+      collectRefs(node.operand, into, inLambda)
       return
     case 'binary':
     case 'logical':
-      collectRefs(node.left, into)
-      collectRefs(node.right, into)
+      collectRefs(node.left, into, inLambda)
+      collectRefs(node.right, into, inLambda)
       return
     case 'call':
-      node.args.forEach((a) => collectRefs(a, into))
+      node.args.forEach((a) => collectRefs(a, into, inLambda))
       return
     case 'list':
-      node.elements.forEach((e) => collectRefs(e, into))
+      node.elements.forEach((e) => collectRefs(e, into, inLambda))
       return
     case 'member':
-      collectRefs(node.object, into)
+      collectRefs(node.object, into, inLambda)
       return
-    case 'method':
-      collectRefs(node.object, into)
-      node.args.forEach((a) => collectRefs(a, into))
+    case 'method': {
+      collectRefs(node.object, into, inLambda)
+      // The first argument of map/filter/reduce is the lambda body.
+      const lambda = node.method === 'map' || node.method === 'filter' || node.method === 'reduce'
+      node.args.forEach((a, i) => collectRefs(a, into, inLambda || (lambda && i === 0)))
       return
+    }
     case 'index':
       if (node.object.kind === 'property' && node.index.kind === 'string'
         && (node.object.name === 'note' || node.object.name === 'file' || node.object.name === 'formula')) {
         into.add(`${node.object.name}.${node.index.value}`)
         return
       }
-      collectRefs(node.object, into)
-      collectRefs(node.index, into)
+      collectRefs(node.object, into, inLambda)
+      collectRefs(node.index, into, inLambda)
       return
     default:
       return

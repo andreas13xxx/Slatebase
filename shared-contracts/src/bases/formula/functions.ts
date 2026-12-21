@@ -10,8 +10,9 @@
  *     boundary rather than one model serving both.
  *
  * A formula value is a string, number, boolean, Date, list, link, regex, object,
- * duration, html, icon, image, or null (empty). This is the deliberately pragmatic
- * set from the Bases expression-language spec — NOT the full Obsidian language.
+ * duration, html, icon, image, or null (empty). The global functions cover Obsidian's function
+ * reference (help.obsidian.md/bases/functions) plus `concat`, `days` and `length`. There is no
+ * separate file value: a link doubles as the file reference (`file(x).name`, see `LINK_MEMBERS`).
  */
 
 import moment from 'moment'

@@ -196,7 +196,7 @@ views:
     expect(JSON.stringify(parse(result))).toContain('Open, Limited')
   })
 
-  it('evaluates a catastrophic-backtracking filter regex quickly (RE2, M4)', async () => {
+  it('evaluates a catastrophic-backtracking filter regex quickly (RE2)', async () => {
     const rows: BaseQueryRow[] = Array.from({ length: 200 }, (_, i) => ({
       path: `n${i}.md`, fileName: `n${i}`, folder: '', tags: [], values: { s: ['a'.repeat(27) + 'b'] },
     }))

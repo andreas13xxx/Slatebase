@@ -254,6 +254,16 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Read-only queries sent as POST (the body carries the spec). They are not writes and do not
+    // count against the default write bucket (`READ_QUERY_PATTERNS`), but a refresh of every open
+    // base view, embed and plugin view runs one, so they get a bucket of their own.
+    name: 'metadata-query',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/(?:bases|properties)/query$`),
+    limit: 600,
+    windowMs: MINUTE,
+  },
+  {
     name: 'public-share-regenerate',
     methods: ['POST'],
     pattern: new RegExp(`^${V}/public-shares/[^/]+/regenerate$`),
@@ -264,6 +274,11 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
 
 /** Methods counted by the default bucket. */
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** POST routes that only read (a query spec in the body): counted by their own rule, not as writes. */
+const READ_QUERY_PATTERNS: readonly RegExp[] = [
+  /^\/api\/v1\/vaults\/[^/]+\/(?:bases|properties)\/query$/,
+]
 
 /** Autosave route: gets its own, higher bucket instead of the default one. */
 const AUTOSAVE_PATTERN = /^\/api\/v1\/vaults\/[^/]+\/files$/
@@ -391,7 +406,7 @@ export function createSessionWriteRateLimit(options: SessionWriteRateLimitOption
     if (EXEMPT_PATTERNS.some((p) => p.test(path))) return next()
 
     const buckets: Bucket[] = []
-    if (WRITE_METHODS.has(method)) {
+    if (WRITE_METHODS.has(method) && !READ_QUERY_PATTERNS.some((p) => p.test(path))) {
       buckets.push(AUTOSAVE_PATTERN.test(path) && method === 'PUT' ? autosaveBucket : defaultBucket)
     }
     for (const { rule, bucket } of ruleBuckets) {

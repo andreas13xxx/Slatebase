@@ -101,7 +101,7 @@ import { PreferencesStore } from './preferences/index.js'
 import { createPreferencesRoutes } from './api/preferencesRoutes.js'
 import { VaultConfigStore } from './vault-config/index.js'
 import { createVaultConfigRoutes } from './api/vaultConfigRoutes.js'
-import { PropertyTypeStore } from './property-type/index.js'
+import { PropertyTypeStore, declaredListKeys } from './property-type/index.js'
 import { createPropertyTypeRoutes } from './api/propertyTypeRoutes.js'
 import { SpellcheckDictionaryStore } from './spellcheck-dictionary/index.js'
 import { createSpellcheckDictionaryRoutes } from './api/spellcheckDictionaryRoutes.js'
@@ -433,6 +433,8 @@ if (featureToggleService.isEnabled('mcp')) {
       // Closure: linkIndexCache is declared further down, like linkMigrationService below.
       linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
       isBasesEnabled: () => featureToggleService.isEnabled('bases'),
+      // Closure: propertyTypeStore is declared further down, like linkIndexCache above.
+      listKeysFor: (vaultId: string) => declaredListKeys(propertyTypeStore, vaultId, logger),
       errorReports: {
         service: errorReportStore,
         isAdmin: async (userId: string) => (await userRepository.findById(userId))?.role === 'admin',

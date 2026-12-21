@@ -14,6 +14,7 @@ import {
 import type { BaseDocument, BaseRow } from '@slatebase/shared-contracts'
 import { rowValueKey } from '@slatebase/shared-contracts'
 import { inferCellType } from './base-cell-type'
+import { translateNow } from '../../i18n'
 
 export type BaseColumnType =
   | 'formula' | 'number' | 'date' | 'checkbox' | 'list' | 'text'
@@ -71,22 +72,11 @@ const ICONS: Record<BaseColumnType, typeof Hash> = {
   text: Type,
 }
 
-const LABELS: Record<BaseColumnType, string> = {
-  formula: 'Formel',
-  number: 'Zahl',
-  date: 'Datum',
-  time: 'Zeitpunkt',
-  checkbox: 'Wahrheitswert',
-  list: 'Liste',
-  tags: 'Tags',
-  link: 'Link',
-  file: 'Datei',
-  text: 'Text',
-}
+
 
 /** A small type icon for a column, labelled for screen readers. */
 export function ColumnTypeIcon({ doc, col, rows }: { doc: BaseDocument; col: string; rows: BaseRow[] }): ReactNode {
   const type = columnType(doc, col, rows)
   const Icon = ICONS[type]
-  return <Icon className="bases-col-type-icon" role="img" aria-label={LABELS[type]} />
+  return <Icon className="bases-col-type-icon" role="img" aria-label={translateNow(`basesUi.colType_${type}` as 'basesUi.colType_text')} />
 }

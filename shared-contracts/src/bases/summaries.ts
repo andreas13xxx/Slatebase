@@ -3,7 +3,7 @@
  * a card group header). Pure logic shared by the frontend table/card views and
  * the backend MCP `query_base` tool, so both compute identical totals.
  *
- * Covers Obsidian's built-in summary functions (help.obsidian.md/bases/views/table):
+ * Covers Obsidian's built-in summary functions (the summaries table on help.obsidian.md/bases/syntax):
  *   - All types: Count, Empty, Filled, Unique
  *   - Numbers:   Sum, Average, Min, Max, Median, Range, Stddev
  *   - Dates:     Earliest, Latest, Range

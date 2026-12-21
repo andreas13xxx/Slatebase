@@ -206,7 +206,7 @@ export function TabContent() {
     && !activeTab.filePath.startsWith('__view::') && !activeTab.filePath.startsWith('__graph__')
     && !activeTab.filePath.startsWith('__webview::') && !activeTab.filePath.startsWith(RECOVERY_TAB_PREFIX)
     && !activeTab.fileName.endsWith('.canvas')
-    && !activeTab.fileName.endsWith('.base')
+    && !/\.base$/i.test(activeTab.fileName)
     ? findFileViewMatch(activeTab.filePath, activeTab.content)
     : null
 
@@ -663,7 +663,8 @@ export function TabContent() {
 
   // Base file — render BasesView (feature-gated; otherwise falls through to the
   // Markdown editor so a `.base` stays a plain, editable file).
-  if (activeTab.fileName.endsWith('.base') && isEnabled('bases')) {
+  // Case-insensitive like the side panel and the embed parser (`Tasks.BASE` is a base too).
+  if (/\.base$/i.test(activeTab.fileName) && isEnabled('bases')) {
     const currentVault = appState.vaults.find((v) => v.id === activeTab.vaultId)
     const isReadOnly = currentVault?.permission === 'read'
     return (

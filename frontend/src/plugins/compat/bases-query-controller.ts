@@ -1,11 +1,11 @@
 /**
  * BasesQueryController — feeds a plugin-contributed Bases view its data.
  *
- * This is the bridge between a `Plugin_Bases_View` and Slatebase's existing
- * Bases data layer (the v1 Bases spec). It does NOT introduce a second query
- * pipeline: it calls the same `runBaseQuery` the built-in table uses, so a
- * plugin view and the built-in table see identical rows. Formula columns are
- * evaluated with the same `frontend/src/bases/formula/` interpreter.
+ * This is the bridge between a plugin's Bases view and Slatebase's Bases data
+ * layer. It does NOT introduce a second query pipeline: it calls the same
+ * `runBaseQuery` the built-in table uses, so a plugin view and the built-in
+ * table see identical rows. Formula columns are evaluated with the shared
+ * engine (`shared-contracts/src/bases/formula/`).
  *
  * Each run produces `BasesEntry` objects whose column values are wrapped as
  * `Value` objects (via `bases-value-factory`), sets them on the view

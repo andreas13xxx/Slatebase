@@ -1,4 +1,5 @@
 import type { BaseDocument, BaseView } from '@slatebase/shared-contracts'
+import { translateNow } from '../../i18n'
 
 /**
  * Picks the view an embed shows: the first one, or the one named by
@@ -9,10 +10,10 @@ export function pickEmbedView(doc: BaseDocument, viewName: string | undefined): 
   const name = viewName?.trim()
   if (name) {
     const named = doc.views.find((v) => v.name === name)
-    return named ? { view: named } : { error: `Ansicht nicht gefunden: ${name}` }
+    return named ? { view: named } : { error: translateNow('basesUi.viewNotFound', { name }) }
   }
   const first = doc.views[0]
-  return first ? { view: first } : { error: 'Base hat keine Ansicht' }
+  return first ? { view: first } : { error: translateNow('basesUi.baseHasNoView') }
 }
 
 /**

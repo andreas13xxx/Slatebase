@@ -22,13 +22,28 @@ export const BasesSourceView = memo(function BasesSourceView({ source, readOnly,
   const [parseError, setParseError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lastSourceRef = useRef(source)
+  // The file changed (live refresh, toolbar) while the text here had unsaved edits.
+  const [outdated, setOutdated] = useState(false)
+  const editValueRef = useRef(editValue)
+  useEffect(() => { editValueRef.current = editValue }, [editValue])
 
   useEffect(() => {
-    if (source !== lastSourceRef.current) {
-      setEditValue(source)
-      setParseError(null)
-      lastSourceRef.current = source
+    if (source === lastSourceRef.current) return
+    // Unsaved edits are not thrown away: keep them and say the file changed underneath.
+    if (editValueRef.current !== lastSourceRef.current) {
+      setOutdated(true)
+      return
     }
+    setEditValue(source)
+    setParseError(null)
+    lastSourceRef.current = source
+  }, [source])
+
+  const reload = useCallback(() => {
+    setEditValue(source)
+    setParseError(null)
+    setOutdated(false)
+    lastSourceRef.current = source
   }, [source])
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -45,15 +60,18 @@ export const BasesSourceView = memo(function BasesSourceView({ source, readOnly,
       return
     }
     setParseError(null)
+    setOutdated(false)
+    lastSourceRef.current = editValue
     onApplySource(editValue)
   }, [editValue, onApplySource])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault()
-      handleApply()
+      // Read-only: nothing to save (the field cannot be edited either).
+      if (!readOnly) handleApply()
     }
-  }, [handleApply])
+  }, [handleApply, readOnly])
 
   return (
     <div className="bases-source-view">
@@ -72,6 +90,12 @@ export const BasesSourceView = memo(function BasesSourceView({ source, readOnly,
         )}
       </div>
       {parseError && <div className="bases-source-view__error" role="alert">{parseError}</div>}
+      {outdated && (
+        <div className="bases-source-view__error" role="alert">
+          {t('basesUi.sourceChangedOutside')}{' '}
+          <button type="button" className="bases-source-view__apply-btn" onClick={reload}>{t('basesUi.reloadSource')}</button>
+        </div>
+      )}
       <textarea
         ref={textareaRef}
         className="bases-source-view__editor"

@@ -155,7 +155,9 @@ function extractFromNode(node: ExprNode, formulaKeys: ReadonlySet<string>): Pref
         const arg = literalValue(node.args[0]!)
         if (typeof arg !== 'string') return null
         if (node.method === 'hasTag') return { tag: arg.replace(/^#/, '') }
-        if (node.method === 'inFolder') return { path: `${arg.replace(/\/+$/, '')}/**` }
+        // The backend matches `path` as a glob: a folder name with glob characters (`*?[]{}`)
+        // would match other folders or none, so such a folder is left to the client filter.
+        if (node.method === 'inFolder') return /[*?[\]{}]/.test(arg) ? null : { path: `${arg.replace(/\/+$/, '')}/**` }
         if (node.method === 'hasProperty') {
           const key = arg.startsWith('note.') ? arg.slice('note.'.length) : arg
           return key === '' ? null : { property: key, op: 'exists' }

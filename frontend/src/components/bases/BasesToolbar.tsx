@@ -1,7 +1,9 @@
 /**
- * BasesToolbar — the control bar above a base: view switcher/manager and the
- * Sort / Group / Filter / Properties popovers (Obsidian's Bases toolbar), plus
- * all in one row, each a dropdown. The view/source switch lives in the breadcrumb.
+ * BasesToolbar — the control bar above a base, in one row like Obsidian's Bases toolbar: the
+ * view menu (switch, add, rename, duplicate, reorder, delete), Results (match count, limit,
+ * copy, CSV), Sort, Group, Filter, Properties (columns, display names, summaries, formulas),
+ * Display options per view type, quick search and "new item". The view/source switch lives
+ * in the breadcrumb.
  *
  * Every edit is a pure `base-edit` operation producing a new `BaseDocument`,
  * handed to `onChange`, which serializes it back into the `.base` file.
@@ -98,7 +100,19 @@ const Popover = memo(function Popover({
 }: { label: ReactNode; title: string; badge?: number; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
+  const close = useCallback((returnFocus: boolean) => {
+    setOpen(false)
+    if (returnFocus) buttonRef.current?.focus()
+  }, [])
+
+  // Keyboard users land in the panel: its first control gets the focus when it opens.
+  useEffect(() => {
+    if (!open) return
+    panelRef.current?.querySelector<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -114,18 +128,24 @@ const Popover = memo(function Popover({
         setOpen(false)
       }
     }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    // Escape closes only the innermost overlay: while a column dropdown of this panel is open,
+    // its own handler takes the key and the panel stays.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.bases-tb__col-dd-list')) return
+      close(true)
+    }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [open])
+  }, [open, close])
 
   return (
     <div className="bases-tb__pop" ref={rootRef}>
       <button
+        ref={buttonRef}
         type="button"
         className={open || (badge ?? 0) > 0 ? 'bases-tb__btn bases-tb__btn--active' : 'bases-tb__btn'}
         aria-haspopup="dialog"
@@ -139,7 +159,7 @@ const Popover = memo(function Popover({
         <span aria-hidden="true" className="bases-tb__caret">▾</span>
       </button>
       {open && (
-        <div id={panelId} role="dialog" aria-label={title} className="bases-tb__panel">
+        <div id={panelId} ref={panelRef} role="dialog" aria-label={title} className="bases-tb__panel">
           {children}
         </div>
       )}
@@ -933,7 +953,8 @@ export const BasesToolbar = memo(function BasesToolbar({
 }: BasesToolbarProps) {
   const { t } = useTranslation()
   const view = doc.views[activeIndex]
-  const columns = availableColumns(doc, rows, view, observedProperties)
+  // Scans every row's keys (up to 5000 rows): only when the inputs change, not per render.
+  const columns = useMemo(() => availableColumns(doc, rows, view, observedProperties), [doc, rows, view, observedProperties])
   const handleChange = useCallback((update: DocUpdate) => { if (!readOnly) onChange(update) }, [readOnly, onChange])
   const panelProps: PanelProps = { doc, index: activeIndex, columns, rows, disabled: readOnly, onChange: handleChange }
   const filterCount = countConditions(view?.filters) + countConditions(doc.filters)
@@ -949,14 +970,13 @@ export const BasesToolbar = memo(function BasesToolbar({
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const showSearch = searchOpen || searchQuery !== ''
+  // Side effects stay out of the state updater (React may run an updater twice).
   const toggleSearch = useCallback(() => {
-    setSearchOpen((v) => {
-      const next = !v
-      if (next) requestAnimationFrame(() => searchInputRef.current?.focus())
-      else onSearchQueryChange('')
-      return next
-    })
-  }, [onSearchQueryChange])
+    const next = !showSearch
+    setSearchOpen(next)
+    if (next) requestAnimationFrame(() => searchInputRef.current?.focus())
+    else onSearchQueryChange('')
+  }, [showSearch, onSearchQueryChange])
 
   return (
     <div className="bases-view__toolbar-wrap">

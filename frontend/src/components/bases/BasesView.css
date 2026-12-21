@@ -831,12 +831,25 @@
 .bases-cards__cover {
   width: 100%;
   overflow: hidden;
+  /* `--bases-cover-ratio` is the view's `imageAspectRatio` (width / height). */
+  aspect-ratio: var(--bases-cover-ratio, 1);
+}
+
+/* A colour value (`#ff8800`) as the cover. */
+.bases-cards__cover--color {
+  background: var(--bases-cover-color, transparent);
 }
 
 .bases-cards__cover img {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+
+/* `imageFit: contain`: the whole picture, no cropping. */
+.bases-cards__cover--contain img {
+  object-fit: contain;
 }
 
 .bases-cards__body {

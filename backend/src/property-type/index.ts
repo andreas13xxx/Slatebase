@@ -2,6 +2,7 @@
  * Property-type module barrel export.
  */
 
+export { declaredListKeys, mergeListKeys } from './declared-list-keys.js'
 export { PropertyTypeStore, PropertyTypeReservedKeyError, PropertyTypeMaxEntriesError } from './property-type-store.js'
 export type { VaultPathResolver } from './property-type-store.js'
 export { DEFAULT_PROPERTY_TYPE_REGISTRY, MAX_PROPERTY_TYPE_ENTRIES, RESERVED_PROPERTY_KEYS } from './types.js'

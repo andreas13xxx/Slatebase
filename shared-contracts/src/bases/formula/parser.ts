@@ -208,8 +208,22 @@ class Parser {
   }
 }
 
-/** Parses an expression source string into an AST. */
+/** Most parsed expressions kept. A base has a few dozen; this only bounds a hostile one. */
+const PARSE_CACHE_MAX = 512
+/** source → AST. ASTs are never mutated, so one parse serves every row of every query. */
+const parseCache = new Map<string, ExprNode>()
+
+/**
+ * Parses an expression source string into an AST. Cached: filters and formulas run once per
+ * candidate row (up to 5000), and re-tokenizing the same text each time was most of the cost.
+ * A source that fails to parse is not cached (it throws every time, with its message).
+ */
 export function parseFormula(source: string): ExprNode {
-  const tokens = tokenize(source)
-  return new Parser(tokens).parse()
+  const cached = parseCache.get(source)
+  if (cached) return cached
+  const ast = new Parser(tokenize(source)).parse()
+  // shortcut: drop-oldest, not LRU; fine while a base holds far fewer than 512 expressions.
+  if (parseCache.size >= PARSE_CACHE_MAX) parseCache.delete(parseCache.keys().next().value as string)
+  parseCache.set(source, ast)
+  return ast
 }
