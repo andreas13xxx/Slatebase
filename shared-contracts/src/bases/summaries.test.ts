@@ -94,8 +94,8 @@ describe('computeSummaries — dates', () => {
     expect(localDay(latest.d as Date)).toBe('2024-01-11')
   })
 
-  it('computes a date range in days when the column is non-numeric', () => {
-    expect(run(rows, { d: 'Range' })).toEqual({ d: 10 })
+  it('computes a date range as a duration when the column is non-numeric', () => {
+    expect(run(rows, { d: 'Range' })).toEqual({ d: { kind: 'duration', months: 0, ms: 10 * 86_400_000 } })
   })
 })
 

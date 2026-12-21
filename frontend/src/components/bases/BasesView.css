@@ -550,6 +550,21 @@
   font-size: 0.8em;
 }
 
+/* Summaries of one column's own cards, next to its count. */
+.bases-kanban__column-summaries {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bases-kanban__column-summary {
+  color: var(--text-subtle);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+
 .bases-kanban__cards {
   display: flex;
   flex-direction: column;

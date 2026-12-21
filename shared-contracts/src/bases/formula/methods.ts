@@ -205,7 +205,8 @@ const objectMethods: Record<string, MethodFn> = {
 }
 
 const linkMethods: Record<string, MethodFn> = {
-  // A link doubles as its file reference in this value model.
+  // A link doubles as its file reference in this value model: `asFile().name`/`.folder`/`.ext`
+  // read the fields of its path (evaluator `LINK_MEMBERS`).
   asFile: (r) => r,
   linksTo: (r, a) => {
     if (!isLink(r)) return false

@@ -29,6 +29,8 @@ interface OptionDef {
   max?: number
   step?: number
   shouldHide?: () => boolean
+  /** `BasesPropertyOption.filter`: which properties the picker offers. */
+  filter?: (propertyId: string) => boolean
 }
 
 interface ConfigLike {
@@ -70,6 +72,17 @@ function readOptionDefs(view: BaseView, config: ConfigLike): OptionDef[] {
   } catch (err: unknown) {
     console.warn('[Bases] A plugin view options() callback threw:', err)
     return []
+  }
+}
+
+/** Whether a property passes a property option's `filter`; a throwing filter keeps it (logged). */
+function passesFilter(def: OptionDef, propertyId: string): boolean {
+  if (!def.filter) return true
+  try {
+    return def.filter(propertyId) !== false
+  } catch (err) {
+    warnFailure('bases', err, 'A plugin view property option filter() threw')
+    return true
   }
 }
 
@@ -156,7 +169,7 @@ export function BasesViewOptionsDialog({ doc, index, columns, typeOptions, disab
           <select id={id} className="bases-tb__select" value={typeof value === 'string' ? value : ''} disabled={disabled} onChange={(e) => setOption(key, e.target.value === '' ? undefined : e.target.value)}>
             <option value="">{def.placeholder ?? '—'}</option>
             {typeof value === 'string' && value !== '' && !columns.some((c) => c.id === value) && <option value={value}>{value}</option>}
-            {columns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            {columns.filter((c) => passesFilter(def, c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         )
         break

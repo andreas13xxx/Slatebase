@@ -57,19 +57,14 @@ export function getActiveBasesController(): ActiveBasesController | null {
 }
 
 /** Render an HTML table as TSV: one line per row, cells joined by tabs. Sort markers (▲/▼) are dropped. */
-export function tableToTsv(table: HTMLTableElement): string {
-  return Array.from(table.rows)
-    .map((row) =>
-      Array.from(row.cells)
-        .map(cellText)
-        .join('\t'),
-    )
-    .join('\n')
+/** Text of a cell for an export: whitespace (tabs, line breaks) collapsed to single spaces. */
+function cleanCell(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
 }
 
-/** Cleans one displayed cell: sort markers dropped, whitespace collapsed. */
-function cellText(cell: HTMLTableCellElement): string {
-  return (cell.textContent ?? '').replace(/\s*[▲▼]\s*$/, '').replace(/\s+/g, ' ').trim()
+/** Rows of cells (header first) as tab-separated text, rows separated by newlines — what a spreadsheet pastes. */
+export function matrixToTsv(rows: string[][]): string {
+  return rows.map((row) => row.map(cleanCell).join('\t')).join('\n')
 }
 
 /**
@@ -89,11 +84,9 @@ function csvField(text: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-/** Render an HTML table as CSV (RFC 4180, CRLF line ends). Sort markers are dropped. */
-export function tableToCsv(table: HTMLTableElement): string {
-  return Array.from(table.rows)
-    .map((row) => Array.from(row.cells).map((cell) => csvField(cellText(cell))).join(','))
-    .join('\r\n')
+/** Rows of cells (header first) as CSV (RFC 4180, CRLF line ends). */
+export function matrixToCsv(rows: string[][]): string {
+  return rows.map((row) => row.map((cell) => csvField(cleanCell(cell))).join(',')).join('\r\n')
 }
 
 /** File name for a base's CSV export: the base's own name with `.csv` (`Tasks.base` becomes `Tasks.csv`). */

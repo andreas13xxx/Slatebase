@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  tableToTsv,
-  tableToCsv,
+  matrixToTsv,
+  matrixToCsv,
   csvFileName,
   neutralizeSpreadsheetFormula,
   setActiveBasesController,
@@ -33,49 +33,25 @@ describe('active bases controller (identity-guarded clear)', () => {
   })
 })
 
-describe('tableToTsv', () => {
-  it('joins cells with tabs and rows with newlines, dropping sort markers', () => {
-    const host = document.createElement('div')
-    host.innerHTML = `
-      <table>
-        <thead><tr><th>Name <span>▲</span></th><th>Status</th></tr></thead>
-        <tbody>
-          <tr><td>Idea</td><td>open</td></tr>
-          <tr><td>Plan\twith tab</td><td>multi
-line</td></tr>
-        </tbody>
-      </table>`
-    const table = host.querySelector('table') as HTMLTableElement
-    expect(tableToTsv(table)).toBe('Name\tStatus\nIdea\topen\nPlan with tab\tmulti line')
+describe('matrixToTsv', () => {
+  it('joins cells with tabs and rows with newlines, collapsing whitespace', () => {
+    expect(matrixToTsv([['Name', 'Status'], ['Idea', 'open'], ['Plan\twith tab', 'multi\nline']])).toBe('Name\tStatus\nIdea\topen\nPlan with tab\tmulti line')
   })
 })
 
-function tableFrom(rows: string[][]): HTMLTableElement {
-  const table = document.createElement('table')
-  for (const cells of rows) {
-    const tr = table.insertRow()
-    for (const text of cells) tr.insertCell().textContent = text
-  }
-  return table
-}
-
-describe('tableToCsv', () => {
+describe('matrixToCsv', () => {
   it('joins cells with commas and rows with CRLF', () => {
-    expect(tableToCsv(tableFrom([['Name', 'Status'], ['Idea', 'open']]))).toBe('Name,Status\r\nIdea,open')
+    expect(matrixToCsv([['Name', 'Status'], ['Idea', 'open']])).toBe('Name,Status\r\nIdea,open')
   })
 
   it('quotes fields with commas, quotes and line breaks, doubling the quotes', () => {
-    const csv = tableToCsv(tableFrom([['a,b', 'say "hi"', 'x\ny']]))
+    const csv = matrixToCsv([['a,b', 'say "hi"', 'x\ny']])
     // Line breaks inside a cell collapse to a space, so only the comma and quote cases need quoting.
     expect(csv).toBe('"a,b","say ""hi""",x y')
   })
 
-  it('drops sort markers from the header', () => {
-    expect(tableToCsv(tableFrom([['Name ▲', 'Status']]))).toBe('Name,Status')
-  })
-
   it('keeps umlauts and empty cells', () => {
-    expect(tableToCsv(tableFrom([['Übung', '', 'ß']]))).toBe('Übung,,ß')
+    expect(matrixToCsv([['Übung', '', 'ß']])).toBe('Übung,,ß')
   })
 })
 
@@ -89,7 +65,7 @@ describe('neutralizeSpreadsheetFormula', () => {
   })
 
   it('is applied while exporting', () => {
-    expect(tableToCsv(tableFrom([['=HYPERLINK("x")']]))).toBe('"\'=HYPERLINK(""x"")"')
+    expect(matrixToCsv([['=HYPERLINK("x")']])).toBe('"\'=HYPERLINK(""x"")"')
   })
 })
 

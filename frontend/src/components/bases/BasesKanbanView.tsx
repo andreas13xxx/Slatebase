@@ -1,17 +1,17 @@
 /**
  * BasesKanbanView — renders a base's rows as a Kanban board of cards.
  *
- * The `cards` view type (Obsidian 1.14) groups notes into columns by a chosen
- * property (`view.groupBy`). Each distinct value of that property becomes a
- * column; notes without a value fall into an "Ohne …" column. Columns are
- * collapsible (local UI state), each card links to its note and shows the
- * other configured columns as labelled chips.
+ * Used for `type: kanban` (Obsidian 1.14's built-in board, columns side by side) and for
+ * `type: cards` with `groupBy` (layout `rows`, one row of cards per group). Notes are grouped
+ * by `view.groupBy` exactly like the table and list views (`groupRows`: `groupOrder`, then
+ * `groupBy.direction`); notes without a value fall into an "Ohne …" group. Columns are
+ * collapsible (local UI state), each card links to its note and shows the other configured
+ * columns, formulas included, as labelled chips.
  *
- * Cards can be dragged between columns when `onMoveCard` is supplied (write
- * access): dropping a card on another column writes the grouping property back
- * into that note's frontmatter (dropping on the "Ohne …" column clears it).
- * Without `onMoveCard` (read-only, or no grouping property) cards only open
- * their note. Editing other properties stays in the table view and the note.
+ * Cards move between columns when `onMoveCard` is supplied (write access): by drag and drop or,
+ * from the keyboard, through the card's context menu ("In Spalte verschieben"). This writes the
+ * grouping property back into that note's frontmatter (the "Ohne …" column clears it). Without
+ * `onMoveCard` (read-only, or no grouping property) cards only open their note.
  */
 
 import { hoverPreviewProps } from '../hoverPreviewTrigger'
@@ -21,11 +21,14 @@ import type { CSSProperties, DragEvent } from 'react'
 import { useLongPress } from '../../hooks/useLongPress'
 import { ChevronDown, ChevronRight, Plus, GripVertical } from 'lucide-react'
 import type { BaseDocument, BaseGroupValue, BaseRow, BaseView, ComputedSummaries } from '@slatebase/shared-contracts'
-import { computeSummaries, formatFormulaValue, rowValueKey } from '@slatebase/shared-contracts'
-import { CARD_SIZE, clampTo, columnLabel as baseColumnLabel } from './base-edit'
+import { computeSummaries, evaluateFormulaColumn, formatFormulaValue, rowValueKey } from '@slatebase/shared-contracts'
+import { groupRows, UNGROUPED } from './base-groups'
+import { BasesSummaryBar } from './BasesSummaryBar'
+import type { ContextMenuItem } from '../ContextMenu'
+import { CARD_SIZE, clampTo, columnLabel as baseColumnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
 import { useCardCovers } from './CardCover'
-import { FOLDER_GROUP_PROPERTY, ROOT_FOLDER_LABEL } from './base-folder-move'
+import { FOLDER_GROUP_PROPERTY, rootFolderLabel } from './base-folder-move'
 
 export interface BasesKanbanViewProps {
   doc: BaseDocument
@@ -39,6 +42,8 @@ export interface BasesKanbanViewProps {
   layout?: 'columns' | 'rows'
   /** Vault of the shown notes; enables the card context menu. */
   vaultId?: string
+  /** The row `this` stands for in formulas (the host note), if any. */
+  thisRow?: BaseRow | undefined
   /** Open a note by its vault-relative path. */
   onOpenNote: (path: string) => void
   /**
@@ -61,9 +66,6 @@ export interface BasesKanbanViewProps {
   onReorderColumns?: (groupOrder: BaseGroupValue[]) => void
 }
 
-/** Sentinel key for the "no value for the grouping property" column. */
-const UNGROUPED = '\u0000ungrouped'
-
 /** First scalar value of a row property, as a display string ('' when absent). */
 function firstValue(row: BaseRow, key: string): string {
   if (key === 'file.name') return row.fileName
@@ -82,10 +84,9 @@ interface KanbanColumn {
 }
 
 export const BasesKanbanView = memo(function BasesKanbanView({
-  doc, view, rows, layout = 'columns', vaultId, onOpenNote, onMoveCard, onAddCard, onReorderColumns,
+  doc, view, rows, layout = 'columns', vaultId, thisRow, onOpenNote, onMoveCard, onAddCard, onReorderColumns,
 }: BasesKanbanViewProps) {
   const { t } = useTranslation()
-  const { openMenu, menu: cardMenu } = useCardContextMenu(vaultId, onOpenNote, !onMoveCard)
   const longPress = useLongPress({ suppressNativeDrag: true })
   const { coverFor } = useCardCovers(doc, view, vaultId ?? '')
   // A Kanban board takes its column width from `columnWidth` (what Obsidian writes); `cardSize`, which
@@ -103,67 +104,46 @@ export const BasesKanbanView = memo(function BasesKanbanView({
   const groupByKey = groupBy ? rowValueKey(groupBy) : undefined
   // Chip columns: the view's configured columns minus the grouping property
   // itself (redundant on every card in a column) and the file name (it is the
-  // card title). Formula columns are left out — the table view evaluates those.
+  // card title). Formula columns are evaluated like in the cards and list views.
   const formulaKeys = useMemo(() => new Set(Object.keys(doc.formulas ?? {})), [doc.formulas])
   const chipColumns = useMemo(() => {
     const configured = view.order ?? Object.keys(doc.properties ?? {})
     const groupKey = groupBy ? rowValueKey(groupBy) : undefined
-    return configured.filter((c) => rowValueKey(c) !== groupKey && c !== 'file.name' && c !== view.image && !formulaKeys.has(c))
-  }, [view.order, view.image, doc.properties, groupBy, formulaKeys])
+    return configured.filter((c) => rowValueKey(c) !== groupKey && c !== 'file.name' && c !== view.image)
+  }, [view.order, view.image, doc.properties, groupBy])
+  const chipText = useCallback((row: BaseRow, col: string): string => {
+    const formulaKey = col.startsWith('formula.') ? col.slice('formula.'.length) : col
+    if (formulaKeys.has(formulaKey)) {
+      const result = evaluateFormulaColumn(doc, row, formulaKey, thisRow)
+      return result.ok ? formatFormulaValue(result.value) : '#ERR'
+    }
+    return firstValue(row, col)
+  }, [formulaKeys, doc, thisRow])
 
   const columnLabel = useCallback(
     (col: string): string => baseColumnLabel(doc, col),
     [doc],
   )
 
-  // Overall (whole-board) summaries shown as a header bar. Per-group summaries
-  // are a marked follow-up (R3.3) — the table view carries per-column summaries.
+  // Whole-board summaries as a header bar; each column header also shows them for its own cards.
   const summaries: ComputedSummaries = useMemo(
-    () => computeSummaries(rows, view, doc),
-    [rows, view, doc],
-  )
-  const summaryEntries = useMemo(
-    () => Object.entries(summaries).map(([col, s]) => ({ col, ...s })),
-    [summaries],
+    () => computeSummaries(rows, view, doc, thisRow),
+    [rows, view, doc, thisRow],
   )
 
+  // The same grouping as the table and list views (Obsidian: `groupOrder` lists the groups to
+  // show and their order, `null` is the group without a value; without it the groups follow
+  // `groupBy.direction`, the "no value" group last).
   const columns = useMemo<KanbanColumn[]>(() => {
     if (!groupBy) return []
-    const byValue = new Map<string, BaseRow[]>()
-    const order: string[] = []
-    for (const row of rows) {
-      const raw = firstValue(row, groupBy)
-      const key = raw === '' ? UNGROUPED : raw
-      if (!byValue.has(key)) { byValue.set(key, []); order.push(key) }
-      byValue.get(key)!.push(row)
-    }
-    // Named columns alphabetically, the "ungrouped" column always last.
-    order.sort((a, b) => {
-      if (a === UNGROUPED) return 1
-      if (b === UNGROUPED) return -1
-      return a.localeCompare(b)
-    })
-    const toColumn = (key: string): KanbanColumn => ({
-      key,
-      label: key === UNGROUPED
-        ? (groupBy === FOLDER_GROUP_PROPERTY ? ROOT_FOLDER_LABEL : `Ohne ${columnLabel(groupBy)}`)
-        : key,
-      rows: byValue.get(key) ?? [],
-    })
-    // `groupOrder` (Obsidian 1.14.3, also written by a drag-reorder of the
-    // columns): the listed groups first, in that order; `null` is the group of
-    // notes without a value. Groups present in the data but NOT listed (e.g. a
-    // new property value created after the reorder) are appended after, in the
-    // default alphabetical order — so a new value never silently drops its rows.
-    if (view.groupOrder) {
-      const wanted = view.groupOrder.map((g) => (g === null ? UNGROUPED : String(g)))
-      const listed = wanted.filter((key, i) => wanted.indexOf(key) === i)
-      const listedSet = new Set(listed)
-      const rest = order.filter((key) => !listedSet.has(key))
-      return [...listed, ...rest].map(toColumn)
-    }
-    return order.map(toColumn)
-  }, [groupBy, rows, columnLabel, view.groupOrder])
+    return (groupRows(rows, view) ?? []).map((g) => ({
+      key: g.key,
+      label: g.key === UNGROUPED
+        ? (groupBy === FOLDER_GROUP_PROPERTY ? rootFolderLabel() : t('basesUi.ungroupedLabel', { property: columnLabel(groupBy) }))
+        : g.key,
+      rows: g.rows,
+    }))
+  }, [groupBy, rows, view, columnLabel, t])
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const toggle = useCallback((key: string) => {
@@ -182,6 +162,23 @@ export const BasesKanbanView = memo(function BasesKanbanView({
   const draggable = !!onMoveCard && groupWritable
   // Only Markdown notes can change columns by their frontmatter; any file can by its folder.
   const cardMovable = (path: string): boolean => draggable && (groupBy === FOLDER_GROUP_PROPERTY || /\.md$/i.test(path))
+  // Keyboard path for the drag: the card's context menu offers every other column.
+  const moveMenuItems = useCallback((path: string): ContextMenuItem[] => {
+    if (!cardMovable(path) || !groupByKey || !onMoveCard) return []
+    const from = columns.find((c) => c.rows.some((r) => r.path === path))?.key
+    const targets = columns.filter((c) => c.key !== from)
+    if (targets.length === 0) return []
+    return [{
+      id: 'move-to-column',
+      label: t('basesUi.menuMoveToColumn'),
+      submenu: targets.map((c) => ({
+        id: `move-to-${c.key}`,
+        label: c.label,
+        run: () => onMoveCard(path, groupBy === FOLDER_GROUP_PROPERTY ? FOLDER_GROUP_PROPERTY : groupByKey, c.key === UNGROUPED ? '' : c.key),
+      })),
+    }]
+  }, [columns, groupBy, groupByKey, onMoveCard, t, draggable])
+  const { openMenu, menu: cardMenu } = useCardContextMenu(vaultId, onOpenNote, !onMoveCard, moveMenuItems)
   const [dragPath, setDragPath] = useState<string | null>(null)
   const [dragFromKey, setDragFromKey] = useState<string | null>(null)
   const [dragOverKey, setDragOverKey] = useState<string | null>(null)
@@ -302,17 +299,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
 
   return (
     <div className="bases-kanban-view">
-      {summaryEntries.length > 0 && (
-        <div className="bases-kanban__summary-bar" role="status">
-          {summaryEntries.map((s) => (
-            <span key={s.col} className="bases-kanban__summary">
-              <span className="bases-kanban__summary-col">{columnLabel(s.col)}</span>
-              <span className="bases-kanban__summary-label">{s.summary}</span>
-              <span className="bases-kanban__summary-value">{formatFormulaValue(s.value)}</span>
-            </span>
-          ))}
-        </div>
-      )}
+      <BasesSummaryBar summaries={summaries} block="bases-kanban" columnLabel={columnLabel} />
       <div className={layout === 'rows' ? 'bases-kanban bases-kanban--rows' : 'bases-kanban'} role="list" aria-label={t('basesUi.cardsView')} style={boardStyle}>
         {columns.map((column) => {
         const isCollapsed = collapsed[column.key] ?? false
@@ -366,12 +353,13 @@ export const BasesKanbanView = memo(function BasesKanbanView({
                 <span className="bases-kanban__column-title">{column.label}</span>
                 <span className="bases-kanban__column-count">{column.rows.length}</span>
               </button>
+              <ColumnSummaries rows={column.rows} view={view} doc={doc} thisRow={thisRow} label={columnLabel} />
               {onAddCard && groupByKey && groupWritable && (
                 <button
                   type="button"
                   className="bases-kanban__column-add"
-                  aria-label={`Neuer Eintrag in ${column.label}`}
-                  title={`Neuer Eintrag in ${column.label}`}
+                  aria-label={t('basesUi.addInColumn', { column: column.label })}
+                  title={t('basesUi.addInColumn', { column: column.label })}
                   onClick={() => onAddCard(groupByKey, columnValue)}
                 >
                   <Plus size={14} aria-hidden="true" />
@@ -400,7 +388,7 @@ export const BasesKanbanView = memo(function BasesKanbanView({
                     {coverFor(row)}
                     <span className="bases-kanban__card-title">{row.fileName}</span>
                     {chipColumns.map((col) => {
-                      const text = firstValue(row, col)
+                      const text = chipText(row, col)
                       return (
                         <span key={col} className={text ? 'bases-kanban__chip' : 'bases-kanban__chip bases-kanban__chip--empty'}>
                           <span className="bases-kanban__chip-key">{columnLabel(col)}</span>
@@ -420,3 +408,25 @@ export const BasesKanbanView = memo(function BasesKanbanView({
     </div>
   )
 })
+
+/** The summaries of one column's own cards, shown in its header (only when the view has summaries). */
+function ColumnSummaries({ rows, view, doc, thisRow, label }: {
+  rows: BaseRow[]
+  view: BaseView
+  doc: BaseDocument
+  thisRow: BaseRow | undefined
+  label: (col: string) => string
+}) {
+  const summaries = useMemo(() => computeSummaries(rows, view, doc, thisRow), [rows, view, doc, thisRow])
+  const entries = Object.entries(summaries)
+  if (entries.length === 0) return null
+  return (
+    <span className="bases-kanban__column-summaries">
+      {entries.map(([col, s]) => (
+        <span key={col} className="bases-kanban__column-summary" title={s.error ?? `${label(col)} · ${summaryLabel(s.summary)}`}>
+          {s.error ? '#ERR' : formatFormulaValue(s.value)}
+        </span>
+      ))}
+    </span>
+  )
+}

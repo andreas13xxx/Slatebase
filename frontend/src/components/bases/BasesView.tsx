@@ -24,7 +24,9 @@ import { dispatchRealtimeVaultChange, onRealtimeVaultChange } from '../../state/
 import { requestVaultTreeRefresh } from '../../state/vaultTreeRefreshBridge'
 import { requestReveal } from '../../state/revealFileBridge'
 import { consumePendingBasesView, onBasesViewRequest } from '../../state/basesViewBridge'
-import { setActiveBasesController, clearActiveBasesController, tableToTsv, tableToCsv, csvFileName } from '../../state/activeBasesBridge'
+import { setActiveBasesController, clearActiveBasesController, matrixToTsv, matrixToCsv, csvFileName } from '../../state/activeBasesBridge'
+import { viewToMatrix } from './base-export'
+import { warnFailure } from '../../utils/reportFailure'
 import type { ActiveBasesController } from '../../state/activeBasesBridge'
 import { extractErrorMessage } from '../../utils/error'
 import { hasBasesViewRegistration, subscribeBasesViewRegistry, getBasesViewRegistryVersion } from '../../plugins/compat/bases-view-registry'
@@ -400,22 +402,30 @@ export const BasesView = memo(function BasesView({
 
   // Copy / export what the table shows. Shared by the `bases:*` commands (via the controller below)
   // and the toolbar's Results panel, so they cannot drift.
+  // Copy and export take the rows the view shows (search applied, collapsed groups included) in
+  // its column order, whatever the view type — like Obsidian's Results menu.
+  const exportMatrix = useCallback((): string[][] | null => {
+    if (!doc || !activeView) return null
+    return viewToMatrix(doc, activeView, displayRows, thisRow)
+  }, [doc, activeView, displayRows, thisRow])
+
   const copyTable = useCallback(async (): Promise<boolean> => {
-    const table = rootRef.current?.querySelector<HTMLTableElement>('table.bases-table')
-    if (!table) return false
+    const matrix = exportMatrix()
+    if (!matrix) return false
     try {
-      await navigator.clipboard.writeText(tableToTsv(table))
+      await navigator.clipboard.writeText(matrixToTsv(matrix))
       return true
-    } catch {
+    } catch (err) {
+      warnFailure('bases', err, 'the table could not be copied to the clipboard')
       return false
     }
-  }, [])
+  }, [exportMatrix])
 
   const exportCsv = useCallback((): boolean => {
-    const table = rootRef.current?.querySelector<HTMLTableElement>('table.bases-table')
-    if (!table) return false
+    const matrix = exportMatrix()
+    if (!matrix) return false
     // BOM first: spreadsheets otherwise guess the encoding and mangle umlauts.
-    const blob = new Blob(['﻿', tableToCsv(table)], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob(['﻿', matrixToCsv(matrix)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -430,18 +440,18 @@ export const BasesView = memo(function BasesView({
     // letting a success toast pass for a complete export.
     if (truncated) showToast('warning', translateNow('basesUi.tableTruncated'))
     return true
-  }, [hostPath, truncated])
+  }, [exportMatrix, hostPath, truncated])
 
   // The toolbar buttons report the outcome themselves (the commands do so in `core-commands-app.ts`).
   const handleCopyTable = useCallback(() => {
     void copyTable().then((ok) => {
-      if (ok) showToast('success', 'Tabelle in die Zwischenablage kopiert')
-      else showToast('error', 'Die Tabelle konnte nicht kopiert werden')
+      if (ok) showToast('success', translateNow('basesUi.tableCopied'))
+      else showToast('error', translateNow('basesUi.tableCopyFailed'))
     })
   }, [copyTable])
   const handleExportCsv = useCallback(() => {
-    if (exportCsv()) showToast('success', 'Tabelle als CSV exportiert')
-    else showToast('error', 'Die Tabelle konnte nicht exportiert werden')
+    if (exportCsv()) showToast('success', translateNow('basesUi.tableExported'))
+    else showToast('error', translateNow('basesUi.tableExportFailed'))
   }, [exportCsv])
 
   useEffect(() => {
@@ -566,6 +576,7 @@ export const BasesView = memo(function BasesView({
           view={activeView}
           rows={displayRows}
           layout={isKanbanView ? 'columns' : 'rows'}
+          thisRow={thisRow}
           vaultId={vaultId}
           onOpenNote={onOpenNote}
           onMoveCard={readOnly ? undefined : handleMoveCard}

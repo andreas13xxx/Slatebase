@@ -104,10 +104,10 @@ describe('BasesToolbar — results', () => {
     expect(onExportCsv).toHaveBeenCalledTimes(1)
   })
 
-  it('hides copy and CSV for a list view', () => {
+  it('offers copy and CSV for a list view too (like Obsidian, every view exports)', () => {
     setup({ index: 1, onCopyTable: () => {}, onExportCsv: () => {} })
-    open(/Ergebnisse/)
-    expect(screen.queryByRole('button', { name: 'Als CSV exportieren' })).toBeNull()
+    open(/Ergebnis/)
+    expect(screen.getByRole('button', { name: 'Als CSV exportieren' })).toBeTruthy()
   })
 })
 

@@ -7,8 +7,12 @@
 /** Grouping property whose columns are folders. */
 export const FOLDER_GROUP_PROPERTY = 'file.folder'
 
+import { translateNow } from '../../i18n'
+
 /** Header text of the column of notes in the vault root (empty `file.folder`). */
-export const ROOT_FOLDER_LABEL = '(Wurzel)'
+export function rootFolderLabel(): string {
+  return translateNow('basesUi.rootFolder')
+}
 
 /**
  * Path of the note at `path` after moving it into `folder` ('' = vault root),

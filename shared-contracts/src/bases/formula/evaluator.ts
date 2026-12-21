@@ -46,6 +46,23 @@ class EvalError extends Error {}
 /** Member names the evaluator understands on a value (`x.length`, `d.year`, `link.path`). */
 const MEMBER_NAMES: ReadonlySet<string> = new Set(['length', 'path', ...Object.keys(DATE_MEMBERS), ...Object.keys(DURATION_MEMBERS)])
 
+/**
+ * File fields a link has (`file("Notes/a.md").name`, `link.asFile().folder`). A link doubles as the
+ * file reference in this value model; these are the fields derivable from its path. `size`,
+ * `ctime` and the like need the index and are only available as `file.*` of a row.
+ */
+const LINK_MEMBERS: Readonly<Record<string, (path: string) => string>> = {
+  path: (p) => p,
+  name: (p) => p.slice(p.lastIndexOf('/') + 1),
+  basename: (p) => p.slice(p.lastIndexOf('/') + 1).replace(/\.[^.]*$/, ''),
+  ext: (p) => {
+    const name = p.slice(p.lastIndexOf('/') + 1)
+    const dot = name.lastIndexOf('.')
+    return dot > 0 ? name.slice(dot + 1) : ''
+  },
+  folder: (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''),
+}
+
 /** Member access on an evaluated value. Throws on an unknown member. */
 function memberOf(obj: FormulaValue, property: string): FormulaValue {
   // Object entries win over every built-in member name: `obj.length` is the entry "length" if there is one.
@@ -66,7 +83,10 @@ function memberOf(obj: FormulaValue, property: string): FormulaValue {
     const field = ownEntry(DATE_MEMBERS, property)
     if (field) return field(asDate)
   }
-  if (isLink(obj) && property === 'path') return obj.path
+  if (isLink(obj)) {
+    const field = ownEntry(LINK_MEMBERS, property)
+    if (field) return field(obj.path)
+  }
   throw new EvalError(`Unknown member '${property}'`)
 }
 
@@ -94,7 +114,7 @@ function evalProperty(name: string, ctx: FormulaContext): FormulaValue {
       return null
     }
     if (base === null) return null
-    if (isObject(base) || MEMBER_NAMES.has(member)) return memberOf(base, member)
+    if (isObject(base) || MEMBER_NAMES.has(member) || (isLink(base) && ownEntry(LINK_MEMBERS, member))) return memberOf(base, member)
   }
   return null
 }

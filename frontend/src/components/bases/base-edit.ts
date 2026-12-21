@@ -139,12 +139,17 @@ export function setLimit(doc: BaseDocument, index: number, limit: number | undef
 export const SUMMARY_GROUPS: ReadonlyArray<{ label: string; names: readonly string[] }> = [
   { label: 'Alle', names: ['Empty', 'Filled', 'Unique'] },
   { label: 'Zahlen', names: ['Sum', 'Average', 'Median', 'Min', 'Max', 'Range', 'Stddev'] },
-  { label: 'Datum', names: ['Earliest', 'Latest'] },
+  { label: 'Datum', names: ['Earliest', 'Latest', 'Range'] },
   { label: 'Kontrollkästchen', names: ['Checked', 'Unchecked'] },
 ]
 
 /** The built-in summary names (the file keeps Obsidian's English names; the labels come from i18n). */
 export const BUILT_IN_SUMMARY_NAMES: ReadonlySet<string> = new Set(SUMMARY_GROUPS.flatMap((g) => g.names))
+
+/** Localised name of a summary (a custom summary keeps its own name). */
+export function summaryLabel(name: string): string {
+  return BUILT_IN_SUMMARY_NAMES.has(name) ? translateNow(`basesToolbar.sum_${name}` as 'basesToolbar.sum_Sum') : name
+}
 
 /**
  * The key a per-column map (`summaries`, `columnSize`, `properties`) already uses for a column, else
@@ -376,6 +381,13 @@ export function addFormula(doc: BaseDocument, viewIndex: number, name: string, e
     const order = v.order ?? Object.keys(doc.properties ?? {})
     return order.includes(colId) ? v : { ...v, order: [...order, colId] }
   })
+}
+
+/** Replaces the expression of an existing formula; an empty expression or an unknown name changes nothing. */
+export function setFormula(doc: BaseDocument, name: string, expression: string): BaseDocument {
+  const expr = expression.trim()
+  if (!doc.formulas || !Object.hasOwn(doc.formulas, name) || expr === '' || doc.formulas[name] === expr) return doc
+  return { ...doc, formulas: { ...doc.formulas, [name]: expr } }
 }
 
 /** Removes a formula from the document and drops its column from every view. */

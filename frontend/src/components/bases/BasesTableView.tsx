@@ -22,7 +22,8 @@ import { BaseFormulaValue } from './BaseFormulaValue'
 import { inferCellType } from './base-cell-type'
 import { groupRows, groupLabel, useCollapsedGroups } from './base-groups'
 import { computeNumericColumns, formulaKeyOf } from './base-numeric-columns'
-import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel } from './base-edit'
+import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel, summaryLabel } from './base-edit'
+import { useCardContextMenu } from './base-card-menu'
 import { ColumnTypeIcon } from './base-column-icon'
 
 const cellClass = (base: string, numeric: boolean, sized: boolean): string =>
@@ -100,9 +101,28 @@ export const BasesTableView = memo(function BasesTableView({
 
   // Column summaries (Sum/Average/Count/…) over the currently shown rows.
   const summaries: ComputedSummaries = useMemo(
-    () => computeSummaries(rows, view, doc),
-    [rows, view, doc],
+    () => computeSummaries(rows, view, doc, thisRow),
+    [rows, view, doc, thisRow],
   )
+  const renderSummaryRow = (row: ComputedSummaries, key: string) => (
+    <tr key={`summary-${key}`} className="bases-table__summary-row">
+      {columns.map((col) => {
+        const s = row[col]
+        return (
+          <td key={col} className={cellClass('bases-table__cell bases-table__summary-cell', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
+            {s && (
+              <span className="bases-table__summary" title={s.error}>
+                <span className="bases-table__summary-label">{summaryLabel(s.summary)}</span>
+                <span className="bases-table__summary-value">{s.error ? '#ERR' : formatFormulaValue(s.value)}</span>
+              </span>
+            )}
+          </td>
+        )
+      })}
+    </tr>
+  )
+  // The same right-click menu as the cards (open, rename, move, delete, bookmark, …).
+  const { openMenu, menu: rowMenu } = useCardContextMenu(vaultId, onOpenNote, readOnly || !onCommitCell)
   const groups = useMemo(() => groupRows(rows, view), [rows, view])
   // Only the heights Obsidian writes get a class; anything else renders as the default (short).
   const rowHeightClass = view.rowHeight && ['medium', 'tall', 'extra'].includes(view.rowHeight) ? `bases-table-view--row-${view.rowHeight}` : ''
@@ -165,7 +185,7 @@ export const BasesTableView = memo(function BasesTableView({
   const endColumnDrag = () => { setDragColumn(null); setDropColumn(null) }
 
   const renderRow = (row: BaseRow) => (
-      <tr key={row.path} className="bases-table__row">
+      <tr key={row.path} className="bases-table__row" onContextMenu={(e) => openMenu(e, row.path)}>
         {columns.map((col, colIndex) => {
           // First column links to the note.
           if (colIndex === 0) {
@@ -327,31 +347,20 @@ export const BasesTableView = memo(function BasesTableView({
                   </th>
                 </tr>
                 {!collapsed[g.key] && g.rows.map(renderRow)}
+                {/* Obsidian shows each group's summaries under the group, the table's under the table. */}
+                {!collapsed[g.key] && hasSummaries && renderSummaryRow(computeSummaries(g.rows, view, doc, thisRow), g.key)}
               </Fragment>
             ))
             : rows.map(renderRow)}
         </tbody>
         {hasSummaries && (
           <tfoot>
-            <tr className="bases-table__summary-row">
-              {columns.map((col) => {
-                const s = summaries[col]
-                return (
-                  <td key={col} className={cellClass('bases-table__cell bases-table__summary-cell', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
-                    {s && (
-                      <span className="bases-table__summary">
-                        <span className="bases-table__summary-label">{s.summary}</span>
-                        <span className="bases-table__summary-value">{formatFormulaValue(s.value)}</span>
-                      </span>
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
+            {renderSummaryRow(summaries, 'all')}
           </tfoot>
         )}
       </table>
       {rows.length === 0 && <p className="bases-table-view__empty">{t('basesUi.noEntries')}</p>}
+      {rowMenu}
     </div>
   )
 })

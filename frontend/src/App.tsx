@@ -44,6 +44,8 @@ import { generateTabId } from './state/tabState'
 import { EMPTY_TAB_PATH, RECOVERY_TAB_PREFIX } from './plugins/compat/pane-layout'
 import { RealtimeProvider, type RealtimeEventHandlers } from './components/RealtimeProvider'
 import { ToastNotification, showToast } from './components/ToastNotification'
+import { STARTER_BASE_SOURCE, findFolder, freeBaseName } from './components/bases/base-create'
+import { extractErrorMessage } from './utils/error'
 import { GlobalTooltip } from './components/GlobalTooltip'
 import { GlobalContextMenuFallback } from './components/GlobalContextMenuFallback'
 import { publishLinkCounts } from './state/linkCountsBridge'
@@ -753,33 +755,25 @@ function AppContent() {
   function handleCreateBase() {
     if (!state.selectedVaultId) return
     const vaultId = state.selectedVaultId
-    // A minimal, valid starter base: whole vault, a table showing the file name.
-    const starter = [
-      'properties:',
-      '  file.name:',
-      '    displayName: Name',
-      'views:',
-      '  - type: table',
-      '    name: View',
-      '    order:',
-      '      - file.name',
-      '',
-    ].join('\n')
+    // Like Obsidian: in the folder of the note that is open (in this vault), else the vault root.
+    const current = tabState.tabs.find((tab) => tab.id === tabState.activeTabId)
+    const folderPath = current && current.vaultId === vaultId && current.filePath.includes('/') && !current.filePath.startsWith('__')
+      ? current.filePath.slice(0, current.filePath.lastIndexOf('/'))
+      : ''
     void (async () => {
-      // Pick a non-colliding name at the vault root.
-      let name = 'Neue Base.base'
-      let i = 2
-      const tree = state.vaultTrees[vaultId] ?? state.directoryTree
-      const existing = new Set((tree?.children ?? []).map((c) => c.name))
-      while (existing.has(name)) {
-        name = `Neue Base ${i}.base`
-        i++
+      try {
+        // The cached tree may be stale; the current one gives a collision-free name.
+        const tree = await apiClient.fetchVaultTree(vaultId)
+        const name = freeBaseName(findFolder(tree, folderPath), t('fileOps.newBaseName'))
+        const filePath = folderPath ? `${folderPath}/${name}` : name
+        await apiClient.saveFile(vaultId, filePath, STARTER_BASE_SOURCE)
+        const newTree = await apiClient.fetchVaultTree(vaultId)
+        dispatch({ type: 'VAULT_TREE_LOADED', payload: { vaultId, tree: newTree } })
+        setActiveSettingsPage(null)
+        void openTab(tabDispatch, dispatch, apiClient, vaultId, filePath, name)
+      } catch (err) {
+        showToast('error', extractErrorMessage(err, t('fileOps.baseCreateError')))
       }
-      await apiClient.saveFile(vaultId, name, starter)
-      const newTree = await apiClient.fetchVaultTree(vaultId)
-      dispatch({ type: 'VAULT_TREE_LOADED', payload: { vaultId, tree: newTree } })
-      setActiveSettingsPage(null)
-      void openTab(tabDispatch, dispatch, apiClient, vaultId, name, name)
     })()
   }
 

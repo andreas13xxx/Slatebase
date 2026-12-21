@@ -20,7 +20,7 @@ import { BasesViewOptionsDialog } from './BasesViewOptionsDialog'
 import { ColumnDropdown, ColumnOptionText } from './base-column-dropdown'
 import {
   addFormula, addView, availableColumns, columnEntry, columnLabel, deleteView, duplicateView, effectiveColumns, indexAfterMove, isValidFormulaName,
-  moveView, removeFormula, renameView, rootGroup, setDisplayName, setLimit, setViewSummary, SUMMARY_GROUPS, BUILT_IN_SUMMARY_NAMES,
+  moveView, removeFormula, setFormula, renameView, rootGroup, setDisplayName, setLimit, setViewSummary, SUMMARY_GROUPS, summaryLabel,
   CARD_RATIO, CARD_SIZE, setCardImageAspectRatio, setBoardSize, setColumnWidth, setCardImageFit, setCardImageProperty, setCardSize, resetColumnSizes,
   setDocFilter, setGroupBy, setGroupOrder, setListIndentProperties, setListMarkers, setListSeparator, setOrder, setRowHeight, setSort, setViewFilter, setViewType, VIEW_TYPES,
   type ColumnChoice,
@@ -42,10 +42,7 @@ function viewTypeLabel(type: string): string {
   return ((VIEW_TYPES as readonly string[]).includes(type) ? translateNow(`basesToolbar.type_${type}` as 'basesToolbar.type_table') : undefined) ?? getBasesViewRegistration(type)?.name ?? type
 }
 
-/** Localised name of a built-in summary function (the file keeps Obsidian's English names). */
-function summaryName(name: string): string {
-  return BUILT_IN_SUMMARY_NAMES.has(name) ? translateNow(`basesToolbar.sum_${name}` as 'basesToolbar.sum_Sum') : name
-}
+const summaryName = summaryLabel
 
 /** Localised heading of a summary group. */
 function groupName(label: string): string {
@@ -609,7 +606,9 @@ const FormulaSection = memo(function FormulaSection({ doc, index, disabled, onCh
         {formulas.map(([key, expression]) => (
           <li key={key} className="bases-tb__row">
             <span className="bases-tb__formula-name">{key}</span>
-            <code className="bases-tb__formula-expr" title={expression}>{expression}</code>
+            {disabled
+              ? <code className="bases-tb__formula-expr" title={expression}>{expression}</code>
+              : <FormulaExpressionInput name={key} expression={expression} onCommit={(next) => onChange((d) => setFormula(d, key, next))} />}
             {!disabled && (
               <button type="button" className="bases-tb__icon-btn" aria-label={t('basesToolbar.removeFormula', { name: key })} onClick={() => onChange((d) => removeFormula(d, key))}>×</button>
             )}
@@ -643,6 +642,33 @@ const FormulaSection = memo(function FormulaSection({ doc, index, disabled, onCh
     </div>
   )
 })
+
+/**
+ * Edits one formula's expression. A draft while typing, written on blur or Enter (Escape restores
+ * the saved text), so the `.base` is not rewritten per keystroke.
+ */
+function FormulaExpressionInput({ name, expression, onCommit }: { name: string; expression: string; onCommit: (expression: string) => void }) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState(expression)
+  const [prev, setPrev] = useState(expression)
+  // A new saved expression (from the file) replaces the draft, React's "adjust state on prop change".
+  if (prev !== expression) { setPrev(expression); setDraft(expression) }
+  const commit = () => { if (draft.trim() !== '' && draft !== expression) onCommit(draft) }
+  return (
+    <input
+      type="text"
+      className="bases-tb__input bases-tb__input--grow bases-tb__formula-expr"
+      aria-label={t('basesToolbar.editFormula', { name })}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+        else if (e.key === 'Escape') { e.stopPropagation(); setDraft(expression) }
+      }}
+    />
+  )
+}
 
 const FilterPanel = memo(function FilterPanel({ doc, index, columns, rows, disabled, onChange }: PanelProps) {
   const { t } = useTranslation()
@@ -969,14 +995,15 @@ export const BasesToolbar = memo(function BasesToolbar({
               <Search aria-hidden="true" className="bases-tb__btn-icon" />
               {t('basesToolbar.search')}
             </button>
-            <Popover label={<><ListFilter aria-hidden="true" className="bases-tb__btn-icon" />{t('basesToolbar.results')}</>} title={t('basesToolbar.results')} badge={view.limit !== undefined ? 1 : 0}>
+            {/* Like Obsidian, the button names how many results the view shows. */}
+            <Popover label={<><ListFilter aria-hidden="true" className="bases-tb__btn-icon" />{rows.length === 1 ? t('basesToolbar.resultsCountOne') : t('basesToolbar.resultsCount', { count: String(rows.length) })}</>} title={t('basesToolbar.results')} badge={view.limit !== undefined ? 1 : 0}>
               <ResultsPanel
                 doc={doc}
                 index={activeIndex}
                 disabled={readOnly}
                 onChange={handleChange}
-                onCopyTable={view.type === 'table' ? onCopyTable : undefined}
-                onExportCsv={view.type === 'table' ? onExportCsv : undefined}
+                onCopyTable={onCopyTable}
+                onExportCsv={onExportCsv}
               />
             </Popover>
             <Popover label={<><ArrowUpDown aria-hidden="true" className="bases-tb__btn-icon" />{t('basesToolbar.sort')}</>} title={t('basesToolbar.sortTitle')} badge={view.sort?.length ?? 0}><SortPanel {...panelProps} /></Popover>

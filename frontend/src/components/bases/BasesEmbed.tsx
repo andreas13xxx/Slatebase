@@ -242,7 +242,7 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
         </ErrorBoundary>
       )}
       {!isPluginView && kind === 'kanban' && (
-        <BasesKanbanView doc={doc} view={view} rows={rows} vaultId={vaultId} onOpenNote={onOpenNote} />
+        <BasesKanbanView doc={doc} view={view} rows={rows} vaultId={vaultId} thisRow={thisRow} onOpenNote={onOpenNote} />
       )}
       {!isPluginView && kind === 'cards' && (
         <BasesCardsView doc={doc} view={view} rows={rows} vaultId={vaultId} thisRow={thisRow} onOpenNote={onOpenNote} />

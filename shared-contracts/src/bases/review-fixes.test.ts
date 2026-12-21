@@ -141,3 +141,12 @@ describe('errors are reported, not swallowed', () => {
     expect(out.rows.map((r) => r.path)).toEqual(['b.md'])
   })
 })
+
+describe('links as file references', () => {
+  it('file(x) and link.asFile() have the path fields', () => {
+    expect(ev('file("Notes/Sub/a.md").name')).toBe('a.md')
+    expect(ev('file("Notes/Sub/a.md").basename')).toBe('a')
+    expect(ev('file("Notes/Sub/a.md").folder')).toBe('Notes/Sub')
+    expect(ev('link("Notes/a.md").asFile().ext')).toBe('md')
+  })
+})

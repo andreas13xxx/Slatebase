@@ -23,6 +23,7 @@ import { computeSummaries, formatFormulaValue, evaluateFormulaColumn, rowValueKe
 import { columnLabel as baseColumnLabel } from './base-edit'
 import { formulaKeyOf } from './base-numeric-columns'
 import { BaseFormulaValue } from './BaseFormulaValue'
+import { BasesSummaryBar } from './BasesSummaryBar'
 
 export interface BasesListViewProps {
   doc: BaseDocument
@@ -94,12 +95,8 @@ export const BasesListView = memo(function BasesListView({
   )
 
   const summaries: ComputedSummaries = useMemo(
-    () => computeSummaries(rows, view, doc),
-    [rows, view, doc],
-  )
-  const summaryEntries = useMemo(
-    () => Object.entries(summaries).map(([col, s]) => ({ col, ...s })),
-    [summaries],
+    () => computeSummaries(rows, view, doc, thisRow),
+    [rows, view, doc, thisRow],
   )
 
   const groups = useMemo(() => groupRows(rows, view), [rows, view])
@@ -157,17 +154,7 @@ export const BasesListView = memo(function BasesListView({
 
   return (
     <div className="bases-list-view">
-      {summaryEntries.length > 0 && (
-        <div className="bases-list__summary-bar" role="status">
-          {summaryEntries.map((s) => (
-            <span key={s.col} className="bases-list__summary">
-              <span className="bases-list__summary-col">{columnLabel(s.col)}</span>
-              <span className="bases-list__summary-label">{s.summary}</span>
-              <span className="bases-list__summary-value">{formatFormulaValue(s.value)}</span>
-            </span>
-          ))}
-        </div>
-      )}
+      <BasesSummaryBar summaries={summaries} block="bases-list" columnLabel={columnLabel} />
       {groups ? (
         <div className="bases-list-groups" role="list" aria-label={t('basesUi.listView')}>
           {groups.map((g) => (
@@ -183,6 +170,9 @@ export const BasesListView = memo(function BasesListView({
                 <span className="bases-list__group-count"> ({g.rows.length})</span>
               </button>
               {!collapsed[g.key] && <ul className={listClass}>{g.rows.map(renderItem)}</ul>}
+              {!collapsed[g.key] && view.summaries && (
+                <BasesSummaryBar summaries={computeSummaries(g.rows, view, doc, thisRow)} block="bases-list" columnLabel={columnLabel} />
+              )}
             </section>
           ))}
         </div>

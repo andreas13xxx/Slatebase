@@ -10,6 +10,7 @@
 
 import { useCallback, useState } from 'react'
 import { rowValueKey } from '@slatebase/shared-contracts'
+import { translateNow } from '../../i18n'
 import type { BaseRow, BaseView } from '@slatebase/shared-contracts'
 
 /** Key of the group of notes without a value for the grouping property. */
@@ -49,14 +50,15 @@ export function groupRows(rows: BaseRow[], view: BaseView): RowGroup[] | null {
       .map((key) => ({ key, rows: byKey.get(key) ?? [] }))
   }
   const sign = String(view.groupBy?.direction).toLowerCase() === 'desc' ? -1 : 1
+  // `numeric`: groups 2, 10, 9 sort as 2, 9, 10, not as text.
   return [...byKey.keys()]
-    .sort((a, b) => (a === UNGROUPED ? 1 : b === UNGROUPED ? -1 : sign * a.localeCompare(b)))
+    .sort((a, b) => (a === UNGROUPED ? 1 : b === UNGROUPED ? -1 : sign * a.localeCompare(b, undefined, { numeric: true })))
     .map((key) => ({ key, rows: byKey.get(key) ?? [] }))
 }
 
 /** Header text of a group. */
 export function groupLabel(key: string, propertyLabel: string): string {
-  return key === UNGROUPED ? `Ohne ${propertyLabel}` : key
+  return key === UNGROUPED ? translateNow('basesUi.ungroupedLabel', { property: propertyLabel }) : key
 }
 
 /** Local (not persisted) collapsed state per group key. */

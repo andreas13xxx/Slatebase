@@ -103,7 +103,7 @@ formulas:
 
 ## Zusammenfassungen (`summaries`)
 
-Pro Spalte lässt sich eine Zusammenfassung über die angezeigten Zeilen berechnen. Sie steht unter `summaries:` der Ansicht als `Spalte: Funktion` und erscheint in der Tabelle als Zeile unter dem Inhalt, in der Kanban-Ansicht als Leiste über dem Board.
+Pro Spalte lässt sich eine Zusammenfassung über die angezeigten Zeilen berechnen. Sie steht unter `summaries:` der Ansicht als `Spalte: Funktion` und erscheint in der Tabelle als Zeile unter dem Inhalt (bei Gruppen zusätzlich unter jeder Gruppe), in der Kanban-Ansicht als Leiste über dem Board und im Kopf jeder Spalte, in der Liste als Leiste über der Liste und unter jeder Gruppe.
 
 ```yaml
 views:
@@ -136,7 +136,7 @@ views:
       aufwand: mittel
 ```
 
-Schlägt die Formel fehl, bleibt die Zusammenfassung leer.
+Schlägt die Formel fehl oder ist der Name unbekannt, steht dort `#ERR`; der Grund erscheint beim Darüberfahren.
 
 ---
 
@@ -176,7 +176,8 @@ Eine Base kann mehrere Ansichten enthalten; oben erscheint dann ein Umschalter. 
 - **Gruppierte Galerie** (`type: cards` **mit** `groupBy`) — jede Gruppe ist eine eigene Zeile aus Karten, untereinander gestapelt. `cardSize` ist hier die Kartenbreite; `image`, `imageFit` und `imageAspectRatio` wirken wie in der Galerie.
 - **Kanban** (`type: kanban`, seit Obsidian 1.14 eingebaut) — Notizen nach einer Property in **Spalten** nebeneinander gruppiert. Mit `groupOrder` (Liste von Werten, `null` steht für „Ohne …") zeigst du nur die genannten Spalten in dieser Reihenfolge; eine leere Liste blendet alle aus. Jeder Wert wird eine Spalte, Notizen ohne Wert landen in „Ohne …". Spalten sind einklappbar und lassen sich per Griff umsortieren (das schreibt `groupOrder`), das **+** in der Spaltenüberschrift legt einen Eintrag direkt in dieser Spalte an, und ein Klick auf eine Karte öffnet die Notiz. Karten können ein Titelbild tragen (`image`, `imageFit`, `imageAspectRatio` wie in der Galerie); `columnWidth` ist hier die **Spaltenbreite** (ohne Angabe passt sich die Breite an; ein älteres `cardSize` wird noch gelesen).
   **Ziehe eine Karte in eine andere Spalte**, um den Wert der Gruppierungs-Property in der Notiz zu ändern; das Ziehen in „Ohne …" entfernt die Property. Gruppierst du nach `file.folder`, verschiebt das Ziehen die Notiz in den Ordner der Spalte (die Spalte „(Wurzel)" ist der Vault-Hauptordner). (Nur mit Schreibrecht auf den Vault.)
-  Ein Rechtsklick auf eine Karte (auch in der Galerie) öffnet ein Menü: in Tab oder geteiltem Bereich öffnen, umbenennen, verschieben, löschen, Lesezeichen setzen, im Explorer zeigen, Link kopieren.
+  Ohne Maus: Im Kontextmenü einer Karte verschiebt **„In Spalte verschieben"** sie in eine andere Spalte.
+  Ein Rechtsklick auf eine Karte (auch in der Galerie) oder eine Tabellenzeile öffnet ein Menü: in Tab oder geteiltem Bereich öffnen, umbenennen, verschieben, löschen, Lesezeichen setzen, im Explorer zeigen, Link kopieren.
 - **Liste** (`type: list`) — eine einfache, schreibgeschützte Liste mit einem Eintrag pro Notiz. Formelspalten werden ausgewertet, Zusammenfassungen erscheinen als Leiste über der Liste.
 - **Gruppen in Tabelle und Liste** — ein `groupBy` an einer Tabellen- oder Listenansicht teilt die Zeilen in Gruppen mit Kopfzeile (Name und Anzahl). Ein Klick auf die Kopfzeile klappt die Gruppe ein oder aus. `groupOrder` wirkt wie in der Kanban-Ansicht: nur die genannten Gruppen erscheinen, in dieser Reihenfolge; `null` steht für Notizen ohne Wert; eine leere Liste blendet alle Gruppen aus. Ohne `groupOrder` sind die Gruppen nach Wert sortiert (`direction: DESC` kehrt um), die Gruppe „Ohne …" steht zuletzt. Das Einklappen wird nicht gespeichert.
 - **Weitere Ansichten** — Karte, Graph, Diagramm, Zeitleiste und Aufgaben liefern Community-Plugins. Sie sind auf einer eigenen Seite beschrieben: [[Fortgeschritten/Bases/Bases Plugins]].
@@ -199,7 +200,7 @@ views:
 
 All das stellst du auch ohne YAML ein, über die Werkzeugleiste der Base:
 
-- **Ergebnisse** — das Limit setzen oder leeren; in einer Tabelle zusätzlich „In die Zwischenablage kopieren" und „Als CSV exportieren".
+- **Ergebnisse** — die Schaltfläche nennt die Zahl der Treffer. Darin: das Limit setzen oder leeren, „In die Zwischenablage kopieren" und „Als CSV exportieren" (für jede Ansicht; exportiert werden die angezeigten Spalten aller Treffer, auch eingeklappter Gruppen).
 - **Eigenschaften** — das Regler-Symbol neben einer Spalte öffnet ihre Optionen: **Anzeigename** (die Überschrift, `properties.<Spalte>.displayName`) und **Zusammenfassung** (`summaries` der Ansicht).
 - **Ansichten** — die Reihenfolge änderst du per Ziehen oder mit ↑/↓.
 - **Tabelle** — eine Spaltenüberschrift auf eine andere ziehen verschiebt die Spalte. Der Griff am rechten Rand der Überschrift ändert die Breite (`columnSize`, in Pixeln); Doppelklick oder Entf setzt sie zurück, die Pfeiltasten ändern sie in Schritten.
@@ -308,18 +309,20 @@ Damit du nicht überrascht wirst:
 - Pro Abfrage prüft der Index **bis zu 5000 Notizen** als Kandidaten. Wo möglich schiebt Slatebase die billig prüfbaren Teile deines Filters (Property-Gleichheit, `file.hasTag`, `file.inFolder`) **vor** diese Grenze, sodass sie echte Treffer kaum je erreicht. Wird sie dennoch überschritten, zeigt die Ansicht einen sichtbaren Hinweis „Ergebnis gekappt" — nie ein stilles Abschneiden.
 
 **Ausdruckssprache**
-- Es ist eine **pragmatische Teilmenge** von Obsidians Funktionen (siehe Liste oben), nicht die vollständige Bibliothek. Eine unbekannte Funktion ergibt in einer Formelspalte `#ERR` und lässt in einem Filter die Notiz weg.
+- Die Funktionen und Methoden aus Obsidians Funktionsreferenz sind umgesetzt, dazu Listen-Literale (`[1, 2, 3].contains(2)`) und `null`. Eine unbekannte Funktion ergibt in einer Formelspalte `#ERR`. Ein Filter, der sich nicht auswerten lässt, schließt die Notizen aus, und die Ansicht nennt ihn samt Grund.
+- Frontmatter-Werte behalten ihren YAML-Typ: `done: false` ist falsch, `price: 10` eine Zahl (`price.toFixed(2)`), `zip: "007"` bleibt Text.
+- Reguläre Ausdrücke mit verschachtelten Wiederholungen wie `(a+)+` lehnt der Browser mit einer Fehlermeldung ab, weil sie ihn minutenlang einfrieren können; auf dem Server (MCP) läuft RE2 ohne diese Gefahr.
 - Objekte gibt es nur als `file.properties` (siehe oben), nicht als Literal.
 - `html()`, `icon()` und `image()` werden in Formelspalten dargestellt: `html("<b>x</b>")` als bereinigtes HTML (ohne Skripte, Ereignis-Attribute, Inline-CSS und Formulare), `icon("star")` als Lucide-Icon, `image(cover)` als Bild aus dem Vault oder von einer `http(s)`-Adresse. In CSV, Zwischenablage und im MCP-Werkzeug `query_base` steht der Text dahinter.
 - `file.embeds`, `file.size` und `file.backlinks` werden unterstützt. `file.embeds` enthält nur `![[…]]`-Einbettungen; beim ersten Start nach dem Update baut Slatebase den Link-Index einmal neu auf.
-- Nicht umgesetzt: Obsidians weitere Darstellungsoptionen jenseits der oben aufgeführten (z. B. die Spaltenbreite in Listen); unbekannte Schlüssel in einer Ansicht bleiben beim Speichern unverändert erhalten.
+- Nicht umgesetzt: Obsidians weitere Darstellungsoptionen jenseits der oben aufgeführten (z. B. die Spaltenbreite in Listen); unbekannte Schlüssel in einer Ansicht bleiben beim Speichern unverändert erhalten. Formelspalten sind schreibgeschützt, das Tabellenraster hat keine Zellauswahl mit Pfeiltasten, und „Bases: Ansicht wechseln" springt zur nächsten Ansicht, statt eine Auswahl zu öffnen.
 
 **Listen vs. Einzelwerte**
 - Der Index liefert jede Property als Liste. Eine Property, die in deinem Vault **irgendwo mehrere Werte** hat — oder in der Property-Typ-Registry als Liste/Tags deklariert ist — wird auch mit nur einem Wert als Liste behandelt. Nur bei einer Property, die nirgends als Liste auftaucht und nicht so deklariert ist, wird eine Ein-Element-Liste wie ein Einzelwert gelesen.
 
 **Ansichten und Einbettung**
 - Eingebaut sind **Tabelle**, **Galerie** (`cards`), **Kanban** und **Liste**; die **Karte** (Map) und alle anderen Ansichtstypen brauchen ein Plugin, und Plugin-Ansichten laufen nur im Browser, nicht auf dem Server.
-- Eine Base lässt sich **als eigene `.base`-Datei öffnen, per `![[…]]` einbetten oder als ```` ```base ````-Codeblock direkt in eine Notiz schreiben** (jeweils schreibgeschützt). Eingebettet zeigt sie **eine** Ansicht — die erste oder die per `#Ansichtsname` gewählte — in ihrem eigenen Typ: Tabelle, Galerie, Kanban oder Liste. Nur Plugin-Ansichten (auch die Karte) erscheinen eingebettet als Tabelle.
+- Eine Base lässt sich **als eigene `.base`-Datei öffnen, per `![[…]]` einbetten oder als ```` ```base ````-Codeblock direkt in eine Notiz schreiben** (jeweils schreibgeschützt). Eingebettet zeigt sie **eine** Ansicht — die erste oder die per `#Ansichtsname` gewählte — in ihrem eigenen Typ: Tabelle, Galerie, Kanban oder Liste. Plugin-Ansichten (auch die Karte) erscheinen eingebettet in der Leseansicht als Plugin-Ansicht, in der Live-Vorschau als Tabelle.
 - Eine eingebettete Base aktualisiert sich bei Änderungen im Vault von selbst (auch wenn sich die einbettende Notiz und damit `this` ändert); die alte Anzeige bleibt stehen, bis die neue Abfrage fertig ist.
 - `this` gilt in allen Ansichten, auch in Ansichten, die ein Plugin liefert. Im MCP-Werkzeug `query_base` gilt es nur mit dem Parameter `thisPath`, sonst ergibt `this.…` einen leeren Wert.
 

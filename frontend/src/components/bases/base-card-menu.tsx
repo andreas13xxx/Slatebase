@@ -61,6 +61,11 @@ export function buildCardMenuItems(
   return items
 }
 
+/** The view's own entries first, then a separator and the shared card entries. */
+function withExtraItems(extra: ContextMenuItem[], base: ContextMenuItem[]): ContextMenuItem[] {
+  return extra.length > 0 ? [...extra, { id: 'sep-view', label: '', separator: true }, ...base] : base
+}
+
 /**
  * Returns `openMenu` (attach as `onContextMenu` of a card) and the `menu` element
  * to render once in the view. Does nothing without a `vaultId`.
@@ -69,6 +74,8 @@ export function useCardContextMenu(
   vaultId: string | undefined,
   onOpenNote: (path: string) => void,
   readOnly = false,
+  /** View-specific entries shown first (a Kanban board's "Move to column"), built for the card's path. */
+  extraItems?: (path: string) => ContextMenuItem[],
 ): { openMenu: (e: ReactMouseEvent, path: string) => void; menu: ReactElement | null } {
   const [state, setState] = useState<MenuState | null>(null)
   const openMenu = useCallback(
@@ -84,7 +91,7 @@ export function useCardContextMenu(
       <ContextMenu
         x={state.x}
         y={state.y}
-        items={buildCardMenuItems(vaultId, state.path, onOpenNote, readOnly)}
+        items={withExtraItems(extraItems?.(state.path) ?? [], buildCardMenuItems(vaultId, state.path, onOpenNote, readOnly))}
         onClose={() => setState(null)}
         // Every card-menu item carries its own `run`; an id-only item would be a bug, so it is logged.
         onSelect={(id) => warnFailure('bases', new Error(`card menu item "${id}" has no action`))}

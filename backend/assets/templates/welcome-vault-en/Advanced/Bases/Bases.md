@@ -103,7 +103,7 @@ formulas:
 
 ## Summaries (`summaries`)
 
-Each column can show a summary over the displayed rows. It lives under the view's `summaries:` as `column: function` and appears as a row under the table, or as a bar above the Kanban board.
+Each column can show a summary over the displayed rows. It lives under the view's `summaries:` as `column: function` and appears as a row under the table (with groups also under each group), as a bar above the Kanban board and in each column header, and in the list as a bar above it and under each group.
 
 ```yaml
 views:
@@ -136,7 +136,7 @@ views:
       effort: middle
 ```
 
-If the formula fails, the summary stays empty.
+If the formula fails or the name is unknown, it shows `#ERR`; hovering shows the reason.
 
 ---
 
@@ -176,7 +176,8 @@ A base can hold several views; a view switcher appears at the top. You choose a 
 - **Grouped gallery** (`type: cards` **with** `groupBy`) — each group is its own row of cards, stacked one below the other. `cardSize` is the card width here; `image`, `imageFit` and `imageAspectRatio` work as in the gallery.
 - **Kanban** (`type: kanban`, built into Obsidian since 1.14) — notes grouped by a property into **columns** side by side. With `groupOrder` (a list of values; `null` stands for "No …") only the listed columns show, in that order; an empty list hides them all. Each value becomes a column; notes without a value land in a "No …" column. Columns collapse and can be reordered by their grip (this writes `groupOrder`), the **+** in a column header creates an item right in that column, and clicking a card opens the note. Cards can carry a cover image (`image`, `imageFit`, `imageAspectRatio` as in the gallery); `columnWidth` is the **column width** here (unset: the width adapts; an older `cardSize` is still read).
   **Drag a card to another column** to change the grouping property's value in the note; dropping on "No …" removes the property. If you group by `file.folder`, dragging moves the note into the column's folder (the "(Root)" column is the vault's top folder). (Requires write access to the vault.)
-  Right-clicking a card (in the gallery too) opens a menu: open in a tab or split pane, rename, move, delete, bookmark, reveal in the explorer, copy link.
+  Without a mouse: **"Move to column"** in a card's context menu moves it to another column.
+  Right-clicking a card (in the gallery too) or a table row opens a menu: open in a tab or split pane, rename, move, delete, bookmark, reveal in the explorer, copy link.
 - **List** (`type: list`) — a simple read-only list with one entry per note. Formula columns are evaluated, and summaries appear as a bar above the list.
 - **Groups in table and list** — a `groupBy` on a table or list view splits the rows into groups with a header (name and count). Click a header to collapse or expand its group. `groupOrder` works as in the Kanban view: only the listed groups show, in that order; `null` is the group of notes without a value; an empty list hides all groups. Without `groupOrder` the groups are sorted by value (`direction: DESC` reverses it) and the "No …" group comes last. Collapsing is not saved.
 - **More views** — map, graph, chart, timeline and tasks come from community plugins. They are described on their own page: [[Advanced/Bases/Bases Plugins]].
@@ -201,7 +202,7 @@ Other view types come from Obsidian plugins (see [[Advanced/Obsidian Plugins]]).
 
 You can set all of this without YAML, from the base's toolbar:
 
-- **Ergebnisse** (results) — set or clear the limit; in a table also "copy to clipboard" and "export as CSV".
+- **Ergebnisse** (results) — the button names the number of matches. Inside: set or clear the limit, "copy to clipboard" and "export as CSV" (for every view; the export holds the displayed columns of all matches, collapsed groups included).
 - **Eigenschaften** (properties) — the slider icon next to a column opens its options: **Anzeigename** (the header text, `properties.<column>.displayName`) and **Zusammenfassung** (the view's `summaries`).
 - **Views** — reorder them by dragging or with ↑/↓.
 - **Table** — drag a column header onto another to move the column. The handle on the header's right edge changes the width (`columnSize`, in pixels); a double click or Delete resets it, the arrow keys change it in steps.
@@ -308,18 +309,20 @@ So nothing surprises you:
 - Each query examines **up to 5000 notes** from the index as candidates. Where possible, Slatebase pushes the cheaply-checkable parts of your filter (property equality, `file.hasTag`, `file.inFolder`) **ahead of** that cap, so it rarely reaches real matches. If it is exceeded anyway, the view shows a visible "result truncated" notice — never a silent cut.
 
 **Expression language**
-- This is a **pragmatic subset** of Obsidian's functions (see the lists above), not the full library. An unknown function yields `#ERR` in a formula column and drops the note in a filter.
+- The functions and methods of Obsidian's function reference are implemented, plus list literals (`[1, 2, 3].contains(2)`) and `null`. An unknown function yields `#ERR` in a formula column. A filter that cannot be evaluated excludes the notes, and the view names it with the reason.
+- Frontmatter values keep their YAML type: `done: false` is false, `price: 10` a number (`price.toFixed(2)`), `zip: "007"` stays text.
+- Regular expressions with nested repetition such as `(a+)+` are refused in the browser with an error, because they can freeze it for minutes; on the server (MCP) RE2 runs them without that risk.
 - Objects exist only as `file.properties` (see above), not as literals.
 - `html()`, `icon()` and `image()` are rendered in formula columns: `html("<b>x</b>")` as sanitized HTML (no scripts, event attributes, inline CSS or forms), `icon("star")` as a Lucide icon, `image(cover)` as a picture from the vault or an `http(s)` address. CSV, clipboard and the MCP tool `query_base` carry the text behind it.
 - `file.embeds`, `file.size` and `file.backlinks` ARE supported. `file.embeds` holds `![[…]]` embeds only; on the first start after the update Slatebase rebuilds the link index once.
-- Not implemented: Obsidian's further display options beyond those listed above (for example column widths in lists); unknown keys in a view are kept unchanged when saving.
+- Not implemented: Obsidian's further display options beyond those listed above (for example column widths in lists); unknown keys in a view are kept unchanged when saving. Formula columns are read-only, the table grid has no arrow-key cell selection, and "Bases: Change view" jumps to the next view instead of opening a picker.
 
 **Lists vs. single values**
 - The index hands over every property as a list. A property that has **more than one value somewhere** in your vault — or is declared as a list/tags in the property-type registry — is treated as a list even with a single value. Only for a property that never appears as a list and is not declared one is a one-element list read like a single value.
 
 **Views and embedding**
 - **Table**, **gallery** (`cards`), **Kanban** and **list** are built in; the **map** and all other view types need a plugin, and plugin views run in the browser only, never on the server.
-- A base can be **opened as its own `.base` file, embedded via `![[…]]`, or written as a ```` ```base ```` code block right in a note** (read-only each). Embedded, it shows **one** view — the first, or the one chosen with `#View name` — in its own type: table, gallery, Kanban or list. Only plugin views (the map included) appear as a table when embedded.
+- A base can be **opened as its own `.base` file, embedded via `![[…]]`, or written as a ```` ```base ```` code block right in a note** (read-only each). Embedded, it shows **one** view — the first, or the one chosen with `#View name` — in its own type: table, gallery, Kanban or list. Plugin views (the map included) appear as the plugin view in reading view and as a table in Live Preview.
 - An embedded base refreshes itself on vault changes (including a change to the embedding note, and so to `this`); the old display stays until the new query is done.
 - `this` works in every view, including views a plugin provides. In the MCP `query_base` tool it applies only with the `thisPath` parameter, otherwise `this.…` is empty.
 
