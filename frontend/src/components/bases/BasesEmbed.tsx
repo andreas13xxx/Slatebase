@@ -171,6 +171,8 @@ export const BasesEmbed = memo(function BasesEmbed({ vaultId, filePath, source, 
     let timer: ReturnType<typeof setTimeout> | null = null
     const off = onRealtimeVaultChange((event) => {
       if (event.vaultId !== vaultId) return
+      // Hidden paths (.obsidian/, .slatebase/, dot files) are never rows of a base: skip them.
+      if (typeof event.path === 'string' && event.path.split('/').some((seg) => seg.startsWith('.'))) return
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => { timer = null; setRefreshTick((n) => n + 1) }, EMBED_REFRESH_DEBOUNCE_MS)
     })

@@ -72,7 +72,7 @@ anschlagen würden — sie sollen schrittweise auf `error` hochgezogen werden:
 | C2 | Niedrig | CanvasView | Keine textuelle Zusammenfassung des Canvas-Inhalts für Screenreader, anders als beim Graph |
 | F2 | Niedrig | TreeNode | Favoriten-Stern nur per Maus erreichbar (`tabIndex={-1}` auf einem `<span>`) |
 | Z1 | Niedrig | TabBar | `overflow: hidden` schneidet bei vielen Tabs und 200 % Zoom ab. Kein Datenverlust (Tabs sind per Tastatur erreichbar). Fix: `overflow-x: auto` mit versteckter Scrollbar |
-| K1 | Niedrig | BasesKanbanView | Karten lassen sich nur per Drag-and-Drop in andere Spalten verschieben; im Code der View gibt es keinen Tastatur-Handler dafür (ein Weg über das Kontextmenü wurde nicht geprüft) |
+| K1 | Niedrig | BasesKanbanView | Karten lassen sich per Tastatur über das Kontextmenü („In Spalte verschieben“) in andere Spalten verschieben; Drag-and-Drop bleibt der Mausweg. Ein eigener Pfeiltasten-Handler auf der Karte fehlt |
 | Z2 | Niedrig | Chat-Seite | Chat-Sidebar ist nicht einklappbar (`min-width: 240px`); bei 200 % Zoom unter 1440 px bleibt wenig Raum für Nachrichten |
 
 Neuere Features sind im Code überwiegend ausgezeichnet: Split-Pane-Griffe (`PaneSplitHandle`)

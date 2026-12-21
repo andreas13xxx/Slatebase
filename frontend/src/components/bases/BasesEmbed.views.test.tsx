@@ -57,6 +57,15 @@ describe('BasesEmbed live refresh', () => {
     expect(await screen.findByText('b')).toBeTruthy()
   })
 
+  it('ignores a change to a hidden path', async () => {
+    const api = client([{ path: 'a.md', fileName: 'a', values: {} }])
+    render(<BasesEmbed vaultId="v1" source={'views:\n  - type: list\n'} onOpenNote={vi.fn()} apiClient={api} />)
+    await screen.findByRole('list', { name: 'Listen-Ansicht' })
+    act(() => { dispatchRealtimeVaultChange({ vaultId: 'v1', path: '.obsidian/app.json' } as never) })
+    await new Promise((r) => setTimeout(r, 500))
+    expect(api.queryBase).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores a change in another vault', async () => {
     const api = client([{ path: 'a.md', fileName: 'a', values: {} }])
     render(<BasesEmbed vaultId="v1" source={'views:\n  - type: list\n'} onOpenNote={vi.fn()} apiClient={api} />)
