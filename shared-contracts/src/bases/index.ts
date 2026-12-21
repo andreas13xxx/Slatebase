@@ -28,7 +28,7 @@ export type {
   BaseQueryResultWire,
 } from './types.js'
 
-export { BUILT_IN_VIEW_TYPES } from './types.js'
+export { BUILT_IN_VIEW_TYPES, LINK_FIELDS } from './types.js'
 export { parseBase } from './parser.js'
 export { serializeBase } from './serializer.js'
 export { buildQuerySpec, rowContext, filterRows, evaluateFormulaColumn, wireRowToBaseRow, buildHostQuerySpec, rowValueKey } from './base-eval.js'

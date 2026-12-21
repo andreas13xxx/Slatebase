@@ -314,7 +314,22 @@ describe('LinkIndexService.queryForBase', () => {
       expect(row.size).toBeUndefined()
     })
 
-    it('populates backlinks from the reverse map (always, cheap)', async () => {
+    it('leaves out the link lists the spec does not ask for (linkFields)', async () => {
+      await fs.writeFile(path.join(tempDir, 'target.md'), '# Target\n![[pic.png]]')
+      await fs.writeFile(path.join(tempDir, 'source.md'), '# Source\n[[target]]')
+      await service.rebuild()
+      const none = await service.queryForBase({ columns: [], linkFields: [] })
+      const t0 = none.rows.find((r) => r.path === 'target.md')!
+      const s0 = none.rows.find((r) => r.path === 'source.md')!
+      expect(t0.backlinks).toBeUndefined()
+      expect(t0.embeds).toBeUndefined()
+      expect(s0.links).toBeUndefined()
+      const some = await service.queryForBase({ columns: [], linkFields: ['file.backlinks'] })
+      expect(some.rows.find((r) => r.path === 'target.md')!.backlinks).toContain('source.md')
+      expect(some.rows.find((r) => r.path === 'source.md')!.links).toBeUndefined()
+    })
+
+    it('populates every link list when the spec does not say (older clients)', async () => {
       await fs.writeFile(path.join(tempDir, 'target.md'), '# Target')
       await fs.writeFile(path.join(tempDir, 'source.md'), '# Source\n[[target]]')
       await service.rebuild()

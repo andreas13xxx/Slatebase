@@ -20,6 +20,7 @@ import type { IApiClient } from '../../api'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 import type { PropertyType } from '../../state/propertyTypes'
 import { runBaseQuery } from '../../bases/query-engine'
+import { LINK_FIELDS } from '@slatebase/shared-contracts'
 import { computeSummaries, durationMs, evaluateFormula, evaluateFormulaColumn, formatFormulaValue, isDuration, rowContext, rowValueKey, type FormulaValue } from '@slatebase/shared-contracts'
 import { groupRows, UNGROUPED } from '../../components/bases/base-groups'
 import { onRealtimeVaultChange } from '../../state/realtimeVaultBridge'
@@ -224,6 +225,9 @@ export class BasesQueryController {
     for (const value of Object.values(u)) {
       if (typeof value === 'string' && value.trim()) cols.add(value.trim())
     }
+    // A plugin view can read any link list through `entry.getValue()`, and its forward links feed
+    // the shared metadata cache (`publishIndexedLinks`): always fetch all three.
+    for (const field of LINK_FIELDS) cols.add(field)
     return Array.from(cols)
   }
 

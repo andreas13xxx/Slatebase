@@ -14,6 +14,7 @@ import type { FormulaValue } from './formula/functions.js'
 import { makeObject, typedScalar, UnsupportedRegexError } from './formula/functions.js'
 import { buildCombinedPrefilter } from './prefilter.js'
 import { sortRowsByFormula } from './formula-sort.js'
+import { LINK_FIELDS } from './types.js'
 
 // ─── Filter column collection ──────────────────────────────────────────────────
 
@@ -95,6 +96,7 @@ export function buildQuerySpec(doc: BaseDocument, view: BaseView, extraColumns?:
   for (const s of view.sort ?? []) if (s.column.startsWith('file.') && !isPropertiesRef(s.column)) fileColumns.add(s.column)
   if (fileColumns.size > 0) spec.fileColumns = Array.from(fileColumns)
   if (allProperties) spec.allProperties = true
+  spec.linkFields = LINK_FIELDS.filter((f) => fileColumns.has(f))
 
   return spec
 }
@@ -155,6 +157,7 @@ export function buildHostQuerySpec(doc: BaseDocument, view: BaseView, hostPath: 
   const spec: BaseQuerySpecWire = { columns: Array.from(columns), filters: { path: hostPath } }
   if (fileColumns.size > 0) spec.fileColumns = Array.from(fileColumns)
   if (allProperties) spec.allProperties = true
+  spec.linkFields = LINK_FIELDS.filter((f) => fileColumns.has(f))
   return spec
 }
 

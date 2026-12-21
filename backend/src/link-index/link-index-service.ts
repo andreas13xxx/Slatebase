@@ -765,7 +765,7 @@ export class LinkIndexService implements ILinkIndex {
       this.sortBaseRows(light, spec.sort ?? [])
       kept = light.slice(0, limit).map((r) => r.path)
     }
-    const rows = await Promise.all(kept.map((filePath) => this.buildBaseRow(filePath, this.rowColumns(spec, filePath), needsStat, statOf)))
+    const rows = await Promise.all(kept.map((filePath) => this.buildBaseRow(filePath, this.rowColumns(spec, filePath), needsStat, statOf, spec.linkFields)))
     this.sortBaseRows(rows, spec.sort ?? [])
     return { rows, total, truncated: total > limit, listKeys: this.collectObservedListKeys(), propertyKeys: [...propertyKeys] }
   }
@@ -986,7 +986,13 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /** Builds a result row with the requested column values and (optionally) file times. */
-  private async buildBaseRow(filePath: string, columns: string[], needsStat: boolean, statOf: (p: string) => Promise<FileStat | undefined>): Promise<BaseQueryRow> {
+  private async buildBaseRow(
+    filePath: string,
+    columns: string[],
+    needsStat: boolean,
+    statOf: (p: string) => Promise<FileStat | undefined>,
+    linkFields?: readonly string[],
+  ): Promise<BaseQueryRow> {
     const propsMap = this.fileProperties.get(filePath)
     const values: Record<string, string[]> = {}
     for (const col of columns) {
@@ -1011,13 +1017,21 @@ export class LinkIndexService implements ILinkIndex {
     row.ext = dot > 0 ? basename.slice(dot + 1) : ''
     const tags = this.fileTags.get(filePath)
     if (tags && tags.size > 0) row.tags = Array.from(tags)
-    const links = this.forwardLinks.get(filePath)
-    if (links && links.size > 0) row.links = Array.from(links)
-    const embeds = this.fileEmbeds.get(filePath)
-    if (embeds && embeds.size > 0) row.embeds = Array.from(embeds)
-    // Backlinks are cheap (reverse map already built) — always included.
-    const backlinks = this.getBacklinks(filePath)
-    if (backlinks.length > 0) row.backlinks = backlinks
+    // The link lists go out only when the base reads them (`linkFields`; undefined = an older
+    // client, all three): in a well-linked vault they are most of a row's size.
+    const wants = (field: string) => linkFields === undefined || linkFields.includes(field)
+    if (wants('file.links')) {
+      const links = this.forwardLinks.get(filePath)
+      if (links && links.size > 0) row.links = Array.from(links)
+    }
+    if (wants('file.embeds')) {
+      const embeds = this.fileEmbeds.get(filePath)
+      if (embeds && embeds.size > 0) row.embeds = Array.from(embeds)
+    }
+    if (wants('file.backlinks')) {
+      const backlinks = this.getBacklinks(filePath)
+      if (backlinks.length > 0) row.backlinks = backlinks
+    }
 
     if (needsStat) {
       const stat = await statOf(filePath)

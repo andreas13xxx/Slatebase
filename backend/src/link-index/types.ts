@@ -312,8 +312,8 @@ export interface BaseQuerySpec {
   limit?: number | undefined
   /**
    * `file.*` pseudo-columns the base references (e.g. `file.size`). Used to
-   * decide whether a per-file stat() is worth doing; cheap fields are always
-   * populated regardless.
+   * decide whether a per-file stat() is worth doing. The link lists follow
+   * `linkFields`, the other cheap fields are always populated.
    */
   fileColumns?: string[] | undefined
   /**
@@ -321,6 +321,11 @@ export interface BaseQuerySpec {
    * Set for bases that read the `file.properties` object.
    */
   allProperties?: boolean | undefined
+  /**
+   * Which of `file.links`, `file.embeds`, `file.backlinks` each row carries; undefined = all three.
+   * A base that reads none of them leaves the link lists out of every row.
+   */
+  linkFields?: string[] | undefined
 }
 
 /** A single resolved Bases query row. */

@@ -233,7 +233,7 @@ export interface BaseQuerySpecWire {
    * `file.*` pseudo-columns referenced by the base (column, sort, filter or
    * formula), e.g. `file.size`. The backend derives these itself, but a stat()
    * is only worth doing when actually referenced; `file.size` is the one that
-   * needs it. Cheap fields (`file.backlinks`) are always populated regardless.
+   * needs it. The link lists go by `linkFields` instead.
    */
   fileColumns?: string[]
   /**
@@ -242,7 +242,16 @@ export interface BaseQuerySpecWire {
    * a note's properties.
    */
   allProperties?: boolean
+  /**
+   * Which of `file.links`, `file.embeds` and `file.backlinks` the rows must carry: only the ones the
+   * base reads, so a large vault does not send every note's link lists with every row. Omitted means
+   * all three (an older client, or one that cannot tell in advance, like a plugin view).
+   */
+  linkFields?: string[]
 }
+
+/** The `file.*` fields that hold a note's link lists (see `BaseQuerySpecWire.linkFields`). */
+export const LINK_FIELDS: readonly string[] = ['file.links', 'file.embeds', 'file.backlinks']
 
 /** A single row returned by the backend query. */
 export interface BaseQueryRowWire {
