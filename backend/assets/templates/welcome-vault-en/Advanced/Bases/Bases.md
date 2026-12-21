@@ -52,7 +52,7 @@ What you can use in conditions:
 - **Properties** — `status`, `priority`, `note.status` (the note's frontmatter)
 - **File fields** — `file.name`, `file.basename`, `file.path`, `file.ext`, `file.folder`, `file.tags`, `file.links`, `file.ctime`, `file.mtime` (`file.links`, `file.embeds` and `file.backlinks` are lists of links: `file.links.contains("Project")` or `file.links.map(value.asFile().name)`)
 - **File checks** — `file.hasTag("x")`, `file.inFolder("folder")`, `file.hasLink("note")`
-- **Comparison and logic** — `==  !=  <  <=  >  >=`, `&&  ||  !`, arithmetic with `+ - * / %`. `a || "x"` yields the value of `a`, or the fallback `"x"`. A missing property is never comparable with `<`, `>` etc. (the result is false). Minus needs no spaces (`end-start`); write a property with a hyphen as `note["due-date"]`
+- **Comparison and logic** — `==  !=  <  <=  >  >=`, `&&  ||  !`, arithmetic with `+ - * / %`. `a || "x"` yields the value of `a`, or the fallback `"x"`. `==` and `!=` are case-sensitive for text, as in Obsidian (`"Todo" == "todo"` is false); for a case-blind test write `status.lower() == "todo"`. A missing property is never comparable with `<`, `>` etc. (the result is false). Minus needs no spaces (`end-start`); write a property with a hyphen as `note["due-date"]`
 - **Methods** on text, numbers, dates and lists, e.g. `title.contains("Plan")`, `deadline < today()`
 
 A filter on a **view** is applied in addition to the base-wide filter (AND). A condition that cannot be evaluated (typo, unknown function) excludes the note — it does not break the table.
