@@ -58,7 +58,7 @@ Umgesetzt ist der Rest (siehe `product.md`; Specs `bases/`, `bases-plugin-api/`,
   Dauer (`9d`, `1d 2h 5m`) ist eine eigene Festlegung.
 - Kandidaten-Obergrenze 5000 mit konservativem Prädikat-Pushdown und sichtbarem `truncated`-Hinweis.
 - Plugin-Views laufen nur im Browser (Architekturgrenze, kein Serverpfad).
-- Aus der Bases-Prüfung (PR #695) noch offen: Zellauswahl per Maus-Ziehen und Screenreader-Ansage der Auswahl;
+- Aus der Bases-Prüfung (PR #695) noch offen: Screenreader-Ansage der Zellauswahl;
   `==` auf Text ohne
   Groß-/Kleinschreibung.
 - **Absicht, kein Gap:** Objekt-Literale (`{...}`) — Obsidians Doku kennt nur `file.properties` als Quelle
