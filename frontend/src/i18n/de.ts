@@ -2053,6 +2053,8 @@ export const de = {
     tableExported: 'Tabelle als CSV exportiert',
     tableExportFailed: 'Die Tabelle konnte nicht exportiert werden',
     noBaseOpen: 'Keine Base geöffnet',
+    pickView: 'Ansicht wählen',
+    currentView: 'aktuell',
     onlyOneView: 'Diese Base hat nur eine Ansicht',
     ungroupedLabel: 'Ohne {property}',
     rootFolder: '(Wurzel)',

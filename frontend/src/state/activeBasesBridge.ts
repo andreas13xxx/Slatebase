@@ -5,8 +5,8 @@
  * pattern as `activeCanvasBridge.ts`.
  */
 export interface ActiveBasesController {
-  /** Switch to the next view of the base (wraps around). @returns false when there is only one view. */
-  nextView(): boolean
+  /** Open the view chooser of the base ("Bases: Change view"). @returns false when the base has no view to choose from. */
+  pickView(): boolean
 
   /** Append a new table view and switch to it. @returns false when the base is read-only or unparsable. */
   addView(): boolean

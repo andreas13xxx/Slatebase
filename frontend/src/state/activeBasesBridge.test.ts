@@ -11,7 +11,7 @@ import {
 } from './activeBasesBridge'
 
 function makeController(): ActiveBasesController {
-  return { nextView: () => false, addView: () => false, copyTable: async () => false, exportCsv: () => false, addItem: async () => null }
+  return { pickView: () => false, addView: () => false, copyTable: async () => false, exportCsv: () => false, addItem: async () => null }
 }
 
 describe('active bases controller (identity-guarded clear)', () => {

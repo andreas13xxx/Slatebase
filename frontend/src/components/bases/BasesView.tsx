@@ -45,6 +45,7 @@ import { FOLDER_GROUP_PROPERTY, folderMoveTarget } from './base-folder-move'
 import { filterRowsByText } from './base-row-search'
 import { showToast } from '../ToastNotification'
 import { typedLike } from './base-cell-type'
+import { BasesViewPicker } from './BasesViewPicker'
 import './BasesView.css'
 
 /** Quiet time after the last vault change before the view queries again. */
@@ -89,6 +90,8 @@ export const BasesView = memo(function BasesView({
   useEffect(() => { modeRef.current = mode }, [mode])
   const showView = useCallback(() => { if (modeRef.current === 'source') showViewRef.current?.() }, [])
   const [selectedViewIndex, setSelectedViewIndex] = useState(0)
+  // The "Change view" chooser (opened by the `bases:change-view` command).
+  const [pickerOpen, setPickerOpen] = useState(false)
   // A plugin asked for a named view (`setViewState({ type: 'bases', state: { viewName } })`): taken from
   // the bridge when the view mounts, followed while it stays open. Resolved against the parsed views below.
   const [requestedViewName, setRequestedViewName] = useState<string | null>(() => (hostPath ? consumePendingBasesView(hostPath) : null))
@@ -481,10 +484,9 @@ export const BasesView = memo(function BasesView({
 
   useEffect(() => {
     const controller: ActiveBasesController = {
-      nextView: () => {
+      pickView: () => {
         if (views.length < 2) return false
-        setSelectedViewIndex((safeIndex + 1) % views.length)
-        showView()
+        setPickerOpen(true)
         return true
       },
       addView: () => {
@@ -521,6 +523,14 @@ export const BasesView = memo(function BasesView({
 
   return (
     <div className="bases-view" ref={rootRef}>
+      {pickerOpen && (
+        <BasesViewPicker
+          views={views}
+          activeIndex={safeIndex}
+          onSelect={(i) => { setSelectedViewIndex(i); setPickerOpen(false); showView() }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       <BasesToolbar
         doc={doc}
         rows={rows}

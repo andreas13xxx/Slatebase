@@ -963,7 +963,7 @@ function buildSpecs(): CoreAppCommandSpec[] {
       run: () => {
         const controller = getActiveBasesController()
         if (!controller) showToast('info', translateNow('basesUi.noBaseOpen'))
-        else if (!controller.nextView()) showToast('info', translateNow('basesUi.onlyOneView'))
+        else if (!controller.pickView()) showToast('info', translateNow('basesUi.onlyOneView'))
       },
     },
     {
