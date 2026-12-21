@@ -42,3 +42,25 @@ export function typedLike(original: unknown, text: string): unknown {
   if (original === undefined || original === null) return typedScalar(text)
   return text
 }
+
+/**
+ * The value list a pasted text becomes in a cell of `type`, or `null` when the text does not fit
+ * the type (`abc` into a number cell). Empty text clears the cell (`[]`). Text collapses
+ * line breaks to spaces; a list splits on line breaks and commas.
+ */
+export function parseCellPaste(type: BaseCellType, text: string): string[] | null {
+  const trimmed = text.trim()
+  if (trimmed === '') return []
+  switch (type) {
+    case 'list':
+      return trimmed.split(/[\n,]/).map((v) => v.trim()).filter((v) => v !== '')
+    case 'number':
+      return NUMBER_RE.test(trimmed) ? [trimmed] : null
+    case 'checkbox':
+      return BOOLEAN_RE.test(trimmed) ? [trimmed.toLowerCase()] : null
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(trimmed) ? [trimmed] : null
+    default:
+      return [trimmed.replace(/\s*\n\s*/g, ' ')]
+  }
+}

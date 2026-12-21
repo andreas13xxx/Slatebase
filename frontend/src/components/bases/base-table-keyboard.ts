@@ -2,11 +2,13 @@
  * Keyboard navigation of the Bases table cells, like a spreadsheet: arrow keys move between
  * cells, Home/End jump within a row, Ctrl+Home/End to the first/last cell, Enter or F2 edits the
  * focused cell (or opens the note in the first column), Escape leaves an editor, Ctrl/Cmd+C copies
- * the cell's text. Pure DOM logic on the rendered `tbody`, so every view state (groups,
+ * the cell's text, Delete/Backspace clears an editable cell and pasting text into it replaces its value.
+ * Pure DOM logic on the rendered `tbody`, so every view state (groups,
  * collapsed groups, summaries) is handled the same: only data rows count.
  */
 
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { parseCellPaste, type BaseCellType } from './base-cell-type'
 
 const CELL = 'td.bases-table__cell'
 const DATA_ROW = 'tr.bases-table__row'
@@ -50,8 +52,35 @@ function activate(cell: HTMLElement): void {
   if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) control.select()
 }
 
+/** Writes a new value list into a property of a note (the table's `onCommitCell`). */
+export type CellEdit = (path: string, key: string, values: string[]) => void
+
+/** Where an editable cell writes to: the table marks such cells with these data attributes. */
+function editTarget(cell: HTMLElement): { path: string; key: string; type: BaseCellType } | null {
+  const { editPath, editKey, editType } = cell.dataset
+  return editPath !== undefined && editKey !== undefined && editType !== undefined
+    ? { path: editPath, key: editKey, type: editType as BaseCellType }
+    : null
+}
+
+/**
+ * `onPaste` for the table body: text pasted while a cell itself has focus replaces its value.
+ * Returns the cell's type and the rejected text when the text does not fit (for the caller to report).
+ */
+export function handleTableCellPaste(e: ReactClipboardEvent<HTMLElement>, onEdit: CellEdit | undefined, onReject: (type: BaseCellType, text: string) => void): void {
+  const cell = navigableCell(e.target)
+  if (!cell || e.target !== cell || !onEdit) return
+  const target = editTarget(cell)
+  if (!target) return
+  e.preventDefault()
+  const text = e.clipboardData.getData('text/plain')
+  const values = parseCellPaste(target.type, text)
+  if (values === null) { onReject(target.type, text); return }
+  onEdit(target.path, target.key, values)
+}
+
 /** `onKeyDown` for the table body. Returns after handling; keys it does not own are left alone. */
-export function handleTableCellKeyDown(e: ReactKeyboardEvent<HTMLElement>): void {
+export function handleTableCellKeyDown(e: ReactKeyboardEvent<HTMLElement>, onEdit?: CellEdit): void {
   const tbody = e.currentTarget
   const target = e.target
   // Inside an editor only Escape is ours: it hands focus back to the cell (the blur commits).
@@ -81,6 +110,11 @@ export function handleTableCellKeyDown(e: ReactKeyboardEvent<HTMLElement>): void
     case 'Enter': case 'F2':
       if (target === cell) { e.preventDefault(); activate(cell) }
       return
+    case 'Delete': case 'Backspace': {
+      const edit = target === cell && onEdit ? editTarget(cell) : null
+      if (edit) { e.preventDefault(); onEdit?.(edit.path, edit.key, []) }
+      return
+    }
     case 'c': case 'C':
       if (ctrl && target === cell) {
         e.preventDefault()

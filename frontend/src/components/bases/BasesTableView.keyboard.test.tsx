@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
+import { render, fireEvent, createEvent } from '@testing-library/react'
 import { BasesTableView } from './BasesTableView'
 import type { BaseDocument, BaseRow, BaseView } from '@slatebase/shared-contracts'
 
@@ -97,5 +97,30 @@ describe('BasesTableView — cell keyboard navigation', () => {
     fireEvent.keyDown(last, { key: 'ArrowDown' })
     expect((document.activeElement as HTMLElement).closest('tr')?.className).toContain('bases-table__row')
     expect(document.activeElement).not.toBe(last)
+  })
+
+  it('Delete clears an editable cell, but not the note link or when read-only', () => {
+    const { cell, onCommitCell } = setup()
+    cell(1, 1).focus()
+    fireEvent.keyDown(cell(1, 1), { key: 'Delete' })
+    expect(onCommitCell).toHaveBeenCalledWith('b.md', 'status', [])
+    fireEvent.keyDown(cell(1, 0), { key: 'Backspace' })
+    expect(onCommitCell).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not edit in a read-only table', () => {
+    const { cell, onCommitCell } = setup({ readOnly: true })
+    cell(1, 1).focus()
+    fireEvent.keyDown(cell(1, 1), { key: 'Delete' })
+    expect(onCommitCell).not.toHaveBeenCalled()
+  })
+
+  it('pastes text into the focused cell', () => {
+    const { cell, onCommitCell } = setup()
+    const target = cell(0, 1)
+    target.focus()
+    const ev = createEvent.paste(target, { clipboardData: { getData: () => 'in progress\n' } })
+    fireEvent(target, ev)
+    expect(onCommitCell).toHaveBeenCalledWith('a.md', 'status', ['in progress'])
   })
 })

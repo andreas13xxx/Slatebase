@@ -25,7 +25,8 @@ import { computeNumericColumns, formulaKeyOf } from './base-numeric-columns'
 import { COLUMN_WIDTH, clampTo, columnEntry, columnLabel, summaryLabel } from './base-edit'
 import { useCardContextMenu } from './base-card-menu'
 import { ColumnTypeIcon } from './base-column-icon'
-import { handleTableCellKeyDown } from './base-table-keyboard'
+import { handleTableCellKeyDown, handleTableCellPaste } from './base-table-keyboard'
+import { showToast } from '../ToastNotification'
 
 const cellClass = (base: string, numeric: boolean, sized: boolean): string =>
   `${base}${numeric ? ' bases-table__cell--num' : ''}${sized ? ' bases-table__cell--sized' : ''}`
@@ -185,6 +186,10 @@ export const BasesTableView = memo(function BasesTableView({
   const [dropColumn, setDropColumn] = useState<number | null>(null)
   const endColumnDrag = () => { setDragColumn(null); setDropColumn(null) }
 
+  // Keyboard edits (Delete, paste) write through the same path as the cell editors.
+  const cellEdit = !readOnly && onCommitCell ? onCommitCell : undefined
+  const rejectPaste = (type: string) => showToast('warning', t('basesUi.pasteRejected', { type: t(`basesUi.colType_${type}` as 'basesUi.colType_text') }))
+
   const renderRow = (row: BaseRow) => (
       <tr key={row.path} className="bases-table__row" onContextMenu={(e) => openMenu(e, row.path)}>
         {columns.map((col, colIndex) => {
@@ -231,11 +236,19 @@ export const BasesTableView = memo(function BasesTableView({
             : raw === undefined || raw === null
               ? []
               : [String(raw)]
+          const cellType = inferCellType(strValues)
+          const cellEditable = !readOnly && !!onCommitCell
           return (
-            <td key={col} tabIndex={-1} className={cellClass('bases-table__cell', numericCols.has(col), widthOf(col) !== undefined)} style={sizeStyle(col)}>
+            <td
+              key={col}
+              tabIndex={-1}
+              className={cellClass('bases-table__cell', numericCols.has(col), widthOf(col) !== undefined)}
+              style={sizeStyle(col)}
+              {...(cellEditable ? { 'data-edit-path': row.path, 'data-edit-key': key, 'data-edit-type': cellType } : {})}
+            >
               <BaseCell
                 values={strValues}
-                type={inferCellType(strValues)}
+                type={cellType}
                 readOnly={readOnly || !onCommitCell}
                 onCommit={(newValues) => onCommitCell?.(row.path, key, newValues)}
               />
@@ -329,7 +342,10 @@ export const BasesTableView = memo(function BasesTableView({
             })}
           </tr>
         </thead>
-        <tbody onKeyDown={handleTableCellKeyDown}>
+        <tbody
+          onKeyDown={(e) => handleTableCellKeyDown(e, cellEdit)}
+          onPaste={(e) => handleTableCellPaste(e, cellEdit, rejectPaste)}
+        >
           {groups
             ? groups.map((g) => (
               <Fragment key={g.key}>
