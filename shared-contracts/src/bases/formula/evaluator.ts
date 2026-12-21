@@ -337,7 +337,9 @@ function looseEquals(a: FormulaValue, b: FormulaValue): boolean {
   const an = toNumber(a)
   const bn = toNumber(b)
   if (an !== null && bn !== null) return an === bn
-  return stringify(a).toLowerCase() === stringify(b).toLowerCase()
+  // Text compares exactly, with case, like Obsidian (`"Todo" == "todo"` is false). Use
+  // `.lower()` on both sides for a case-blind test.
+  return stringify(a) === stringify(b)
 }
 
 /** Returns negative/zero/positive, or null when the two are not comparable. */
