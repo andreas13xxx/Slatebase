@@ -365,7 +365,15 @@ function scopeSingleSelector(selector: string, scope: string): string {
   const typePart = typeMatch ? typeMatch[0] : '';
   const selfForm = `${typePart}${scope}${head.slice(typePart.length)}${rest}`;
 
-  return `${selfForm}, ${descendantForm}`;
+  // Container form: the leading element is HOST DOM the plugin only reaches into — it adds a class to it and
+  // inserts its own (tagged) elements inside (Breadcrumbs: `.cm-scroller.BC-cm-scroller-inline-page-views`
+  // gets a `.BC-page-views` child). It carries no tag and has no tagged ancestor, so neither form above can
+  // match, yet Obsidian applies the rule. It matches while the element holds something the plugin created.
+  // Pseudo-elements cannot be followed by `:has()` (the selector would be invalid and drop the whole rule).
+  if (/::|:(?:before|after|first-line|first-letter)\b/.test(head)) return `${selfForm}, ${descendantForm}`;
+  const containerForm = `${head}:has(${scope})${rest}`;
+
+  return `${selfForm}, ${containerForm}, ${descendantForm}`;
 }
 
 /**

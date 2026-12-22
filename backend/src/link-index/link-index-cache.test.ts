@@ -117,13 +117,33 @@ describe('LinkIndexCache', () => {
     })
   })
 
+  describe('files that appear on disk behind the index', () => {
+    it('indexes them when the index is loaded again', async () => {
+      const vault = await makeVault('v1', 'Vault One')
+      const cache = new LinkIndexCache({ vaultRegistry: createMockVaultRegistry([vault]), logger: createMockLogger() })
+
+      const before = await cache.getAsync('v1')
+      expect(before!.getGraphMeta().propertyKeys).toEqual([])
+
+      // Copied into the vault folder from outside, so no API hook ran.
+      await fs.mkdir(path.join(vault.storagePath, 'sub'), { recursive: true })
+      await fs.writeFile(path.join(vault.storagePath, 'sub', 'n.md'), '---\nup: "[[HOME]]"\n---\n#copied')
+
+      cache.delete('v1')
+      const after = await cache.getAsync('v1')
+      const meta = after!.getGraphMeta()
+      expect(meta.propertyKeys).toContainEqual({ key: 'up', count: 1 })
+      expect(meta.tags).toContainEqual({ name: 'copied', count: 1 })
+    })
+  })
+
   describe('LRU eviction', () => {
     it('evicts the least-recently-used vault once the cap is exceeded, forcing a reload on next touch', async () => {
       const vaultA = await makeVault('a', 'Vault A')
       const vaultB = await makeVault('b', 'Vault B')
       // A real file on disk, so the reload-after-eviction's prune pass has
       // something to compare against (an all-empty directory is treated as an
-      // unmounted/unreadable vault and left alone — see pruneMissingFiles).
+      // unmounted/unreadable vault and left alone — see reconcileWithDisk).
       await fs.writeFile(path.join(vaultA.storagePath, 'real.md'), '#keep')
       const cache = new LinkIndexCache({
         vaultRegistry: createMockVaultRegistry([vaultA, vaultB]),

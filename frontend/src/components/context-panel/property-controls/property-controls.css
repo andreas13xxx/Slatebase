@@ -197,3 +197,14 @@
   font-size: 11px;
   color: var(--text-error, #e53e3e);
 }
+
+/* A value with links is a div, not a button (no interactive element inside another). */
+.property-control--links {
+  white-space: normal;
+}
+
+.property-link {
+  color: var(--text-link, var(--accent));
+  text-decoration: underline;
+  cursor: pointer;
+}

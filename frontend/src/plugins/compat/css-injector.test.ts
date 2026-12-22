@@ -144,6 +144,19 @@ describe('scopeCss()', () => {
     });
   });
 
+  describe('host element the plugin only reaches into', () => {
+    // Breadcrumbs adds a class to the editor's own `.cm-scroller` and inserts its tagged bar inside it.
+    it('also matches the leading element while it holds an element the plugin created', () => {
+      const result = scopeCss('.cm-scroller.inline-views > .page-views { width: 100%; }', pluginId);
+      expect(result).toContain(`.cm-scroller.inline-views:has(${scope}) > .page-views`);
+    });
+
+    it('leaves pseudo-element selectors without a :has() form', () => {
+      const result = scopeCss('.x::before { content: ""; }', pluginId);
+      expect(result).not.toContain(':has(');
+    });
+  });
+
   describe('grouped selectors', () => {
     it('prefixes each selector in a group', () => {
       const result = scopeCss('h1, h2, h3 { font-weight: bold; }', pluginId);

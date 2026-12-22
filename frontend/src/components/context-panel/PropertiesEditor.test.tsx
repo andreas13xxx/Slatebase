@@ -139,6 +139,16 @@ describe('PropertiesEditor — type selection', () => {
   })
 })
 
+describe('PropertiesEditor — a single text under a list-typed key', () => {
+  it('shows the text as one list item (Breadcrumbs types `up` as a list)', () => {
+    renderEditor({
+      data: { up: '[[HOME|home]]' },
+      typeRegistry: [{ key: 'up', type: 'list' }],
+    })
+    expect(screen.getByRole('link', { name: 'home' })).toBeInTheDocument()
+  })
+})
+
 describe('PropertiesEditor — readOnly', () => {
   it('offers no adding, renaming, deleting or type change', () => {
     renderEditor({ data: { title: 'Hello' }, readOnly: true })
