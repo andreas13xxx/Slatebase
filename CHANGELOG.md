@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.116.0](https://github.com/andreas13xxx/Slatebase/compare/v0.115.0...v0.116.0) (2026-12-22)
+
+
+### Features
+
+* **bases:** Alt+Up/Down moves a property in the properties panel ([#705](https://github.com/andreas13xxx/Slatebase/issues/705)) ([3c67d46](https://github.com/andreas13xxx/Slatebase/commit/3c67d46cc0d856d34783fc69188d2fa4961ab16c))
+* **bases:** Change view opens a view chooser ([#707](https://github.com/andreas13xxx/Slatebase/issues/707)) ([e6c32a4](https://github.com/andreas13xxx/Slatebase/commit/e6c32a4a00061b5cb2e7cd6a7273a2e45654d61b))
+* **bases:** file, folder and formula fields in plugin view options ([#709](https://github.com/andreas13xxx/Slatebase/issues/709)) ([9a1986d](https://github.com/andreas13xxx/Slatebase/commit/9a1986df4004c3aa4ef38ccbf3ef1c83c5d251ce))
+* **bases:** file.links, file.embeds and file.backlinks as link values ([#710](https://github.com/andreas13xxx/Slatebase/issues/710)) ([41a5e1e](https://github.com/andreas13xxx/Slatebase/commit/41a5e1ed8bd179885c69b47318bcc2e12bb0ac83))
+* **bases:** manual group order and show/hide all groups ([#703](https://github.com/andreas13xxx/Slatebase/issues/703)) ([0fa3e9d](https://github.com/andreas13xxx/Slatebase/commit/0fa3e9d8787e3cb163855a7a34183387d277a3a0))
+* **bases:** New button at the end of each Kanban column ([#706](https://github.com/andreas13xxx/Slatebase/issues/706)) ([399f430](https://github.com/andreas13xxx/Slatebase/commit/399f430919b961e269bf97dee0a62efeecd8a28c))
+* **bases:** paste into and clear table cells by keyboard ([#701](https://github.com/andreas13xxx/Slatebase/issues/701)) ([7d8d7e6](https://github.com/andreas13xxx/Slatebase/commit/7d8d7e6c0cb33d74ff3520c85a64d2f65f9c7220))
+* **bases:** select table cells by dragging the mouse ([#713](https://github.com/andreas13xxx/Slatebase/issues/713)) ([92a1cf3](https://github.com/andreas13xxx/Slatebase/commit/92a1cf3bf145a9f08e1f4eb6bf3859836e418b49))
+* **bases:** select, copy, clear and paste cell ranges in the table ([#704](https://github.com/andreas13xxx/Slatebase/issues/704)) ([aa199b5](https://github.com/andreas13xxx/Slatebase/commit/aa199b5f73ada8b78f88a16816043371bd28d7e2))
+* **bases:** spreadsheet-style keyboard navigation in the table ([#700](https://github.com/andreas13xxx/Slatebase/issues/700)) ([c7601d8](https://github.com/andreas13xxx/Slatebase/commit/c7601d821ebb24c02281aad05de4546fb3eb842f))
+* **bases:** type-dependent filter operators and sort labels ([#698](https://github.com/andreas13xxx/Slatebase/issues/698)) ([f50acdb](https://github.com/andreas13xxx/Slatebase/commit/f50acdb8b357c8d13dab0518a4de3c1a0d5da5fc))
+
+
+### Bugfixes
+
+* **bases:** == and != compare text case-sensitively like Obsidian ([#714](https://github.com/andreas13xxx/Slatebase/issues/714)) ([de1469c](https://github.com/andreas13xxx/Slatebase/commit/de1469c5fda6c59f41623dbd354fb0bc72c67da4))
+* **bases:** case-blind contains() and link equality like Obsidian ([#715](https://github.com/andreas13xxx/Slatebase/issues/715)) ([7d59392](https://github.com/andreas13xxx/Slatebase/commit/7d593926a13a8bb9e5bcc5ccf64628bf62848a10))
+* **bases:** create-only new entries, serialized edits, embed path filter ([#697](https://github.com/andreas13xxx/Slatebase/issues/697)) ([c0d847f](https://github.com/andreas13xxx/Slatebase/commit/c0d847fe2acb272fb628f0bff8b982538cd88c37))
+* **bases:** review fixes, gaps to Obsidian and docs ([#695](https://github.com/andreas13xxx/Slatebase/issues/695)) ([9784928](https://github.com/andreas13xxx/Slatebase/commit/9784928f589e61566117b601dcfb34bee0c29104))
+* line numbers per table row and icon size of plugin buttons ([#716](https://github.com/andreas13xxx/Slatebase/issues/716)) ([fba3577](https://github.com/andreas13xxx/Slatebase/commit/fba3577686c30832583c78c944fb29a5a087bb27))
+
+
+### Sonstige Änderungen
+
+* **bases:** move query, frontmatter writes and export out of BasesView ([#708](https://github.com/andreas13xxx/Slatebase/issues/708)) ([e74279e](https://github.com/andreas13xxx/Slatebase/commit/e74279ee6cc34d97dab8929793d20f97097ec657))
+* **bases:** pin relative() and format() to the UI language ([#712](https://github.com/andreas13xxx/Slatebase/issues/712)) ([27f96e3](https://github.com/andreas13xxx/Slatebase/commit/27f96e32f52447b2127c9ba2085d043264d2e009))
+* **bases:** send link lists only when the base reads them ([#711](https://github.com/andreas13xxx/Slatebase/issues/711)) ([adc5f54](https://github.com/andreas13xxx/Slatebase/commit/adc5f54d6594785108fadabeccbbe0c7d5c61cde))
+* **bases:** split BasesToolbar into panel modules ([#702](https://github.com/andreas13xxx/Slatebase/issues/702)) ([1ff6170](https://github.com/andreas13xxx/Slatebase/commit/1ff6170c697a98c0b9b414db6a00fb074b318508))
+
 ## [0.115.0](https://github.com/andreas13xxx/Slatebase/compare/v0.114.1...v0.115.0) (2026-12-21)
 
 
