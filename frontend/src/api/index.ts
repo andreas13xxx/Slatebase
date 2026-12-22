@@ -1491,6 +1491,15 @@ export const CLIENT_ID: string =
  * on state-changing requests (POST, PUT, DELETE). Calls onSessionExpired
  * callback when a 401 response is received.
  */
+/**
+ * Drops the first segment of a picked folder's relative path, so the folder's contents land in the
+ * target and the folder itself is not recreated. `webkitRelativePath` always starts with the folder name.
+ */
+export function stripPickedFolderName(relativePath: string): string {
+  const slash = relativePath.indexOf('/')
+  return slash === -1 ? relativePath : relativePath.slice(slash + 1)
+}
+
 export class ApiClient implements IApiClient {
   private csrfToken: string | null = null
   private onSessionExpired: (() => void) | null = null
@@ -1563,8 +1572,13 @@ export class ApiClient implements IApiClient {
     const formData = new FormData()
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
+      if (!file) continue
+      const relativePath = stripPickedFolderName(file.webkitRelativePath)
+      // A picked repository brings its `.git` folder along. The server never accepts git metadata
+      // (it is the Git-Sync working tree), so it is left out instead of failing the whole import.
+      if (relativePath.split('/').some((segment) => segment === '.git')) continue
       formData.append('files', file)
-      formData.append('relativePaths', file.webkitRelativePath)
+      formData.append('relativePaths', relativePath)
     }
     await this.requestFormData('POST', `/api/v1/vaults/${vaultId}/import/folder`, formData)
   }
