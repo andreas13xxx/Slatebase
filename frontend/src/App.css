@@ -5146,6 +5146,14 @@
 .clickable-icon:hover { background: var(--bg-surface); color: var(--text-primary); }
 .clickable-icon.is-active { background: var(--accent-light); color: var(--accent); }
 .clickable-icon svg { width: 18px; height: 18px; }
+/* A plugin's ButtonComponent().setClass('clickable-icon') also carries our `.setting-button`
+   (padding 6px 14px, border): inside the 32px square that left a 4px-wide content box and
+   squeezed the icon to a dot. The icon form wins over the text-button form. */
+.clickable-icon.setting-button {
+  padding: 0; border: none; background: transparent; color: var(--text-subtle);
+}
+.clickable-icon.setting-button:hover { background: var(--bg-surface); color: var(--text-primary); }
+.clickable-icon svg { flex-shrink: 0; }
 /* Vertical tabs container pattern (Obsidian settings modals) */
 .vertical-tabs-container {
   display: flex; flex-direction: row; gap: 0; height: 100%;

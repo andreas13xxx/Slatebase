@@ -594,6 +594,15 @@ class TableWidget extends WidgetType {
     this.context = context
   }
 
+  /**
+   * Marks a rendered row with its line offset from the table's first line, for the
+   * table line-number gutter. An offset, not an absolute line: `eq()` lets this DOM
+   * survive edits above the table, which shift absolute line numbers.
+   */
+  private tagSourceRow(tr: HTMLElement, rowIndex: number): void {
+    tr.dataset['srcRow'] = String(rowIndex)
+  }
+
   toDOM(view: EditorView): HTMLElement {
     const table = document.createElement('table')
     table.className = 'cm-lp-table'
@@ -611,6 +620,7 @@ class TableWidget extends WidgetType {
     if (this.rows.length > 0) {
       const thead = document.createElement('thead')
       const headerRow = document.createElement('tr')
+      this.tagSourceRow(headerRow, 0)
       const headerCells = this.rows[0]!
       for (let i = 0; i < headerCells.length; i++) {
         headerRow.appendChild(buildCell('th', headerCells[i]!, this.alignments[i] ?? null))
@@ -625,6 +635,7 @@ class TableWidget extends WidgetType {
       for (let r = 2; r < this.rows.length; r++) {
         const tr = document.createElement('tr')
         const cells = this.rows[r]!
+        this.tagSourceRow(tr, r)
         for (let i = 0; i < cells.length; i++) {
           tr.appendChild(buildCell('td', cells[i]!, this.alignments[i] ?? null))
         }
