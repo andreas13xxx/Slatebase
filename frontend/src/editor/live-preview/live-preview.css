@@ -819,3 +819,16 @@
     opacity: 0.5 !important;
   }
 }
+
+/* Per-row line numbers in the gutter next to a rendered table (table-line-numbers.ts). */
+.cm-lp-table-gutter {
+  position: relative;
+  height: 100%;
+}
+
+.cm-lp-table-gutter-num {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: right;
+}

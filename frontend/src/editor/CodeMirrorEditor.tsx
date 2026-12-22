@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useImperativeHandle, useCallback, useState, useMemo } from 'react'
 import { ExternalLink, Copy, FileText, FolderOpen } from 'lucide-react'
 import { EditorState, Compartment, Annotation, type Extension } from '@codemirror/state'
+import { tableLineNumbers } from './live-preview/table-line-numbers'
 import { EditorView, lineNumbers as cmLineNumbers, dropCursor, drawSelection, rectangularSelection, keymap } from '@codemirror/view'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
@@ -492,7 +493,7 @@ export function CodeMirrorEditor({
       }),
       readOnlyCompartment.current.of(EditorState.readOnly.of(readOnly)),
       lineNumbersCompartment.current.of(
-        showLineNumbers ? cmLineNumbers() : []
+        showLineNumbers ? [cmLineNumbers(), tableLineNumbers()] : []
       ),
       spellcheckCompartment.current.of(
         spellcheck ? spellcheckExtension() : []
@@ -763,7 +764,7 @@ export function CodeMirrorEditor({
     if (!view) return
     view.dispatch({
       effects: lineNumbersCompartment.current.reconfigure(
-        showLineNumbers ? cmLineNumbers() : []
+        showLineNumbers ? [cmLineNumbers(), tableLineNumbers()] : []
       ),
     })
   }, [showLineNumbers])
