@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ApiClient } from './index'
+import { ApiClient, stripPickedFolderName } from './index'
 
 describe('ApiClient', () => {
   let client: ApiClient
@@ -690,5 +690,33 @@ describe('ApiClient', () => {
         message: 'Request failed with status 500',
       })
     })
+  })
+})
+
+describe('stripPickedFolderName', () => {
+  it('drops the picked folder name', () => {
+    expect(stripPickedFolderName('demo/notes/a.md')).toBe('notes/a.md')
+  })
+
+  it('keeps a path without folder', () => {
+    expect(stripPickedFolderName('a.md')).toBe('a.md')
+  })
+})
+
+describe('ApiClient.importFolder', () => {
+  it('sends contents without the folder name and skips .git', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const make = (name: string, rel: string): File => {
+      const f = new File(['x'], name)
+      Object.defineProperty(f, 'webkitRelativePath', { value: rel })
+      return f
+    }
+    const list = [make('a.md', 'demo/a.md'), make('config', 'demo/.git/config'), make('b.md', 'demo/sub/b.md')]
+    await new ApiClient().importFolder('v1', list as unknown as FileList)
+    const body = fetchMock.mock.calls[0]?.[1]?.body as FormData
+    expect(body.getAll('relativePaths')).toEqual(['a.md', 'sub/b.md'])
+    expect(body.getAll('files')).toHaveLength(2)
+    vi.restoreAllMocks()
   })
 })
