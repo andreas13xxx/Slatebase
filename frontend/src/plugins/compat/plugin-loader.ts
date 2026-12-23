@@ -1272,6 +1272,58 @@ function __osStub() {
     constants: { errno: {}, signals: {}, priority: {} }
   };
 }
+// Browser versions of the util members plugins use at module load or for plain helpers; the process-bound ones
+// (parseArgs, getSystemErrorName, ...) are left out, so a plugin using them still gets the unknown-member miss.
+function __utilStub() {
+  function promisify(fn) {
+    if (typeof fn !== 'function') throw new TypeError('The "original" argument must be of type function');
+    return function() {
+      var self = this;
+      var args = Array.prototype.slice.call(arguments);
+      return new Promise(function(resolve, reject) {
+        args.push(function(err, value) { if (err) reject(err); else resolve(value); });
+        fn.apply(self, args);
+      });
+    };
+  }
+  function inspect(value) {
+    if (typeof value === 'string') return "'" + value + "'";
+    if (typeof value === 'function') return '[Function: ' + (value.name || 'anonymous') + ']';
+    if (typeof value === 'undefined') return 'undefined';
+    try { return JSON.stringify(value, function(_k, v) { return typeof v === 'bigint' ? v.toString() + 'n' : v; }); } catch (e) { return String(value); }
+  }
+  function format(fmt) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    if (typeof fmt !== 'string') return [fmt].concat(args).map(function(a) { return typeof a === 'string' ? a : inspect(a); }).join(' ');
+    var i = 0;
+    var out = fmt.replace(/%[sdifjoO%]/g, function(m) {
+      if (m === '%%') return '%';
+      if (i >= args.length) return m;
+      var a = args[i++];
+      if (m === '%s') return typeof a === 'string' ? a : inspect(a);
+      if (m === '%d' || m === '%i') return String(m === '%i' ? parseInt(a, 10) : Number(a));
+      if (m === '%f') return String(parseFloat(a));
+      return inspect(a);
+    });
+    for (; i < args.length; i++) out += ' ' + (typeof args[i] === 'string' ? args[i] : inspect(args[i]));
+    return out;
+  }
+  return {
+    promisify: promisify,
+    inspect: inspect,
+    format: format,
+    inherits: function(ctor, superCtor) { Object.setPrototypeOf(ctor.prototype, superCtor.prototype); Object.setPrototypeOf(ctor, superCtor); },
+    deprecate: function(fn) { return fn; },
+    isDeepStrictEqual: function(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } },
+    TextEncoder: window.TextEncoder,
+    TextDecoder: window.TextDecoder,
+    types: {
+      isPromise: function(v) { return !!v && typeof v.then === 'function'; },
+      isRegExp: function(v) { return v instanceof RegExp; },
+      isDate: function(v) { return v instanceof Date; }
+    }
+  };
+}
 function __cryptoStub(id) {
   var owner = __requireOwner;
   var wc = window.crypto;
@@ -1317,6 +1369,7 @@ function __resolveRequire(id) {
   if (id === 'electron') return __electronStub(id);
   if (id === 'os' || id === 'node:os') return __osStub();
   if (id === 'url' || id === 'node:url') return __urlStub();
+  if (id === 'util' || id === 'node:util') return __utilStub();
   if (id === 'fs' || id === 'node:fs' || id === 'fs/promises' || id === 'node:fs/promises') return id.endsWith('promises') ? __fsStub(id).promises : __fsStub(id);
   if (id === 'crypto' || id === 'node:crypto') return __cryptoStub(id);
   // A browser cannot listen on a port. esbuild's __toESM copies OWN keys only, so the

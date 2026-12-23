@@ -448,15 +448,24 @@ describe('WorkspaceShim', () => {
   });
 
   describe('protocolHandlers / protocolHandler', () => {
-    it('exposes a writable Map and a writable field instead of leaving them undefined', () => {
+    it('exposes the handler map and a protocolHandler object whose handlers are that map', () => {
       expect(workspace.protocolHandlers).toBeInstanceOf(Map);
       workspace.protocolHandlers.set('foo', () => 'bar');
       expect(workspace.protocolHandlers.get('foo')?.({})).toBe('bar');
+      expect(workspace.protocolHandler.handlers).toBe(workspace.protocolHandlers);
+      workspace.protocolHandlers.delete('foo');
+    });
 
-      expect(workspace.protocolHandler).toBeNull();
+    it('registers and unregisters a handler by action and function', () => {
       const handler = () => 'handled';
-      workspace.protocolHandler = handler;
-      expect(workspace.protocolHandler).toBe(handler);
+      workspace.registerObsidianProtocolHandler('demo-action', handler);
+      expect(workspace.protocolHandler.handlers.get('demo-action')).toBe(handler);
+
+      workspace.unregisterObsidianProtocolHandler('demo-action', () => 'other');
+      expect(workspace.protocolHandler.handlers.get('demo-action')).toBe(handler);
+
+      workspace.unregisterObsidianProtocolHandler('demo-action', handler);
+      expect(workspace.protocolHandler.handlers.has('demo-action')).toBe(false);
     });
   });
 
