@@ -35,10 +35,12 @@ export interface NoteEditorProps {
   onViewChange?: (view: EditorView | null) => void
   /** Extra class on the editor's host element. */
   className?: string
+  /** Embedded in another view (canvas card): plugin UI for the note's own view does not attach. */
+  embedded?: boolean
 }
 
 /** Live Preview editor for one note, loading and saving it by itself. */
-export function NoteEditor({ vaultId, filePath, apiClient, directoryTree, editorId, onOpenLink, onViewChange, className }: NoteEditorProps) {
+export function NoteEditor({ vaultId, filePath, apiClient, directoryTree, editorId, onOpenLink, onViewChange, className, embedded }: NoteEditorProps) {
   const { t } = useTranslation()
   const [content, setContent] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -118,6 +120,7 @@ export function NoteEditor({ vaultId, filePath, apiClient, directoryTree, editor
         error={saveError}
         filePath={filePath}
         tabId={editorId}
+        {...(embedded ? { embedded } : {})}
         livePreviewMode={true}
         livePreviewOptions={{
           vaultId,

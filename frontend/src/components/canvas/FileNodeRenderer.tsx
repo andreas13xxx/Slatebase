@@ -396,6 +396,8 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
             editorId={`__canvas::${node.id}::${node.file}`}
             onOpenLink={onFileOpen}
             className="canvas-node__note-editor"
+            // As in Obsidian, a canvas card is not the note's own view: no Editing Toolbar on it.
+            embedded
           />
         </div>
       )
