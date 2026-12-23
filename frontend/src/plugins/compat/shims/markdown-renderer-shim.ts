@@ -13,8 +13,8 @@
  * Obsidian API signature:
  *   MarkdownRenderer.render(app, markdown, el, sourcePath, component): Promise<void>
  *
- * We ignore `app` and `component` parameters (lifecycle management is not needed
- * for the simple render case). `sourcePath` is used for resolving relative links.
+ * We ignore the `app` parameter. `component` owns the diagrams drawn into the element
+ * (released with it). `sourcePath` is used for resolving relative links.
  *
  * @module markdown-renderer-shim
  */
@@ -29,6 +29,8 @@ import type { WikilinkNode } from '../../types'
 import { getActiveWorkspaceShim } from '../active-workspace-shim'
 import { sanitizeRenderedHtml, safeUrlOr } from '../sanitize-rendered-html'
 import { requestHoverPreview, dismissHoverPreview } from '../hover-link-bus'
+import { renderDiagram } from '../../../components/diagram-renderer'
+import { warnFailure } from '../../../utils/reportFailure'
 
 // ─── MDAST → HTML Serializer ───────────────────────────────────────────────────
 
@@ -300,6 +302,35 @@ function attachInternalLinkBehaviour(el: HTMLElement, sourcePath: string): void 
   })
 }
 
+/**
+ * Draws the ```mermaid blocks of freshly rendered Markdown as diagrams, as Obsidian's renderer does
+ * (Breadcrumbs' mermaid view hands its graph over as a fenced block). Pele's mounts are released
+ * through `component.register()` when the plugin gives a component, so they end with it.
+ */
+function renderMermaidBlocks(el: HTMLElement, component: unknown): void {
+  const register = (component as { register?: (cb: () => unknown) => void } | null)?.register
+  for (const code of el.querySelectorAll('pre > code.language-mermaid')) {
+    const pre = code.parentElement
+    if (!pre) continue
+    const host = document.createElement('div')
+    host.className = 'pele-host'
+    pre.replaceWith(host)
+    void renderDiagram(host, code.textContent ?? '').then((result) => {
+      if (result.status === 'rendered') {
+        // The plugin may have emptied or re-rendered `el` meanwhile (Breadcrumbs does on every graph update):
+        // a mount whose host left the document would never be released.
+        if (!host.isConnected) result.destroy()
+        else register?.call(component, result.destroy)
+        return
+      }
+      if (!host.isConnected) return
+      // Keep the source visible so the failure is not silent; the reason goes to the console.
+      host.replaceChildren(pre)
+      warnFailure('diagram', result.status === 'error' ? result.message : 'diagram renderer could not be loaded', 'diagram is shown as source text')
+    })
+  }
+}
+
 // ─── MarkdownRenderer Public API ───────────────────────────────────────────────
 
 /**
@@ -317,17 +348,18 @@ export class MarkdownRendererShim {
    * @param markdown - The Markdown source string to render
    * @param el - The target HTML element to render into
    * @param sourcePath - Source file path, passed on when an internal link is followed or previewed
-   * @param _component - Parent component for lifecycle (ignored in Slatebase)
+   * @param component - Parent component; diagrams drawn into `el` end with it
    */
   static async render(
     _app: unknown,
     markdown: string,
     el: HTMLElement,
     sourcePath: string,
-    _component: unknown,
+    component: unknown,
   ): Promise<void> {
     const html = sanitizeRenderedHtml(markdownToHtml(markdown))
     el.innerHTML = html
+    if (html.includes('language-mermaid')) renderMermaidBlocks(el, component)
     if (html.includes('class="internal-link"')) {
       attachInternalLinkBehaviour(el, sourcePath ?? '')
     }
