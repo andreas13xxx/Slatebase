@@ -8,7 +8,7 @@
 
 import type { DayAnalysis } from './analyze.js'
 import { cleanText } from './parse.js'
-import { DAY_END, DAY_START, addDays, formatDuration, mapLink, zoneParts } from './render.js'
+import { DAY_END, DAY_START, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, zoneParts } from './render.js'
 
 /** Folder, inside the day-file folder, that holds the overviews. */
 export const OVERVIEW_DIR = 'Übersicht'
@@ -33,23 +33,28 @@ export interface DaySummary {
   /** Time on the way, in ms. */
   awayMs: number
   stays: Array<{ lat: number; lon: number; name?: string | undefined; ms: number }>
+  /** True when a way of the day has a line, so the day has a route file to draw. */
+  hasRoute: boolean
 }
 
 /** The summary of a day without points. */
 export function emptySummary(date: string): DaySummary {
-  return { date, hasData: false, km: 0, places: 0, awayMs: 0, stays: [] }
+  return { date, hasData: false, km: 0, places: 0, awayMs: 0, stays: [], hasRoute: false }
 }
 
 /** Boils the analysis of a day down to what the overviews need. */
 export function summarizeDay(date: string, analysis: DayAnalysis): DaySummary {
   if (analysis.segments.length === 0) return emptySummary(date)
   let awayMs = 0
+  let hasRoute = false
   const stays: DaySummary['stays'] = []
   for (const segment of analysis.segments) {
-    if (segment.type === 'leg') awayMs += segment.end - segment.start
-    else stays.push({ lat: segment.lat, lon: segment.lon, name: segment.name, ms: segment.end - segment.start })
+    if (segment.type === 'leg') {
+      awayMs += segment.end - segment.start
+      if ((segment.path?.length ?? 0) >= 2) hasRoute = true
+    } else stays.push({ lat: segment.lat, lon: segment.lon, name: segment.name, ms: segment.end - segment.start })
   }
-  return { date, hasData: true, km: analysis.km, places: analysis.places, awayMs, stays }
+  return { date, hasData: true, km: analysis.km, places: analysis.places, awayMs, stays, hasRoute }
 }
 
 export type PeriodKind = 'week' | 'month' | 'year'
@@ -188,19 +193,33 @@ function monthRows(summaries: DaySummary[], folder: string): string[] {
   return rows
 }
 
-function mapBlock(period: Period, places: Place[]): string[] {
+/**
+ * The route files the map of a week or month draws: one per day with a way line. A year would be up to
+ * 365 files the plugin reads on every opening, so its map shows the places only.
+ */
+function routeFiles(period: Period, summaries: DaySummary[], folder: string): string[] {
+  if (period.kind === 'year') return []
+  return summaries
+    .filter((s) => s.hasRoute)
+    .map((s) => `${folder}/${s.date.slice(0, 4)}/${s.date.slice(5, 7)}/${s.date}.geojson`)
+}
+
+function mapBlock(period: Period, places: Place[], routes: string[]): string[] {
   const shown = places.slice(0, MAX_MARKERS)
-  const first = shown[0]
-  if (!first) return []
+  const view = fitView(shown)
+  if (!view) return []
   return [
     '',
     '```leaflet',
     `id: owntracks-${period.id}`,
-    `lat: ${first.lat.toFixed(5)}`,
-    `long: ${first.lon.toFixed(5)}`,
+    `lat: ${view.lat.toFixed(5)}`,
+    `long: ${view.lon.toFixed(5)}`,
     'height: 350px',
-    `defaultZoom: ${period.kind === 'year' ? 8 : 10}`,
+    `defaultZoom: ${view.zoom}`,
+    `maxZoom: ${MAP_MAX_ZOOM}`,
     ...shown.map((p) => `marker: default, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`),
+    // One `geojson:` line per file, like the repeated `marker:` lines; the plugin collects them all.
+    ...routes.map((file) => `geojson: [[${file}]]`),
     '```',
   ]
 }
@@ -210,8 +229,14 @@ function mapBlock(period: Period, places: Place[]): string[] {
  *
  * @param summaries - One summary per date of the period, in order.
  * @param folder - The day-file folder, for the links.
+ * @param routes - Draw the days' route files on the map (the "Wege in der Karte zeichnen" setting).
  */
-export function renderOverviewBlock(period: Period, summaries: DaySummary[], folder: string): { block: string; totals: OverviewTotals } {
+export function renderOverviewBlock(
+  period: Period,
+  summaries: DaySummary[],
+  folder: string,
+  routes = false,
+): { block: string; totals: OverviewTotals } {
   const totals = totalsOf(summaries)
   const lines: string[] = [DAY_START]
   if (totals.days === 0) {
@@ -224,7 +249,7 @@ export function renderOverviewBlock(period: Period, summaries: DaySummary[], fol
       lines.push('', '| Ort | Tage | Zeit |', '|---|---:|---:|')
       for (const place of places.slice(0, TOP_PLACES)) lines.push(`| 📍 ${placeLabel(place).replace(/[\\|]/g, '\\$&')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
     }
-    lines.push(...mapBlock(period, places))
+    lines.push(...mapBlock(period, places, routes ? routeFiles(period, summaries, folder) : []))
   }
   lines.push(DAY_END)
   return { block: lines.join('\n'), totals }

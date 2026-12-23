@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAILY_END, DAILY_START, DAY_END, DAY_START,
-  addDays, applyDailyBlock, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
+  addDays, applyDailyBlock, buildRoutes, fitView, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
 } from './render.js'
 import type { DaySegment } from './types.js'
 
@@ -172,7 +172,22 @@ describe('tracks of a way', () => {
   it('links the track file in the map and shows start and end in the details', () => {
     const result = renderDayFile('2026-12-13', withTrack, STATS, ZONE, null, 'OwnTracks/2026/12/2026-12-13.geojson')
     expect(result.ok && result.text).toContain('geojson: [[OwnTracks/2026/12/2026-12-13.geojson]]')
+    expect(result.ok && result.text).toContain('maxZoom: 17')
     expect(result.ok && result.text).toMatch(/4\.2 km · \[Start\]\(.*\) → \[Ziel\]\(/)
+  })
+
+  it('gives each way its own colour on the map and in the table', () => {
+    const second: DaySegment = { type: 'leg', start: ms('2026-12-13T19:00:00Z'), end: ms('2026-12-13T19:30:00Z'), distanceM: 2000, path }
+    const plain: DaySegment = { type: 'leg', start: ms('2026-12-13T20:00:00Z'), end: ms('2026-12-13T20:10:00Z'), distanceM: 500 }
+    const segments = [...withTrack, second, plain]
+    const colors = buildRoutes(segments, ZONE)?.features.map((f) => f.properties.stroke)
+    expect(colors).toEqual(['#2563eb', '#dc2626'])
+    const text = renderDayFile('2026-12-13', segments, STATS, ZONE, null, 'x.geojson')
+    expect(text.ok && text.text).toContain('| ➡️ 🔵 Weg | 20 Min |')
+    expect(text.ok && text.text).toContain('| ➡️ 🔴 Weg | 30 Min |')
+    expect(text.ok && text.text).toContain('| ➡️ Weg | 10 Min |')
+    const noMap = renderDayFile('2026-12-13', segments, STATS, ZONE, null)
+    expect(noMap.ok && noMap.text).not.toContain('🔵')
   })
 
   it('leaves the geojson line out when no way has a track', () => {
@@ -183,6 +198,22 @@ describe('tracks of a way', () => {
   it('still draws a map for a day of only a way', () => {
     const only: DaySegment[] = [{ type: 'leg', start: ms('2026-12-13T07:00:00Z'), end: ms('2026-12-13T08:00:00Z'), distanceM: 5000, path }]
     const result = renderDayFile('2026-12-13', only, { km: 5, places: 0 }, ZONE, null, 'x.geojson')
-    expect(result.ok && result.text).toContain('lat: 50.10000')
+    expect(result.ok && result.text).toContain('geojson: [[x.geojson]]')
+    expect(result.ok && result.text).toContain('lat: 50.15000\nlong: 8.55000')
+  })
+})
+
+describe('fitView', () => {
+  it('centres on all points and zooms so they fit', () => {
+    const view = fitView([{ lat: 50.1465, lon: 8.4937 }, { lat: 50.1316, lon: 8.564 }])
+    expect(view?.lat).toBeCloseTo(50.139, 3)
+    expect(view?.lon).toBeCloseTo(8.5289, 3)
+    expect(view?.zoom).toBe(13)
+  })
+
+  it('opens one point at street level and a far trip zoomed out', () => {
+    expect(fitView([{ lat: 50, lon: 8 }])?.zoom).toBe(15)
+    expect(fitView([{ lat: 50, lon: 8 }, { lat: 52.5, lon: 13.4 }])?.zoom).toBe(6)
+    expect(fitView([])).toBeNull()
   })
 })

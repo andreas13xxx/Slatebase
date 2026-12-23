@@ -3,7 +3,7 @@ import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, render
 import type { DaySummary } from './overview.js'
 
 const day = (date: string, km: number, stays: DaySummary['stays'], awayMs = 3_600_000): DaySummary => ({
-  date, hasData: true, km, places: stays.length, awayMs, stays,
+  date, hasData: true, km, places: stays.length, awayMs, stays, hasRoute: false,
 })
 
 describe('periodsOf', () => {
@@ -63,6 +63,22 @@ describe('renderOverviewBlock', () => {
     expect(block).toContain('| Jan | – | – | – |')
   })
 
+  it('draws the route files of the days with a way and lets the map zoom in', () => {
+    const summaries = datesOf(week as never).map((d) =>
+      d === '2026-12-22' ? { ...day(d, 11.3, [{ ...home, ms: 3_600_000 }]), hasRoute: true } :
+      d === '2026-12-23' ? day(d, 2, [{ ...home, ms: 3_600_000 }]) : emptySummary(d))
+    const { block } = renderOverviewBlock(week as never, summaries, 'OwnTracks', true)
+    expect(block).toContain('maxZoom: 17')
+    expect(block).toContain('geojson: [[OwnTracks/2026/12/2026-12-22.geojson]]')
+    expect(block).not.toContain('2026-12-23.geojson')
+    expect(renderOverviewBlock(week as never, summaries, 'OwnTracks').block).not.toContain('geojson:')
+  })
+
+  it('keeps the year map to places', () => {
+    const summaries = datesOf(year as never).map((d) => (d === '2026-12-21' ? { ...day(d, 5, [{ ...home, ms: 60_000 }]), hasRoute: true } : emptySummary(d)))
+    expect(renderOverviewBlock(year as never, summaries, 'OwnTracks', true).block).not.toContain('geojson:')
+  })
+
   it('merges stays at one place without a name and cleans names', () => {
     const near = [{ lat: 50.12341, lon: 8.1, ms: 60_000 * 20 }, { lat: 50.12349, lon: 8.1, ms: 60_000 * 20 }]
     const { block } = renderOverviewBlock(week as never, [day('2026-12-21', 1, near), day('2026-12-22', 1, [{ lat: 1, lon: 1, name: 'A|B <x>', ms: 60_000 }])], 'OwnTracks')
@@ -82,9 +98,11 @@ describe('summarizeDay and newOverviewFile', () => {
         { type: 'leg', start: 3_600_000, end: 5_400_000, distanceM: 4000 },
       ],
     })
-    expect(s).toMatchObject({ hasData: true, awayMs: 1_800_000, km: 4 })
+    expect(s).toMatchObject({ hasData: true, awayMs: 1_800_000, km: 4, hasRoute: false })
     expect(s.stays).toEqual([{ lat: 1, lon: 2, name: 'X', ms: 3_600_000 }])
     expect(summarizeDay('2026-12-21', { km: 0, places: 0, segments: [] }).hasData).toBe(false)
+    const track = [{ lat: 1, lon: 2 }, { lat: 1.1, lon: 2.1 }]
+    expect(summarizeDay('2026-12-21', { km: 4, places: 0, segments: [{ type: 'leg', start: 0, end: 1, distanceM: 4000, path: track }] }).hasRoute).toBe(true)
   })
 
   it('starts a file with the marker frontmatter', () => {

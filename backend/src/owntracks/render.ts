@@ -118,8 +118,12 @@ function legDetails(leg: Leg): string {
   return `${km} · [Start](${mapLink(from.lat, from.lon)}) → [Ziel](${mapLink(to.lat, to.lon)})`
 }
 
-function renderRows(segments: DaySegment[], zone: string): string[] {
+/**
+ * @param colored - The map draws the ways: each way with a line gets the emoji of its line colour.
+ */
+function renderRows(segments: DaySegment[], zone: string, colored: boolean): string[] {
   const rows: string[] = []
+  let track = 0
   for (const segment of segments) {
     const span = `${zoneParts(segment.start, zone).time}–${zoneParts(segment.end, zone).time}`
     const duration = formatDuration(segment.end - segment.start)
@@ -127,21 +131,89 @@ function renderRows(segments: DaySegment[], zone: string): string[] {
       const label = segment.name === undefined || segment.name === '' ? 'Ort' : cleanText(segment.name)
       rows.push(`| ${span} | 📍 ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
-      rows.push(`| ${span} | ➡️ Weg | ${duration} | ${legDetails(segment)} |`)
+      const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
+      rows.push(`| ${span} | ➡️ ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
     }
   }
   return rows
 }
 
-/** Line colour of the ways on the map. */
-const ROUTE_COLOR = '#3b82f6'
+/**
+ * Colours of the ways on the map, one per way in turn, each with the round emoji the table shows next to
+ * the way. The hues are picked to look like the emoji, so a reader matches row and line by eye.
+ */
+const ROUTE_COLORS: ReadonlyArray<{ stroke: string; emoji: string }> = [
+  { stroke: '#2563eb', emoji: '🔵' },
+  { stroke: '#dc2626', emoji: '🔴' },
+  { stroke: '#16a34a', emoji: '🟢' },
+  { stroke: '#ea580c', emoji: '🟠' },
+  { stroke: '#9333ea', emoji: '🟣' },
+  { stroke: '#ca8a04', emoji: '🟡' },
+  { stroke: '#92400e', emoji: '🟤' },
+  { stroke: '#111827', emoji: '⚫' },
+]
+
+/** True when a way has a line on the map. */
+function hasTrack(leg: Leg): boolean {
+  return (leg.path?.length ?? 0) >= 2
+}
+
+/** The colour of the n-th way with a line; after the last one the list starts again. */
+function routeColor(n: number): { stroke: string; emoji: string } {
+  return ROUTE_COLORS[n % ROUTE_COLORS.length] as { stroke: string; emoji: string }
+}
+
+/** Line width in pixels; Leaflet's default of 2 at 60 % opacity is hard to see under the markers. */
+const ROUTE_WIDTH = 4
+const ROUTE_OPACITY = 0.9
+
+/**
+ * Highest zoom of the maps. The Leaflet plugin stops at 10 without it, about a town; its default tiles
+ * (OpenTopoMap) go to 17.
+ */
+export const MAP_MAX_ZOOM = 17
+
+/** The opening view of a map: its centre and the zoom that shows all points. */
+export interface MapView {
+  lat: number
+  lon: number
+  zoom: number
+}
+
+/** Room for the points inside the 350 px high map, minus the controls at the edges. */
+const VIEW_WIDTH_PX = 480
+const VIEW_HEIGHT_PX = 260
+/** One point alone opens at street level, not at the deepest zoom. */
+const VIEW_MAX_ZOOM = 15
+const VIEW_MIN_ZOOM = 3
+
+/**
+ * The view that shows every point. Computed here instead of the plugin's `zoomFeatures`, which fits the
+ * bounds before the map has its size in Slatebase and then opens on the whole world.
+ */
+export function fitView(points: Array<{ lat: number; lon: number }>): MapView | null {
+  const first = points[0]
+  if (!first) return null
+  let south = first.lat, north = first.lat, west = first.lon, east = first.lon
+  for (const p of points) {
+    south = Math.min(south, p.lat); north = Math.max(north, p.lat)
+    west = Math.min(west, p.lon); east = Math.max(east, p.lon)
+  }
+  // Web Mercator: x grows with the longitude, y with ln(tan(pi/4 + lat/2)); a zoom step doubles both.
+  const mercY = (lat: number): number => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
+  const spanX = (east - west) / 360
+  const spanY = (mercY(north) - mercY(south)) / (2 * Math.PI)
+  let zoom = VIEW_MAX_ZOOM
+  while (zoom > VIEW_MIN_ZOOM && (spanX * 256 * 2 ** zoom > VIEW_WIDTH_PX || spanY * 256 * 2 ** zoom > VIEW_HEIGHT_PX)) zoom--
+  return { lat: (south + north) / 2, lon: (west + east) / 2, zoom }
+}
 
 /** A GeoJSON FeatureCollection with one line per way that has at least two points. */
 export interface RoutesGeoJson {
   type: 'FeatureCollection'
   features: Array<{
     type: 'Feature'
-    properties: { label: string; km: number; stroke: string; time: string }
+    properties: { label: string; km: number; stroke: string; 'stroke-width': number; 'stroke-opacity': number; time: string }
     geometry: { type: 'LineString'; coordinates: Array<[number, number]> }
   }>
 }
@@ -152,13 +224,16 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
   for (const segment of segments) {
     if (segment.type !== 'leg') continue
     const path = (segment as Leg).path
-    if (!path || path.length < 2) continue
+    if (!path || !hasTrack(segment as Leg)) continue
+    const color = routeColor(features.length)
     features.push({
       type: 'Feature',
       properties: {
         label: 'Weg',
         km: Math.round(segment.distanceM / 100) / 10,
-        stroke: ROUTE_COLOR,
+        stroke: color.stroke,
+        'stroke-width': ROUTE_WIDTH,
+        'stroke-opacity': ROUTE_OPACITY,
         time: zoneParts(segment.start, zone).time,
       },
       geometry: { type: 'LineString', coordinates: path.map((p): [number, number] => [p.lon, p.lat]) },
@@ -167,20 +242,28 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
   return features.length > 0 ? { type: 'FeatureCollection', features } : null
 }
 
+/** True when the day's map draws the ways: there is a route file and a way with a line. */
+function drawsRoutes(segments: DaySegment[], zone: string, geojsonPath?: string): boolean {
+  return geojsonPath !== undefined && buildRoutes(segments, zone) !== null
+}
+
 function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string[] {
   const stays = segments.filter((s): s is Stay => s.type === 'stay').slice(0, MAX_MARKERS)
-  const center = stays[0] ?? segments.find((x): x is Leg => x.type === 'leg' && (x.path?.length ?? 0) >= 2)?.path?.[0]
-  if (!center) return []
+  const routes = drawsRoutes(segments, zone, geojsonPath)
+  const tracks = routes ? segments.flatMap((s) => (s.type === 'leg' ? (s.path ?? []) : [])) : []
+  const view = fitView([...stays, ...tracks])
+  if (!view) return []
   return [
     '',
     '```leaflet',
     `id: owntracks-${date}`,
-    `lat: ${center.lat.toFixed(5)}`,
-    `long: ${center.lon.toFixed(5)}`,
+    `lat: ${view.lat.toFixed(5)}`,
+    `long: ${view.lon.toFixed(5)}`,
     'height: 350px',
-    'defaultZoom: 12',
+    `defaultZoom: ${view.zoom}`,
+    `maxZoom: ${MAP_MAX_ZOOM}`,
     ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '', 40) || 'Ort').replace(/,/g, ' ')}`),
-    ...(geojsonPath !== undefined && buildRoutes(segments, zone) !== null ? [`geojson: [[${geojsonPath}]]`] : []),
+    ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]
 }
@@ -195,7 +278,7 @@ export function renderManagedDay(date: string, segments: DaySegment[], zone: str
   if (segments.length === 0) {
     lines.push('Keine Aufenthalte erkannt.')
   } else {
-    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone), ...renderMap(date, segments, zone, geojsonPath))
+    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone, drawsRoutes(segments, zone, geojsonPath)), ...renderMap(date, segments, zone, geojsonPath))
   }
   lines.push(DAY_END)
   return lines.join('\n')

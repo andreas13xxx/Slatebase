@@ -433,18 +433,26 @@ export class OwnTracksService implements IOwnTracksService {
         // One after the other: a year is 365 reads, and parallel ones can run out of file handles.
         const summaries: DaySummary[] = []
         for (const d of datesOf(period)) summaries.push(await this.summaryOf(vaultId, d, minStayMinutes, today))
-        await this.writeOverview(vaultId, folder, period, summaries, problems, written)
+        await this.writeOverview(vaultId, folder, period, summaries, config.routes, problems, written)
       } catch (error) {
         problems.push(`Übersicht ${period.id} fehlgeschlagen: ${reasonOf(error)}`)
       }
     }
   }
 
-  private async writeOverview(vaultId: string, folder: string, period: Period, summaries: DaySummary[], problems: string[], written: string[]): Promise<void> {
+  private async writeOverview(
+    vaultId: string,
+    folder: string,
+    period: Period,
+    summaries: DaySummary[],
+    routes: boolean,
+    problems: string[],
+    written: string[],
+  ): Promise<void> {
     const file = overviewPath(folder, period)
     const existing = await this.readText(vaultId, file, problems)
     if (existing === undefined) return
-    const { block, totals } = renderOverviewBlock(period, summaries, folder)
+    const { block, totals } = renderOverviewBlock(period, summaries, folder, routes)
     let text: string
     if (existing === null) {
       text = newOverviewFile(period, block, totals)
