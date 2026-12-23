@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.117.0](https://github.com/andreas13xxx/Slatebase/compare/v0.116.0...v0.117.0) (2026-12-23)
+
+
+### Features
+
+* **canvas:** note cards edit in Live Preview, title, handles on border ([#722](https://github.com/andreas13xxx/Slatebase/issues/722)) ([aa2d6bc](https://github.com/andreas13xxx/Slatebase/commit/aa2d6bc9b56df963388db5c4459b00a0dd4be312))
+* **import:** choose skip or overwrite when import targets exist ([#731](https://github.com/andreas13xxx/Slatebase/issues/731)) ([78f3ade](https://github.com/andreas13xxx/Slatebase/commit/78f3aded7ffb1a1e48e11eb56a83dfbe161e33fc))
+* Obsidian 1.16 parity (tags, properties, pins, API) ([#730](https://github.com/andreas13xxx/Slatebase/issues/730)) ([2a9c5a0](https://github.com/andreas13xxx/Slatebase/commit/2a9c5a02486e660e7dc6ece929975e0da8d16e68))
+* **owntracks:** day frame, way tracks on the map, week/month/year overviews ([#732](https://github.com/andreas13xxx/Slatebase/issues/732)) ([118ccdb](https://github.com/andreas13xxx/Slatebase/commit/118ccdbf13d51673ae367a1648281c60c2eb275b))
+* **owntracks:** draw ways on the day map, look up names for unknown places ([#725](https://github.com/andreas13xxx/Slatebase/issues/725)) ([d9b1cff](https://github.com/andreas13xxx/Slatebase/commit/d9b1cff4c062613d2b79c5dfcc37497d6661ef78))
+* **plugins:** installed plugins open the README panel on click ([#727](https://github.com/andreas13xxx/Slatebase/issues/727)) ([8c4b423](https://github.com/andreas13xxx/Slatebase/commit/8c4b4238838dbc09c03def87ded7d407f78e4aef))
+
+
+### Bugfixes
+
+* import folder contents without the folder and skip .git ([#717](https://github.com/andreas13xxx/Slatebase/issues/717)) ([f45f854](https://github.com/andreas13xxx/Slatebase/commit/f45f8540dee817ffd62153b7bd7c25256cde5b97))
+* **plugin-compat:** MarkdownPreviewRenderer.registerCodeBlockPostProcessor ([#728](https://github.com/andreas13xxx/Slatebase/issues/728)) ([c0a16ab](https://github.com/andreas13xxx/Slatebase/commit/c0a16abf9a7e93bb6badbfd961081d9891038b75))
+* **plugin-compat:** MarkdownRenderer.render draws mermaid blocks ([#721](https://github.com/andreas13xxx/Slatebase/issues/721)) ([fc6b0e3](https://github.com/andreas13xxx/Slatebase/commit/fc6b0e3391db7a11bb68abcfcfabaf664189ff79))
+* **plugin-compat:** MarkdownView.editor is never null ([#720](https://github.com/andreas13xxx/Slatebase/issues/720)) ([488aaf0](https://github.com/andreas13xxx/Slatebase/commit/488aaf07c3b5e319fb7bea13a23a88692a18a538))
+* **plugin-compat:** protocolHandler.handlers, node:util stub, adapter.basePath notice ([#724](https://github.com/andreas13xxx/Slatebase/issues/724)) ([19c9723](https://github.com/andreas13xxx/Slatebase/commit/19c9723829f73937d6b142e0fa0211a8eed4b551))
+* **plugin-compat:** registerCodeBlockPostProcessor, right plugin in basePath notice ([#726](https://github.com/andreas13xxx/Slatebase/issues/726)) ([ccfac62](https://github.com/andreas13xxx/Slatebase/commit/ccfac62f8f0b2aaccff6d35de720de1b2dd0feb8))
+* **plugin-compat:** style mod-cta buttons outside modals ([#729](https://github.com/andreas13xxx/Slatebase/issues/729)) ([c9aa32b](https://github.com/andreas13xxx/Slatebase/commit/c9aa32b365a68a9427aa63e479729859b9f2ced1))
+* **plugin-compat:** workspace.protocolHandler and node:util for CodeScript Toolkit ([#723](https://github.com/andreas13xxx/Slatebase/issues/723)) ([edd200b](https://github.com/andreas13xxx/Slatebase/commit/edd200b9043604175784e48a3d15182a35ee5265))
+* property links, list values, new-file indexing, Breadcrumbs bar ([#719](https://github.com/andreas13xxx/Slatebase/issues/719)) ([691e18a](https://github.com/andreas13xxx/Slatebase/commit/691e18a5dcecd520b757962b4034aa93c0f60347))
+
 ## [0.116.0](https://github.com/andreas13xxx/Slatebase/compare/v0.115.0...v0.116.0) (2026-12-22)
 
 
