@@ -1495,6 +1495,8 @@ export const en: TranslationShape = {
     detailLoadingReadme: 'Loading README…',
     detailReadmeError: 'Failed to load README',
     detailNoReadme: 'No README available',
+    detailNoRepo: 'No store entry is known for this plugin, so the README cannot be loaded.',
+    detailOpen: 'Show details and README',
     detailBy: 'by',
     detailVersion: 'Version',
     detailRepo: 'Repository',
