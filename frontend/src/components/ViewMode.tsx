@@ -202,8 +202,8 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
       cleanupRenderChildren(el)
       // `content` is passed so ctx.getSectionInfo() can map rendered code blocks
       // back to their line range in the source.
-      processCodeBlocks(el, '', null, content)
-      runPostProcessors(el, '')
+      processCodeBlocks(el, sourcePath ?? '', null, content)
+      runPostProcessors(el, sourcePath ?? '')
     }).catch((err: unknown) => {
       // The registry chunk failing to load and a code block processor (plugin code) throwing end up here.
       warnFailure('view-mode', err, 'code blocks stay unprocessed')
@@ -218,7 +218,7 @@ export function ViewMode({ content, vaultId, directoryTree, onInternalLinkClick,
     }
     // `content` changes in lockstep with `rendered`, so listing it adds no extra
     // runs; `viewModeId` is stable across renders.
-  }, [rendered, content, viewModeId, processorsVersion])
+  }, [rendered, content, viewModeId, processorsVersion, sourcePath])
 
   // Hover previews for internal links. Delegated on the container rather than
   // bound per link, so the resolved path travels via a data attribute instead of
