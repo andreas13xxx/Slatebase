@@ -624,3 +624,40 @@ button.mod-warning:hover {
   background-color: var(--text-highlight-bg);
   color: var(--text-normal);
 }
+
+/* ─── Plugin-owned bare controls ──────────────────────────────────────────
+   Obsidian styles a plain <button>, <select> and `.internal-link` everywhere; the browser would draw
+   them white and unmarked. Plugins that draw their own bar (Breadcrumbs) rely on that and ship no
+   rules of their own for these. Scoped to plugin DOM, and `:where()` keeps the specificity at zero so
+   our own classes (`.setting-button`, `.clickable-icon`) and the plugin's CSS still win. */
+:where([data-plugin-id] button, button[data-plugin-id], [data-plugin-id] select, select[data-plugin-id]) {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+:where([data-plugin-id] button:hover:not(:disabled), button[data-plugin-id]:hover:not(:disabled), [data-plugin-id] select:hover, select[data-plugin-id]:hover) {
+  background-color: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
+:where([data-plugin-id] button:disabled, button[data-plugin-id]:disabled) {
+  color: var(--text-subtle);
+  cursor: not-allowed;
+}
+
+:where([data-plugin-id] .internal-link, .internal-link[data-plugin-id]) {
+  color: var(--link-color);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+:where([data-plugin-id] .internal-link:hover, .internal-link[data-plugin-id]:hover) {
+  color: var(--link-color-hover);
+}

@@ -1,4 +1,7 @@
 import { useState, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, lazy, Suspense } from 'react'
+import { onPropertyLinkOpen } from '../state/propertyLinkBridge'
+import { resolveWikilinkTarget } from '../plugins/link-resolver'
+import { getAliasMapSnapshot } from '../state/aliasStore'
 import { useTabContext } from '../state/tabContext'
 import { useAppContext } from '../state'
 import { useFeatureContext } from '../state/featureContext'
@@ -302,6 +305,16 @@ export function TabContent() {
     },
     [activeTabVaultId, tabDispatch, appDispatch, appState.directoryTree, appState.vaultTrees, apiClient, t],
   )
+
+  // A link clicked inside a property value (`up: "[[HOME|home]]"`) opens its note like a wikilink in the text.
+  useEffect(() => {
+    return onPropertyLinkOpen(({ target }) => {
+      if (!activeTabVaultId) return
+      const tree = appState.vaultTrees[activeTabVaultId] ?? appState.directoryTree
+      const resolved = resolveWikilinkTarget(target.split('#')[0] ?? target, tree, activeTab?.filePath, getAliasMapSnapshot())
+      void handleInternalLinkClick(resolved ?? `${target}.md`)
+    })
+  }, [activeTabVaultId, activeTab?.filePath, appState.vaultTrees, appState.directoryTree, handleInternalLinkClick])
 
   /**
    * Resolves where a new attachment should land: the vault's configured

@@ -7,6 +7,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from '../../../i18n'
+import { PropertyLinkText } from './PropertyLinkText'
 
 interface ListPropertyControlProps {
   value: string[]
@@ -61,7 +62,7 @@ export function ListPropertyControl({ value, onChange, suggestions }: ListProper
       <div className="property-control__chips">
         {value.map((item, i) => (
           <span key={`${item}-${i}`} className="property-control__chip">
-            {item}
+            <PropertyLinkText text={item} />
             <button
               type="button"
               className="property-control__chip-remove"

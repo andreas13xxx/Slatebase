@@ -20,6 +20,10 @@ export function createSlatebaseTheme(): Extension {
       overflow: 'auto',
     },
     '.cm-content': {
+      // Zero basis: a plugin that lets the scroller wrap (Breadcrumbs puts a full-width bar into it) would
+      // otherwise push the content below the gutters, because its natural width fills the whole row.
+      flexBasis: '0',
+      minWidth: '0',
       fontFamily: 'var(--font-mono)',
       caretColor: 'var(--text-primary)',
     },
