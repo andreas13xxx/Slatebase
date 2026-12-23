@@ -2422,10 +2422,19 @@ export function installObsidianGlobals(): void {
       getDisplayText(): string { return (this.file as { basename?: string })?.basename ?? 'Markdown' }
       /** Real Obsidian's MarkdownView always has this (null unless a hover preview is open). */
       hoverPopover: unknown = null
-      /** The editor instance (EditorShim when available). */
+      /**
+       * The view's editor. Obsidian's `MarkdownView.editor` is never null: every view owns one, also
+       * in reading mode or while another tab is active. The active editor is used when there is one;
+       * otherwise the view gets its own editor with no CM6 view behind it (`editor.cm` is null, as
+       * in a view without a mounted editor), so plugins that walk all leaves and read
+       * `leaf.view.editor.cm` find an editor instead of null.
+       */
       get editor(): unknown {
         const workspace = (this.app as { workspace?: { activeEditor?: { editor: unknown } } })?.workspace
-        return workspace?.activeEditor?.editor ?? null
+        const active = workspace?.activeEditor?.editor
+        if (active) return active
+        const self = this as unknown as { _ownEditor?: unknown }
+        return (self._ownEditor ??= EditorShim.create(null, () => null))
       }
       /** Current edit mode: 'source' (editing) or 'preview' (reading). */
       getMode(): string { return 'source' }
