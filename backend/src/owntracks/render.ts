@@ -135,13 +135,57 @@ function renderRows(segments: DaySegment[], zone: string): string[] {
 
 /** Line colour of the ways on the map. */
 const ROUTE_COLOR = '#3b82f6'
+/** Line width in pixels; Leaflet's default of 2 at 60 % opacity is hard to see under the markers. */
+const ROUTE_WIDTH = 4
+const ROUTE_OPACITY = 0.9
+
+/**
+ * Highest zoom of the maps. The Leaflet plugin stops at 10 without it, about a town; its default tiles
+ * (OpenTopoMap) go to 17.
+ */
+export const MAP_MAX_ZOOM = 17
+
+/** The opening view of a map: its centre and the zoom that shows all points. */
+export interface MapView {
+  lat: number
+  lon: number
+  zoom: number
+}
+
+/** Room for the points inside the 350 px high map, minus the controls at the edges. */
+const VIEW_WIDTH_PX = 480
+const VIEW_HEIGHT_PX = 260
+/** One point alone opens at street level, not at the deepest zoom. */
+const VIEW_MAX_ZOOM = 15
+const VIEW_MIN_ZOOM = 3
+
+/**
+ * The view that shows every point. Computed here instead of the plugin's `zoomFeatures`, which fits the
+ * bounds before the map has its size in Slatebase and then opens on the whole world.
+ */
+export function fitView(points: Array<{ lat: number; lon: number }>): MapView | null {
+  const first = points[0]
+  if (!first) return null
+  let south = first.lat, north = first.lat, west = first.lon, east = first.lon
+  for (const p of points) {
+    south = Math.min(south, p.lat); north = Math.max(north, p.lat)
+    west = Math.min(west, p.lon); east = Math.max(east, p.lon)
+  }
+  // Web Mercator: x grows with the longitude, y with ln(tan(pi/4 + lat/2)); a zoom step doubles both.
+  const mercY = (lat: number): number => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
+  const spanX = (east - west) / 360
+  const spanY = (mercY(north) - mercY(south)) / (2 * Math.PI)
+  let zoom = VIEW_MAX_ZOOM
+  while (zoom > VIEW_MIN_ZOOM && (spanX * 256 * 2 ** zoom > VIEW_WIDTH_PX || spanY * 256 * 2 ** zoom > VIEW_HEIGHT_PX)) zoom--
+  return { lat: (south + north) / 2, lon: (west + east) / 2, zoom }
+}
 
 /** A GeoJSON FeatureCollection with one line per way that has at least two points. */
 export interface RoutesGeoJson {
   type: 'FeatureCollection'
   features: Array<{
     type: 'Feature'
-    properties: { label: string; km: number; stroke: string; time: string }
+    properties: { label: string; km: number; stroke: string; 'stroke-width': number; 'stroke-opacity': number; time: string }
     geometry: { type: 'LineString'; coordinates: Array<[number, number]> }
   }>
 }
@@ -159,6 +203,8 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
         label: 'Weg',
         km: Math.round(segment.distanceM / 100) / 10,
         stroke: ROUTE_COLOR,
+        'stroke-width': ROUTE_WIDTH,
+        'stroke-opacity': ROUTE_OPACITY,
         time: zoneParts(segment.start, zone).time,
       },
       geometry: { type: 'LineString', coordinates: path.map((p): [number, number] => [p.lon, p.lat]) },
@@ -169,18 +215,21 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
 
 function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string[] {
   const stays = segments.filter((s): s is Stay => s.type === 'stay').slice(0, MAX_MARKERS)
-  const center = stays[0] ?? segments.find((x): x is Leg => x.type === 'leg' && (x.path?.length ?? 0) >= 2)?.path?.[0]
-  if (!center) return []
+  const routes = geojsonPath !== undefined && buildRoutes(segments, zone) !== null
+  const tracks = routes ? segments.flatMap((s) => (s.type === 'leg' ? (s.path ?? []) : [])) : []
+  const view = fitView([...stays, ...tracks])
+  if (!view) return []
   return [
     '',
     '```leaflet',
     `id: owntracks-${date}`,
-    `lat: ${center.lat.toFixed(5)}`,
-    `long: ${center.lon.toFixed(5)}`,
+    `lat: ${view.lat.toFixed(5)}`,
+    `long: ${view.lon.toFixed(5)}`,
     'height: 350px',
-    'defaultZoom: 12',
+    `defaultZoom: ${view.zoom}`,
+    `maxZoom: ${MAP_MAX_ZOOM}`,
     ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '', 40) || 'Ort').replace(/,/g, ' ')}`),
-    ...(geojsonPath !== undefined && buildRoutes(segments, zone) !== null ? [`geojson: [[${geojsonPath}]]`] : []),
+    ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]
 }
