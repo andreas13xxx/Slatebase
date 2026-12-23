@@ -25,3 +25,16 @@ describe('ResizeHandles', () => {
     expect(onResizeStart.mock.calls[0]?.[1]).toBe('se')
   })
 })
+
+describe('ResizeHandles placement', () => {
+  // `.canvas-node` clips its overflow, so a handle hanging past the border cannot be hit there.
+  it('keeps every handle inside the node (no negative offsets)', () => {
+    render(<ResizeHandles visible={true} onResizeStart={vi.fn()} />)
+    for (const handle of screen.getAllByRole('separator')) {
+      const style = (handle as HTMLElement).style
+      for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+        expect(style[side].startsWith('-')).toBe(false)
+      }
+    }
+  })
+})

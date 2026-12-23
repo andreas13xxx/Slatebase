@@ -463,6 +463,18 @@
   background: var(--canvas-selection-color, var(--accent));
 }
 
+/* Edge strips are invisible: the selection border already shows the edge, the cursor shows it can be dragged. */
+.canvas-node__resize-handle--edge {
+  width: auto;
+  height: auto;
+  background: transparent;
+  border: none;
+}
+
+.canvas-node__resize-handle--edge:hover {
+  background: transparent;
+}
+
 /* ─── Inline Text Editor ───────────────────────────────────────────────────── */
 
 .canvas-node__text-editor {

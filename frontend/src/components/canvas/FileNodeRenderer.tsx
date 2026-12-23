@@ -11,7 +11,7 @@
  */
 
 import { useTranslation } from '../../i18n'
-import { memo, useCallback, useState, useRef, useEffect, useMemo } from 'react'
+import { memo, useCallback, useContext, useState, useRef, useEffect, useMemo } from 'react'
 import { FileText, ImageIcon, AlertTriangle, Film, Music, FileCode } from 'lucide-react'
 import type { FileNode } from '../../canvas/types'
 import type { DirectoryTree } from '../../types'
@@ -21,6 +21,7 @@ import { useNodeResize } from './useNodeResize'
 import { ResizeHandles } from './ResizeHandles'
 import { NodeAnchors } from './NodeAnchors'
 import { ViewMode } from '../ViewMode'
+import { AppContext } from '../../state'
 
 export interface FileNodeRendererProps {
   node: FileNode
@@ -86,6 +87,9 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
   editing, editPath, onEditEnd, vaultId, onFileSave,
 }: FileNodeRendererProps) {
   const { t } = useTranslation()
+  // The app's API client draws the properties with the same editor as the reading view (links,
+  // types). Optional so the node also renders outside the app (tests); then it falls back to a table.
+  const apiClient = useContext(AppContext)?.apiClient
   const colorClass = getCanvasColorClass(node.color)
   const exists = fileExistsInTree(directoryTree, node.file)
   const fileName = node.file.split('/').pop() ?? node.file
@@ -372,6 +376,12 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
               directoryTree={directoryTree}
               sourcePath={node.file}
               onInternalLinkClick={onFileOpen}
+              {...(apiClient ? { propertiesEditing: {
+                apiClient,
+                // A card shows the note; editing happens in the note's own tab.
+                hasWriteAccess: false,
+                onContentChange: setMdContent,
+              } } : {})}
             />
           </div>
         </div>
