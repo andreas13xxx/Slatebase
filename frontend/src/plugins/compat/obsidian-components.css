@@ -652,6 +652,20 @@ button.mod-warning:hover {
   cursor: not-allowed;
 }
 
+/* `mod-cta` is Obsidian's call-to-action button (accent fill). App.css only styles it inside
+   modals, so a plugin button (Code Button's run button) stayed neutral. Declared after the bare
+   control rules above so it wins at equal (zero) specificity. */
+:where(button.mod-cta, [data-plugin-id] button.mod-cta, button.mod-cta[data-plugin-id]) {
+  color: var(--text-on-accent);
+  background-color: var(--accent);
+  border-color: transparent;
+}
+
+:where(button.mod-cta:hover:not(:disabled), [data-plugin-id] button.mod-cta:hover:not(:disabled), button.mod-cta[data-plugin-id]:hover:not(:disabled)) {
+  background-color: var(--accent-hover);
+  border-color: transparent;
+}
+
 :where([data-plugin-id] .internal-link, .internal-link[data-plugin-id]) {
   color: var(--link-color);
   text-decoration: underline;
