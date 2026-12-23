@@ -317,9 +317,13 @@ function renderMermaidBlocks(el: HTMLElement, component: unknown): void {
     pre.replaceWith(host)
     void renderDiagram(host, code.textContent ?? '').then((result) => {
       if (result.status === 'rendered') {
-        register?.call(component, result.destroy)
+        // The plugin may have emptied or re-rendered `el` meanwhile (Breadcrumbs does on every graph update):
+        // a mount whose host left the document would never be released.
+        if (!host.isConnected) result.destroy()
+        else register?.call(component, result.destroy)
         return
       }
+      if (!host.isConnected) return
       // Keep the source visible so the failure is not silent; the reason goes to the console.
       host.replaceChildren(pre)
       warnFailure('diagram', result.status === 'error' ? result.message : 'diagram renderer could not be loaded', 'diagram is shown as source text')

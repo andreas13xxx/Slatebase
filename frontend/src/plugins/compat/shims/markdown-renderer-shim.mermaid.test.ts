@@ -40,4 +40,19 @@ describe('MarkdownRendererShim — mermaid blocks', () => {
     expect(el.querySelector('pre code')?.textContent).toContain('graph LR')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('bad syntax'))
   })
+
+  it('releases a diagram at once when its host was removed while drawing', async () => {
+    const destroy = vi.fn()
+    let finish: (v: unknown) => void = () => {}
+    renderDiagram.mockReturnValue(new Promise((r) => { finish = r }))
+    const register = vi.fn()
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    await MarkdownRendererShim.render(null, FENCE, el, 'a.md', { register })
+    el.replaceChildren()
+    finish({ status: 'rendered', mounted: {}, destroy })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(destroy).toHaveBeenCalled()
+    expect(register).not.toHaveBeenCalled()
+  })
 })
