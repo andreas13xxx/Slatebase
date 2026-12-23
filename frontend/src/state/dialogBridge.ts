@@ -28,6 +28,22 @@ export interface ConfirmDialogOptions {
   variant?: 'danger' | 'primary'
 }
 
+/** One button of {@link showChoiceDialog}. */
+export interface ChoiceDialogChoice {
+  /** Value the dialog resolves to when this button is pressed. */
+  value: string
+  label: string
+  variant?: 'danger' | 'primary'
+}
+
+/** Options for {@link showChoiceDialog}. */
+export interface ChoiceDialogOptions {
+  title: string
+  message: string
+  /** Buttons in display order; a Cancel button is always added in front. */
+  choices: ChoiceDialogChoice[]
+}
+
 /** Options for {@link showFolderPickerDialog} and {@link showNotePickerDialog}. */
 export interface PickerDialogOptions {
   vaultId: string
@@ -41,6 +57,7 @@ export interface PickerDialogOptions {
 export type DialogRequest =
   | { kind: 'prompt'; options: PromptDialogOptions; resolve: (value: string | null) => void }
   | { kind: 'confirm'; options: ConfirmDialogOptions; resolve: (value: boolean) => void }
+  | { kind: 'choice'; options: ChoiceDialogOptions; resolve: (value: string | null) => void }
   | { kind: 'folder'; options: PickerDialogOptions; resolve: (value: string | null) => void }
   | { kind: 'note'; options: PickerDialogOptions; resolve: (value: string | null) => void }
 
@@ -73,6 +90,19 @@ export function showConfirmDialog(options: ConfirmDialogOptions): Promise<boolea
   const h = handler
   if (!h) return Promise.resolve(window.confirm(options.message))
   return new Promise((resolve) => h({ kind: 'confirm', options, resolve }))
+}
+
+/**
+ * Asks the user to pick one of several actions. Resolves to the chosen `value`, or `null` when cancelled.
+ * Without a dialog host (tests) it falls back to a native confirm that selects the LAST choice.
+ */
+export function showChoiceDialog(options: ChoiceDialogOptions): Promise<string | null> {
+  const h = handler
+  if (!h) {
+    const last = options.choices[options.choices.length - 1]
+    return Promise.resolve(last && window.confirm(`${options.message}\n\n${last.label}?`) ? last.value : null)
+  }
+  return new Promise((resolve) => h({ kind: 'choice', options, resolve }))
 }
 
 /** Lets the user pick a target folder ('' = vault root). Resolves to `null` when cancelled. */

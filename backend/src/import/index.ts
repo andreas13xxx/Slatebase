@@ -1,6 +1,8 @@
 // Import Service — handles file and folder import into vaults
 
 import fs from 'node:fs/promises'
+import path from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createWriteStream } from 'node:fs'
@@ -81,9 +83,19 @@ export interface UploadedFile {
   stream: ReadableStream // File content stream
 }
 
+/** What to do with an import target that already exists: refuse the whole import, leave it, or replace it. */
+export type ImportConflictPolicy = 'fail' | 'skip' | 'overwrite'
+
+/** Outcome of an import: how many files were written (incl. replaced) and how many were left alone. */
+export interface ImportResult {
+  imported: number
+  skipped: number
+  overwritten: number
+}
+
 export interface IImportService {
-  importFile(vaultId: string, file: UploadedFile): Promise<void>
-  importFolder(vaultId: string, files: UploadedFile[]): Promise<void>
+  importFile(vaultId: string, file: UploadedFile, onConflict?: ImportConflictPolicy): Promise<ImportResult>
+  importFolder(vaultId: string, files: UploadedFile[], onConflict?: ImportConflictPolicy): Promise<ImportResult>
 }
 
 // --- Implementation ---
@@ -105,7 +117,7 @@ export class ImportService implements IImportService {
    * 4. Check for name conflict at root level
    * 5. Write file to vault storage; on failure, clean up partial file
    */
-  async importFile(vaultId: string, file: UploadedFile): Promise<void> {
+  async importFile(vaultId: string, file: UploadedFile, onConflict: ImportConflictPolicy = 'fail'): Promise<ImportResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -125,28 +137,27 @@ export class ImportService implements IImportService {
 
     // 4. Check for name conflict at root level
     const targetPath = await this.resolveContained(vaultId, vault.info.path, file.name)
-    try {
-      // lstat, not access: a dangling symlink at the target counts as a conflict
-      await fs.lstat(targetPath)
-      // If access succeeds, the file already exists
-      throw new FileConflictError(
-        `A file named '${file.name}' already exists at the target location`,
-      )
-    } catch (error) {
-      // If the error is our FileConflictError, re-throw it
-      if (error instanceof FileConflictError) {
-        throw error
+    const existing = await this.statTarget(targetPath)
+    if (existing === 'directory') {
+      throw new FileConflictError(`A folder named '${file.name}' already exists at the target location`)
+    }
+    if (existing === 'file') {
+      if (onConflict === 'skip') {
+        this.logger.info('File import skipped, target exists', { vaultId, filename: file.name })
+        return { imported: 0, skipped: 1, overwritten: 0 }
       }
-      // Otherwise, the file doesn't exist — this is the expected case
+      if (onConflict === 'fail') {
+        throw new FileConflictError(`A file named '${file.name}' already exists at the target location`)
+      }
     }
 
-    // 5. Write file to vault storage
+    // 5. Write file to vault storage (temp file, then rename: an existing target is never half-written)
     this.logger.debug('Importing file', { vaultId, filename: file.name, size: file.size })
 
+    const tempPath = this.tempPathFor(targetPath)
     try {
-      const nodeReadable = Readable.fromWeb(file.stream as import('node:stream/web').ReadableStream)
-      const writeStream = createWriteStream(targetPath)
-      await pipeline(nodeReadable, writeStream)
+      await this.writeStream(file, tempPath)
+      await fs.rename(tempPath, targetPath)
     } catch (error) {
       // Clean up partial file on failure
       this.logger.error('File import failed, cleaning up partial file', {
@@ -155,7 +166,7 @@ export class ImportService implements IImportService {
         error: error instanceof Error ? error.message : String(error),
       })
       try {
-        await fs.unlink(targetPath)
+        await fs.unlink(tempPath)
       } catch {
         // Ignore cleanup errors — file may not have been created
       }
@@ -163,6 +174,7 @@ export class ImportService implements IImportService {
     }
 
     this.logger.info('File imported successfully', { vaultId, filename: file.name, size: file.size })
+    return { imported: 1, skipped: 0, overwritten: existing === 'file' ? 1 : 0 }
   }
 
   /**
@@ -176,7 +188,11 @@ export class ImportService implements IImportService {
    * 5. Create directory structure preserving relative paths, including empty subfolders
    * 6. Track all created paths; on failure, remove them in reverse order (files first, then directories)
    */
-  async importFolder(vaultId: string, files: UploadedFile[]): Promise<void> {
+  async importFolder(
+    vaultId: string,
+    files: UploadedFile[],
+    onConflict: ImportConflictPolicy = 'fail',
+  ): Promise<ImportResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -205,20 +221,25 @@ export class ImportService implements IImportService {
     }
 
     // 4. Check for name conflicts at all target paths before writing
+    const toWrite: Array<{ file: UploadedFile; targetPath: string; replaces: boolean }> = []
+    let skipped = 0
     for (const file of files) {
       const targetPath = await this.resolveContained(vaultId, vault.info.path, file.relativePath)
-      try {
-        await fs.lstat(targetPath)
-        // If access succeeds, there's a conflict
-        throw new FileConflictError(
-          `A file or folder already exists at '${file.relativePath}'`,
-        )
-      } catch (error) {
-        if (error instanceof FileConflictError) {
-          throw error
-        }
-        // Otherwise, the path doesn't exist — expected
+      const existing = await this.statTarget(targetPath)
+      if (existing === 'directory') {
+        // A folder is never replaced by a file, whatever the policy says
+        throw new FileConflictError(`A folder already exists at '${file.relativePath}'`)
       }
+      if (existing === 'file') {
+        if (onConflict === 'skip') {
+          skipped++
+          continue
+        }
+        if (onConflict === 'fail') {
+          throw new FileConflictError(`A file or folder already exists at '${file.relativePath}'`)
+        }
+      }
+      toWrite.push({ file, targetPath, replaces: existing === 'file' })
     }
 
     // Also check if any intermediate directories conflict with existing files
@@ -243,6 +264,7 @@ export class ImportService implements IImportService {
     // 5. Create directory structure and write files, tracking all created paths
     const createdFiles: string[] = []
     const createdDirs: string[] = []
+    let stagedForCleanup: Array<{ tempPath: string }> = []
 
     try {
       // Create all needed directories first
@@ -265,15 +287,19 @@ export class ImportService implements IImportService {
         }
       }
 
-      // Write all files
-      for (const file of files) {
-        const targetPath = await this.resolveContained(vaultId, vault.info.path, file.relativePath)
-
-        const nodeReadable = Readable.fromWeb(file.stream as import('node:stream/web').ReadableStream)
-        const writeStream = createWriteStream(targetPath)
-        await pipeline(nodeReadable, writeStream)
-
-        createdFiles.push(targetPath)
+      // Stage every file next to its target; only when all of them arrived are they moved into place,
+      // so a failure never leaves an existing file half-replaced.
+      const staged: Array<{ tempPath: string; targetPath: string; replaces: boolean }> = []
+      stagedForCleanup = staged
+      for (const { file, targetPath, replaces } of toWrite) {
+        const tempPath = this.tempPathFor(targetPath)
+        staged.push({ tempPath, targetPath, replaces })
+        await this.writeStream(file, tempPath)
+      }
+      for (const { tempPath, targetPath, replaces } of staged) {
+        await fs.rename(tempPath, targetPath)
+        // Rollback removes only files this import created; a replaced original must never be deleted
+        if (!replaces) createdFiles.push(targetPath)
       }
     } catch (error) {
       // 6. On failure, remove all created items in reverse order (files first, then directories)
@@ -283,6 +309,15 @@ export class ImportService implements IImportService {
         dirsCreated: createdDirs.length,
         error: error instanceof Error ? error.message : String(error),
       })
+
+      // Staged files that were not moved into place yet
+      for (const { tempPath } of stagedForCleanup) {
+        try {
+          await fs.unlink(tempPath)
+        } catch {
+          // Ignore cleanup errors — the temp file may not exist (anymore)
+        }
+      }
 
       // Remove files first (in reverse order)
       for (let i = createdFiles.length - 1; i >= 0; i--) {
@@ -308,9 +343,37 @@ export class ImportService implements IImportService {
 
     this.logger.info('Folder imported successfully', {
       vaultId,
-      filesImported: files.length,
+      filesImported: toWrite.length,
+      filesSkipped: skipped,
       dirsCreated: createdDirs.length,
     })
+    return {
+      imported: toWrite.length,
+      skipped,
+      overwritten: toWrite.filter((entry) => entry.replaces).length,
+    }
+  }
+
+  /** Classifies an existing target. A dangling symlink counts as a file (lstat), so it is a conflict too. */
+  private async statTarget(targetPath: string): Promise<'none' | 'file' | 'directory'> {
+    try {
+      const stat = await fs.lstat(targetPath)
+      return stat.isDirectory() ? 'directory' : 'file'
+    } catch (error) {
+      // Only ENOENT proves the target is absent; a failed read (EPERM/EBUSY) must not look like "free"
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'none'
+      throw error
+    }
+  }
+
+  private tempPathFor(targetPath: string): string {
+    // Short fixed-length name: the target's own name can already be 255 characters long
+    return path.join(path.dirname(targetPath), `.import-${randomBytes(8).toString('hex')}.tmp`)
+  }
+
+  private async writeStream(file: UploadedFile, destination: string): Promise<void> {
+    const nodeReadable = Readable.fromWeb(file.stream as import('node:stream/web').ReadableStream)
+    await pipeline(nodeReadable, createWriteStream(destination))
   }
 
   /**

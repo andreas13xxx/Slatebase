@@ -1,9 +1,9 @@
 import { createContext, useContext, useMemo, useReducer, type Dispatch, type ReactNode } from 'react'
 import { translateNow } from '../i18n'
-import { showConfirmDialog } from './dialogBridge'
+import { showConfirmDialog, showChoiceDialog } from './dialogBridge'
 import React from 'react'
 import type { AppState, AppAction, AppError } from '../types'
-import type { IApiClient } from '../api'
+import type { IApiClient, ImportConflictPolicy } from '../api'
 import { getState as getWorkspaceState, updateTabs, updateExpandedState } from './workspaceStore'
 
 /** Initial application state. */
@@ -314,8 +314,33 @@ export async function deleteVault(
 }
 
 /**
+ * Runs an import. If the server reports FILE_CONFLICT, asks whether to skip or overwrite the
+ * existing files and repeats the import with that choice. Resolves false when the user cancels.
+ */
+async function runImportWithConflictChoice(run: (onConflict: ImportConflictPolicy) => Promise<void>): Promise<boolean> {
+  try {
+    await run('fail')
+    return true
+  } catch (err: unknown) {
+    if ((err as { code?: unknown } | null)?.code !== 'FILE_CONFLICT') throw err
+    const choice = await showChoiceDialog({
+      title: translateNow('files.importConflictTitle'),
+      message: translateNow('files.importConflictMessage', { detail: toAppError(err).message }),
+      choices: [
+        { value: 'skip', label: translateNow('files.importConflictSkip'), variant: 'primary' },
+        { value: 'overwrite', label: translateNow('files.importConflictOverwrite'), variant: 'danger' },
+      ],
+    })
+    if (choice !== 'skip' && choice !== 'overwrite') return false
+    await run(choice)
+    return true
+  }
+}
+
+/**
  * Imports a single file into a vault, then refreshes the tree.
  * Dispatches LOADING_STARTED → API call → fetch tree → TREE_LOADED or ERROR_OCCURRED.
+ * An existing file lets the user choose between skipping and overwriting.
  */
 export async function importFile(
   dispatch: Dispatch<AppAction>,
@@ -325,7 +350,8 @@ export async function importFile(
 ): Promise<void> {
   dispatch({ type: 'LOADING_STARTED' })
   try {
-    await apiClient.importFile(vaultId, file)
+    // A cancelled choice still reloads the tree: that is what ends the loading state
+    await runImportWithConflictChoice((policy) => apiClient.importFile(vaultId, file, policy))
     const tree = await apiClient.fetchVaultTree(vaultId)
     dispatch({ type: 'TREE_LOADED', payload: tree })
   } catch (err: unknown) {
@@ -337,6 +363,7 @@ export async function importFile(
 /**
  * Imports a folder (multiple files) into a vault, then refreshes the tree.
  * Dispatches LOADING_STARTED → API call → fetch tree → TREE_LOADED or ERROR_OCCURRED.
+ * Existing files let the user choose between skipping and overwriting them.
  */
 export async function importFolder(
   dispatch: Dispatch<AppAction>,
@@ -346,7 +373,8 @@ export async function importFolder(
 ): Promise<void> {
   dispatch({ type: 'LOADING_STARTED' })
   try {
-    await apiClient.importFolder(vaultId, files)
+    // A cancelled choice still reloads the tree: that is what ends the loading state
+    await runImportWithConflictChoice((policy) => apiClient.importFolder(vaultId, files, policy))
     const tree = await apiClient.fetchVaultTree(vaultId)
     dispatch({ type: 'TREE_LOADED', payload: tree })
   } catch (err: unknown) {

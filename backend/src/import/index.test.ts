@@ -676,4 +676,60 @@ describe('ImportService', () => {
       expect(await fs.readFile(path.join(vaultPath, 'ok', 'deep', 'a.txt'), 'utf-8')).toBe('a')
     })
   })
+
+  describe('conflict policy', () => {
+    function newService() {
+      return new ImportService(createMockVaultManager(createTestVault()), createMockConfig(), createMockLogger())
+    }
+
+    beforeEach(async () => {
+      await fs.mkdir(path.join(vaultPath, 'dir'), { recursive: true })
+      await fs.writeFile(path.join(vaultPath, 'dir', 'old.txt'), 'old')
+    })
+
+    it('skip leaves existing files alone and imports the rest', async () => {
+      const result = await newService().importFolder(
+        'testvault123',
+        [createUploadedFileWithPath('dir/old.txt', 'new'), createUploadedFileWithPath('dir/fresh.txt', 'fresh')],
+        'skip',
+      )
+      expect(result).toEqual({ imported: 1, skipped: 1, overwritten: 0 })
+      expect(await fs.readFile(path.join(vaultPath, 'dir', 'old.txt'), 'utf-8')).toBe('old')
+      expect(await fs.readFile(path.join(vaultPath, 'dir', 'fresh.txt'), 'utf-8')).toBe('fresh')
+    })
+
+    it('overwrite replaces existing files and leaves no temp files behind', async () => {
+      const result = await newService().importFolder(
+        'testvault123',
+        [createUploadedFileWithPath('dir/old.txt', 'new'), createUploadedFileWithPath('dir/fresh.txt', 'fresh')],
+        'overwrite',
+      )
+      expect(result).toEqual({ imported: 2, skipped: 0, overwritten: 1 })
+      expect(await fs.readFile(path.join(vaultPath, 'dir', 'old.txt'), 'utf-8')).toBe('new')
+      expect((await fs.readdir(path.join(vaultPath, 'dir'))).sort()).toEqual(['fresh.txt', 'old.txt'])
+    })
+
+    it('fail (default) still refuses and changes nothing', async () => {
+      await expect(
+        newService().importFolder('testvault123', [createUploadedFileWithPath('dir/old.txt', 'new')]),
+      ).rejects.toThrow(FileConflictError)
+      expect(await fs.readFile(path.join(vaultPath, 'dir', 'old.txt'), 'utf-8')).toBe('old')
+    })
+
+    it('overwrite never replaces a folder with a file', async () => {
+      await expect(
+        newService().importFolder('testvault123', [createUploadedFileWithPath('dir', 'x')], 'overwrite'),
+      ).rejects.toThrow(FileConflictError)
+    })
+
+    it('importFile honours skip and overwrite', async () => {
+      await fs.writeFile(path.join(vaultPath, 'a.txt'), 'old')
+      expect(await newService().importFile('testvault123', createUploadedFile('a.txt', 'new'), 'skip'))
+        .toEqual({ imported: 0, skipped: 1, overwritten: 0 })
+      expect(await fs.readFile(path.join(vaultPath, 'a.txt'), 'utf-8')).toBe('old')
+      expect(await newService().importFile('testvault123', createUploadedFile('a.txt', 'new'), 'overwrite'))
+        .toEqual({ imported: 1, skipped: 0, overwritten: 1 })
+      expect(await fs.readFile(path.join(vaultPath, 'a.txt'), 'utf-8')).toBe('new')
+    })
+  })
 })

@@ -334,6 +334,9 @@ export function storeThemeScreenshotUrl(repo: string): string {
 }
 
 /** Git-sync authentication method: an HTTPS personal access token or an SSH private key. */
+/** What the server does with an import target that already exists. */
+export type ImportConflictPolicy = 'fail' | 'skip' | 'overwrite'
+
 export type GitAuthMethod = 'https-token' | 'ssh-key'
 
 /** A single Git remote configured for a vault (credential is write-only, never returned). */
@@ -1034,8 +1037,8 @@ export interface IApiClient {
   deleteVault(vaultId: string): Promise<void>
   /** Renames a vault (owner only). */
   renameVault(vaultId: string, name: string): Promise<VaultInfo>
-  importFile(vaultId: string, file: File): Promise<void>
-  importFolder(vaultId: string, files: FileList): Promise<void>
+  importFile(vaultId: string, file: File, onConflict?: ImportConflictPolicy): Promise<void>
+  importFolder(vaultId: string, files: FileList, onConflict?: ImportConflictPolicy): Promise<void>
   deleteContent(vaultId: string, path: string): Promise<void>
   /**
    * Saves file content. Pass `ifMatch` (an {@link FileContent.etag} from a
@@ -1578,14 +1581,16 @@ export class ApiClient implements IApiClient {
     return this.request<VaultInfo>('PATCH', `/api/v1/vaults/${vaultId}`, { name })
   }
 
-  async importFile(vaultId: string, file: File): Promise<void> {
+  async importFile(vaultId: string, file: File, onConflict: ImportConflictPolicy = 'fail'): Promise<void> {
     const formData = new FormData()
     formData.append('file', file)
+    formData.append('onConflict', onConflict)
     await this.requestFormData('POST', `/api/v1/vaults/${vaultId}/import/file`, formData)
   }
 
-  async importFolder(vaultId: string, files: FileList): Promise<void> {
+  async importFolder(vaultId: string, files: FileList, onConflict: ImportConflictPolicy = 'fail'): Promise<void> {
     const formData = new FormData()
+    formData.append('onConflict', onConflict)
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
       if (!file) continue

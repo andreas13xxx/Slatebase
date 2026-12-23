@@ -7,6 +7,7 @@ import { ConfirmModal } from './ConfirmModal'
 import { PromptModal } from './PromptModal'
 import { MoveTargetDialog } from './MoveTargetDialog'
 import { MergeTargetDialog } from './MergeTargetDialog'
+import { ChoiceModal } from './ChoiceModal'
 
 /**
  * Renders the dialogs requested through `state/dialogBridge.ts` (prompt,
@@ -65,6 +66,16 @@ export function DialogHost() {
           variant={current.options.variant ?? 'danger'}
           onConfirm={() => finish(true, current.resolve)}
           onCancel={() => finish(false, current.resolve)}
+        />
+      )
+    case 'choice':
+      return (
+        <ChoiceModal
+          title={current.options.title}
+          message={current.options.message}
+          choices={current.options.choices}
+          onChoose={(value) => finish(value, current.resolve)}
+          onCancel={() => finish(null, current.resolve)}
         />
       )
     case 'folder': {
