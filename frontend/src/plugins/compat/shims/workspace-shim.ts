@@ -752,6 +752,13 @@ export class WorkspaceShim implements IWorkspaceShim {
           onClose: async () => {},
           onunload: () => {},
         };
+        // Plugins find note views with `getLeavesOfType('markdown')` and then test `view instanceof MarkdownView`
+        // (Breadcrumbs skips every leaf that fails it). The view of a note leaf is a MarkdownView in Obsidian, so
+        // it gets the real prototype chain; the own members above stay in front of it.
+        const MarkdownViewClass = (window as unknown as { obsidian?: { MarkdownView?: { prototype: object } } }).obsidian?.MarkdownView;
+        if (MarkdownViewClass) {
+          Object.setPrototypeOf((this.fileLeaf as unknown as SyntheticFileLeafView).view, MarkdownViewClass.prototype);
+        }
         this.markActive(this.fileLeaf);
       }
     } else {

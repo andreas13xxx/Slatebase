@@ -120,6 +120,16 @@ function resolvePropertyType(
   return inferPropertyType(value)
 }
 
+/**
+ * A list control's items. A single text under a list-typed key is a one-item list, as in Obsidian
+ * (Breadcrumbs types `up` as a list, yet `up: "[[Home]]"` is the common way to write one parent).
+ */
+function toListValue(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String)
+  if (typeof value === 'string' && value !== '') return [value]
+  return []
+}
+
 /** What draws a row's value: a built-in control, the YAML editor for nested data, or a widget from a plugin. */
 type RowKind =
   | { kind: 'builtin'; type: PropertyType }
@@ -557,7 +567,7 @@ function PropertyValueControl({ kind, tagSuggestions, value, onChange }: Propert
     case 'tags':
       return (
         <ListPropertyControl
-          value={Array.isArray(value) ? value.map(String) : []}
+          value={toListValue(value)}
           onChange={onChange}
           suggestions={tagSuggestions}
         />
@@ -567,7 +577,7 @@ function PropertyValueControl({ kind, tagSuggestions, value, onChange }: Propert
     case 'list':
       return (
         <ListPropertyControl
-          value={Array.isArray(value) ? value.map(String) : []}
+          value={toListValue(value)}
           onChange={onChange}
         />
       )

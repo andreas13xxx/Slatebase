@@ -7,6 +7,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useTranslation } from '../../../i18n'
 import { useCommitOnUnmount } from './useCommitOnUnmount'
+import { PropertyLinkText } from './PropertyLinkText'
+import { hasWikilink } from './hasWikilink'
 
 interface TextPropertyControlProps {
   value: string
@@ -67,6 +69,23 @@ export function TextPropertyControl({ value, onChange }: TextPropertyControlProp
       cancel()
     }
   }, [commit, cancel])
+
+  if (!editing && hasWikilink(value)) {
+    // A link inside a <button> would nest interactive elements, so a value with links is a plain box:
+    // a click beside a link edits, a click on a link opens the note.
+    return (
+      <div
+        className="property-control property-control--text property-control--display property-control--links"
+        onClick={startEditing}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); startEditing() } }}
+        role="group"
+        tabIndex={0}
+        title={value}
+      >
+        <PropertyLinkText text={value} />
+      </div>
+    )
+  }
 
   if (!editing) {
     return (

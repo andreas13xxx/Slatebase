@@ -1263,7 +1263,7 @@ export class LinkIndexService implements ILinkIndex {
       // would otherwise keep its tags and properties in the vault metadata
       // forever — the persisted index is loaded verbatim, so a restart doesn't
       // clear it either.
-      const pruned = await this.pruneMissingFiles()
+      const { pruned, added } = await this.reconcileWithDisk()
 
       // Rebuild reverse map from forward links
       this.rebuildReverseMap()
@@ -1279,6 +1279,15 @@ export class LinkIndexService implements ILinkIndex {
           vaultName: this.vaultName,
           prunedCount: pruned,
         })
+      }
+      if (added > 0) {
+        this.logger.info('Indexed files that appeared on disk behind the index', {
+          vaultId: this.vaultId,
+          vaultName: this.vaultName,
+          addedCount: added,
+        })
+      }
+      if (pruned > 0 || added > 0) {
         await this.persist()
       }
 
@@ -1408,22 +1417,24 @@ export class LinkIndexService implements ILinkIndex {
   }
 
   /**
-   * Removes index entries whose file is gone from the vault directory.
+   * Brings the loaded index in line with the vault directory: removes entries
+   * whose file is gone and indexes files that are not in the index yet (copied
+   * in or restored from a backup while the index was not looking).
    * Only source-side maps are pruned — `backlinks` keys are link *targets*,
    * which legitimately point at files that don't exist (broken wikilinks).
    *
-   * @returns Number of pruned file entries
+   * @returns Number of pruned and of newly indexed file entries
    */
-  private async pruneMissingFiles(): Promise<number> {
-    const existing = new Set<string>()
+  private async reconcileWithDisk(): Promise<{ pruned: number; added: number }> {
+    const existing = new Map<string, string>()
     for (const absoluteFilePath of await this.findMarkdownFiles(this.vaultPath)) {
-      existing.add(normalizeLinkPath(this.toRelativePath(absoluteFilePath)))
+      existing.set(normalizeLinkPath(this.toRelativePath(absoluteFilePath)), absoluteFilePath)
     }
 
     // An empty walk of a non-empty index means the vault directory was
     // unreadable or temporarily unmounted, not that every note was deleted —
     // keep the index rather than wiping it.
-    if (existing.size === 0) return 0
+    if (existing.size === 0) return { pruned: 0, added: 0 }
 
     const stale = new Set<string>()
     for (const indexedPath of [
@@ -1443,7 +1454,23 @@ export class LinkIndexService implements ILinkIndex {
       this.fileProperties.delete(indexedPath)
     }
 
-    return stale.size
+    let added = 0
+    for (const [normalizedPath, absoluteFilePath] of existing) {
+      // forwardLinks holds an entry for every indexed file, even one without links.
+      if (this.forwardLinks.has(normalizedPath)) continue
+      try {
+        const content = await fs.readFile(absoluteFilePath, 'utf-8')
+        this.indexFileContent(normalizedPath, content, absoluteFilePath.endsWith('.canvas'))
+        added++
+      } catch (error) {
+        this.logger.warn('Skipping unreadable file while indexing new files', {
+          file: normalizedPath,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
+    return { pruned: stale.size, added }
   }
 
   /**

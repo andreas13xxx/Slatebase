@@ -70,6 +70,8 @@ export const APP_CONFIG_KEYS = {
   // Kept for plugins and for Obsidian; no function in Slatebase
   mobilePullAction: cfg.string('command-palette:open', 256, true, 'passthrough'),
   nativeMenus: cfg.bool(false, false, 'passthrough'),
+  // Obsidian's "use legacy editor" switch (CodeMirror 5). Slatebase only has the CodeMirror 6 editor.
+  legacyEditor: cfg.bool(false, true, 'passthrough'),
   // Obsidian always answers `getConfig('mobileToolbarCommands')` with a list (Commander calls `.forEach` on it).
   // Default read from a real Obsidian (`app.vault.getConfig`, 2026-12-15); Slatebase has no mobile toolbar.
   baseFontSizeAction: cfg.bool(false, true, 'passthrough'),
