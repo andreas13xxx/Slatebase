@@ -639,6 +639,12 @@ export class VaultAdapterShim implements IVaultAdapter {
               `[VaultAdapterShim] adapter.${prop} exists only on Obsidian's desktop FileSystemAdapter. ` +
               `Slatebase behaves like the mobile adapter and returns undefined, so the plugin should take its non-desktop path.`
             )
+            // The console line alone leaves the user wondering why the plugin does nothing.
+            const win = window as unknown as {
+              __slatebaseUnsupportedNotice?: (pluginId: string, feature: string) => void
+              __slatebaseCurrentPluginId?: () => string | null
+            }
+            win.__slatebaseUnsupportedNotice?.(win.__slatebaseCurrentPluginId?.() ?? 'unbekannt', `adapter.${prop}`)
           }
           return undefined
         }
