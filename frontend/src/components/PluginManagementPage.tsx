@@ -13,11 +13,13 @@ import { ConfirmModal } from './ConfirmModal'
 import { Button, SettingSection, SettingsPageHeading } from './settings/ui'
 import { extractErrorMessage } from '../utils/error'
 import { useTranslation, translateNow } from '../i18n'
-import { PluginStoreBrowser } from './plugin-store'
+import { PluginStoreBrowser, PluginDetailPanel } from './plugin-store'
+import type { PluginStoreDisplayEntry } from './plugin-store'
 import { mountSettingTab, waitForElement } from '../plugins/compat/setting-tab-mount'
 import { useVaultPluginChanges } from '../hooks/useVaultPluginChanges'
 import { subscribeSettingsReveal, takePluginRevealRequest } from '../state/settingsSearchTarget'
 import { revealSettingText } from './settings/revealSettingText'
+import { showToast } from './ToastNotification'
 import { toastFailure, warnFailure } from '../utils/reportFailure'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -86,6 +88,9 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
   const [updatingPlugins, setUpdatingPlugins] = useState<Set<string>>(new Set())
   const [isUpdatingAll, setIsUpdatingAll] = useState(false)
   const [activateAfterInstall, setActivateAfterInstall] = useState(false)
+  const [detailPluginId, setDetailPluginId] = useState<string | null>(null)
+  /** Repo per plugin id, learned from the community list (installed manifests carry none). */
+  const [detailRepos, setDetailRepos] = useState<Map<string, string>>(new Map())
 
   const analyzerRef = useRef(new CompatibilityAnalyzer())
   const settingsContainerRef = useRef<HTMLDivElement>(null)
@@ -323,6 +328,49 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
       toastFailure('plugin-updates', err)
     } finally {
       setCheckingUpdates(false)
+    }
+  }
+
+  // ─── README detail (same panel as in the store) ─────────────────────────
+
+  /** Opens the README panel; the repo comes from the update check or the community list. */
+  async function openDetail(plugin: PluginDisplayItem): Promise<void> {
+    let repo = updateInfo.get(plugin.pluginId)?.repo ?? detailRepos.get(plugin.pluginId)
+    if (!repo) {
+      try {
+        const { plugins: list } = await apiClient.getStorePlugins()
+        repo = list.find((entry) => entry.id === plugin.pluginId)?.repo
+      } catch (err: unknown) {
+        toastFailure('plugins', err)
+        return
+      }
+    }
+    if (!repo) {
+      console.warn(`[plugins] no community entry for "${plugin.pluginId}", README not loadable`)
+      showToast('warning', t('pluginStore.detailNoRepo'))
+      return
+    }
+    const found = repo
+    setDetailRepos((prev) => new Map(prev).set(plugin.pluginId, found))
+    setDetailPluginId(plugin.pluginId)
+  }
+
+  function buildDetailEntry(plugin: PluginDisplayItem, repo: string): PluginStoreDisplayEntry {
+    const update = updateInfo.get(plugin.pluginId)
+    return {
+      id: plugin.pluginId,
+      name: plugin.name,
+      author: plugin.author,
+      description: plugin.description,
+      repo,
+      isInstalled: true,
+      isInactive: plugin.status === 'inactive',
+      installedVersion: plugin.version,
+      ...(update ? { latestVersion: update.latestVersion } : {}),
+      hasUpdate: update !== undefined,
+      status: updatingPlugins.has(plugin.pluginId)
+        ? 'updating'
+        : update ? 'update-available' : 'installed',
     }
   }
 
@@ -903,7 +951,14 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
           {plugins.map((plugin) => (
             <li key={plugin.pluginId} className={`plugin-card plugin-card--${plugin.status}`}>
               <div className="plugin-card-header">
-                <div className="plugin-card-info">
+                <div
+                  className="plugin-card-info plugin-card-info--clickable"
+                  role="button"
+                  tabIndex={0}
+                  title={t('pluginStore.detailOpen')}
+                  onClick={() => void openDetail(plugin)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openDetail(plugin) } }}
+                >
                   <div className="plugin-card-name-row">
                     <span className="plugin-card-name">{plugin.name}</span>
                     <span className="plugin-card-version">v{plugin.version}</span>
@@ -1092,6 +1147,22 @@ export function PluginManagementPage({ apiClient, vaultId }: PluginManagementPag
       >
         {panel}
       </div>
+
+      {detailPluginId !== null && (() => {
+        const plugin = plugins.find((p) => p.pluginId === detailPluginId)
+        const repo = detailRepos.get(detailPluginId)
+        if (!plugin || !repo) return null
+        return (
+          <PluginDetailPanel
+            plugin={buildDetailEntry(plugin, repo)}
+            apiClient={apiClient}
+            onInstall={() => undefined}
+            onUpdate={(id) => { void handleUpdatePlugin(id) }}
+            onEnable={(id) => { void handleToggle(id) }}
+            onClose={() => setDetailPluginId(null)}
+          />
+        )
+      })()}
 
       {/* Both dialogs live outside the tab panel: the eval warning can also come from the store's "Aktivieren" button. */}
       <ConfirmModal

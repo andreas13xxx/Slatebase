@@ -259,3 +259,6 @@
 .plugin-settings-inline-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .plugin-settings-inline-footer { justify-content: flex-end; }
 .plugin-settings-native { min-height: 100px; }
+
+.plugin-card-info--clickable { cursor: pointer; }
+.plugin-card-info--clickable:hover .plugin-card-name { color: var(--accent); }

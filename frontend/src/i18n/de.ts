@@ -1489,6 +1489,8 @@ export const de = {
     detailLoadingReadme: 'README wird geladen…',
     detailReadmeError: 'README konnte nicht geladen werden',
     detailNoReadme: 'Keine README verfügbar',
+    detailNoRepo: 'Für dieses Plugin ist kein Store-Eintrag bekannt, die README kann nicht geladen werden.',
+    detailOpen: 'Details und README anzeigen',
     detailBy: 'von',
     detailVersion: 'Version',
     detailRepo: 'Repository',
