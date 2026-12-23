@@ -66,6 +66,21 @@ export function registerProtocolHandler(pluginId: string, action: string, handle
   debugOnce(`protocol:${pluginId}:${action}`, `[PluginCompat] ${pluginId} handles /obsidian?action=${action}.`)
 }
 
+/**
+ * Drops one registration of `action` whose function is `handler` (Obsidian's
+ * `workspace.unregisterObsidianProtocolHandler(action, handler)`). A different function for the
+ * same action stays; an earlier registration becomes active again when the active one goes.
+ */
+export function unregisterProtocolHandler(action: string, handler: ProtocolHandler): void {
+  const stack = registrations.get(action)
+  if (!stack) return
+  const rest = stack.filter((entry) => entry.handler !== handler)
+  if (rest.length === stack.length) return
+  if (rest.length === 0) registrations.delete(action)
+  else registrations.set(action, rest)
+  syncMirror(action)
+}
+
 /** Drops every handler a plugin registered (on unload); an earlier plugin's handler for the same action takes over again. */
 export function unregisterProtocolHandlersForPlugin(pluginId: string): void {
   for (const [action, stack] of [...registrations]) {

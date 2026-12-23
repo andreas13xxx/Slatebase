@@ -323,6 +323,18 @@ describe('plugin sandbox require() shim — unknown module safety', () => {
     }
   })
 
+  it('gives util working promisify and format instead of an unknown-module stub', async () => {
+    const req = loadRequireShim({})
+    const util = req('node:util') as {
+      promisify: (fn: (cb: (err: Error | null, v?: number) => void) => void) => () => Promise<number>
+      format: (...a: unknown[]) => string
+    }
+    await expect(util.promisify((cb) => cb(null, 7))()).resolves.toBe(7)
+    await expect(util.promisify((cb) => cb(new Error('x')))()).rejects.toThrow('x')
+    expect(util.format('%s is %d', 'a', 3, 'rest')).toBe('a is 3 rest')
+    expect((req('util') as object)).toHaveProperty('promisify')
+  })
+
   it('gives os, crypto and zlib real members, and zlib fails loudly instead of returning undefined', () => {
     const req = loadRequireShim({ crypto: globalThis.crypto })
     const os = req('node:os') as { platform: () => string; EOL: string }

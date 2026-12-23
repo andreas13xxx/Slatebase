@@ -24,7 +24,8 @@ import {
 } from '../hover-link-bus';
 import { requestPaneSplit } from '../pane-split-bridge';
 import { translateNow } from '../../../i18n';
-import { protocolHandlerMap } from '../protocol-handlers';
+import { protocolHandlerMap, registerProtocolHandler, unregisterProtocolHandler, type ProtocolHandler } from '../protocol-handlers';
+import { getCurrentPluginId } from '../plugin-execution-context';
 import { getFoldVault } from '../../../editor/foldPersistence';
 import { getActiveVaultShimRef } from './vault-shim';
 import { getRecent as getRecentFiles } from '../../../state/recentFilesStore';
@@ -1768,7 +1769,22 @@ export class WorkspaceShim implements IWorkspaceShim {
    * confirmed; one written straight into this map has no owning plugin and is not run.
    */
   readonly protocolHandlers = protocolHandlerMap;
-  protocolHandler: ((params: Record<string, string>) => unknown) | null = null;
+  /**
+   * Obsidian's internal protocol-handler object: plugins read `workspace.protocolHandler.handlers`
+   * (CodeScript Toolkit looks up a stale handler of an earlier instance before registering). `handlers`
+   * is the same read-through map as {@link protocolHandlers}.
+   */
+  readonly protocolHandler: { readonly handlers: Map<string, ProtocolHandler> } = { handlers: protocolHandlerMap };
+
+  /** Obsidian's `workspace.registerObsidianProtocolHandler(action, handler)`; owned by the plugin running right now. */
+  registerObsidianProtocolHandler(action: string, handler: ProtocolHandler): void {
+    registerProtocolHandler(getCurrentPluginId() ?? 'unknown', action, handler);
+  }
+
+  /** Obsidian's `workspace.unregisterObsidianProtocolHandler(action, handler)`. */
+  unregisterObsidianProtocolHandler(action: string, handler: ProtocolHandler): void {
+    unregisterProtocolHandler(action, handler);
+  }
 
   /** Tab groups that hold leaves outside the mirrored pane tree, one per area. */
   private readonly orphanTabs: Partial<Record<'main' | 'left' | 'right', WorkspaceTabs>> = {};
@@ -2001,6 +2017,8 @@ export class WorkspaceShim implements IWorkspaceShim {
       'iterateCodeMirrors',
       'protocolHandlers',
       'protocolHandler',
+      'registerObsidianProtocolHandler',
+      'unregisterObsidianProtocolHandler',
       // Internal properties that should not trigger warnings
       'events',
       'activeFile',
