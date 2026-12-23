@@ -178,6 +178,8 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
     if (parsed.data.minStayMinutes !== undefined) patch.minStayMinutes = parsed.data.minStayMinutes
     if (parsed.data.maxAccuracyM !== undefined) patch.maxAccuracyM = parsed.data.maxAccuracyM
     if (parsed.data.timezone !== undefined) patch.timezone = parsed.data.timezone
+    if (parsed.data.placeNames !== undefined) patch.placeNames = parsed.data.placeNames
+    if (parsed.data.routes !== undefined) patch.routes = parsed.data.routes
     try {
       return c.json(await service.setConfig(id.vaultId, patch), 200)
     } catch (error) {

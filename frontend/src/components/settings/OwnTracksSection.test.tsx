@@ -16,7 +16,7 @@ function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' })
   return null
 }
 
-const CONFIG = { folder: 'OwnTracks', dailyNote: true, minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin', tokenSet: false }
+const CONFIG = { folder: 'OwnTracks', dailyNote: true, minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin', placeNames: false, routes: true, tokenSet: false }
 const STATUS = { lastPointAt: null, lastDevice: null, pointsToday: 0, rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 }, lastError: null }
 
 function createApi() {

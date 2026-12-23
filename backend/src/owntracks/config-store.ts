@@ -29,6 +29,8 @@ function sanitize(raw: unknown): Partial<OwnTracksConfig> {
   if (typeof parsed['dailyNote'] === 'boolean') out.dailyNote = parsed['dailyNote']
   if (inRange(parsed['minStayMinutes'], MIN_STAY_RANGE)) out.minStayMinutes = parsed['minStayMinutes']
   if (inRange(parsed['maxAccuracyM'], ACCURACY_RANGE)) out.maxAccuracyM = parsed['maxAccuracyM']
+  if (typeof parsed['placeNames'] === 'boolean') out.placeNames = parsed['placeNames']
+  if (typeof parsed['routes'] === 'boolean') out.routes = parsed['routes']
   if (typeof parsed['timezone'] === 'string' && isKnownZone(parsed['timezone'])) out.timezone = parsed['timezone']
   return out
 }

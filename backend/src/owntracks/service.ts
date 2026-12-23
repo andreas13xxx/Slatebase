@@ -9,12 +9,16 @@
  */
 
 import { KeyedMutex } from '../shared/async-mutex.js'
+import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, formatPlace } from '../timeline/geocoder.js'
+import type { IGeocoder } from '../timeline/geocoder.js'
+import type { IPlaceCache } from '../timeline/types.js'
 import { analyzeDay } from './analyze.js'
 import { OwnTracksConfigError } from './errors.js'
 import { parseMessage } from './parse.js'
-import { applyDailyBlock, isKnownZone, renderDailyBlock, renderDayFile, zoneParts } from './render.js'
+import { applyDailyBlock, buildRoutes, isKnownZone, renderDailyBlock, renderDayFile, zoneParts } from './render.js'
 import { generateToken, hashToken, tokenMatches } from './token.js'
 import type {
+  DaySegment,
   DropReason,
   IOwnTracksConfigStore,
   IOwnTracksSecrets,
@@ -47,6 +51,14 @@ export interface OwnTracksServiceDeps {
   /** Clock in epoch ms (tests pass their own). */
   now?: () => number
   debounceMs?: number
+  /**
+   * Place names for stays the app did not name. The geocoder is the one of the vault's Timeline
+   * settings, the cache is Timeline's (a spot is asked for once, whoever asks first).
+   */
+  placeNames?: {
+    getGeocoder: (vaultId: string) => Promise<{ kind: 'osm' | 'google'; geocoder: IGeocoder } | null>
+    cache: IPlaceCache
+  }
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
   onError?: (vaultId: string, error: unknown) => void
 }
@@ -70,8 +82,17 @@ export function dayFilePath(folder: string, date: string): string {
   return `${folder}/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}.md`
 }
 
+/** Cache key of a spot, as Timeline writes it (`osm:50.1464,8.4936`). */
+function placeKeyOf(kind: string, lat: number, lon: number): string {
+  return `${kind}:${lat.toFixed(4)},${lon.toFixed(4)}`
+}
+
+const EMPTY_ROUTES = JSON.stringify({ type: 'FeatureCollection', features: [] })
+
 export class OwnTracksService implements IOwnTracksService {
   private readonly locks = new KeyedMutex()
+  /** Days whose place names are being looked up right now. */
+  private readonly naming = new Set<string>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly status = new Map<string, StatusState>()
   private readonly recent = new Map<string, OwnTracksRecentMessage[]>()
@@ -116,6 +137,8 @@ export class OwnTracksService implements IOwnTracksService {
       if (!isKnownZone(patch.timezone)) throw new OwnTracksConfigError(`Die Zeitzone "${patch.timezone}" ist nicht bekannt`)
       next.timezone = patch.timezone
     }
+    if (patch.placeNames !== undefined) next.placeNames = patch.placeNames
+    if (patch.routes !== undefined) next.routes = patch.routes
     await this.deps.config.patch(vaultId, next)
     return this.getConfig(vaultId)
   }
@@ -250,10 +273,15 @@ export class OwnTracksService implements IOwnTracksService {
         const written: string[] = []
         const problems: string[] = []
 
+        if (config.placeNames) await this.applyPlaceNames(vaultId, date, analysis.segments, problems)
+
         const file = dayFilePath(config.folder, date)
         const existing = await this.readText(vaultId, file, problems)
         if (existing !== undefined) {
-          const rendered = renderDayFile(date, analysis.segments, analysis, config.timezone, existing)
+          const routesFile = file.replace(/\.md$/, '.geojson')
+          if (config.routes) await this.writeRoutes(vaultId, routesFile, analysis.segments, config.timezone, written, problems)
+          const withRoutes = config.routes && buildRoutes(analysis.segments, config.timezone) !== null
+          const rendered = renderDayFile(date, analysis.segments, analysis, config.timezone, existing, withRoutes ? routesFile : undefined)
           if (!rendered.ok) problems.push(`${file}: ${rendered.reason}`)
           else if (rendered.text !== existing) {
             await this.write(vaultId, file, rendered.text, written)
@@ -281,6 +309,84 @@ export class OwnTracksService implements IOwnTracksService {
       state.lastError = `Schreiben für ${date} fehlgeschlagen: ${reasonOf(error)}`
       this.deps.onError?.(vaultId, error)
     }
+  }
+
+  /** Writes the day's ways as a `.geojson` file; a day without ways empties an older file. */
+  private async writeRoutes(
+    vaultId: string,
+    file: string,
+    segments: DaySegment[],
+    zone: string,
+    written: string[],
+    problems: string[],
+  ): Promise<void> {
+    const routes = buildRoutes(segments, zone)
+    const existing = await this.readText(vaultId, file, problems)
+    if (existing === undefined) return
+    const text = routes === null ? EMPTY_ROUTES : JSON.stringify(routes)
+    if (routes === null && (existing === null || existing === EMPTY_ROUTES)) return
+    if (existing !== text) await this.write(vaultId, file, text, written)
+  }
+
+  /**
+   * Gives stays without a name the one already looked up, and starts a lookup in the background for
+   * the spots nobody has asked for yet. The write never waits for a geocoder.
+   */
+  private async applyPlaceNames(vaultId: string, date: string, segments: DaySegment[], problems: string[]): Promise<void> {
+    const names = this.deps.placeNames
+    if (!names) {
+      problems.push('Ortsnamen sind an, aber der Server hat keinen Namensdienst.')
+      return
+    }
+    const choice = await names.getGeocoder(vaultId)
+    if (!choice) {
+      problems.push('Ortsnamen sind an, aber in den Timeline-Einstellungen ist kein Namensdienst gewählt.')
+      return
+    }
+    const known = await names.cache.load(vaultId)
+    const missing: Array<{ lat: number; lon: number }> = []
+    for (const segment of segments) {
+      if (segment.type !== 'stay' || (segment.name !== undefined && segment.name !== '')) continue
+      const found = known[placeKeyOf(choice.kind, segment.lat, segment.lon)]
+      if (found === undefined) missing.push({ lat: segment.lat, lon: segment.lon })
+      else if (found !== '') segment.name = found
+    }
+    if (missing.length > 0) this.startNaming(vaultId, date, choice.kind, choice.geocoder, missing)
+  }
+
+  /** Looks the spots up one by one (the geocoder paces itself), keeps the answers, and writes the day again. */
+  private startNaming(vaultId: string, date: string, kind: string, geocoder: IGeocoder, spots: Array<{ lat: number; lon: number }>): void {
+    const key = `${vaultId}|${date}`
+    const cache = this.deps.placeNames?.cache
+    if (this.naming.has(key) || !cache) return
+    this.naming.add(key)
+    const state = this.statusOf(vaultId)
+    void (async () => {
+      const found: Record<string, string> = {}
+      try {
+        for (const spot of spots) {
+          try {
+            const place = await geocoder.reverse({ lat: spot.lat, lon: spot.lon })
+            found[placeKeyOf(kind, spot.lat, spot.lon)] = place ? formatPlace(place) : ''
+          } catch (error) {
+            if (error instanceof GeocoderAuthError || error instanceof GeocoderQuotaError) {
+              state.lastError = `Ortsnamen: ${error.message}`
+              break
+            }
+            if (!(error instanceof GeocoderTransientError)) throw error
+            // Not kept in the cache, so the spot is asked for again at the next write.
+            state.lastError = `Ortsnamen: ${error.message}`
+          }
+        }
+        await cache.merge(vaultId, found)
+      } catch (error) {
+        state.lastError = `Ortsnamen konnten nicht gesucht werden: ${reasonOf(error)}`
+        this.deps.onError?.(vaultId, error)
+      } finally {
+        this.naming.delete(key)
+      }
+      if (Object.keys(found).length > 0) await this.writeDay(vaultId, date)
+    })()
   }
 
   /**
