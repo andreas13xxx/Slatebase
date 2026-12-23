@@ -4,6 +4,8 @@ import { FileNodeRenderer } from './FileNodeRenderer'
 import { CanvasProvider } from '../../state/canvasContext'
 import type { FileNode } from '../../canvas/types'
 import type { DirectoryTree } from '../../types'
+import { AppContext } from '../../state'
+import type { AppContextValue } from '../../state'
 
 const NOTE = '---\nup: home\n---\n# Tomorrow\n\nSee [[Hub]].'
 
@@ -12,9 +14,10 @@ const tree = {
   children: [{ name: 'Tomorrow.md', path: 'dir/Tomorrow.md', type: 'file' }],
 } as unknown as DirectoryTree
 
-function renderNode(file: string) {
+function renderNode(file: string, appContext: AppContextValue | null = null) {
   const node: FileNode = { id: 'f1', type: 'file', x: 10, y: 20, width: 260, height: 160, file }
   return render(
+    <AppContext.Provider value={appContext}>
     <CanvasProvider content={JSON.stringify({ nodes: [node], edges: [] })} readOnly={false} onSave={vi.fn().mockResolvedValue(undefined)}>
       <FileNodeRenderer
         node={node}
@@ -25,7 +28,8 @@ function renderNode(file: string) {
         readOnly={false}
         vaultId="v1"
       />
-    </CanvasProvider>,
+    </CanvasProvider>
+    </AppContext.Provider>,
   )
 }
 
@@ -48,5 +52,15 @@ describe('FileNodeRenderer', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Tomorrow' })).toBeTruthy())
     expect(container.textContent).not.toContain('up: home')
     expect(container.querySelector('.canvas-node__file-md-rendered')).not.toBeNull()
+  })
+
+  it('edits the note in place with its own Live Preview editor inside the app', async () => {
+    const apiClient = {
+      fetchFileContent: vi.fn(async (_v: string, path: string) => ({ path, name: path, content: NOTE, size: NOTE.length, encoding: 'utf-8' as const, isBinary: false, isTruncated: false })),
+      saveFile: vi.fn(async () => ({})),
+    }
+    const { container } = renderNode('dir/Tomorrow.md', { apiClient } as unknown as AppContextValue)
+    await waitFor(() => expect(container.querySelector('.canvas-node__note-editor .cm-editor')).not.toBeNull())
+    expect(apiClient.fetchFileContent).toHaveBeenCalledWith('v1', 'dir/Tomorrow.md')
   })
 })

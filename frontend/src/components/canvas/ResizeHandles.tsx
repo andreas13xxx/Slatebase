@@ -12,20 +12,19 @@ interface ResizeHandlesProps {
 }
 
 /**
- * Corners are small squares just inside the corner, edges are thin strips along the inside of each
- * edge (Obsidian resizes by dragging the edge). Both sit INSIDE the node: `.canvas-node` clips its
- * overflow, so a handle hanging past the border could not be hit there. The middle of each edge is
- * left to the connection anchor, which sits above the strip.
+ * Corners are small squares centred on the corner, edges are thin strips centred on each border
+ * (Obsidian resizes by dragging the edge). The node does not clip its overflow, so handles on the
+ * border can be hit. The middle of each edge belongs to the connection anchor, which sits above.
  */
 const HANDLES: Array<{ handle: ResizeHandle; style: React.CSSProperties; cursor: string; edge?: boolean }> = [
-  { handle: 'nw', style: { top: 0, left: 0 }, cursor: 'nw-resize' },
-  { handle: 'n', style: { top: 0, left: 8, right: 8, height: 6 }, cursor: 'n-resize', edge: true },
-  { handle: 'ne', style: { top: 0, right: 0 }, cursor: 'ne-resize' },
-  { handle: 'e', style: { top: 8, bottom: 8, right: 0, width: 6 }, cursor: 'e-resize', edge: true },
-  { handle: 'se', style: { bottom: 0, right: 0 }, cursor: 'se-resize' },
-  { handle: 's', style: { bottom: 0, left: 8, right: 8, height: 6 }, cursor: 's-resize', edge: true },
-  { handle: 'sw', style: { bottom: 0, left: 0 }, cursor: 'sw-resize' },
-  { handle: 'w', style: { top: 8, bottom: 8, left: 0, width: 6 }, cursor: 'w-resize', edge: true },
+  { handle: 'nw', style: { top: -5, left: -5 }, cursor: 'nw-resize' },
+  { handle: 'n', style: { top: -4, left: 6, right: 6, height: 8 }, cursor: 'n-resize', edge: true },
+  { handle: 'ne', style: { top: -5, right: -5 }, cursor: 'ne-resize' },
+  { handle: 'e', style: { top: 6, bottom: 6, right: -4, width: 8 }, cursor: 'e-resize', edge: true },
+  { handle: 'se', style: { bottom: -5, right: -5 }, cursor: 'se-resize' },
+  { handle: 's', style: { bottom: -4, left: 6, right: 6, height: 8 }, cursor: 's-resize', edge: true },
+  { handle: 'sw', style: { bottom: -5, left: -5 }, cursor: 'sw-resize' },
+  { handle: 'w', style: { top: 6, bottom: 6, left: -4, width: 8 }, cursor: 'w-resize', edge: true },
 ]
 
 export const ResizeHandles = memo(function ResizeHandles({ visible, onResizeStart }: ResizeHandlesProps) {

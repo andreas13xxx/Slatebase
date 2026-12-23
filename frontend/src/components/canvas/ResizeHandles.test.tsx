@@ -27,14 +27,13 @@ describe('ResizeHandles', () => {
 })
 
 describe('ResizeHandles placement', () => {
-  // `.canvas-node` clips its overflow, so a handle hanging past the border cannot be hit there.
-  it('keeps every handle inside the node (no negative offsets)', () => {
+  // The handles sit on the border, half outside: `.canvas-node` must not clip them (see CanvasView.css).
+  it('centres every handle on the node border', () => {
     render(<ResizeHandles visible={true} onResizeStart={vi.fn()} />)
     for (const handle of screen.getAllByRole('separator')) {
       const style = (handle as HTMLElement).style
-      for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-        expect(style[side].startsWith('-')).toBe(false)
-      }
+      const offsets = (['top', 'right', 'bottom', 'left'] as const).map((side) => style[side]).filter((v) => v.startsWith('-'))
+      expect(offsets.length).toBeGreaterThan(0)
     }
   })
 })
