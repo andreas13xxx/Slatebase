@@ -11,15 +11,20 @@ interface ResizeHandlesProps {
   onResizeStart: (e: React.PointerEvent, handle: ResizeHandle) => void
 }
 
-const HANDLES: Array<{ handle: ResizeHandle; style: React.CSSProperties; cursor: string }> = [
-  { handle: 'nw', style: { top: -4, left: -4 }, cursor: 'nw-resize' },
-  { handle: 'n', style: { top: -4, left: '50%', marginLeft: -4 }, cursor: 'n-resize' },
-  { handle: 'ne', style: { top: -4, right: -4 }, cursor: 'ne-resize' },
-  { handle: 'e', style: { top: '50%', right: -4, marginTop: -4 }, cursor: 'e-resize' },
-  { handle: 'se', style: { bottom: -4, right: -4 }, cursor: 'se-resize' },
-  { handle: 's', style: { bottom: -4, left: '50%', marginLeft: -4 }, cursor: 's-resize' },
-  { handle: 'sw', style: { bottom: -4, left: -4 }, cursor: 'sw-resize' },
-  { handle: 'w', style: { top: '50%', left: -4, marginTop: -4 }, cursor: 'w-resize' },
+/**
+ * Corners are small squares centred on the corner, edges are thin strips centred on each border
+ * (Obsidian resizes by dragging the edge). The node does not clip its overflow, so handles on the
+ * border can be hit. The middle of each edge belongs to the connection anchor, which sits above.
+ */
+const HANDLES: Array<{ handle: ResizeHandle; style: React.CSSProperties; cursor: string; edge?: boolean }> = [
+  { handle: 'nw', style: { top: -5, left: -5 }, cursor: 'nw-resize' },
+  { handle: 'n', style: { top: -4, left: 6, right: 6, height: 8 }, cursor: 'n-resize', edge: true },
+  { handle: 'ne', style: { top: -5, right: -5 }, cursor: 'ne-resize' },
+  { handle: 'e', style: { top: 6, bottom: 6, right: -4, width: 8 }, cursor: 'e-resize', edge: true },
+  { handle: 'se', style: { bottom: -5, right: -5 }, cursor: 'se-resize' },
+  { handle: 's', style: { bottom: -4, left: 6, right: 6, height: 8 }, cursor: 's-resize', edge: true },
+  { handle: 'sw', style: { bottom: -5, left: -5 }, cursor: 'sw-resize' },
+  { handle: 'w', style: { top: 6, bottom: 6, left: -4, width: 8 }, cursor: 'w-resize', edge: true },
 ]
 
 export const ResizeHandles = memo(function ResizeHandles({ visible, onResizeStart }: ResizeHandlesProps) {
@@ -28,10 +33,10 @@ export const ResizeHandles = memo(function ResizeHandles({ visible, onResizeStar
 
   return (
     <>
-      {HANDLES.map(({ handle, style, cursor }) => (
+      {HANDLES.map(({ handle, style, cursor, edge }) => (
         <div
           key={handle}
-          className="canvas-node__resize-handle"
+          className={edge ? 'canvas-node__resize-handle canvas-node__resize-handle--edge' : 'canvas-node__resize-handle'}
           style={{ ...style, cursor, position: 'absolute' }}
           onPointerDown={(e) => onResizeStart(e, handle)}
           role="separator"

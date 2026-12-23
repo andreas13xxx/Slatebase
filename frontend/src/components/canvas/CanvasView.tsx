@@ -149,8 +149,9 @@ function CanvasViewInner({ vaultId, filePath, readOnly, onFileOpen, directoryTre
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       // Ignore keyboard shortcuts when focus is inside a textarea or input
+      // Ignore them in a note card's editor too, or Backspace there would delete the selected node.
       const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'TEXTAREA' || tag === 'INPUT') return
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || (e.target as HTMLElement)?.isContentEditable) return
 
       if (e.key === ' ' && !e.repeat) {
         setSpaceHeld(true)

@@ -126,18 +126,16 @@
 }
 
 .property-control__chip-input {
+  /* Fills the rest of the row after the last value, so a click there adds one (as in Obsidian);
+     no placeholder text. Narrow minimum so it only wraps to its own line when the row is full. */
   flex: 1;
-  min-width: 60px;
+  min-width: 24px;
   border: none;
   outline: none;
   background: transparent;
   font-size: 11px;
   color: var(--text-primary);
   padding: 2px 0;
-}
-
-.property-control__chip-input::placeholder {
-  color: var(--text-subtle);
 }
 
 /* Suggestions dropdown */

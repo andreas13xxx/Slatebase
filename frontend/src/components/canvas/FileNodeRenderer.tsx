@@ -1,14 +1,18 @@
 /**
  * FileNodeRenderer — Renders a file reference node with rich content preview.
  * - Images: renders the actual image inline
- * - Markdown: fetches and renders a preview of the file content
+ * - Markdown: the note's own Live Preview editor (`NoteEditor`), editable in place as in Obsidian:
+ *   properties, wikilinks, embeds, callouts. The first click selects (and drags) the card, a click
+ *   into a selected card edits it. A read-only canvas shows the reading view (`ViewMode`) instead.
+ *   Only nodes inside the viewport are mounted (`useViewportCulling`).
+ * - Every file node carries its file name as a title above the card, as in Obsidian.
  * - PDF: shows a PDF icon with filename
  * - Other: shows file icon + name
  * Supports drag/move, resize, double-click to open, and edit mode for path editing.
  */
 
 import { useTranslation } from '../../i18n'
-import { memo, useCallback, useState, useRef, useEffect, useMemo } from 'react'
+import { memo, useCallback, useContext, useState, useRef, useEffect, useMemo } from 'react'
 import { FileText, ImageIcon, AlertTriangle, Film, Music, FileCode } from 'lucide-react'
 import type { FileNode } from '../../canvas/types'
 import type { DirectoryTree } from '../../types'
@@ -17,7 +21,9 @@ import { useNodeDrag } from './useNodeDrag'
 import { useNodeResize } from './useNodeResize'
 import { ResizeHandles } from './ResizeHandles'
 import { NodeAnchors } from './NodeAnchors'
-import { renderSimpleMarkdown } from './markdown-render.tsx'
+import { ViewMode } from '../ViewMode'
+import { NoteEditor } from '../NoteEditor'
+import { AppContext } from '../../state'
 
 export interface FileNodeRendererProps {
   node: FileNode
@@ -55,6 +61,11 @@ function fileExistsInTree(tree: DirectoryTree | null, filePath: string): boolean
   return search(tree)
 }
 
+/** Whether an event target lies inside a card's note editor. */
+function isInsideEditor(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.cm-editor') !== null
+}
+
 /** Check file type category. */
 function getFileCategory(path: string): 'image' | 'video' | 'audio' | 'pdf' | 'markdown' | 'other' {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
@@ -83,11 +94,18 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
   editing, editPath, onEditEnd, vaultId, onFileSave,
 }: FileNodeRendererProps) {
   const { t } = useTranslation()
+  // The app's API client loads and saves the note in the card. Optional so the node also renders
+  // outside the app (tests); then it falls back to the reading view.
+  const apiClient = useContext(AppContext)?.apiClient
   const colorClass = getCanvasColorClass(node.color)
   const exists = fileExistsInTree(directoryTree, node.file)
   const fileName = node.file.split('/').pop() ?? node.file
   const category = getFileCategory(node.file)
+  /** Obsidian titles a note card with the note name, without its extension. */
+  const nodeTitle = category === 'markdown' ? fileName.replace(/\.(md|markdown)$/i, '') : fileName
   const Icon = !exists ? AlertTriangle : getCategoryIcon(category)
+  /** The card edits the note in place (Live Preview) rather than showing a preview. */
+  const liveEditor = category === 'markdown' && exists && !readOnly && !!apiClient && !!vaultId
 
   // When editing a markdown file, the textarea edits its CONTENT. For every
   // other category — or when path editing is explicitly requested — the input
@@ -97,6 +115,7 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
   const [editValue, setEditValue] = useState(node.file)
   const [mdContent, setMdContent] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const nodeRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const { onDragStart } = useNodeDrag(node.id, readOnly)
@@ -129,7 +148,7 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
 
   // Fetch markdown file content for preview or editing
   useEffect(() => {
-    if (category !== 'markdown' || !exists || !vaultId) {
+    if (category !== 'markdown' || !exists || !vaultId || liveEditor) {
       setMdContent(null)
       return
     }
@@ -150,14 +169,18 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
         if (!cancelled) setMdContent(null)
       })
     return () => { cancelled = true }
-  }, [category, exists, vaultId, node.file, editing, showPathEditor])
+  }, [category, exists, vaultId, node.file, editing, showPathEditor, liveEditor])
 
   // Focus the editor when entering edit mode. Deferred via rAF so focus wins
   // the race against the context menu (portal) unmounting in the same commit.
   useEffect(() => {
     if (!editing) return
     const raf = requestAnimationFrame(() => {
-      if (showPathEditor) {
+      if (!showPathEditor && liveEditor) {
+        // "Edit content" on a live card: put the cursor into its editor; there is no separate mode.
+        nodeRef.current?.querySelector<HTMLElement>('.cm-content')?.focus()
+        onEditEnd?.()
+      } else if (showPathEditor) {
         inputRef.current?.focus()
         inputRef.current?.select()
       } else {
@@ -169,7 +192,7 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
       }
     })
     return () => cancelAnimationFrame(raf)
-  }, [editing, showPathEditor])
+  }, [editing, showPathEditor, liveEditor, onEditEnd])
 
   // When entering path-edit mode, seed the buffer with the current path
   // (content-edit mode is seeded by the markdown fetch effect above) and open
@@ -190,9 +213,14 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
 
   const handleNodePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0 || editing) return
+    // A click into the editor of a selected card edits the note: no drag, no canvas pan.
+    if (selected && isInsideEditor(e.target)) {
+      e.stopPropagation()
+      return
+    }
     onSelect(e.shiftKey)
     onDragStart(e)
-  }, [editing, onSelect, onDragStart])
+  }, [editing, selected, onSelect, onDragStart])
 
   const commitEdit = useCallback(() => {
     if (showPathEditor) {
@@ -276,7 +304,7 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
 
   /** Render the content preview based on file category. */
   const renderContent = () => {
-    if (editing) {
+    if (editing && !(liveEditor && !showPathEditor)) {
       if (!showPathEditor) {
         return (
           <textarea
@@ -357,11 +385,35 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
       )
     }
 
+    if (liveEditor && apiClient && vaultId) {
+      return (
+        <div className="canvas-node__content canvas-node__file-preview canvas-node__file-live">
+          <NoteEditor
+            vaultId={vaultId}
+            filePath={node.file}
+            apiClient={apiClient}
+            directoryTree={directoryTree}
+            editorId={`__canvas::${node.id}::${node.file}`}
+            onOpenLink={onFileOpen}
+            className="canvas-node__note-editor"
+            // As in Obsidian, a canvas card is not the note's own view: no Editing Toolbar on it.
+            embedded
+          />
+        </div>
+      )
+    }
+
     if (category === 'markdown' && mdContent != null) {
       return (
         <div className="canvas-node__content canvas-node__file-preview">
-          <div className="canvas-node__file-md-rendered">
-            {renderSimpleMarkdown(mdContent)}
+          <div className="canvas-node__file-md-rendered markdown-rendered">
+            <ViewMode
+              content={mdContent}
+              vaultId={vaultId ?? ''}
+              directoryTree={directoryTree}
+              sourcePath={node.file}
+              onInternalLinkClick={onFileOpen}
+            />
           </div>
         </div>
       )
@@ -380,13 +432,21 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
     if (e.key === 'Enter' || e.key === ' ') {
       if (editing) return
       const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'TEXTAREA' || tag === 'INPUT') return
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || (e.target as HTMLElement)?.isContentEditable) return
       e.preventDefault()
       if (exists) onFileOpen(node.file)
     }
   }, [editing, exists, onFileOpen, node.file])
 
   return (
+    <>
+    <div
+      className="canvas-node-title"
+      style={{ left: node.x, top: node.y, maxWidth: node.width }}
+      aria-hidden="true"
+    >
+      {nodeTitle}
+    </div>
     <div
       className={`canvas-node canvas-node--file ${colorClass} ${selected ? 'canvas-node--selected' : ''} ${!exists ? 'canvas-node--broken' : ''} ${editing && showPathEditor ? 'canvas-node--editing-path' : ''}`}
       style={{
@@ -397,8 +457,10 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
       }}
       data-node-id={node.id}
       onPointerDown={handleNodePointerDown}
-      onDoubleClick={() => {
-        if (exists && !editing) onFileOpen(node.file)
+      ref={nodeRef}
+      onDoubleClick={(e) => {
+        // A double click in the card's editor selects a word, it does not open the note.
+        if (exists && !editing && !isInsideEditor(e.target)) onFileOpen(node.file)
       }}
       onKeyDown={handleNodeKeyDown}
       role="button"
@@ -409,5 +471,6 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
       <ResizeHandles visible={selected && !readOnly} onResizeStart={onResizeStart} />
       <NodeAnchors nodeId={node.id} width={node.width} height={node.height} visible={selected && !readOnly} />
     </div>
+    </>
   )
 })

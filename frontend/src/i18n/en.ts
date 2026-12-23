@@ -984,7 +984,6 @@ export const en: TranslationShape = {
       noVault: 'No vault selected.',
     },
     propertyControls: {
-      addItemPlaceholder: 'Add...',
       addItemAriaLabel: 'Add item',
       removeItemAriaLabel: 'Remove {item}',
       dateAriaLabel: 'Date',

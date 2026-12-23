@@ -248,7 +248,9 @@
   border-radius: 6px;
   background: var(--canvas-node-bg, var(--bg-elevated));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-  overflow: hidden;
+  /* Not clipped: the resize handles and anchors sit on the border, half outside. The content
+     clips itself (`.canvas-node__content`, rounded to match the border). */
+  overflow: visible;
   transition: box-shadow 0.15s, border-color 0.15s;
   user-select: none;
 }
@@ -283,6 +285,7 @@
 .canvas-node__content {
   padding: 12px;
   height: 100%;
+  border-radius: 4px;
   overflow-y: auto;
   overflow-x: hidden;
   font-size: 13px;
@@ -461,6 +464,18 @@
 
 .canvas-node__resize-handle:hover {
   background: var(--canvas-selection-color, var(--accent));
+}
+
+/* Edge strips are invisible: the selection border already shows the edge, the cursor shows it can be dragged. */
+.canvas-node__resize-handle--edge {
+  width: auto;
+  height: auto;
+  background: transparent;
+  border: none;
+}
+
+.canvas-node__resize-handle--edge:hover {
+  background: transparent;
 }
 
 /* ─── Inline Text Editor ───────────────────────────────────────────────────── */
@@ -981,6 +996,7 @@
   flex-direction: column;
   height: 100%;
   overflow: auto;
+  border-radius: 4px;
 }
 
 .canvas-node__link-preview-header {
@@ -1133,11 +1149,32 @@
 
 .canvas-node__file-md-rendered {
   padding: 10px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-primary);
   overflow-y: auto;
   max-height: 100%;
+}
+
+/* The reading view is built for a full page (padding, 800px column, big heading margins). In a card
+   those only waste room: the note's title would be pushed out of a small card. */
+.canvas-node__file-md-rendered .view-mode {
+  padding: 0;
+  max-width: none;
+  font-size: inherit;
+}
+
+.canvas-node__file-md-rendered .view-mode h1,
+.canvas-node__file-md-rendered .view-mode h2,
+.canvas-node__file-md-rendered .view-mode h3,
+.canvas-node__file-md-rendered .view-mode h4,
+.canvas-node__file-md-rendered .view-mode h5,
+.canvas-node__file-md-rendered .view-mode h6 {
+  margin: 0.5em 0 0.3em;
+}
+
+.canvas-node__file-md-rendered .view-mode > :first-child {
+  margin-top: 0;
 }
 
 .canvas-node__file-md-rendered p.canvas-md-p {
@@ -1398,4 +1435,41 @@
     position: absolute;
     inset: -14px;
   }
+}
+
+/* ─── File node title ──────────────────────────────────────────────────────── */
+
+/* The file name above a file node's card (Obsidian shows it too). It sits beside the node, not
+   inside it, because `.canvas-node` clips its content. */
+.canvas-node-title {
+  position: absolute;
+  transform: translateY(-100%);
+  padding: 0 2px 3px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* A note card holds the note's own Live Preview editor: no page padding, card-sized text. */
+.canvas-node__file-live {
+  padding: 0;
+}
+
+.canvas-node__note-editor {
+  height: 100%;
+}
+
+.canvas-node__note-editor .cm-editor {
+  font-size: 13px;
+}
+
+/* The editor's page margins (24px) are too wide for a card. */
+.canvas-node__note-editor .cm-editor-wrapper {
+  padding-left: 4px;
+  padding-right: 8px;
 }

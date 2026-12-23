@@ -38,6 +38,8 @@ export interface EditModeProps {
   livePreviewMode: boolean
   /** Options for the CM6 Live Preview extension (vault context + link/checkbox callbacks). */
   livePreviewOptions?: LivePreviewOptions
+  /** Embedded in another view (canvas card): see `CodeMirrorEditorProps.embedded`. */
+  embedded?: boolean
 }
 
 type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error'
@@ -51,7 +53,7 @@ const INTERNAL_DRAG_TYPE = 'application/x-slatebase-path'
  * Validates: Requirements 1.1, 1.5, 1.6, 1.7, 1.8, 1.9, 10.1, 10.2, 10.3, 10.4, 10.5
  */
 
-export function EditMode({ content, onChange, onSave, onCancel: _onCancel, saving, error, readOnly, filePath, tabId, onExternalFileDrop, onImagePaste, livePreviewMode, livePreviewOptions, inlineTitle }: EditModeProps) {
+export function EditMode({ content, onChange, onSave, onCancel: _onCancel, saving, error, readOnly, filePath, tabId, onExternalFileDrop, onImagePaste, livePreviewMode, livePreviewOptions, inlineTitle, embedded }: EditModeProps) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<SaveStatus>('idle')
   const [isDragOver, setIsDragOver] = useState(false)
@@ -406,6 +408,7 @@ export function EditMode({ content, onChange, onSave, onCancel: _onCancel, savin
             onContentChange={handleContentChange}
             readOnly={readOnly}
             tabId={effectiveTabId}
+            {...(embedded ? { embedded } : {})}
             filePath={filePath}
             livePreview={effectiveLivePreview}
             livePreviewOptions={livePreviewOptions}

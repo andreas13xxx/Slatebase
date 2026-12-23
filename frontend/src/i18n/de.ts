@@ -978,7 +978,6 @@ export const de = {
       noVault: 'Kein Vault ausgewählt.',
     },
     propertyControls: {
-      addItemPlaceholder: 'Hinzufügen...',
       addItemAriaLabel: 'Eintrag hinzufügen',
       removeItemAriaLabel: '{item} entfernen',
       dateAriaLabel: 'Datum',

@@ -88,7 +88,6 @@ export function ListPropertyControl({ value, onChange, suggestions }: ListProper
             // Delay to allow click on suggestion
             setTimeout(() => setShowSuggestions(false), 150)
           }}
-          placeholder={t('contextPanel.propertyControls.addItemPlaceholder')}
           aria-label={t('contextPanel.propertyControls.addItemAriaLabel')}
         />
       </div>

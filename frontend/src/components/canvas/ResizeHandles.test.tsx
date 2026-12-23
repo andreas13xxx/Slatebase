@@ -25,3 +25,15 @@ describe('ResizeHandles', () => {
     expect(onResizeStart.mock.calls[0]?.[1]).toBe('se')
   })
 })
+
+describe('ResizeHandles placement', () => {
+  // The handles sit on the border, half outside: `.canvas-node` must not clip them (see CanvasView.css).
+  it('centres every handle on the node border', () => {
+    render(<ResizeHandles visible={true} onResizeStart={vi.fn()} />)
+    for (const handle of screen.getAllByRole('separator')) {
+      const style = (handle as HTMLElement).style
+      const offsets = (['top', 'right', 'bottom', 'left'] as const).map((side) => style[side]).filter((v) => v.startsWith('-'))
+      expect(offsets.length).toBeGreaterThan(0)
+    }
+  })
+})

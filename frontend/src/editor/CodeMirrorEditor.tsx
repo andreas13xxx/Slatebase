@@ -102,6 +102,13 @@ export interface CodeMirrorEditorProps {
   readOnly?: boolean
   /** Unique tab ID for per-tab state management. */
   tabId: string
+  /**
+   * The editor is embedded in another view (a canvas card), as Obsidian's canvas embeds are: it
+   * never becomes the container plugins see as `MarkdownView.containerEl`, so plugin UI meant for
+   * the note's own view (Editing Toolbar) does not attach to it. Focusing it still makes it the
+   * active editor, so commands act on it.
+   */
+  embedded?: boolean
   /** File path for language detection and context. */
   filePath?: string
   /** Whether Live Preview mode is active. */
@@ -140,6 +147,7 @@ export function CodeMirrorEditor({
   onContentChange,
   readOnly = false,
   tabId,
+  embedded = false,
   filePath,
   livePreview = false,
   livePreviewOptions,
@@ -156,6 +164,9 @@ export function CodeMirrorEditor({
 }: CodeMirrorEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  /** Read by the focus handler, which is built once per mount. */
+  const embeddedRef = useRef(embedded)
+  useEffect(() => { embeddedRef.current = embedded }, [embedded])
   const prevTabIdRef = useRef<string>(tabId)
   /** Vault and file the mounted view shows; `foldPersistence` reads it to know where to save folds. */
   const foldTargetRef = useRef<{ vaultId: string; path: string } | null>(null)
@@ -437,7 +448,7 @@ export function CodeMirrorEditor({
         focusin(_event, view) {
           setActiveEditorView(view)
           // The focused editor's container is the one plugins see as MarkdownView.containerEl.
-          const containerEl = editorContainerElFor(view)
+          const containerEl = embeddedRef.current ? null : editorContainerElFor(view)
           if (containerEl && containerEl !== getActiveEditorContainerEl()) setActiveEditorContainerEl(containerEl)
           return false
         },
@@ -656,8 +667,9 @@ export function CodeMirrorEditor({
     }
     container.addEventListener('contextmenu', handleContextMenu)
 
-    // Register the active EditorView with the plugin extension manager
-    setActiveEditorView(view)
+    // Register the active EditorView with the plugin extension manager. An embedded editor only
+    // becomes active when it is focused (see `embedded`).
+    if (!embedded) setActiveEditorView(view)
     // Expose an ancestor of the mount node as the "MarkdownView.containerEl" that
     // plugins like Editing Toolbar query for an insertion point via
     // containerEl.querySelector('.markdown-source-view'). The marker class goes on
@@ -668,7 +680,7 @@ export function CodeMirrorEditor({
     editorArea = container.parentElement
     editorArea?.classList.add('markdown-source-view')
     const ownContainerEl = editorArea?.parentElement ?? editorArea ?? null
-    setActiveEditorContainerEl(ownContainerEl)
+    if (!embedded) setActiveEditorContainerEl(ownContainerEl)
 
     // Initialize Obsidian-compatible StateFields with current context
     const fileInfo: EditorFileInfo = {
