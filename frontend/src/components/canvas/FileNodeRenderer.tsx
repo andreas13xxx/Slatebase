@@ -1,7 +1,10 @@
 /**
  * FileNodeRenderer — Renders a file reference node with rich content preview.
  * - Images: renders the actual image inline
- * - Markdown: fetches and renders a preview of the file content
+ * - Markdown: fetches the note and draws it with the reading view (`ViewMode`), as Obsidian does:
+ *   properties box, wikilinks, embeds, callouts. Only nodes inside the viewport are mounted
+ *   (`useViewportCulling`), so this costs nothing for the rest of a large canvas.
+ * - Every file node carries its file name as a title above the card, as in Obsidian.
  * - PDF: shows a PDF icon with filename
  * - Other: shows file icon + name
  * Supports drag/move, resize, double-click to open, and edit mode for path editing.
@@ -17,7 +20,7 @@ import { useNodeDrag } from './useNodeDrag'
 import { useNodeResize } from './useNodeResize'
 import { ResizeHandles } from './ResizeHandles'
 import { NodeAnchors } from './NodeAnchors'
-import { renderSimpleMarkdown } from './markdown-render.tsx'
+import { ViewMode } from '../ViewMode'
 
 export interface FileNodeRendererProps {
   node: FileNode
@@ -87,6 +90,8 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
   const exists = fileExistsInTree(directoryTree, node.file)
   const fileName = node.file.split('/').pop() ?? node.file
   const category = getFileCategory(node.file)
+  /** Obsidian titles a note card with the note name, without its extension. */
+  const nodeTitle = category === 'markdown' ? fileName.replace(/\.(md|markdown)$/i, '') : fileName
   const Icon = !exists ? AlertTriangle : getCategoryIcon(category)
 
   // When editing a markdown file, the textarea edits its CONTENT. For every
@@ -360,8 +365,14 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
     if (category === 'markdown' && mdContent != null) {
       return (
         <div className="canvas-node__content canvas-node__file-preview">
-          <div className="canvas-node__file-md-rendered">
-            {renderSimpleMarkdown(mdContent)}
+          <div className="canvas-node__file-md-rendered markdown-rendered">
+            <ViewMode
+              content={mdContent}
+              vaultId={vaultId ?? ''}
+              directoryTree={directoryTree}
+              sourcePath={node.file}
+              onInternalLinkClick={onFileOpen}
+            />
           </div>
         </div>
       )
@@ -387,6 +398,14 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
   }, [editing, exists, onFileOpen, node.file])
 
   return (
+    <>
+    <div
+      className="canvas-node-title"
+      style={{ left: node.x, top: node.y, maxWidth: node.width }}
+      aria-hidden="true"
+    >
+      {nodeTitle}
+    </div>
     <div
       className={`canvas-node canvas-node--file ${colorClass} ${selected ? 'canvas-node--selected' : ''} ${!exists ? 'canvas-node--broken' : ''} ${editing && showPathEditor ? 'canvas-node--editing-path' : ''}`}
       style={{
@@ -409,5 +428,6 @@ export const FileNodeRenderer = memo(function FileNodeRenderer({
       <ResizeHandles visible={selected && !readOnly} onResizeStart={onResizeStart} />
       <NodeAnchors nodeId={node.id} width={node.width} height={node.height} visible={selected && !readOnly} />
     </div>
+    </>
   )
 })

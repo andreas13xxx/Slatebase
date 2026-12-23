@@ -1133,11 +1133,32 @@
 
 .canvas-node__file-md-rendered {
   padding: 10px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-primary);
   overflow-y: auto;
   max-height: 100%;
+}
+
+/* The reading view is built for a full page (padding, 800px column, big heading margins). In a card
+   those only waste room: the note's title would be pushed out of a small card. */
+.canvas-node__file-md-rendered .view-mode {
+  padding: 0;
+  max-width: none;
+  font-size: inherit;
+}
+
+.canvas-node__file-md-rendered .view-mode h1,
+.canvas-node__file-md-rendered .view-mode h2,
+.canvas-node__file-md-rendered .view-mode h3,
+.canvas-node__file-md-rendered .view-mode h4,
+.canvas-node__file-md-rendered .view-mode h5,
+.canvas-node__file-md-rendered .view-mode h6 {
+  margin: 0.5em 0 0.3em;
+}
+
+.canvas-node__file-md-rendered .view-mode > :first-child {
+  margin-top: 0;
 }
 
 .canvas-node__file-md-rendered p.canvas-md-p {
@@ -1398,4 +1419,22 @@
     position: absolute;
     inset: -14px;
   }
+}
+
+/* ─── File node title ──────────────────────────────────────────────────────── */
+
+/* The file name above a file node's card (Obsidian shows it too). It sits beside the node, not
+   inside it, because `.canvas-node` clips its content. */
+.canvas-node-title {
+  position: absolute;
+  transform: translateY(-100%);
+  padding: 0 2px 3px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
 }
