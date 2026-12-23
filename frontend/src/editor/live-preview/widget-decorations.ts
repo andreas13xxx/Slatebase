@@ -18,7 +18,8 @@ import { BasesEmbed, type IBasesEmbedApiClient } from '../../components/bases/Ba
 import { SearchEmbed, type ISearchEmbedApiClient } from '../../components/SearchEmbed'
 import type { DirectoryTree } from '../../types'
 import { errorOnce } from '../../plugins/compat/log'
-import { findEmbedCreatorForTarget, getLinktextExtension, mountRegisteredEmbed, type EmbedComponent, type EmbedContext } from '../../plugins/compat/embed-registry'
+import { observeHostResize } from '../../plugins/compat/layout-resize'
+import { findEmbedCreatorForTarget, getLinktextExtension, mountRegisteredEmbed, getEmbedCreatorPluginId, type EmbedComponent, type EmbedContext } from '../../plugins/compat/embed-registry'
 import { PropertiesEditor, type PropertiesEditorProps } from '../../components/context-panel/PropertiesEditor'
 import { parseFrontmatter } from '../../components/context-panel/utils/parseFrontmatter'
 import { commitFrontmatterData } from '../frontmatter-commit'
@@ -196,6 +197,7 @@ class EmbedWidget extends WidgetType {
   private objectUrl: string | null = null
   private reactRoot: Root | null = null
   private pluginEmbed: EmbedComponent | null = null
+  private stopHostResize: (() => void) | null = null
 
   constructor(
     filename: string,
@@ -459,6 +461,9 @@ class EmbedWidget extends WidgetType {
   private buildPluginEmbedDOM(creator: NonNullable<ReturnType<typeof findEmbedCreatorForTarget>>, resolvedPath: string): HTMLElement {
     const container = document.createElement('div')
     container.className = 'cm-lp-embed-plugin'
+    // Lets the plugin's scoped stylesheet apply to the host it fills (size, toolbar look).
+    const pluginId = getEmbedCreatorPluginId(creator)
+    if (pluginId) container.setAttribute('data-plugin-id', pluginId)
 
     const context: EmbedContext = {
       app: (window as unknown as { app?: unknown }).app,
@@ -474,6 +479,7 @@ class EmbedWidget extends WidgetType {
     // here reconstructs Obsidian's subpath convention for both.
     const subpath = this.heading ? `#${this.heading}` : undefined
     this.pluginEmbed = mountRegisteredEmbed(creator, context, resolvedPath, subpath)
+    this.stopHostResize = observeHostResize(container)
     return container
   }
 
@@ -486,6 +492,8 @@ class EmbedWidget extends WidgetType {
       unmountRootDeferred(this.reactRoot)
       this.reactRoot = null
     }
+    this.stopHostResize?.()
+    this.stopHostResize = null
     if (this.pluginEmbed) {
       this.pluginEmbed.unload?.()
       this.pluginEmbed = null

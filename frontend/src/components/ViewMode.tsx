@@ -33,7 +33,8 @@ import { BasesEmbed } from './bases/BasesEmbed'
 import { SearchEmbed } from './SearchEmbed'
 import { usePublicEmbeds } from '../public-share/PublicEmbedContext'
 import { embedRef, parsePublicVaultId, publicAssetUrl } from '../public-share/publicVault'
-import { findEmbedCreatorForTarget, getLinktextExtension, mountRegisteredEmbed, type EmbedCreator, type EmbedContext } from '../plugins/compat/embed-registry'
+import { observeHostResize } from '../plugins/compat/layout-resize'
+import { findEmbedCreatorForTarget, getLinktextExtension, mountRegisteredEmbed, getEmbedCreatorPluginId, type EmbedCreator, type EmbedContext } from '../plugins/compat/embed-registry'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { buildTFileFromPath } from '../plugins/compat/plugin-event-bridge'
 import { buildPluginMenuItems } from '../plugins/compat/plugin-menu-bridge'
@@ -467,7 +468,7 @@ function RegisteredEmbed({ filePath, target, heading, blockRef, creator }: Regis
   // to re-run once the container div actually exists, and a plain ref's
   // `.current` read during render is what react-hooks/refs flags; setState
   // as the ref sidesteps that while still triggering the effect on mount.
-  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null)
+  const [containerEl, setContainerEl] = useState<HTMLSpanElement | null>(null)
 
   useEffect(() => {
     if (!containerEl) return
@@ -486,14 +487,20 @@ function RegisteredEmbed({ filePath, target, heading, blockRef, creator }: Regis
     const subpath = blockRef ? `#^${blockRef}` : heading ? `#${heading}` : undefined
     const component = mountRegisteredEmbed(creator, context, filePath, subpath)
 
+    const stopObserving = observeHostResize(containerEl)
     return () => {
+      stopObserving()
       component?.unload?.()
     }
   }, [containerEl, filePath, target, heading, blockRef, creator])
 
-  return createElement('div', {
+  // A span (display: block via CSS): the embed sits inside a paragraph, where a div is invalid HTML.
+  // `data-plugin-id` lets the plugin's scoped stylesheet apply to the host it fills.
+  const pluginId = getEmbedCreatorPluginId(creator)
+  return createElement('span', {
     ref: setContainerEl,
     className: 'view-mode-embed view-mode-embed--plugin',
+    ...(pluginId ? { 'data-plugin-id': pluginId } : {}),
   })
 }
 
@@ -1921,7 +1928,7 @@ function renderEmbedNode(
     if (resolvedPath) {
       const rawSrc = buildImageSrc(vaultId, resolvedPath)
       const heightPx = parseEmbedPdfHeight(node.display)
-      return createElement('div', {
+      return createElement('span', {
         key,
         className: 'view-mode-embed view-mode-embed--pdf',
       }, createElement(PdfViewer, { rawSrc, fileName: node.target, heightPx }))

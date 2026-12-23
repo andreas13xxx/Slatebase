@@ -1,6 +1,7 @@
 import { useState, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, lazy, Suspense } from 'react'
 import { onPropertyLinkOpen } from '../state/propertyLinkBridge'
 import { resolveWikilinkTarget } from '../plugins/link-resolver'
+import { observeHostResize } from '../plugins/compat/layout-resize'
 import { getAliasMapSnapshot } from '../state/aliasStore'
 import { useTabContext } from '../state/tabContext'
 import { useAppContext } from '../state'
@@ -205,7 +206,9 @@ export function TabContent() {
   }, [activeTabVaultId, apiClient])
 
   // Determine if the active tab's content matches a plugin file view
-  const fileViewMatch = activeTab && !activeTab.loading && !activeTab.error && !activeTab.isBinary
+  // Binary files qualify too: a plugin's FileView (e.g. `.xmind`) registered through
+  // `registerExtensions` reads the bytes itself via `vault.readBinary()`.
+  const fileViewMatch = activeTab && !activeTab.loading && !activeTab.error
     && !activeTab.filePath.startsWith('__view::') && !activeTab.filePath.startsWith('__graph__')
     && !activeTab.filePath.startsWith('__webview::') && !activeTab.filePath.startsWith(RECOVERY_TAB_PREFIX)
     && !activeTab.fileName.endsWith('.canvas')
@@ -659,8 +662,8 @@ export function TabContent() {
     )
   }
 
-  // Binary file — render BinaryViewer
-  if (activeTab.isBinary) {
+  // Binary file — render BinaryViewer (unless a plugin file view claimed its extension)
+  if (activeTab.isBinary && !fileViewMatch) {
     const extension = getFileExtension(activeTab.fileName)
     return (
       <div className="tab-content tab-content--binary" role="tabpanel" aria-label={activeTab.fileName}>
@@ -762,6 +765,8 @@ export function TabContent() {
             if (el && !el.contains(activeFileView.containerEl)) {
               el.appendChild(activeFileView.containerEl)
             }
+            // Plugin views fit themselves on window `resize`; tell them once the host has its size.
+            if (el) return observeHostResize(el)
           }}
         />
       )

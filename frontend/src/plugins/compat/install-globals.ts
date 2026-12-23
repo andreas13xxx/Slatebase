@@ -2281,6 +2281,21 @@ export function installObsidianGlobals(): void {
       getViewType(): string { return 'file' }
       onLoadFile(_file: unknown): Promise<void> { return Promise.resolve() }
       onUnloadFile(_file: unknown): Promise<void> { return Promise.resolve() }
+      /** Opens `file` in this view: unloads the previous one, then calls `onLoadFile` (the plugin reads the bytes itself). */
+      async loadFile(file: unknown): Promise<void> {
+        const self = this as unknown as { file: unknown }
+        if (self.file && self.file !== file) await this.onUnloadFile(self.file)
+        self.file = file
+        await this.onLoadFile(file)
+      }
+      getState(): Record<string, unknown> { return { file: (this.file as { path?: string } | null)?.path ?? null } }
+      async setState(state: Record<string, unknown>, _result?: unknown): Promise<void> {
+        if (state.file && typeof state.file === 'string') {
+          const vault = (this.app as { vault?: { getAbstractFileByPath: (path: string) => unknown } })?.vault
+          const file = vault?.getAbstractFileByPath(state.file)
+          if (file) await this.loadFile(file)
+        }
+      }
       /**
        * Called when the file backing this view is renamed. Fired by
        * ViewRegistry.notifyFileRenamed() (wired to the vault's 'rename' event
