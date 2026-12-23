@@ -675,3 +675,59 @@ button.mod-warning:hover {
 :where([data-plugin-id] .internal-link:hover, .internal-link[data-plugin-id]:hover) {
   color: var(--link-color-hover);
 }
+
+/* ─── Stepper (Obsidian 1.16) ─────────────────────────────────────────────
+   StepperComponent: a number between − and + buttons. The variable names come
+   from Obsidian's changelog (--stepper-height, --stepper-background,
+   --stepper-icon-size, --stepper-value-font-size); themes override them. */
+:root {
+  --stepper-height: var(--input-height, 30px);
+  --stepper-background: var(--background-modifier-form-field);
+  --stepper-icon-size: var(--icon-s, 16px);
+  --stepper-value-font-size: var(--font-ui-small);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: var(--stepper-height);
+  background: var(--stepper-background);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--input-radius, 4px);
+}
+
+.stepper .clickable-icon {
+  height: 100%;
+  padding: 0 6px;
+  background: transparent;
+  border: none;
+  color: var(--icon-color);
+  cursor: pointer;
+}
+
+.stepper .clickable-icon svg {
+  width: var(--stepper-icon-size);
+  height: var(--stepper-icon-size);
+}
+
+.stepper .clickable-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stepper .stepper-value {
+  appearance: textfield;
+  width: 4em;
+  height: 100%;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-size: var(--stepper-value-font-size);
+  color: var(--text-normal);
+}
+
+.stepper .stepper-value::-webkit-inner-spin-button,
+.stepper .stepper-value::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

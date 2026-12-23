@@ -90,6 +90,7 @@ import {
   DropdownComponent,
   ButtonComponent,
   SliderComponent,
+  StepperComponent,
   SearchComponent,
   SecretComponent,
   DisplayValueComponent,
@@ -1872,6 +1873,7 @@ export function installObsidianGlobals(): void {
   window.obsidian.DropdownComponent = DropdownComponent
   window.obsidian.ButtonComponent = ButtonComponent
   window.obsidian.SliderComponent = SliderComponent
+  window.obsidian.StepperComponent = StepperComponent
   window.obsidian.SearchComponent = SearchComponent
   // SecretComponent (1.11.4) / DisplayValueComponent (1.13.1) — see setting-tab.ts.
   window.obsidian.SecretComponent = SecretComponent

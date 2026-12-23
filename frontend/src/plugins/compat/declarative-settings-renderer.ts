@@ -7,7 +7,7 @@
  * Setting/TextComponent/ToggleComponent/etc. classes.
  *
  * Supports:
- * - SettingDefinition with `control` (toggle, text, textarea, dropdown, slider, color, number, folder, file)
+ * - SettingDefinition with `control` (toggle, text, textarea, dropdown, slider, stepper, color, number, folder, file)
  * - SettingDefinition with `render` callback (imperative)
  * - SettingDefinition with `action` callback (clickable row)
  * - SettingDefinition empty (just name/desc)
@@ -27,8 +27,12 @@ import {
   ToggleComponent,
   DropdownComponent,
   SliderComponent,
+  StepperComponent,
+  ButtonComponent,
 } from './setting-tab'
 import { warnOnce } from './log'
+import { translateNow } from '../../i18n'
+import { toastFailure } from '../../utils/reportFailure'
 
 // ─── Types (matching Obsidian 1.13 obsidian.d.ts) ────────────────────────────
 
@@ -38,11 +42,20 @@ export interface IDeclarativeSettingTab {
   setControlValue(key: string, value: unknown): void | Promise<void>
   containerEl: HTMLElement
   update(): void
+  /** The plugin's app; the folder control reads the vault's folders through it. */
+  app?: unknown
+}
+
+/** The part of the vault the folder control needs. */
+interface IFolderVault {
+  getAllFolders(includeRoot?: boolean): Array<{ path: string }>
+  getAbstractFileByPath(path: string): unknown
+  createFolder(path: string): Promise<unknown>
 }
 
 /** A single control definition. */
 export interface SettingControl {
-  type: 'toggle' | 'dropdown' | 'text' | 'textarea' | 'number' | 'file' | 'folder' | 'slider' | 'color' | 'secret'
+  type: 'toggle' | 'dropdown' | 'text' | 'textarea' | 'number' | 'file' | 'folder' | 'slider' | 'stepper' | 'color' | 'secret'
   key: string
   defaultValue?: unknown
   options?: Record<string, string>
@@ -54,6 +67,8 @@ export interface SettingControl {
   disabled?: boolean | (() => boolean)
   filter?: (item: unknown) => boolean
   includeRoot?: boolean
+  /** Folder control (Obsidian 1.16): offer to create a missing folder. Default: on, off when `filter` is set. */
+  allowCreate?: boolean
 }
 
 /** Base for all definition items. */
@@ -576,6 +591,18 @@ function renderControl(
       break
     }
 
+    case 'stepper': {
+      setting.addStepper((stepper: StepperComponent) => {
+        stepper.setLimits(control.min ?? null, control.max ?? null, typeof control.step === 'number' ? control.step : 1)
+        stepper.setValue(typeof currentValue === 'number' ? currentValue : Number(control.defaultValue ?? 0))
+        stepper.setDisabled(disabled)
+        stepper.onChange((value: number) => {
+          void tab.setControlValue(control.key, value)
+        })
+      })
+      break
+    }
+
     case 'color': {
       setting.addColorPicker((picker) => {
         picker.setValue(String(currentValue ?? '#000000'))
@@ -588,16 +615,7 @@ function renderControl(
     }
 
     case 'folder': {
-      // Folder input — render as text input (full folder suggest would require vault tree access)
-      setting.addText((text: TextComponent) => {
-        text.setValue(String(currentValue ?? ''))
-        text.setDisabled(disabled)
-        if (control.placeholder) text.setPlaceholder(control.placeholder)
-        else text.setPlaceholder('Ordnerpfad eingeben…')
-        text.onChange((value: string) => {
-          void tab.setControlValue(control.key, value)
-        })
-      })
+      renderFolderControl(control, setting, tab, currentValue, disabled)
       break
     }
 
@@ -629,3 +647,91 @@ function renderControl(
     }
   }
 }
+
+/** The app's vault when it has the folder methods the folder control uses, else `undefined`. */
+function folderVaultOf(app: unknown): IFolderVault | undefined {
+  const vault = (app as { vault?: Partial<IFolderVault> } | null | undefined)?.vault
+  if (vault && typeof vault.getAllFolders === 'function' && typeof vault.getAbstractFileByPath === 'function' && typeof vault.createFolder === 'function') {
+    return vault as IFolderVault
+  }
+  warnOnce('Settings.folder.noVault', '[Settings] Folder control: no vault to suggest folders from; it works as a plain path field')
+  return undefined
+}
+
+/** Gives each folder control's suggestion list its own id. */
+let folderListCounter = 0
+
+/**
+ * Folder control: a path input that suggests the vault's folders and, unless `allowCreate` is off,
+ * offers to create a folder that does not exist yet (Obsidian 1.16). `filter` limits the
+ * suggestions; with a filter the create offer is off unless `allowCreate` turns it on.
+ */
+function renderFolderControl(
+  control: SettingControl,
+  setting: Setting,
+  tab: IDeclarativeSettingTab,
+  currentValue: unknown,
+  disabled: boolean,
+): void {
+  const vault = folderVaultOf(tab.app)
+  const allowCreate = control.allowCreate ?? control.filter === undefined
+  const listId = `setting-folder-list-${++folderListCounter}`
+  const list = document.createElement('datalist')
+  list.id = listId
+  let createButton: ButtonComponent | null = null
+
+  const fillSuggestions = (): void => {
+    list.replaceChildren()
+    if (!vault) return
+    for (const folder of vault.getAllFolders(control.includeRoot === true)) {
+      if (control.filter && !control.filter(folder)) continue
+      const option = document.createElement('option')
+      option.value = folder.path === '' ? '/' : folder.path
+      list.appendChild(option)
+    }
+  }
+
+  const normalized = (value: string): string => value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  const updateCreateButton = (value: string): void => {
+    if (!createButton) return
+    const path = normalized(value)
+    const missing = path !== '' && vault !== undefined && vault.getAbstractFileByPath(path) === null
+    createButton.buttonEl.hidden = !missing
+  }
+
+  setting.addText((text: TextComponent) => {
+    text.setValue(String(currentValue ?? ''))
+    text.setDisabled(disabled)
+    text.setPlaceholder(control.placeholder ?? translateNow('pluginSettings.folderPlaceholder'))
+    text.inputEl.setAttribute('list', listId)
+    text.inputEl.after(list)
+    text.inputEl.addEventListener('focus', fillSuggestions)
+    text.onChange((value: string) => {
+      updateCreateButton(value)
+      void tab.setControlValue(control.key, value)
+    })
+    if (allowCreate && vault && !disabled) {
+      setting.addButton((button: ButtonComponent) => {
+        createButton = button
+        button.setButtonText(translateNow('pluginSettings.createFolder'))
+        button.onClick(() => {
+          const path = normalized(text.getValue())
+          if (path === '') return
+          button.setDisabled(true)
+          vault.createFolder(path)
+            .then(() => {
+              text.setValue(path)
+              void tab.setControlValue(control.key, path)
+              updateCreateButton(path)
+              fillSuggestions()
+            })
+            .catch((err: unknown) => { toastFailure('plugin-settings', err) })
+            .finally(() => { button.setDisabled(false) })
+        })
+      })
+      updateCreateButton(text.getValue())
+    }
+  })
+  fillSuggestions()
+}
+

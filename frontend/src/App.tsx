@@ -1135,6 +1135,7 @@ function AppContent() {
     onHeadingFold: documentPanelData.onHeadingFold,
     onLinkClick: handleLinkClick,
     onTagClick: documentPanelData.onTagClick,
+    onTagRename: documentPanelData.onTagRename,
     onFileClick: handleFileClick,
     onFootnoteClick: documentPanelData.onHeadingClick,
     onLinkMention: handleLinkMention,

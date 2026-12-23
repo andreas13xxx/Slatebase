@@ -59,6 +59,8 @@ import { togglePropertiesInDocument } from '../hooks/propertiesInDocument'
 import { toggleShowInlineTitle } from '../hooks/useShowInlineTitle'
 import { toggleShowUnsupportedFiles } from '../hooks/useShowUnsupportedFiles'
 import { toggleAppConfigFlag } from '../hooks/appConfigToggle'
+import { togglePinnedCommand, usePinnedCommands } from '../state/commandPaletteConfigStore'
+import { toastFailure } from '../utils/reportFailure'
 
 /**
  * Obsidian core-command IDs (from core-commands.ts / core-commands-app.ts) that do
@@ -207,6 +209,7 @@ export function CommandPaletteContainer({
   onToggleTheme,
 }: CommandPaletteContainerProps) {
   const { commandRegistry } = usePluginContext()
+  const pinnedCommandIds = usePinnedCommands()
   const { isEnabled } = useFeatureContext()
   const { tabState, tabDispatch } = useTabContext()
   const { paneTree, paneTreeDispatch } = usePaneTree()
@@ -638,6 +641,18 @@ export function CommandPaletteContainer({
       window.removeEventListener('slatebase:open-command-palette', handleOpen)
     }
   }, [])
+
+  // "Reveal in property list" (property menu): open the "All properties" view. The view itself
+  // reads the waiting key from `propertyRevealBridge` once it is mounted.
+  useEffect(() => {
+    function handleRevealProperty() {
+      commandRegistry.executeCommand('properties:open')
+    }
+    window.addEventListener('slatebase:reveal-property', handleRevealProperty)
+    return () => {
+      window.removeEventListener('slatebase:reveal-property', handleRevealProperty)
+    }
+  }, [commandRegistry])
 
   const handleClose = useCallback(() => {
     setIsOpen(false)
@@ -1449,6 +1464,11 @@ export function CommandPaletteContainer({
     ? commandRegistry.getCommands().filter((c) => !DUPLICATE_OF_NATIVE_COMMAND.has(c.id))
     : []
   const allCommands = [...builtinCommands, ...pluginCommands]
+  // Pins live in the vault's command-palette.json, so changing them needs write access.
+  const canPin = state.selectedVaultId !== null && hasWriteAccess
+  const handleTogglePin = (commandId: string): void => {
+    togglePinnedCommand(commandId).catch((err: unknown) => toastFailure('command-palette', err))
+  }
 
   /**
    * Runs a palette command. Built-in commands come from THIS render's list, so their
@@ -1481,6 +1501,8 @@ export function CommandPaletteContainer({
         isOpen={isOpen}
         onClose={handleClose}
         onExecute={handleExecute}
+        pinnedIds={pinnedCommandIds}
+        {...(canPin ? { onTogglePin: handleTogglePin } : {})}
       />
       {state.selectedVaultId && apiClient && (
         <TemplateSelector

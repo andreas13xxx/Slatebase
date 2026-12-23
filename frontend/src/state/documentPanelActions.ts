@@ -9,9 +9,10 @@
 import { getAliasMapSnapshot } from './aliasStore'
 import type { Dispatch } from 'react'
 import type { DocumentPanelAction, LinkEntry, TagEntry, UnlinkedMentionEntry } from './documentPanelData'
-import type { IApiClient } from '../api'
+import type { IApiClient, TagRenameResponse } from '../api'
 import type { SearchFileResult } from './searchState'
 import { extractErrorMessage } from '../utils/error'
+import { dispatchRealtimeVaultChange } from './realtimeVaultBridge'
 import type { DirectoryTree } from '../types'
 import { extractHeadings } from '../components/context-panel/utils/extractHeadings'
 import { extractWikilinks } from '../plugins/wikilink/extract'
@@ -306,6 +307,35 @@ export async function loadTags(
     // On failure, dispatch empty tags (loading will be set to false by SET_TAGS)
     dispatch({ type: 'SET_TAGS', entries: [] })
   }
+}
+
+/**
+ * Renames a tag (and the tags nested under it) in every note of the vault, then
+ * brings this window up to date: the originating window skips the server's
+ * `vault:change` echo, so each rewritten note is announced locally (open tabs
+ * without unsaved edits reload) and the tag list is fetched again.
+ *
+ * @param dispatch - The document panel dispatch function
+ * @param apiClient - The API client instance
+ * @param vaultId - The current vault ID
+ * @param from - Tag to rename, without `#`
+ * @param to - New name, without `#`
+ * @returns The server's outcome; rejects when the request fails
+ */
+export async function renameTag(
+  dispatch: Dispatch<DocumentPanelAction>,
+  apiClient: IApiClient,
+  vaultId: string,
+  from: string,
+  to: string,
+): Promise<TagRenameResponse> {
+  const result = await apiClient.renameVaultTag(vaultId, from, to)
+  for (const file of result.renamedFiles) {
+    dispatchRealtimeVaultChange({ vaultId, action: 'saved', path: file.path, userId: '', username: '' })
+  }
+  dispatch({ type: 'SET_TAG_EXPANDED', tag: null, files: [] })
+  await loadTags(dispatch, apiClient, vaultId, false)
+  return result
 }
 
 /**

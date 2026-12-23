@@ -126,3 +126,11 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Row shown by "Reveal in property list". */
+.properties-overview__row--revealed {
+  background: var(--sidebar-hover);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 4px;
+}

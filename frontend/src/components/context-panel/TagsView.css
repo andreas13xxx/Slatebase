@@ -301,3 +301,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Row a dragged tag would nest under. */
+.context-panel-tags-row--drop-target {
+  background: var(--sidebar-hover);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  border-radius: 4px;
+}

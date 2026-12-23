@@ -466,6 +466,123 @@ export class ButtonComponent extends BaseComponent {
 }
 
 /**
+ * StepperComponent (Obsidian 1.16) — a number with − and + buttons.
+ *
+ * Obsidian's changelog names the class, `Setting#addStepper` and the CSS variables
+ * (`--stepper-height`, `--stepper-background`, `--stepper-icon-size`, `--stepper-value-font-size`);
+ * the published `obsidian.d.ts` does not describe its members yet. The members here follow
+ * `SliderComponent` (`setLimits`, `setValue`/`getValue`, `onChange`, `setDisabled`); the element
+ * names (`containerEl`, `inputEl`, `decrementEl`, `incrementEl`) are ours.
+ */
+export class StepperComponent extends ValueComponent<number> {
+  containerEl: HTMLElement
+  inputEl: HTMLInputElement
+  decrementEl: HTMLButtonElement
+  incrementEl: HTMLButtonElement
+  private min: number | null = null
+  private max: number | null = null
+  private step = 1
+  private value = 0
+  private changeCallback: ((value: number) => void) | null = null
+
+  constructor(containerEl: HTMLElement) {
+    super()
+    this.containerEl = document.createElement('div')
+    this.containerEl.className = 'stepper'
+    this.decrementEl = this.makeButton('minus', 'stepper-decrement', () => { this.stepBy(-1) })
+    this.inputEl = document.createElement('input')
+    this.inputEl.type = 'number'
+    this.inputEl.className = 'stepper-value'
+    this.inputEl.value = '0'
+    this.inputEl.addEventListener('change', () => {
+      const parsed = Number(this.inputEl.value)
+      // An empty or non-numeric entry goes back to the last value instead of saving NaN.
+      if (this.inputEl.value.trim() === '' || !Number.isFinite(parsed)) {
+        this.inputEl.value = String(this.value)
+        return
+      }
+      this.commit(parsed)
+    })
+    this.incrementEl = this.makeButton('plus', 'stepper-increment', () => { this.stepBy(1) })
+    this.containerEl.append(this.decrementEl, this.inputEl, this.incrementEl)
+    containerEl.appendChild(this.containerEl)
+  }
+
+  private makeButton(icon: string, cls: string, onClick: () => void): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `clickable-icon ${cls}`
+    button.setAttribute('aria-label', icon === 'minus' ? '−' : '+')
+    renderLucideIconInto(button, icon)
+    button.addEventListener('click', onClick)
+    return button
+  }
+
+  private clamp(value: number): number {
+    let next = value
+    if (this.min !== null) next = Math.max(this.min, next)
+    if (this.max !== null) next = Math.min(this.max, next)
+    return next
+  }
+
+  private stepBy(direction: 1 | -1): void {
+    if (this.disabled) return
+    // Round away the float noise of decimal steps (0.1 + 0.2).
+    const next = Number((this.value + direction * this.step).toFixed(10))
+    this.commit(next)
+  }
+
+  private commit(raw: number): void {
+    const next = this.clamp(raw)
+    const changed = next !== this.value
+    this.setValue(next)
+    if (changed && this.changeCallback) this.changeCallback(next)
+  }
+
+  private updateButtons(): void {
+    this.decrementEl.disabled = this.disabled || (this.min !== null && this.value <= this.min)
+    this.incrementEl.disabled = this.disabled || (this.max !== null && this.value >= this.max)
+  }
+
+  setLimits(min: number | null, max: number | null, step: number): this {
+    this.min = min
+    this.max = max
+    this.step = step > 0 ? step : 1
+    if (min === null) this.inputEl.removeAttribute('min')
+    else this.inputEl.min = String(min)
+    if (max === null) this.inputEl.removeAttribute('max')
+    else this.inputEl.max = String(max)
+    this.inputEl.step = String(this.step)
+    this.updateButtons()
+    return this
+  }
+
+  setValue(value: number): this {
+    this.value = Number.isFinite(value) ? value : 0
+    this.inputEl.value = String(this.value)
+    this.updateButtons()
+    return this
+  }
+
+  getValue(): number {
+    return this.value
+  }
+
+  onChange(callback: (value: number) => void): this {
+    this.changeCallback = callback
+    return this
+  }
+
+  override setDisabled(disabled: boolean): this {
+    super.setDisabled(disabled)
+    this.inputEl.disabled = disabled
+    this.containerEl.classList.toggle('is-disabled', disabled)
+    this.updateButtons()
+    return this
+  }
+}
+
+/**
  * SliderComponent — Wraps an input[type=range] element with fluent API.
  * Real Obsidian: `SliderComponent extends ValueComponent<number>`.
  */
@@ -870,6 +987,14 @@ export class Setting {
 
   addSlider(callback: (component: SliderComponent) => void): this {
     const component = new SliderComponent(this.controlEl)
+    this.components.push(component)
+    callback(component)
+    return this
+  }
+
+  /** Obsidian API since 1.16.0: a number with − and + buttons. */
+  addStepper(callback: (component: StepperComponent) => void): this {
+    const component = new StepperComponent(this.controlEl)
     this.components.push(component)
     callback(component)
     return this

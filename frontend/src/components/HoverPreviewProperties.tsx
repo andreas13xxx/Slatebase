@@ -138,6 +138,12 @@ export function HoverPreviewProperties({
           delete next[key]
           commit(next)
         }}
+        onDeleteProperties={(keys) => {
+          if (!hasWriteAccess) return
+          const next = current()
+          for (const key of keys) delete next[key]
+          commit(next)
+        }}
         onRenameProperty={(oldKey, newKey) => {
           if (!hasWriteAccess) return
           const source = current()

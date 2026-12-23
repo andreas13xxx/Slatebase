@@ -358,3 +358,9 @@
   color: var(--text-primary);
   -webkit-text-fill-color: var(--text-primary);
 }
+
+/* A property in the multi-selection (Ctrl/Cmd-click, Shift-click). */
+.properties-editor__row--selected {
+  background: var(--sidebar-active);
+  border-radius: 4px;
+}

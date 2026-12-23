@@ -56,7 +56,7 @@ import { AuthorizationCodeStore } from './oauth/code-store.js'
 import { createOAuthAvailability } from './oauth/issuer.js'
 import { OAuthService } from './oauth/oauth-service.js'
 import { OAuthStore } from './oauth/oauth-store.js'
-import { LinkIndexCache, LinkMigrationService } from './link-index/index.js'
+import { LinkIndexCache, LinkMigrationService, TagRenameService } from './link-index/index.js'
 import type { ILinkIndex } from './link-index/index.js'
 import { createGraphRoutes } from './api/graphRoutes.js'
 import { createMarkdownContentsRoutes } from './api/markdownContentsRoutes.js'
@@ -82,6 +82,7 @@ import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, Pr
 import type { SseEvent } from './realtime/index.js'
 import { createSseRoutes } from './api/sseRoutes.js'
 import { createSearchRoutes } from './api/searchRoutes.js'
+import { createTagRoutes } from './api/tagRoutes.js'
 import { createUploadRoutes } from './api/uploadRoutes.js'
 import { createTemplateRoutes } from './api/templateRoutes.js'
 import { createStatisticsRoutes } from './api/statisticsRoutes.js'
@@ -140,6 +141,8 @@ import { createWorkspacesConfigRoutes } from './api/workspacesConfigRoutes.js'
 import { WorkspacesConfigService } from './obsidian-config/workspaces-config.js'
 import { HotkeysConfigService } from './obsidian-config/hotkeys-config.js'
 import { createPagePreviewConfigRoutes } from './api/pagePreviewConfigRoutes.js'
+import { createCommandPaletteConfigRoutes } from './api/commandPaletteConfigRoutes.js'
+import { CommandPaletteConfigService } from './obsidian-config/command-palette-config.js'
 import { PagePreviewConfigService } from './obsidian-config/page-preview-config.js'
 import { createExplorerSortConfigRoutes } from './api/explorerSortConfigRoutes.js'
 import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-config.js'
@@ -991,6 +994,8 @@ const hotkeysConfigService = new HotkeysConfigService(appConfigDeviationReporter
 app.route('/api/v1/vaults/:vaultId/hotkeys-config', createHotkeysConfigRoutes({ hotkeysConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 const pagePreviewConfigService = new PagePreviewConfigService()
 app.route('/api/v1/vaults/:vaultId/page-preview-config', createPagePreviewConfigRoutes({ pagePreviewConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
+const commandPaletteConfigService = new CommandPaletteConfigService()
+app.route('/api/v1/vaults/:vaultId/command-palette-config', createCommandPaletteConfigRoutes({ commandPaletteConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 const explorerSortConfigService = new ExplorerSortConfigService()
 app.route('/api/v1/vaults/:vaultId/explorer-sort-config', createExplorerSortConfigRoutes({ explorerSortConfigService, accessControl: vaultAccessControl, vaultRegistry, eventBus, logger }))
 const workspacesConfigService = new WorkspacesConfigService(appConfigDeviationReporter)
@@ -1051,6 +1056,14 @@ app.route('/api/v1/vaults/:vaultId/plugins', vaultPluginStoreRoutes)
 // Search route registration (auth middleware applies via /api/v1/* pattern)
 const searchRoutes = createSearchRoutes({ searchService, replaceService, vaultAccessControl, logger })
 app.route('/api/v1', searchRoutes)
+// Closure, not a direct reference: `linkIndexHook` is a `const` declared further down; the arrow only runs on a request.
+const tagRenameService = new TagRenameService({
+  vaultService,
+  getLinkIndex,
+  onFileSaved: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+  logger,
+})
+app.route('/api/v1', createTagRoutes({ tagRenameService, publisher: { eventBus, accessControl: vaultAccessControl, logger }, accessControl: vaultAccessControl, logger }))
 
 // Upload route registration (auth middleware applies via /api/v1/* pattern)
 const uploadRoutes = createUploadRoutes({

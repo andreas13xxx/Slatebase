@@ -4954,6 +4954,33 @@
   flex-shrink: 0;
 }
 
+/* Pin button (Obsidian 1.16): shown on hover and on the selected row, always on a pinned one. */
+.command-palette-item-pin {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+  visibility: hidden;
+}
+
+.command-palette-item:hover .command-palette-item-pin,
+.command-palette-item--selected .command-palette-item-pin,
+.command-palette-item-pin--active {
+  visibility: visible;
+}
+
+.command-palette-item-pin:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
 .command-palette-empty {
   padding: 16px;
   text-align: center;

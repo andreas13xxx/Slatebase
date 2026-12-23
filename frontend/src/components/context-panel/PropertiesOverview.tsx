@@ -7,11 +7,12 @@
  * keys exist, how widely used they are, and what type each should be.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useAppContext } from '../../state'
 import { useTranslation } from '../../i18n'
 import type { PropertyType } from '../../state/propertyTypes'
+import { consumePendingPropertyReveal } from '../../state/propertyRevealBridge'
 import './PropertiesOverview.css'
 
 /** All selectable property types, in the same order as the inline editor's dropdown. */
@@ -49,6 +50,9 @@ export function PropertiesOverview({ vaultId, hasWriteAccess }: PropertiesOvervi
   const [query, setQuery] = useState('')
   const [sortField, setSortField] = useState<SortField>('name')
   const [descending, setDescending] = useState(false)
+  // A key asked for by "Reveal in property list": its row is shown (filter cleared), scrolled to and marked.
+  const [revealedKey, setRevealedKey] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
     // No vault to fetch for — leave previous state in place rather than
@@ -69,6 +73,28 @@ export function PropertiesOverview({ vaultId, hasWriteAccess }: PropertiesOvervi
   }, [vaultId, apiClient])
 
   useEffect(() => { load() }, [load])
+
+  // The request may predate this view (it mounts only while active) or arrive while it is open.
+  useEffect(() => {
+    const show = (key: string): void => { setQuery(''); setRevealedKey(key) }
+    const pending = consumePendingPropertyReveal()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- picks up a request made before this view mounted
+    if (pending !== null) show(pending)
+    const onReveal = (e: Event): void => {
+      const key = (e as CustomEvent<string>).detail
+      consumePendingPropertyReveal()
+      show(key)
+    }
+    window.addEventListener('slatebase:reveal-property', onReveal)
+    return () => window.removeEventListener('slatebase:reveal-property', onReveal)
+  }, [])
+
+  useEffect(() => {
+    if (revealedKey === null || rows === null) return
+    const row = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-property-key]') ?? [])]
+      .find((el) => el.dataset['propertyKey'] === revealedKey)
+    row?.scrollIntoView?.({ block: 'center' })
+  }, [revealedKey, rows])
 
   const handleTypeChange = useCallback((key: string, type: PropertyType) => {
     if (!vaultId || !apiClient) return
@@ -172,11 +198,12 @@ export function PropertiesOverview({ vaultId, hasWriteAccess }: PropertiesOvervi
       {visibleRows !== null && visibleRows.length === 0 && (
         <p className="properties-overview__placeholder">{t('contextPanel.propertiesOverview.noMatches')}</p>
       )}
-      <div className="properties-overview__list">
+      <div className="properties-overview__list" ref={listRef}>
         {(visibleRows ?? []).map((row) => (
           <PropertiesOverviewRow
             key={row.key}
             row={row}
+            revealed={row.key === revealedKey}
             hasWriteAccess={hasWriteAccess}
             onTypeChange={handleTypeChange}
           />
@@ -188,15 +215,17 @@ export function PropertiesOverview({ vaultId, hasWriteAccess }: PropertiesOvervi
 
 interface PropertiesOverviewRowProps {
   row: OverviewRow
+  /** Marked after "Reveal in property list". */
+  revealed: boolean
   hasWriteAccess: boolean
   onTypeChange: (key: string, type: PropertyType) => void
 }
 
-function PropertiesOverviewRow({ row, hasWriteAccess, onTypeChange }: PropertiesOverviewRowProps) {
+function PropertiesOverviewRow({ row, revealed, hasWriteAccess, onTypeChange }: PropertiesOverviewRowProps) {
   const { t } = useTranslation()
 
   return (
-    <div className="properties-overview__row">
+    <div className={`properties-overview__row${revealed ? ' properties-overview__row--revealed' : ''}`} data-property-key={row.key}>
       <span className="properties-overview__key" title={row.key}>{row.key}</span>
       <span className="properties-overview__count">{row.count}</span>
       {hasWriteAccess ? (

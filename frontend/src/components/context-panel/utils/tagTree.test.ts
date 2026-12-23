@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, filterTagTree, flattenTagTree } from './tagTree'
+import { buildTagTree, canNestTag, filterTagTree, flattenTagTree, parseTagName, tagNameUnder } from './tagTree'
 
 describe('buildTagTree', () => {
   it('groups nested tags under the parent their name describes', () => {
@@ -157,5 +157,29 @@ describe('flattenTagTree', () => {
   it('filters and sorts by count', () => {
     expect(flattenTagTree(tree, '', 'count-desc').map((n) => n.name)).toEqual(['Rezepte/Suppe', 'Arbeit'])
     expect(flattenTagTree(tree, 'arb', 'name-asc').map((n) => n.name)).toEqual(['Arbeit'])
+  })
+})
+
+describe('tag naming helpers', () => {
+  it('parseTagName drops # and spaces and refuses what the index would not see as a tag', () => {
+    expect(parseTagName(' #projekt/alpha ')).toBe('projekt/alpha')
+    expect(parseTagName('1abc')).toBeNull()
+    expect(parseTagName('a b')).toBeNull()
+    expect(parseTagName('a//b')).toBeNull()
+    expect(parseTagName('a/')).toBeNull()
+    expect(parseTagName('')).toBeNull()
+  })
+
+  it('tagNameUnder keeps the last segment', () => {
+    expect(tagNameUnder('a/b/c', 'x')).toBe('x/c')
+    expect(tagNameUnder('a/b', '')).toBe('b')
+  })
+
+  it('canNestTag refuses itself, its own subtree and its current parent', () => {
+    expect(canNestTag('a', 'b')).toBe(true)
+    expect(canNestTag('a', 'A')).toBe(false)
+    expect(canNestTag('a', 'a/b')).toBe(false)
+    expect(canNestTag('x/a', 'x')).toBe(false)
+    expect(canNestTag('x/a', 'y')).toBe(true)
   })
 })

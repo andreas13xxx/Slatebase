@@ -1710,6 +1710,12 @@ class FrontmatterWidget extends WidgetType {
         delete next[key]
         commitData(next)
       },
+      // One transaction, so one undo step brings every removed property back.
+      onDeleteProperties: (keys) => {
+        const next = currentData()
+        for (const key of keys) delete next[key]
+        commitData(next)
+      },
       onRenameProperty: (oldKey, newKey) => {
         const source = currentData()
         const renamed: Record<string, unknown> = {}

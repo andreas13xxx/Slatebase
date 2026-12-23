@@ -14,6 +14,7 @@ import { registerRenderedProperty } from '../../plugins/compat/metadata-editor-b
 import { renderComponentIcon } from '../../plugins/compat/obsidian-api-extensions'
 import { warnOnce } from '../../plugins/compat/log'
 import { buildPluginMenuItems } from '../../plugins/compat/plugin-menu-bridge'
+import { revealPropertyInList } from '../../state/propertyRevealBridge'
 import type { PropertyWidget } from '../../plugins/compat/property-widgets'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { PluginPropertyWidget } from './PluginPropertyWidget'
@@ -48,6 +49,11 @@ export interface PropertiesEditorProps {
   onAddProperty: (key: string, value: unknown) => void
   /** Callback to delete a property. */
   onDeleteProperty: (key: string) => void
+  /**
+   * Callback to delete several properties in one write (the bulk "Remove" of a multi-selection).
+   * Without it the properties are deleted one by one.
+   */
+  onDeleteProperties?: (keys: string[]) => void
   /** Callback to rename a property key, preserving its value and position. */
   onRenameProperty: (oldKey: string, newKey: string) => void
   /** Callback to explicitly set a property's type in the vault's type registry. */
@@ -71,6 +77,13 @@ export interface PropertiesEditorProps {
 
 // ─── Type Inference ──────────────────────────────────────────────────────────
 
+/** Whether `YYYY-MM-DD` names a day that exists (`2026-02-31` does not). */
+function isRealDate(day: string): boolean {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number]
+  const parsed = new Date(Date.UTC(year, month - 1, date))
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === date
+}
+
 /**
  * Infers the property type from a value when no registry entry exists.
  */
@@ -78,8 +91,10 @@ function inferPropertyType(value: unknown): PropertyType {
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return 'number'
   if (typeof value === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return 'datetime'
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'date'
+    // Obsidian 1.16: a space before the time also counts (`2026-08-20 21:41`), and an
+    // impossible date (`2026-02-31`) stays text.
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return isRealDate(value.slice(0, 10)) ? 'datetime' : 'text'
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return isRealDate(value) ? 'date' : 'text'
   }
   if (Array.isArray(value)) return 'list'
   return 'text'
@@ -174,6 +189,7 @@ export function PropertiesEditor({
   onCommit,
   onAddProperty,
   onDeleteProperty,
+  onDeleteProperties,
   onRenameProperty,
   onTypeChange,
   tagSuggestions = [],
@@ -195,6 +211,10 @@ export function PropertiesEditor({
   // ("property", "property-1", …) is never what the user actually wants.
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null)
 
+  // Several properties can be selected (Ctrl/Cmd-click toggles, Shift-click extends) so that
+  // "Remove" and "Property type" in the property menu act on all of them (Obsidian 1.16).
+  const [selection, setSelection] = useState<{ keys: string[]; anchor: string | null }>({ keys: [], anchor: null })
+
   const entries = useMemo(() => {
     if (!data) return []
     return Object.entries(data).filter(([, v]) => v !== undefined)
@@ -204,6 +224,30 @@ export function PropertiesEditor({
     onAddProperty(key, value)
     setJustAddedKey(key)
   }, [onAddProperty])
+
+  const orderedKeys = useMemo(() => entries.map(([key]) => key), [entries])
+  // A key that left the note (removed, renamed) drops out of the selection by itself.
+  const selectedKeys = useMemo(() => selection.keys.filter((key) => orderedKeys.includes(key)), [selection.keys, orderedKeys])
+
+  const handleSelect = useCallback((key: string, mode: 'toggle' | 'range' | 'only') => {
+    setSelection((previous) => {
+      if (mode === 'only') return { keys: [key], anchor: key }
+      if (mode === 'toggle') {
+        const keys = previous.keys.includes(key) ? previous.keys.filter((k) => k !== key) : [...previous.keys, key]
+        return { keys, anchor: key }
+      }
+      const from = orderedKeys.indexOf(previous.anchor ?? key)
+      const to = orderedKeys.indexOf(key)
+      if (from < 0 || to < 0) return { keys: [key], anchor: key }
+      return { keys: orderedKeys.slice(Math.min(from, to), Math.max(from, to) + 1), anchor: previous.anchor ?? key }
+    })
+  }, [orderedKeys])
+
+  const handleDeleteKeys = useCallback((keys: string[]) => {
+    if (onDeleteProperties) onDeleteProperties(keys)
+    else keys.forEach((key) => onDeleteProperty(key))
+    setSelection({ keys: [], anchor: null })
+  }, [onDeleteProperties, onDeleteProperty])
 
   // ─── Non-editable states ───────────────────────────────────────────────────
 
@@ -243,7 +287,12 @@ export function PropertiesEditor({
   // ─── Editable state ────────────────────────────────────────────────────────
 
   return (
-    <div className={`properties-editor metadata-container${readOnly ? ' properties-editor--readonly' : ''}`}>
+    <div
+      className={`properties-editor metadata-container${readOnly ? ' properties-editor--readonly' : ''}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && selectedKeys.length > 0 && e.target === e.currentTarget) setSelection({ keys: [], anchor: null })
+      }}
+    >
       {entries.length === 0 && !parseError && (
         <p className="properties-editor__placeholder">
           {t('contextPanel.properties.empty')}
@@ -268,6 +317,10 @@ export function PropertiesEditor({
               onRename={onRenameProperty}
               onTypeChange={onTypeChange}
               readOnly={readOnly}
+              selected={selectedKeys.includes(key)}
+              selectedKeys={selectedKeys}
+              onSelect={handleSelect}
+              onDeleteKeys={handleDeleteKeys}
             />
           ))}
         </fieldset>
@@ -303,6 +356,13 @@ interface PropertyRowProps {
   onRename: (oldKey: string, newKey: string) => void
   onTypeChange: (key: string, type: PropertyType) => void
   readOnly: boolean
+  /** Whether the row is part of the multi-selection. */
+  selected: boolean
+  /** Every selected key, in document order. */
+  selectedKeys: string[]
+  onSelect: (key: string, mode: 'toggle' | 'range' | 'only') => void
+  /** Removes several properties in one go. */
+  onDeleteKeys: (keys: string[]) => void
 }
 
 function PropertyRow({
@@ -319,6 +379,10 @@ function PropertyRow({
   onRename,
   onTypeChange,
   readOnly,
+  selected,
+  selectedKeys,
+  onSelect,
+  onDeleteKeys,
 }: PropertyRowProps) {
   const { t } = useTranslation()
   const rowRef = useRef<HTMLDivElement>(null)
@@ -393,19 +457,55 @@ function PropertyRow({
     setTypeMenu({ x: rect.left, y: rect.bottom + 2 })
   }, [])
 
-  // Obsidian 1.16 `property-menu`: plugins add items to a right-click menu on the property's key cell.
-  // Without plugin items the browser's own menu stays, so the row behaves as before.
+  // The property menu (Obsidian 1.16): "Remove" and "Property type" act on every selected property,
+  // "Reveal in property list" on this one; plugins add their items through `property-menu`.
   const [propertyMenu, setPropertyMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   const longPress = useLongPress()
   const openPropertyMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     if (isEditingKey) return
-    const pluginItems = buildPluginMenuItems('property-menu', [[propertyKey], 'property-editor'], 'property-menu')
-      .filter((item, index) => !(index === 0 && item.separator === true))
-    if (pluginItems.length === 0) return
     e.preventDefault()
     e.stopPropagation()
-    setPropertyMenu({ x: e.clientX, y: e.clientY, items: pluginItems })
-  }, [propertyKey, isEditingKey])
+    // A menu on a row outside the selection acts on that row alone, and selects it.
+    const targets = selected ? selectedKeys : [propertyKey]
+    if (!selected) onSelect(propertyKey, 'only')
+    const sharedType = kind.kind === 'builtin' && targets.length === 1 ? kind.type : null
+    const items: ContextMenuItem[] = []
+    if (!readOnly) {
+      items.push(
+        {
+          id: 'remove',
+          label: t('contextPanel.properties.removeMenu'),
+          run: () => { if (targets.length === 1) onDelete(propertyKey); else onDeleteKeys(targets) },
+        },
+        {
+          id: 'type',
+          label: t('contextPanel.properties.typeMenu'),
+          submenu: ALL_PROPERTY_TYPES.map((option) => ({
+            id: `type-${option}`,
+            label: t(`contextPanel.properties.types.${option}`),
+            checked: option === sharedType,
+            run: () => { targets.forEach((key) => onTypeChange(key, option)) },
+          })),
+        },
+      )
+    }
+    items.push({ id: 'reveal', label: t('contextPanel.properties.revealInList'), run: () => { revealPropertyInList(propertyKey) } })
+    const pluginItems = buildPluginMenuItems('property-menu', [[propertyKey], 'property-editor'], 'property-menu')
+      .filter((item, index) => !(index === 0 && item.separator === true))
+    if (pluginItems.length > 0) items.push({ id: 'plugin-separator', label: '', separator: true }, ...pluginItems)
+    setPropertyMenu({ x: e.clientX, y: e.clientY, items })
+  }, [propertyKey, isEditingKey, selected, selectedKeys, onSelect, onDelete, onDeleteKeys, onTypeChange, kind, readOnly, t])
+
+  /** Ctrl/Cmd-click toggles and Shift-click extends the selection; the capture phase keeps the key button from starting a rename. */
+  const longPressClickCapture = longPress.onClickCapture
+  const handleKeyCellClickCapture = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    // The long-press handler swallows the click that trails a touch hold; it runs first.
+    longPressClickCapture(e)
+    if (e.isPropagationStopped() || !(e.ctrlKey || e.metaKey || e.shiftKey)) return
+    e.preventDefault()
+    e.stopPropagation()
+    onSelect(propertyKey, e.shiftKey ? 'range' : 'toggle')
+  }, [propertyKey, onSelect, longPressClickCapture])
 
   const startEditingKey = useCallback(() => {
     keyEditSettledRef.current = false
@@ -448,13 +548,13 @@ function PropertyRow({
   return (
     <div
       ref={rowRef}
-      className="properties-editor__row metadata-property"
+      className={`properties-editor__row metadata-property${selected ? ' properties-editor__row--selected is-selected' : ''}`}
       data-property-key={propertyKey}
       data-property-type={widgetType}
       data-plugin-id={kind.kind === 'widget' ? kind.pluginId ?? undefined : undefined}
       tabIndex={kind.kind === 'widget' ? -1 : undefined}
     >
-      <div className="properties-editor__key-cell metadata-property-key" onContextMenu={openPropertyMenu} {...longPress}>
+      <div className="properties-editor__key-cell metadata-property-key" onContextMenu={openPropertyMenu} {...longPress} onClickCapture={handleKeyCellClickCapture}>
         {readOnly ? (
           <span ref={iconRef} className="metadata-property-icon" aria-hidden="true" />
         ) : (

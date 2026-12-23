@@ -11,3 +11,5 @@ export type { INoteConfigService, NoteConfig, NoteConfigPatch } from './note-con
 export { NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT } from './note-config.js'
 export type { UserIgnoreMatcher, UserIgnoreResolver } from './user-ignore.js'
 export { createUserIgnoreResolver } from './user-ignore.js'
+export type { ICommandPaletteConfigService, CommandPaletteConfigRequest } from './command-palette-config.js'
+export { CommandPaletteConfigService, commandPaletteConfigRequestSchema, MAX_PINNED_COMMANDS } from './command-palette-config.js'

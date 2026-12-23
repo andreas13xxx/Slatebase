@@ -34,6 +34,13 @@ import {
   refreshExplorerSort,
   setActiveVault as setActiveExplorerSortVault,
 } from '../state/explorerSortStore'
+import {
+  COMMAND_PALETTE_CONFIG_PATH,
+  disconnect as disconnectCommandPaletteConfig,
+  initialize as initializeCommandPaletteConfig,
+  refreshCommandPaletteConfig,
+  setActiveVault as setActiveCommandPaletteVault,
+} from '../state/commandPaletteConfigStore'
 
 export function AppConfigLifecycle(): null {
   const { state, apiClient } = useAppContext()
@@ -43,6 +50,7 @@ export function AppConfigLifecycle(): null {
     disconnectAppConfig()
     disconnectPagePreviewConfig()
     disconnectExplorerSort()
+    disconnectCommandPaletteConfig()
     disconnectVaultSecretStorages()
   }, [])
 
@@ -51,6 +59,7 @@ export function AppConfigLifecycle(): null {
       initializeAppConfig(apiClient)
       initializePagePreviewConfig(apiClient)
       initializeExplorerSort(apiClient)
+      initializeCommandPaletteConfig(apiClient)
     }
   }, [apiClient])
 
@@ -59,12 +68,14 @@ export function AppConfigLifecycle(): null {
     void setActiveAppConfigVault(vaultId)
     void setActivePagePreviewVault(vaultId)
     void setActiveExplorerSortVault(vaultId)
+    void setActiveCommandPaletteVault(vaultId)
     if (!vaultId) return
     return onRealtimeVaultChange((event) => {
       if (event.vaultId !== vaultId) return
       if (event.path === APP_CONFIG_PATH) void refreshAppConfig(vaultId)
       if (event.path === PAGE_PREVIEW_CONFIG_PATH) void refreshPagePreviewConfig(vaultId)
       if (event.path === EXPLORER_SORT_CONFIG_PATH) void refreshExplorerSort(vaultId)
+      if (event.path === COMMAND_PALETTE_CONFIG_PATH) void refreshCommandPaletteConfig(vaultId)
     })
   }, [apiClient, vaultId])
 

@@ -38,7 +38,13 @@ export type {
 export { extractWikilinks } from './wikilink-parser.js'
 
 // Tag extraction utility
-export { extractTags } from './tag-extractor.js'
+export { extractTags, scanTagOccurrences } from './tag-extractor.js'
+export type { TagOccurrence } from './tag-extractor.js'
+
+// Tag renaming
+export { renameTagInContent, isValidTagName } from './tag-rename.js'
+export { TagRenameService } from './tag-rename-service.js'
+export type { ITagRenameService, TagRenameResult, TagRenameFileResult, TagRenameFailure, TagRenameDependencies } from './tag-rename-service.js'
 
 // Property extraction utility
 export { extractProperties } from './property-extractor.js'

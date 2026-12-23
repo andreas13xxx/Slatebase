@@ -90,6 +90,14 @@ export interface VaultTagsResponse {
   tags: VaultTagInfo[]
 }
 
+/** Outcome of renaming a tag across a vault (`POST /vaults/:vaultId/tags/rename`). */
+export interface TagRenameResponse {
+  /** Notes that were rewritten, with the number of tags changed in each. */
+  renamedFiles: Array<{ path: string; replacements: number }>
+  /** Notes that could not be rewritten. */
+  failedFiles: Array<{ path: string; reason: string }>
+}
+
 /**
  * One alias→path entry from the vault aliases API endpoint.
  */
@@ -1098,6 +1106,8 @@ export interface IApiClient {
   getActivity(vaultId: string, params?: ActivityQueryParams): Promise<ActivityPage>
   /** Get all tags for a vault with occurrence counts and file lists. */
   getVaultTags(vaultId: string): Promise<VaultTagsResponse>
+  /** Renames a tag (and the tags nested under it) in every note of the vault. Names are given without `#`. */
+  renameVaultTag(vaultId: string, from: string, to: string): Promise<TagRenameResponse>
   /** Get the full alias→path list for a vault (frontmatter `aliases`). */
   getVaultAliases(vaultId: string): Promise<VaultAliasesResponse>
   /** Get aggregated graph metadata (tag counts, property key counts). */
@@ -1156,6 +1166,10 @@ export interface IApiClient {
   getPagePreviewConfig(vaultId: string): Promise<Record<string, unknown>>
   /** Sets (boolean) or removes (`null`) single hover sources of the vault's page-preview.json. */
   patchPagePreviewConfig(vaultId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  /** The vault's `.obsidian/command-palette.json` (`pinned`: IDs of the pinned commands). */
+  getCommandPaletteConfig(vaultId: string): Promise<Record<string, unknown>>
+  /** Replaces the pinned commands of the vault's command-palette.json. */
+  patchCommandPaletteConfig(vaultId: string, patch: { pinned: string[] }): Promise<Record<string, unknown>>
   /** The file explorer's sort order from the vault's `.obsidian/workspace.json` (`{ sortOrder }`, empty if none is stored). */
   getExplorerSortConfig(vaultId: string): Promise<Record<string, unknown>>
   /** Stores the file explorer's sort order in the vault's `.obsidian/workspace.json`. */
@@ -1816,6 +1830,11 @@ export class ApiClient implements IApiClient {
     return this.request<VaultTagsResponse>('GET', `/api/v1/vaults/${vaultId}/tags`)
   }
 
+  /** Rename a tag (and the tags nested under it) in every note of the vault. */
+  async renameVaultTag(vaultId: string, from: string, to: string): Promise<TagRenameResponse> {
+    return this.request<TagRenameResponse>('POST', `/api/v1/vaults/${vaultId}/tags/rename`, { from, to })
+  }
+
   /** Get the full alias→path list for a vault (frontmatter `aliases`). */
   async getVaultAliases(vaultId: string): Promise<VaultAliasesResponse> {
     return this.request<VaultAliasesResponse>('GET', `/api/v1/vaults/${vaultId}/aliases`)
@@ -2127,6 +2146,18 @@ export class ApiClient implements IApiClient {
 
   async patchPagePreviewConfig(vaultId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
     const result = await this.request<{ config: Record<string, unknown> }>('PATCH', `/api/v1/vaults/${vaultId}/page-preview-config`, patch)
+    return result.config
+  }
+
+  // --- Vault command-palette.json ---
+
+  async getCommandPaletteConfig(vaultId: string): Promise<Record<string, unknown>> {
+    const result = await this.request<{ config: Record<string, unknown> }>('GET', `/api/v1/vaults/${vaultId}/command-palette-config`)
+    return result.config
+  }
+
+  async patchCommandPaletteConfig(vaultId: string, patch: { pinned: string[] }): Promise<Record<string, unknown>> {
+    const result = await this.request<{ config: Record<string, unknown> }>('PATCH', `/api/v1/vaults/${vaultId}/command-palette-config`, patch)
     return result.config
   }
 

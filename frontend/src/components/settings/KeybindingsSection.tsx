@@ -175,11 +175,13 @@ export function KeybindingsSection() {
     showToast('success', translateNow('settingsUi.hotkeysReset'))
   }, [refreshBindings])
 
-  // Group bindings by category; the search matches the label, the command ID and the shortcuts
+  // Group bindings by category; the search matches the label, the command's aliases (Obsidian 1.16),
+  // the command ID and the shortcuts
   const needle = query.trim().toLowerCase()
   const matches = (b: (typeof bindings)[number]) =>
     needle === '' ||
     b.label.toLowerCase().includes(needle) ||
+    (registry?.getCommand(b.commandId)?.aliases?.some(alias => alias.toLowerCase().includes(needle)) ?? false) ||
     b.commandId.toLowerCase().includes(needle) ||
     b.effectiveShortcuts.some(s => formatShortcut(s).toLowerCase().includes(needle))
   // The registry commands Slatebase does not bind itself (those are listed above).

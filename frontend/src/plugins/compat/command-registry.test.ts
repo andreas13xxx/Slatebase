@@ -316,3 +316,16 @@ describe('CommandRegistry', () => {
     });
   });
 });
+
+describe('CommandRegistry: aliases (Obsidian 1.16)', () => {
+  it('keeps string aliases, drops others with a warning, and searches them', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const registry = new CommandRegistry()
+    const cmd = registry.addCommand('p', { id: 'x', name: 'Toggle bold', callback: () => {}, aliases: ['Fett', 7 as unknown as string, ''] })
+    expect(cmd.aliases).toEqual(['Fett'])
+    expect(warn).toHaveBeenCalled()
+    expect(registry.searchCommands('fett').map((c) => c.id)).toEqual(['p:x'])
+    warn.mockRestore()
+  })
+})
+

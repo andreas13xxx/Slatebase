@@ -178,3 +178,38 @@ export function flattenTagTree(nodes: TagTreeNode[], query: string, order: TagSo
   }
   return result.sort(compare[order])
 }
+
+/** A tag name as the index sees it: a letter first, then letters, digits, `_`, `-`, `/`. */
+const TAG_NAME_PATTERN = /^[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF][a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF_\-/]*$/
+
+/**
+ * Normalises what the user typed as a tag name (drops a leading `#` and spaces)
+ * and checks it. Mirrors the server's check, so a bad name is refused before the request.
+ *
+ * @param input - Typed text
+ * @returns The tag name without `#`, or `null` when it is not a valid tag
+ */
+export function parseTagName(input: string): string | null {
+  const name = input.trim().replace(/^#/, '')
+  return TAG_NAME_PATTERN.test(name) && !name.includes('//') && !name.endsWith('/') ? name : null
+}
+
+/**
+ * The new name of `tag` when it is moved under `parent` (`''` = top level):
+ * its last segment is kept (`a/b/c` moved under `x` becomes `x/c`).
+ */
+export function tagNameUnder(tag: string, parent: string): string {
+  const segment = tag.split('/').pop() ?? tag
+  return parent === '' ? segment : `${parent}/${segment}`
+}
+
+/**
+ * Whether `dragged` may be dropped onto `target` to nest it there: not onto
+ * itself, not into its own subtree, and not where it already sits.
+ */
+export function canNestTag(dragged: string, target: string): boolean {
+  const from = dragged.toLowerCase()
+  const into = target.toLowerCase()
+  if (into === from || into.startsWith(`${from}/`)) return false
+  return tagNameUnder(dragged, target).toLowerCase() !== from
+}
