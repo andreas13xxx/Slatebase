@@ -977,6 +977,20 @@ export async function loadMermaid(): Promise<MermaidCompat> {
   return mermaidCompat;
 }
 
+/** Prism grammars loaded after the core, in dependency order (each file registers itself on the global `Prism`). */
+const PRISM_LANGUAGE_LOADERS: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
+  ['typescript', () => import('prismjs/components/prism-typescript')],
+  ['jsx', () => import('prismjs/components/prism-jsx')],
+  ['tsx', () => import('prismjs/components/prism-tsx')],
+  ['json', () => import('prismjs/components/prism-json')],
+  ['yaml', () => import('prismjs/components/prism-yaml')],
+  ['bash', () => import('prismjs/components/prism-bash')],
+  ['python', () => import('prismjs/components/prism-python')],
+  ['sql', () => import('prismjs/components/prism-sql')],
+  ['diff', () => import('prismjs/components/prism-diff')],
+  ['markdown', () => import('prismjs/components/prism-markdown')],
+]
+
 /**
  * Register the lazy loaders for libraries plugins ask for by name (Prism, PDF.js,
  * PIXI) and the KaTeX-backed math rendering functions.
@@ -1011,6 +1025,16 @@ function registerUnsupportedLoaders(obs: Record<string, unknown>): void {
       w.Prism = { manual: true };
       const mod = await import('prismjs');
       w.Prism = mod.default ?? mod;
+      // Obsidian's Prism ships the grammars of its code-block languages; plugins read them straight
+      // from `Prism.languages` (CodeScript Toolkit extends `typescript`). The bare core has only
+      // markup, css, clike and javascript. Order matters: a grammar extends the ones before it.
+      for (const [name, load] of PRISM_LANGUAGE_LOADERS) {
+        try {
+          await load();
+        } catch (err) {
+          errorOnce(`obsidian:loadPrism:${name}`, `loadPrism() could not load the "${name}" grammar`, err);
+        }
+      }
       return w.Prism;
     });
   }
