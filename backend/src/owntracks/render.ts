@@ -190,9 +190,9 @@ export interface MapView {
   zoom: number
 }
 
-/** Room for the points inside the 350 px high map, minus the controls at the edges. */
-const VIEW_WIDTH_PX = 480
-const VIEW_HEIGHT_PX = 260
+/** Room for the points inside the 350 px high map, minus a margin for the markers and the controls. */
+const VIEW_WIDTH_PX = 640
+const VIEW_HEIGHT_PX = 290
 /** One point alone opens at street level, not at the deepest zoom. */
 const VIEW_MAX_ZOOM = 15
 const VIEW_MIN_ZOOM = 3
