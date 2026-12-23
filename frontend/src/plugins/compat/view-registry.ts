@@ -1128,9 +1128,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
     // If the view is a TextFileView (duck-type: has getViewData/setViewData/requestSave)
     // and state includes a file path, load the file before calling onOpen.
     const viewAny = view as unknown as Record<string, unknown>
-    const isTextFileView = typeof viewAny.getViewData === 'function'
+    // A plain FileView (binary files, e.g. `.xmind`) has no text data but loads its file the same way.
+    const isTextFileView = (typeof viewAny.getViewData === 'function'
       && typeof viewAny.setViewData === 'function'
-      && typeof viewAny.requestSave === 'function'
+      && typeof viewAny.requestSave === 'function')
+      || typeof viewAny.onLoadFile === 'function'
     if (isTextFileView && state.state?.file && typeof state.state.file === 'string') {
       // Load then onOpen — matches real Obsidian's Component.load() (which runs
       // onload()) followed by the leaf's own onOpen() call. Some plugins (Excalidraw)

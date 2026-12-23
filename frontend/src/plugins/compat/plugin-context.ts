@@ -624,9 +624,10 @@ export function PluginProvider({
       // Skip for TextFileView-based views (Kanban) — they render inside an existing file tab.
       // Duck-type check: TextFileView has getViewData/setViewData/requestSave methods.
       const viewAny = view as unknown as Record<string, unknown>
-      const isFileBackedView = typeof viewAny.getViewData === 'function'
+      const isFileBackedView = (typeof viewAny.getViewData === 'function'
         && typeof viewAny.setViewData === 'function'
-        && typeof viewAny.requestSave === 'function'
+        && typeof viewAny.requestSave === 'function')
+        || typeof viewAny.onLoadFile === 'function'
 
       // Only add non-file-backed views to activeViews (which PluginViewPanel renders).
       // TextFileView-based views are rendered by TabContent via the file-view-registry.

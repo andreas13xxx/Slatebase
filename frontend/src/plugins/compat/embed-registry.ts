@@ -19,6 +19,7 @@
 import type { TFile } from './types'
 import { buildTFileFromPath } from './plugin-event-bridge'
 import { errorOnce } from './log'
+import { getCurrentPluginId } from './plugin-execution-context'
 import { getEmbeddedEditorExtensions } from '../../editor/embedded-editor-bridge'
 
 /** Context handed to an EmbedCreator — mirrors Obsidian's undocumented EmbedContext. */
@@ -62,9 +63,21 @@ export type EmbedCreator = (context: EmbedContext, file: TFile, subpath?: string
  */
 export const embedByExtension: Record<string, EmbedCreator> = {}
 
+/** Plugin that registered each creator (only known when registered inside a plugin context). */
+const creatorPluginIds = new WeakMap<EmbedCreator, string>()
+
+/** Plugin id behind an embed creator, or null when it was registered outside a plugin context. */
+export function getEmbedCreatorPluginId(creator: EmbedCreator): string | null {
+  return creatorPluginIds.get(creator) ?? null
+}
+
 /** Registers an embed creator for one extension (no leading dot, e.g. "excalidraw"). */
 export function registerExtension(extension: string, creator: EmbedCreator): void {
   embedByExtension[extension] = creator
+  // Remember who registered it: the embed host needs `data-plugin-id` so the plugin's
+  // scoped stylesheet applies (see `getEmbedCreatorPluginId`).
+  const pluginId = getCurrentPluginId()
+  if (pluginId) creatorPluginIds.set(creator, pluginId)
 }
 
 /** Registers the same embed creator for multiple extensions at once. */
