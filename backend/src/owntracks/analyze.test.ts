@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeDay, haversineM } from './analyze.js'
+import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
 import type { OwnTracksPoint, Stay } from './types.js'
 
 const T0 = Date.parse('2026-12-13T08:00:00Z') / 1000
@@ -132,3 +132,65 @@ describe('analyzeDay: way points', () => {
   })
 })
 
+describe('lastPointOf', () => {
+  it('is the latest point of the main device, or null', () => {
+    expect(lastPointOf([])).toBeNull()
+    expect(lastPointOf([at(0, 1, 1), at(9, 2, 2), at(5, 3, 3)])?.lat).toBe(2)
+  })
+})
+
+describe('frameDay', () => {
+  const DAY_START = (T0 - 8 * 3600) * 1000 // 00:00 UTC
+  const DAY_END = DAY_START + 86_400_000 - 60_000
+  const before = { ...at(-600, 50.0, 8.4, ['Zuhause']), tst: DAY_START / 1000 - 3600 }
+
+  it('leaves an empty day alone', () => {
+    const empty = { segments: [], km: 0, places: 0 }
+    expect(frameDay(empty, { dayStartMs: DAY_START, dayEndMs: DAY_END, before, last: null })).toBe(empty)
+  })
+
+  it('puts the place of the night before a day that starts on the way', () => {
+    const a = analyzeDay([at(0, 50.1, 8.5), at(10, 50.2, 8.6), at(20, 50.3, 8.7)], MIN)
+    const framed = frameDay(a, { dayStartMs: DAY_START, dayEndMs: null, before, last: lastPointOf([at(20, 50.3, 8.7)]) })
+    const first = framed.segments[0] as Stay
+    expect(first).toMatchObject({ type: 'stay', start: DAY_START, name: 'Zuhause' })
+    expect(first.end).toBe(framed.segments[1]?.start)
+    const leg = framed.segments[1]
+    expect(leg?.type === 'leg' && leg.path?.[0]).toEqual({ lat: 50.0, lon: 8.4 })
+    expect(framed.places).toBe(a.places + 1)
+  })
+
+  it('stretches a stay at the same place back to the start of the day', () => {
+    const a = analyzeDay([at(0, 50.0, 8.4), at(40, 50.0, 8.4)], MIN)
+    const framed = frameDay(a, { dayStartMs: DAY_START, dayEndMs: null, before, last: null })
+    expect(framed.segments).toHaveLength(1)
+    expect(framed.segments[0]?.start).toBe(DAY_START)
+    expect(framed.places).toBe(1)
+  })
+
+  it('does not stretch a stay that is somewhere else, but adds the place before it', () => {
+    const a = analyzeDay([at(0, 50.5, 8.9), at(40, 50.5, 8.9)], MIN)
+    const framed = frameDay(a, { dayStartMs: DAY_START, dayEndMs: null, before, last: null })
+    expect(framed.segments.map((s) => s.type)).toEqual(['stay', 'stay'])
+    expect(framed.segments[1]?.start).toBe(a.segments[0]?.start)
+  })
+
+  it('does nothing at the start without a known place before', () => {
+    const a = analyzeDay([at(0, 50.5, 8.9), at(40, 50.5, 8.9)], MIN)
+    expect(frameDay(a, { dayStartMs: DAY_START, dayEndMs: null, before: null, last: null }).segments).toEqual(a.segments)
+  })
+
+  it('runs the last stay on to the end of a finished day, not of today', () => {
+    const a = analyzeDay([at(0, 50.0, 8.4), at(40, 50.0, 8.4)], MIN)
+    expect(frameDay(a, { dayStartMs: DAY_START, dayEndMs: DAY_END, before: null, last: null }).segments[0]?.end).toBe(DAY_END)
+    expect(frameDay(a, { dayStartMs: DAY_START, dayEndMs: null, before: null, last: null }).segments[0]?.end).toBe((T0 + 40 * 60) * 1000)
+  })
+
+  it('adds a place at the last position when a finished day ends on the way', () => {
+    const pts = [at(0, 50.1, 8.5), at(10, 50.2, 8.6), at(20, 50.3, 8.7, ['Büro'])]
+    const framed = frameDay(analyzeDay(pts, MIN), { dayStartMs: DAY_START, dayEndMs: DAY_END, before: null, last: lastPointOf(pts) })
+    const tail = framed.segments[framed.segments.length - 1] as Stay
+    expect(tail).toMatchObject({ type: 'stay', end: DAY_END, lat: 50.3, name: 'Büro' })
+    expect(framed.places).toBe(1)
+  })
+})

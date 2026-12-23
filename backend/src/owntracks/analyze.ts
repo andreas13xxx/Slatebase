@@ -6,7 +6,7 @@
  */
 
 import { MAX_LEG_POINTS } from './types.js'
-import type { DaySegment, Leg, OwnTracksPoint, Stay } from './types.js'
+import type { DaySegment, Leg, OwnTracksPoint, Stay, TrackPoint } from './types.js'
 
 /** Radius around the running center of a stay. */
 export const STAY_RADIUS_M = 100
@@ -82,14 +82,10 @@ export interface DayAnalysis {
 }
 
 /**
- * Analyzes the points of one day.
- *
- * @param points - Points of one day, any order, duplicates allowed.
- * @param minStayMs - Shortest stay that counts.
+ * One track per day: with several devices the one with most points counts, so two phones at
+ * different places do not interleave into a jagged line.
  */
-export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnalysis {
-  // One track per day: with several devices the one with most points counts, so two phones at
-  // different places do not interleave into a jagged line.
+function mainTrack(points: OwnTracksPoint[]): OwnTracksPoint[] {
   const perDevice = new Map<string, OwnTracksPoint[]>()
   for (const point of points) {
     const list = perDevice.get(point.device)
@@ -98,6 +94,24 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
   }
   let main: OwnTracksPoint[] = []
   for (const list of perDevice.values()) if (list.length > main.length) main = list
+  return main
+}
+
+/** The latest point of the day's main track, or `null` for a day without points. */
+export function lastPointOf(points: OwnTracksPoint[]): OwnTracksPoint | null {
+  let last: OwnTracksPoint | null = null
+  for (const point of mainTrack(points)) if (last === null || point.tst > last.tst) last = point
+  return last
+}
+
+/**
+ * Analyzes the points of one day.
+ *
+ * @param points - Points of one day, any order, duplicates allowed.
+ * @param minStayMs - Shortest stay that counts.
+ */
+export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnalysis {
+  const main = mainTrack(points)
 
   const sorted = [...main].sort((a, b) => a.tst - b.tst)
   const deduped: OwnTracksPoint[] = []
@@ -223,6 +237,61 @@ function thin(points: OwnTracksPoint[]): Array<{ lat: number; lon: number }> {
     if (point) out.push({ lat: point.lat, lon: point.lon })
   }
   return out
+}
+
+/** Where a day is cut and what came before it. */
+export interface DayFrame {
+  /** Start of the day (epoch ms). */
+  dayStartMs: number
+  /** End of the day (epoch ms), or `null` for a day that is not over yet: its end is left as it is. */
+  dayEndMs: number | null
+  /** The last known position before this day, or `null` when nothing is known. */
+  before: OwnTracksPoint | null
+  /** The last position of this day. */
+  last: OwnTracksPoint | null
+}
+
+function stayAt(point: TrackPoint & { regions?: string[] | undefined }, start: number, end: number): Stay {
+  return { type: 'stay', start, end, lat: point.lat, lon: point.lon, name: point.regions?.[0] }
+}
+
+/**
+ * Makes the day begin with a place at its first moment and (when the day is over) end with a place at
+ * its last: the stay that was going on before midnight is carried in, and the last position goes on to
+ * the end of the day. A day without any segment stays as it is.
+ */
+export function frameDay(analysis: DayAnalysis, frame: DayFrame): DayAnalysis {
+  const first = analysis.segments[0]
+  if (!first) return analysis
+  const segments = [...analysis.segments]
+  let places = analysis.places
+
+  const { before, dayStartMs, dayEndMs, last } = frame
+  if (before && first.start > dayStartMs) {
+    if (first.type === 'stay') {
+      if (haversineM(before.lat, before.lon, first.lat, first.lon) <= STAY_RADIUS_M) {
+        segments[0] = { ...first, start: dayStartMs }
+      } else {
+        segments.unshift(stayAt(before, dayStartMs, first.start))
+        places += 1
+      }
+    } else {
+      segments[0] = { ...first, path: [{ lat: before.lat, lon: before.lon }, ...(first.path ?? [])] }
+      segments.unshift(stayAt(before, dayStartMs, first.start))
+      places += 1
+    }
+  }
+
+  const tail = segments[segments.length - 1]
+  if (dayEndMs !== null && tail && tail.end < dayEndMs) {
+    if (tail.type === 'stay') {
+      segments[segments.length - 1] = { ...tail, end: dayEndMs }
+    } else if (last) {
+      segments.push(stayAt(last, tail.end, dayEndMs))
+      places += 1
+    }
+  }
+  return { ...analysis, segments, places }
 }
 
 function roundTenth(km: number): number {

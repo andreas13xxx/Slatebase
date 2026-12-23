@@ -12,10 +12,12 @@ import { KeyedMutex } from '../shared/async-mutex.js'
 import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, formatPlace } from '../timeline/geocoder.js'
 import type { IGeocoder } from '../timeline/geocoder.js'
 import type { IPlaceCache } from '../timeline/types.js'
-import { analyzeDay } from './analyze.js'
+import { analyzeDay, frameDay, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError } from './errors.js'
 import { parseMessage } from './parse.js'
-import { applyDailyBlock, buildRoutes, isKnownZone, renderDailyBlock, renderDayFile, zoneParts } from './render.js'
+import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
+import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, renderOverviewBlock, summarizeDay } from './overview.js'
+import type { DaySummary, Period } from './overview.js'
 import { generateToken, hashToken, tokenMatches } from './token.js'
 import type {
   DaySegment,
@@ -96,6 +98,10 @@ export class OwnTracksService implements IOwnTracksService {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly status = new Map<string, StatusState>()
   private readonly recent = new Map<string, OwnTracksRecentMessage[]>()
+  /** Summaries of past days for the overviews; a stored point or a changed setting drops the entry. */
+  private readonly summaries = new Map<string, DaySummary>()
+  /** Counts dropped summaries, so a summary read while a point arrived is not kept (it may be stale). */
+  private summaryDrops = 0
   private readonly now: () => number
   private readonly debounceMs: number
 
@@ -140,6 +146,8 @@ export class OwnTracksService implements IOwnTracksService {
     if (patch.placeNames !== undefined) next.placeNames = patch.placeNames
     if (patch.routes !== undefined) next.routes = patch.routes
     await this.deps.config.patch(vaultId, next)
+    this.summaryDrops += 1
+    for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
     return this.getConfig(vaultId)
   }
 
@@ -211,6 +219,8 @@ export class OwnTracksService implements IOwnTracksService {
     }
     state.lastPointAt = point.tst * 1000
     state.lastDevice = point.device
+    this.summaryDrops += 1
+    this.summaries.delete(`${vaultId}|${date}`)
     this.schedule(vaultId, date)
     return 'stored'
   }
@@ -269,7 +279,15 @@ export class OwnTracksService implements IOwnTracksService {
       await this.locks.runExclusive(vaultId, async () => {
         const config = await this.deps.config.get(vaultId)
         const { points } = await this.deps.points.read(vaultId, date)
-        const analysis = analyzeDay(points, config.minStayMinutes * 60_000)
+        const bounds = zoneDayBounds(date, config.timezone)
+        const today = zoneParts(this.now(), config.timezone).date
+        const analysis = frameDay(analyzeDay(points, config.minStayMinutes * 60_000), {
+          dayStartMs: bounds.startMs,
+          // A day that is not over yet has no end to promise.
+          dayEndMs: date < today ? bounds.endMs : null,
+          before: await this.lastKnownBefore(vaultId, date),
+          last: lastPointOf(points),
+        })
         const written: string[] = []
         const problems: string[] = []
 
@@ -301,6 +319,8 @@ export class OwnTracksService implements IOwnTracksService {
             }
           }
         }
+
+        await this.writeOverviews(vaultId, date, config.folder, config.minStayMinutes, problems, written)
 
         state.lastError = problems.length > 0 ? problems.join(' ') : null
         if (written.length > 0) this.deps.hooks?.changed?.(vaultId, written)
@@ -387,6 +407,72 @@ export class OwnTracksService implements IOwnTracksService {
       }
       if (Object.keys(found).length > 0) await this.writeDay(vaultId, date)
     })()
+  }
+
+  /** What a day adds to an overview. Past days are kept in memory, today is always read again. */
+  private async summaryOf(vaultId: string, date: string, minStayMinutes: number, today: string): Promise<DaySummary> {
+    const key = `${vaultId}|${date}`
+    const cached = this.summaries.get(key)
+    if (cached) return cached
+    const dropsBefore = this.summaryDrops
+    const { points } = await this.deps.points.read(vaultId, date)
+    const summary = points.length === 0 ? emptySummary(date) : summarizeDay(date, analyzeDay(points, minStayMinutes * 60_000))
+    if (date < today && dropsBefore === this.summaryDrops) {
+      if (this.summaries.size > 4000) this.summaries.clear()
+      this.summaries.set(key, summary)
+    }
+    return summary
+  }
+
+  /** Writes the week, month and year overview a day belongs to. A failure is a problem, never a throw. */
+  private async writeOverviews(vaultId: string, date: string, folder: string, minStayMinutes: number, problems: string[], written: string[]): Promise<void> {
+    const config = await this.deps.config.get(vaultId)
+    const today = zoneParts(this.now(), config.timezone).date
+    for (const period of periodsOf(date)) {
+      try {
+        // One after the other: a year is 365 reads, and parallel ones can run out of file handles.
+        const summaries: DaySummary[] = []
+        for (const d of datesOf(period)) summaries.push(await this.summaryOf(vaultId, d, minStayMinutes, today))
+        await this.writeOverview(vaultId, folder, period, summaries, problems, written)
+      } catch (error) {
+        problems.push(`Übersicht ${period.id} fehlgeschlagen: ${reasonOf(error)}`)
+      }
+    }
+  }
+
+  private async writeOverview(vaultId: string, folder: string, period: Period, summaries: DaySummary[], problems: string[], written: string[]): Promise<void> {
+    const file = overviewPath(folder, period)
+    const existing = await this.readText(vaultId, file, problems)
+    if (existing === undefined) return
+    const { block, totals } = renderOverviewBlock(period, summaries, folder)
+    let text: string
+    if (existing === null) {
+      text = newOverviewFile(period, block, totals)
+    } else if (!isOwnTracksDayFile(existing)) {
+      problems.push(`${file}: An dieser Stelle liegt eine eigene Notiz (ohne "owntracks: true" im Kopf). Sie bleibt unverändert.`)
+      return
+    } else {
+      const replaced = replaceBetween(existing, DAY_START, DAY_END, block)
+      if (!replaced.ok) {
+        problems.push(`${file}: ${replaced.reason}`)
+        return
+      }
+      text = updateHeader(replaced.text, { km: totals.km, places: totals.places })
+    }
+    if (text !== existing) await this.write(vaultId, file, text, written)
+  }
+
+  /** How many days back the last position is looked for when the day before has no points. */
+  private static readonly LOOKBACK_DAYS = 7
+
+  /** The last position before a day: the latest point of the nearest earlier day that has any. */
+  private async lastKnownBefore(vaultId: string, date: string) {
+    for (let back = 1; back <= OwnTracksService.LOOKBACK_DAYS; back++) {
+      const { points } = await this.deps.points.read(vaultId, addDays(date, -back))
+      const last = lastPointOf(points)
+      if (last) return last
+    }
+    return null
   }
 
   /**

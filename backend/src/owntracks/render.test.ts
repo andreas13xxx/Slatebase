@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAILY_END, DAILY_START, DAY_END, DAY_START,
-  applyDailyBlock, formatDuration, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
+  addDays, applyDailyBlock, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
 } from './render.js'
 import type { DaySegment } from './types.js'
 
@@ -144,5 +144,45 @@ describe('daily note block', () => {
 
   it('says so when there are no stays', () => {
     expect(renderDailyBlock([], ZONE, 'x')).toContain('Keine Aufenthalte erkannt')
+  })
+})
+
+describe('day bounds', () => {
+  it('finds 00:00 and 23:59 local time, also across a DST change', () => {
+    expect(zoneParts(zoneDayBounds('2026-12-13', ZONE).startMs, ZONE)).toMatchObject({ date: '2026-12-13', time: '00:00' })
+    expect(zoneParts(zoneDayBounds('2026-12-13', ZONE).endMs, ZONE)).toMatchObject({ date: '2026-12-13', time: '23:59' })
+    // 2026-03-29: clocks go forward in Berlin.
+    expect(zoneParts(zoneDayBounds('2026-03-29', ZONE).startMs, ZONE)).toMatchObject({ date: '2026-03-29', time: '00:00' })
+    expect(zoneParts(zoneDayBounds('2026-03-29', ZONE).endMs, ZONE)).toMatchObject({ date: '2026-03-29', time: '23:59' })
+  })
+  it('adds days', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+  })
+})
+
+describe('tracks of a way', () => {
+  const path = [{ lat: 50.1, lon: 8.5 }, { lat: 50.15, lon: 8.55 }, { lat: 50.2, lon: 8.6 }]
+  const withTrack: DaySegment[] = [
+    SEGMENTS[0] as DaySegment,
+    { ...(SEGMENTS[1] as DaySegment), path } as DaySegment,
+    SEGMENTS[2] as DaySegment,
+  ]
+
+  it('links the track file in the map and shows start and end in the details', () => {
+    const result = renderDayFile('2026-12-13', withTrack, STATS, ZONE, null, 'OwnTracks/2026/12/2026-12-13.geojson')
+    expect(result.ok && result.text).toContain('geojson: [[OwnTracks/2026/12/2026-12-13.geojson]]')
+    expect(result.ok && result.text).toMatch(/4\.2 km · \[Start\]\(.*\) → \[Ziel\]\(/)
+  })
+
+  it('leaves the geojson line out when no way has a track', () => {
+    const result = renderDayFile('2026-12-13', SEGMENTS, STATS, ZONE, null, 'x.geojson')
+    expect(result.ok && result.text).not.toContain('geojson:')
+  })
+
+  it('still draws a map for a day of only a way', () => {
+    const only: DaySegment[] = [{ type: 'leg', start: ms('2026-12-13T07:00:00Z'), end: ms('2026-12-13T08:00:00Z'), distanceM: 5000, path }]
+    const result = renderDayFile('2026-12-13', only, { km: 5, places: 0 }, ZONE, null, 'x.geojson')
+    expect(result.ok && result.text).toContain('lat: 50.10000')
   })
 })

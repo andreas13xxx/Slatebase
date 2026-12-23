@@ -137,10 +137,15 @@ describe('OwnTracksService', () => {
     await service.flush()
     const file = dayFilePath(DEFAULT_OWNTRACKS_CONFIG.folder, '2026-03-10')
     expect(files.get(file)).toContain('<!--ot:start-->')
-    expect(writes).toEqual([file])
-    expect(changed).toHaveBeenCalledWith(V, [file])
+    expect(writes).toEqual([
+      file,
+      'OwnTracks/Übersicht/2026-W11.md',
+      'OwnTracks/Übersicht/2026-03.md',
+      'OwnTracks/Übersicht/2026.md',
+    ])
+    expect(changed).toHaveBeenCalledWith(V, writes)
     await service.writeDay(V, '2026-03-10')
-    expect(writes).toHaveLength(1)
+    expect(writes).toHaveLength(4)
   })
 
   it('leaves an unreadable file alone and reports it', async () => {
@@ -148,7 +153,7 @@ describe('OwnTracksService', () => {
     const { service, writes } = setup({ readFails: [file] })
     await service.ingest(V, loc(T0), 'ph')
     await service.flush()
-    expect(writes).toEqual([])
+    expect(writes.filter((w) => !w.includes('/Übersicht/'))).toEqual([])
     expect((await service.getStatus(V)).lastError).toContain('lässt sich nicht lesen')
   })
 
@@ -164,6 +169,68 @@ describe('OwnTracksService', () => {
     await b.service.flush()
     expect(b.files.get(note)).toContain('Mein Text')
     expect(b.files.get(note)).toContain('<!--owntracks:start-->')
+  })
+
+  it('starts a day with the place of the day before and writes a track file', async () => {
+    const { service, files } = setup()
+    const D1 = Date.UTC(2026, 2, 9, 20, 0, 0) / 1000
+    const D2 = Date.UTC(2026, 2, 10, 6, 0, 0) / 1000
+    // Yesterday evening: at home. Today: the first points already on the way.
+    await service.ingest(V, loc(D1, 52.5, 13.4), undefined)
+    await service.ingest(V, loc(D2, 52.5, 13.4), undefined)
+    await service.ingest(V, loc(D2 + 120, 52.52, 13.42), undefined)
+    await service.ingest(V, loc(D2 + 240, 52.54, 13.44), undefined)
+    await service.flush()
+    const text = files.get(dayFilePath('OwnTracks', '2026-03-10')) ?? ''
+    expect(text).toMatch(/\| 00:00–06:\d\d \| 📍/)
+    expect(text).toContain('geojson: [[OwnTracks/2026/03/2026-03-10.geojson]]')
+    expect(JSON.parse(files.get('OwnTracks/2026/03/2026-03-10.geojson') ?? '{}').features.length).toBeGreaterThan(0)
+  })
+
+  it('runs a finished day on to 23:59 but leaves today open', async () => {
+    const { service, files } = setup()
+    const past = Date.UTC(2026, 2, 9, 10, 0, 0) / 1000
+    await service.ingest(V, loc(past), undefined)
+    await service.ingest(V, loc(past + 3600), undefined)
+    await service.ingest(V, loc(T0), undefined)
+    await service.ingest(V, loc(T0 + 1800), undefined)
+    await service.flush()
+    expect(files.get(dayFilePath('OwnTracks', '2026-03-09')) ?? '').toContain('–23:59 |')
+    expect(files.get(dayFilePath('OwnTracks', '2026-03-10')) ?? '').not.toContain('–23:59 |')
+  })
+
+  it('writes a week, month and year overview with a table, the top places and a map', async () => {
+    const { service, files } = setup()
+    for (let i = 0; i < 4; i++) await service.ingest(V, loc(T0 + i * 1800, 52.5, 13.4), 'ph')
+    await service.flush()
+    const week = files.get('OwnTracks/Übersicht/2026-W11.md') ?? ''
+    expect(week).toContain('owntracks: true')
+    expect(week).toContain('overview: week')
+    expect(week).toContain('[[OwnTracks/2026/03/2026-03-10|Di 10.03.]]')
+    expect(week).toContain('```leaflet')
+    expect(week).toContain('| 📍')
+    expect(files.get('OwnTracks/Übersicht/2026-03.md')).toContain('# März 2026')
+    expect(files.get('OwnTracks/Übersicht/2026.md')).toContain('[[OwnTracks/Übersicht/2026-03|Mär]]')
+  })
+
+  it('leaves an overview that is somebody else\'s note alone', async () => {
+    const { service, files } = setup({ files: { 'OwnTracks/Übersicht/2026-03.md': '# Meine Notiz\n' } })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/Übersicht/2026-03.md')).toBe('# Meine Notiz\n')
+    expect((await service.getStatus(V)).lastError).toContain('eigene Notiz')
+  })
+
+  it('counts a point that arrives later for a past day in the overview', async () => {
+    const { service, files } = setup()
+    const past = Date.UTC(2026, 2, 9, 10, 0, 0) / 1000
+    await service.ingest(V, loc(T0), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).not.toContain('2026-03-09|')
+    await service.ingest(V, loc(past), 'ph')
+    await service.ingest(V, loc(past + 3600), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain('2026-03-09|')
   })
 })
 

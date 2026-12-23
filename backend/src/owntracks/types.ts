@@ -34,6 +34,12 @@ export interface Stay {
   name?: string | undefined
 }
 
+/** One position of a track. */
+export interface TrackPoint {
+  lat: number
+  lon: number
+}
+
 /** The way between two stays (or from/to the edge of the day). Times in epoch ms. */
 export interface Leg {
   type: 'leg'
