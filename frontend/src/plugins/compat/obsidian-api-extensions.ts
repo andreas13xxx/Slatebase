@@ -37,7 +37,7 @@ import { Events } from './events';
 import { renderLucideIconInto } from './lucide-icons';
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon';
 import { getCurrentPluginId } from './plugin-execution-context';
-import { registerPostProcessor as registerPostProcessorReal } from './code-block-processor-registry';
+import { registerPostProcessor as registerPostProcessorReal, registerCodeBlockProcessor as registerCodeBlockProcessorReal, unregisterCodeBlockProcessor as unregisterCodeBlockProcessorReal } from './code-block-processor-registry';
 import { InputSuggestPopover } from './input-suggest-popover';
 import { BaseComponent, TextComponent, ValueComponent } from './base-components';
 
@@ -1489,6 +1489,24 @@ export class MarkdownPreviewRenderer {
         handler(source, container, ctx);
       }
     };
+  }
+
+  /**
+   * Obsidian's internal (untyped, widely used) helper: renders the code blocks of one language
+   * through `handler(source, el, ctx)`. Backed by the real code-block registry, so the handler runs
+   * in reading view and Live Preview like `registerMarkdownCodeBlockProcessor`.
+   */
+  static registerCodeBlockPostProcessor(
+    language: string,
+    handler: (source: string, el: HTMLElement, ctx: unknown) => unknown
+  ): void {
+    const pluginId = getCurrentPluginId() ?? 'unknown'
+    registerCodeBlockProcessorReal(language, handler as Parameters<typeof registerCodeBlockProcessorReal>[1], pluginId)
+  }
+
+  /** Removes the handler {@link registerCodeBlockPostProcessor} installed for `language`. */
+  static unregisterCodeBlockPostProcessor(language: string): void {
+    unregisterCodeBlockProcessorReal(language)
   }
 
   /** Get all registered post processors (used internally). */

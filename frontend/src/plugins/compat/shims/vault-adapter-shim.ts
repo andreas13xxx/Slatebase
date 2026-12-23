@@ -642,9 +642,9 @@ export class VaultAdapterShim implements IVaultAdapter {
             // The console line alone leaves the user wondering why the plugin does nothing.
             const win = window as unknown as {
               __slatebaseUnsupportedNotice?: (pluginId: string, feature: string) => void
-              __slatebaseCurrentPluginId?: () => string | null
+              __slatebaseCurrentPluginId?: (skipBundleFrames?: number) => string | null
             }
-            win.__slatebaseUnsupportedNotice?.(win.__slatebaseCurrentPluginId?.() ?? 'unbekannt', `adapter.${prop}`)
+            win.__slatebaseUnsupportedNotice?.(win.__slatebaseCurrentPluginId?.(0) ?? 'unbekannt', `adapter.${prop}`)
           }
           return undefined
         }

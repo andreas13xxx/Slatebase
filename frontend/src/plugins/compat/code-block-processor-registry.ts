@@ -270,6 +270,15 @@ export function registerPostProcessor(
 }
 
 /**
+ * Remove the code block processor registered for one language, if any.
+ *
+ * @param language - The code block language identifier
+ */
+export function unregisterCodeBlockProcessor(language: string): void {
+  if (codeBlockProcessors.delete(language.toLowerCase())) notifyProcessorsChanged()
+}
+
+/**
  * Remove all code block processors and post-processors for a plugin.
  * Called during plugin deactivation.
  */
