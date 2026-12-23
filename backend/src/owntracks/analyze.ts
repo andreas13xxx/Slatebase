@@ -5,6 +5,7 @@
  * lasts at least the minimum time. Everything between two stays is a way.
  */
 
+import { MAX_LEG_POINTS } from './types.js'
 import type { DaySegment, Leg, OwnTracksPoint, Stay } from './types.js'
 
 /** Radius around the running center of a stay. */
@@ -172,7 +173,7 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
         const from = item.points[item.points.length - 1]
         const to = next.points[0]
         if (from && to) {
-          const leg = makeLeg(item.stay.end, next.stay.start, pathLengthM([from, to]))
+          const leg = makeLeg(item.stay.end, next.stay.start, pathLengthM([from, to]), [from, to])
           segments.push(leg)
           km += leg.distanceM / 1000
         }
@@ -199,7 +200,7 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
     const meters = pathLengthM(path)
     // A stray point between nothing and nothing is noise, not a way.
     if (!(before && 'stay' in before) && !(after && 'stay' in after) && meters < 100) continue
-    const leg = makeLeg(start, end, meters)
+    const leg = makeLeg(start, end, meters, path)
     segments.push(leg)
     km += leg.distanceM / 1000
   }
@@ -207,9 +208,21 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
   return { segments, km: roundTenth(km), places }
 }
 
-function makeLeg(start: number, end: number, meters: number): Leg {
+function makeLeg(start: number, end: number, meters: number, points: OwnTracksPoint[]): Leg {
   // Keep the length at the precision the table shows, so a re-read day adds up to the same total.
-  return { type: 'leg', start, end, distanceM: Math.round(meters / 100) * 100 }
+  return { type: 'leg', start, end, distanceM: Math.round(meters / 100) * 100, path: thin(points) }
+}
+
+/** At most {@link MAX_LEG_POINTS} points, spread evenly; the first and the last always stay. */
+function thin(points: OwnTracksPoint[]): Array<{ lat: number; lon: number }> {
+  if (points.length <= MAX_LEG_POINTS) return points.map((p) => ({ lat: p.lat, lon: p.lon }))
+  const out: Array<{ lat: number; lon: number }> = []
+  const step = (points.length - 1) / (MAX_LEG_POINTS - 1)
+  for (let i = 0; i < MAX_LEG_POINTS; i++) {
+    const point = points[Math.round(i * step)]
+    if (point) out.push({ lat: point.lat, lon: point.lon })
+  }
+  return out
 }
 
 function roundTenth(km: number): number {

@@ -2,13 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { OwnTracksService, dayFilePath } from './service.js'
 import { generateToken, hashToken, tokenMatches } from './token.js'
 import { DEFAULT_OWNTRACKS_CONFIG } from './types.js'
+import type { IGeocoder } from '../timeline/geocoder.js'
 import type { IOwnTracksConfigStore, IOwnTracksSecrets, IPointStore, OwnTracksConfig, OwnTracksPoint } from './types.js'
+
+type ServiceNames = ConstructorParameters<typeof OwnTracksService>[0]['placeNames']
 
 const V = 'abcdef012345'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig> } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -51,6 +54,7 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     secrets,
     vault,
     dailyNotePath: async (_v, date) => `Daily/${date}.md`,
+    ...(opts.names ? { placeNames: opts.names } : {}),
     hooks: { changed },
     now: () => (T0 + 3600) * 1000,
     debounceMs: 10_000_000,
@@ -160,5 +164,82 @@ describe('OwnTracksService', () => {
     await b.service.flush()
     expect(b.files.get(note)).toContain('Mein Text')
     expect(b.files.get(note)).toContain('<!--owntracks:start-->')
+  })
+})
+
+describe('OwnTracksService: routes and place names', () => {
+  const FILE = dayFilePath('OwnTracks', '2026-03-10')
+  const MIN = 60
+
+  /** Stay A (30 min), a way, stay B (30 min). */
+  async function feedDay(service: OwnTracksService) {
+    const feed = (tst: number, lat: number, lon: number) => service.ingest(V, loc(tst, lat, lon), 'ph')
+    await feed(T0, 52.5, 13.4)
+    await feed(T0 + 30 * MIN, 52.5, 13.4)
+    await feed(T0 + 35 * MIN, 52.52, 13.42)
+    await feed(T0 + 40 * MIN, 52.54, 13.44)
+    await feed(T0 + 60 * MIN, 52.6, 13.5)
+    await feed(T0 + 90 * MIN, 52.6, 13.5)
+  }
+
+  it('writes the ways as geojson and links it from the map', async () => {
+    const { service, files } = setup()
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    const geo = JSON.parse(files.get(FILE.replace(/\.md$/, '.geojson')) ?? 'null')
+    expect(geo.features).toHaveLength(1)
+    expect(geo.features[0].geometry.coordinates[0]).toEqual([13.4, 52.5])
+    expect(files.get(FILE)).toContain(`geojson: [[${FILE.replace(/\.md$/, '.geojson')}]]`)
+  })
+
+  it('writes no geojson when routes are off', async () => {
+    const { service, files } = setup({ config: { routes: false } })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect(files.has(FILE.replace(/\.md$/, '.geojson'))).toBe(false)
+    expect(files.get(FILE)).not.toContain('geojson:')
+  })
+
+  function names(reverse: IGeocoder['reverse'], cached: Record<string, string> = {}) {
+    const cache = { load: async () => ({ ...cached }), merge: vi.fn(async (_v: string, add: Record<string, string>) => void Object.assign(cached, add)) }
+    const geocoder: IGeocoder = { reverse, nearby: async () => [] }
+    return { cache, names: { getGeocoder: async () => ({ kind: 'osm' as const, geocoder }), cache } }
+  }
+
+  it('looks up unnamed stays in the background, caches them and rewrites the day', async () => {
+    const reverse = vi.fn(async () => ({ name: 'Café Mitte', address: '', country: 'de' }))
+    const { cache, names: deps } = names(reverse)
+    const { service, files } = setup({ config: { placeNames: true }, names: deps })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    await vi.waitFor(() => expect(files.get(FILE)).toContain('Café Mitte'))
+    expect(reverse).toHaveBeenCalledTimes(2)
+    expect(cache.merge).toHaveBeenCalledWith(V, { 'osm:52.5000,13.4000': 'Café Mitte', 'osm:52.6000,13.5000': 'Café Mitte' })
+  })
+
+  it('does not ask again for a spot the cache knows, an empty answer included', async () => {
+    const reverse = vi.fn(async () => null)
+    const { names: deps } = names(reverse, { 'osm:52.5000,13.4000': 'Zuhause-Bäckerei', 'osm:52.6000,13.5000': '' })
+    const { service, files } = setup({ config: { placeNames: true }, names: deps })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect(reverse).not.toHaveBeenCalled()
+    expect(files.get(FILE)).toContain('Zuhause-Bäckerei')
+  })
+
+  it('never looks up when the setting is off', async () => {
+    const reverse = vi.fn(async () => null)
+    const { names: deps } = names(reverse)
+    const { service } = setup({ names: deps })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect(reverse).not.toHaveBeenCalled()
+  })
+
+  it('says so in the status when no service is chosen', async () => {
+    const { service } = setup({ config: { placeNames: true }, names: { getGeocoder: async () => null, cache: { load: async () => ({}), merge: async () => undefined } } })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect((await service.getStatus(V)).lastError).toContain('kein Namensdienst')
   })
 })

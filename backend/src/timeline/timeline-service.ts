@@ -430,6 +430,11 @@ export class TimelineService implements ITimelineService {
 
   /** The geocoder the vault chose, or null for none (or when the key is gone). */
   async getGeocoder(vaultId: string): Promise<IGeocoder | null> {
+    return (await this.getChosenGeocoder(vaultId))?.geocoder ?? null
+  }
+
+  /** Like {@link getGeocoder}, with the service's name (it is part of a place-cache key). */
+  async getChosenGeocoder(vaultId: string): Promise<{ kind: 'osm' | 'google'; geocoder: IGeocoder } | null> {
     const deps = this.namingDeps
     if (!deps) return null
     const cfg = await this.config.get(vaultId)
@@ -437,7 +442,7 @@ export class TimelineService implements ITimelineService {
     const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
     if (cfg.geocoder === 'google' && key === null) return null
     const raw = deps.createGeocoder(cfg.geocoder, key)
-    return raw ? this.pace(cfg.geocoder, raw, deps) : null
+    return raw ? { kind: cfg.geocoder, geocoder: this.pace(cfg.geocoder, raw, deps) } : null
   }
 
   /**

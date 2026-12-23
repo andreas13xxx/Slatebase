@@ -2,7 +2,7 @@
 
 Slatebase kann Standorte der Handy-App [OwnTracks](https://owntracks.org) annehmen und daraus pro Tag eine Markdown-Datei mit den Orten schreiben. Auf Wunsch kommt derselbe Überblick als Block in die Daily Note des Tages.
 
-Das Feature heißt `owntracks`, ist **standardmäßig an** (hot) und ein eigenes Modul. Es ist unabhängig vom Timeline-Import (Google Maps); beide teilen keinen Code und keine Dateien.
+Das Feature heißt `owntracks`, ist **standardmäßig an** (hot) und ein eigenes Modul. Es ist unabhängig vom Timeline-Import (Google Maps); beide teilen keine Daten. Nur die Namenssuche nutzt den Namensdienst und den Ortscache der Timeline (s. u.).
 
 ## Einrichtung
 
@@ -25,6 +25,8 @@ Das Feature heißt `owntracks`, ist **standardmäßig an** (hot) und ein eigenes
 
 - **Rohpunkte** liegen unter `.slatebase/owntracks/<Datum>.jsonl` (Rechte 0600, höchstens 5000 pro Tag, doppelte Punkte werden verworfen). Sie sind die Wahrheit; Markdown wird daraus abgeleitet. `.slatebase/*` wird von Git-Sync nicht übertragen.
 - **Tagesdatei:** Tabelle der Orte und Wege, eine `leaflet`-Karte und Summen im Frontmatter (`owntracks: true`). Nur der Bereich zwischen `<!--ot:start-->` und `<!--ot:end-->` wird neu geschrieben; Text darum bleibt erhalten. Eine Datei, die nicht von OwnTracks stammt, wird nicht angefasst.
+- **Wege in der Karte** (Einstellung „Wege in der Karte zeichnen“, standardmäßig an): neben der Tagesdatei liegt `<Tag>.geojson` mit einer Linie je Weg (höchstens 200 Punkte je Weg). Die Karte verweist mit `geojson: [[…]]` darauf. Ohne Wege wird eine ältere Datei geleert.
+- **Namen für unbekannte Orte** (Einstellung „Namen für unbekannte Orte suchen“, standardmäßig aus): Hat das Handy einen Ort nicht benannt (`inregions`/`desc`), fragt der Server im Hintergrund den Dienst, den die Timeline-Einstellungen des Vaults wählen (OpenStreetMap oder Google). Der Name steht danach in Tabelle, Marker und Daily Note. Jeder Ort wird einmal gefragt; die Antwort liegt im Ortscache der Timeline (`.slatebase/timeline-places.json`). Ist dort kein Dienst gewählt, steht das im Status. Die Koordinaten verlassen den Server nur bei eingeschalteter Einstellung.
 - **Daily Note:** nur der Block zwischen `<!--owntracks:start-->` und `<!--owntracks:end-->`. Die Daily Note wird **nie angelegt**; fehlt sie, bleibt sie fehlend. Der Pfad folgt `.obsidian/daily-notes.json`.
 - Geschrieben wird gebündelt: 60 Sekunden nach dem ersten neuen Punkt, beim Herunterfahren sofort. Unveränderter Inhalt wird nicht neu geschrieben.
 - Mehrere Geräte am selben Tag: Es zählt das Gerät mit den meisten Punkten. Ein einzelner GPS-Ausreißer trennt keinen Aufenthalt.

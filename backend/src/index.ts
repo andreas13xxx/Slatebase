@@ -1328,6 +1328,7 @@ const timelineVault = createTimelineVaultAccess({
   getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
   logger,
 })
+const timelinePlaceCache = new PlaceCache((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger)
 const timelineService = new TimelineService(
   timelineConfigStore,
   timelineVault,
@@ -1372,7 +1373,7 @@ const timelineService = new TimelineService(
     },
   },
   {
-    cache: new PlaceCache((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger),
+    cache: timelinePlaceCache,
     secrets: createTimelineSecrets(moduleSecretStore),
     createGeocoder: (kind, apiKey) => createGeocoder(kind, apiKey, `Slatebase/${getVersion()}`),
     onError: (vaultId, error) => { logger.error('Timeline place naming failed', { vaultId, error: String(error) }) },
@@ -1412,6 +1413,7 @@ const ownTracksService = new OwnTracksService({
   points: new OwnTracksPointStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
   vault: ownTracksVault,
+  placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },
   dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },

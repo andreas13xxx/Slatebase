@@ -31,6 +31,8 @@ export function OwnTracksSection() {
   const [minStay, setMinStay] = useState('')
   const [accuracy, setAccuracy] = useState('')
   const [timezone, setTimezone] = useState('')
+  const [placeNames, setPlaceNames] = useState(false)
+  const [routes, setRoutes] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [token, setToken] = useState<string | null>(null)
@@ -48,6 +50,8 @@ export function OwnTracksSection() {
     setMinStay(String(loaded.minStayMinutes))
     setAccuracy(String(loaded.maxAccuracyM))
     setTimezone(loaded.timezone)
+    setPlaceNames(loaded.placeNames)
+    setRoutes(loaded.routes)
   }, [])
 
   useEffect(() => {
@@ -81,7 +85,9 @@ export function OwnTracksSection() {
     dailyNote !== config.dailyNote ||
     minStayNumber !== config.minStayMinutes ||
     accuracyNumber !== config.maxAccuracyM ||
-    timezone.trim() !== config.timezone
+    timezone.trim() !== config.timezone ||
+    placeNames !== config.placeNames ||
+    routes !== config.routes
   )
 
   const handleSave = useCallback(async () => {
@@ -95,6 +101,8 @@ export function OwnTracksSection() {
         minStayMinutes: minStayNumber,
         maxAccuracyM: accuracyNumber,
         timezone: timezone.trim(),
+        placeNames,
+        routes,
       }))
       showToast('success', translateNow('owntracks.saved'))
     } catch (err: unknown) {
@@ -102,7 +110,7 @@ export function OwnTracksSection() {
     } finally {
       setSaving(false)
     }
-  }, [vaultId, apiClient, apply, folder, dailyNote, minStayNumber, accuracyNumber, timezone])
+  }, [vaultId, apiClient, apply, folder, dailyNote, minStayNumber, accuracyNumber, timezone, placeNames, routes])
 
   const handleCreateToken = useCallback(async () => {
     if (!vaultId || !apiClient) return
@@ -178,6 +186,24 @@ export function OwnTracksSection() {
             type="checkbox"
             checked={dailyNote}
             onChange={(e) => setDailyNote(e.target.checked)}
+            disabled={config === null || saving}
+          />
+        </SettingRow>
+        <SettingRow label={t('owntracks.routesLabel')} htmlFor="owntracks-routes" hint={t('owntracks.routesHint')}>
+          <input
+            id="owntracks-routes"
+            type="checkbox"
+            checked={routes}
+            onChange={(e) => setRoutes(e.target.checked)}
+            disabled={config === null || saving}
+          />
+        </SettingRow>
+        <SettingRow label={t('owntracks.placeNamesLabel')} htmlFor="owntracks-place-names" hint={t('owntracks.placeNamesHint')}>
+          <input
+            id="owntracks-place-names"
+            type="checkbox"
+            checked={placeNames}
+            onChange={(e) => setPlaceNames(e.target.checked)}
             disabled={config === null || saving}
           />
         </SettingRow>

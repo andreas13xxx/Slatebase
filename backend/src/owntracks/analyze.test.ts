@@ -111,3 +111,24 @@ describe('analyzeDay — review cases', () => {
     expect(r.segments.filter((s) => s.type === 'leg' && s.distanceM === 0)).toHaveLength(0)
   })
 })
+
+describe('analyzeDay: way points', () => {
+  it('keeps the points of a way, with the edges of both stays', () => {
+    const result = analyzeDay([at(0, 50.1, 8.5), at(30, 50.1, 8.5), at(35, 50.12, 8.52), at(40, 50.14, 8.54), at(60, 50.2, 8.6), at(90, 50.2, 8.6)], MIN)
+    const leg = result.segments.find((s) => s.type === 'leg')
+    expect(leg?.type === 'leg' && leg.path?.length).toBe(4)
+    expect(leg?.type === 'leg' && leg.path?.[0]).toEqual({ lat: 50.1, lon: 8.5 })
+    expect(leg?.type === 'leg' && leg.path?.[3]).toEqual({ lat: 50.2, lon: 8.6 })
+  })
+
+  it('thins a long way but keeps its first and last point', () => {
+    const pts: OwnTracksPoint[] = [at(0, 50.1, 8.5), at(30, 50.1, 8.5)]
+    for (let i = 0; i < 500; i++) pts.push(at(31 + i * 0.01, 50.1 + (i + 1) * 0.001, 8.5))
+    pts.push(at(40, 51.5, 8.5), at(80, 51.5, 8.5))
+    const leg = analyzeDay(pts, MIN).segments.find((s) => s.type === 'leg')
+    expect(leg?.type === 'leg' && leg.path?.length).toBe(200)
+    expect(leg?.type === 'leg' && leg.path?.[0]).toEqual({ lat: 50.1, lon: 8.5 })
+    expect(leg?.type === 'leg' && leg.path?.[199]).toEqual({ lat: 51.5, lon: 8.5 })
+  })
+})
+

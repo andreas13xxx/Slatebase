@@ -40,7 +40,12 @@ export interface Leg {
   start: number
   end: number
   distanceM: number
+  /** The points of the way in order (thinned to {@link MAX_LEG_POINTS}), for drawing it on the map. */
+  path?: Array<{ lat: number; lon: number }> | undefined
 }
+
+/** Most points kept per way; a longer way is thinned evenly, first and last point stay. */
+export const MAX_LEG_POINTS = 200
 
 export type DaySegment = Stay | Leg
 
@@ -56,6 +61,10 @@ export interface OwnTracksConfig {
   maxAccuracyM: number
   /** IANA zone that decides which day a point belongs to. */
   timezone: string
+  /** Look up names for stays the app did not name (sends the coordinates to the geocoder of the Timeline settings). */
+  placeNames: boolean
+  /** Draw the ways on the day's map (a `.geojson` file next to the day file). */
+  routes: boolean
 }
 
 export const DEFAULT_OWNTRACKS_CONFIG: OwnTracksConfig = {
@@ -64,6 +73,8 @@ export const DEFAULT_OWNTRACKS_CONFIG: OwnTracksConfig = {
   minStayMinutes: 10,
   maxAccuracyM: 100,
   timezone: 'Europe/Berlin',
+  placeNames: false,
+  routes: true,
 }
 
 /** The settings with what a client needs to know about the token (never the token). */

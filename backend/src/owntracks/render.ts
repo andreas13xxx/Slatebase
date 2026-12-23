@@ -6,7 +6,7 @@
  */
 
 import { cleanText } from './parse.js'
-import type { DaySegment, Stay } from './types.js'
+import type { DaySegment, Leg, Stay } from './types.js'
 
 export const DAY_START = '<!--ot:start-->'
 export const DAY_END = '<!--ot:end-->'
@@ -102,7 +102,41 @@ function renderRows(segments: DaySegment[], zone: string): string[] {
   return rows
 }
 
-function renderMap(date: string, segments: DaySegment[], zone: string): string[] {
+/** Line colour of the ways on the map. */
+const ROUTE_COLOR = '#3b82f6'
+
+/** A GeoJSON FeatureCollection with one line per way that has at least two points. */
+export interface RoutesGeoJson {
+  type: 'FeatureCollection'
+  features: Array<{
+    type: 'Feature'
+    properties: { label: string; km: number; stroke: string; time: string }
+    geometry: { type: 'LineString'; coordinates: Array<[number, number]> }
+  }>
+}
+
+/** The route file of a day, or `null` when no way has a line to draw. */
+export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson | null {
+  const features: RoutesGeoJson['features'] = []
+  for (const segment of segments) {
+    if (segment.type !== 'leg') continue
+    const path = (segment as Leg).path
+    if (!path || path.length < 2) continue
+    features.push({
+      type: 'Feature',
+      properties: {
+        label: 'Weg',
+        km: Math.round(segment.distanceM / 100) / 10,
+        stroke: ROUTE_COLOR,
+        time: zoneParts(segment.start, zone).time,
+      },
+      geometry: { type: 'LineString', coordinates: path.map((p): [number, number] => [p.lon, p.lat]) },
+    })
+  }
+  return features.length > 0 ? { type: 'FeatureCollection', features } : null
+}
+
+function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string[] {
   const stays = segments.filter((s): s is Stay => s.type === 'stay').slice(0, MAX_MARKERS)
   const first = stays[0]
   if (!first) return []
@@ -115,17 +149,18 @@ function renderMap(date: string, segments: DaySegment[], zone: string): string[]
     'height: 350px',
     'defaultZoom: 12',
     ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '', 40) || 'Ort').replace(/,/g, ' ')}`),
+    ...(geojsonPath !== undefined && buildRoutes(segments, zone) !== null ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]
 }
 
 /** The text Slatebase owns, markers included. */
-export function renderManagedDay(date: string, segments: DaySegment[], zone: string): string {
+export function renderManagedDay(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string {
   const lines: string[] = [DAY_START]
   if (segments.length === 0) {
     lines.push('Keine Aufenthalte erkannt.')
   } else {
-    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone), ...renderMap(date, segments, zone))
+    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone), ...renderMap(date, segments, zone, geojsonPath))
   }
   lines.push(DAY_END)
   return lines.join('\n')
@@ -175,8 +210,9 @@ export function renderDayFile(
   stats: { km: number; places: number },
   zone: string,
   existing: string | null,
+  geojsonPath?: string,
 ): RenderSuccess | RenderFailure {
-  const block = renderManagedDay(date, segments, zone)
+  const block = renderManagedDay(date, segments, zone, geojsonPath)
   if (existing === null) {
     const weekday = zoneParts(Date.parse(`${date}T12:00:00Z`), 'UTC').weekday
     const text = [

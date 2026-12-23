@@ -34,6 +34,8 @@ export const updateOwnTracksConfigSchema = z.strictObject({
   minStayMinutes: z.number().int().min(MIN_STAY_RANGE.min).max(MIN_STAY_RANGE.max).optional(),
   maxAccuracyM: z.number().int().min(ACCURACY_RANGE.min).max(ACCURACY_RANGE.max).optional(),
   timezone: z.string().min(1).max(64).refine(isKnownZone, 'Diese Zeitzone ist nicht bekannt').optional(),
+  placeNames: z.boolean().optional(),
+  routes: z.boolean().optional(),
 })
 
 export type UpdateOwnTracksConfigInput = z.infer<typeof updateOwnTracksConfigSchema>

@@ -398,6 +398,8 @@ export interface OwnTracksConfigInfo {
   minStayMinutes: number
   maxAccuracyM: number
   timezone: string
+  placeNames: boolean
+  routes: boolean
   tokenSet: boolean
 }
 
