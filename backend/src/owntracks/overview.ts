@@ -222,7 +222,7 @@ export function renderOverviewBlock(period: Period, summaries: DaySummary[], fol
     const places = topPlaces(summaries)
     if (places.length > 0) {
       lines.push('', '| Ort | Tage | Zeit |', '|---|---:|---:|')
-      for (const place of places.slice(0, TOP_PLACES)) lines.push(`| 📍 ${placeLabel(place).replace(/\|/g, '\\|')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
+      for (const place of places.slice(0, TOP_PLACES)) lines.push(`| 📍 ${placeLabel(place).replace(/[\\|]/g, '\\$&')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
     }
     lines.push(...mapBlock(period, places))
   }
