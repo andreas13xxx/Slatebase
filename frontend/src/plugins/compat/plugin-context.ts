@@ -59,7 +59,7 @@ import { registerCodeBlockProcessor, registerPostProcessor, unregisterAllForPlug
 import { warnNoOp } from './log'
 import { primeMetadataCache, waitAtMost, METADATA_PRIME_WAIT_MS } from './metadata-cache-prime'
 import { AppShim, createCommandManager, createHotkeyManager, resetOpeningBehavior, runVaultOpeningBehavior } from './shims/app-shim'
-import { Scope } from './obsidian-api-extensions'
+import { Scope, unregisterCodeBlockPostProcessorsForPlugin } from './obsidian-api-extensions'
 import { setEditorComponentAccessor, setEditorViewAccessor } from './editor-shim'
 import { withPluginContextAsync } from './plugin-execution-context'
 import { getActiveEditorView, registerPluginExtension, removePluginExtensions, registerPluginCompletionSource, removePluginCompletionSources } from '../../editor/plugin-extensions'
@@ -409,6 +409,7 @@ export function PluginProvider({
     for (const suggest of removedSuggests) workspaceShimRef.current?.editorSuggest.removeSuggest(suggest)
     // Remove code block processors and post-processors for this plugin
     unregisterAllCodeBlocksForPlugin(pluginId)
+    unregisterCodeBlockPostProcessorsForPlugin(pluginId)
     unregisterProtocolHandlersForPlugin(pluginId)
     // Remove any Bases view types this plugin registered
     clearBasesViewsForPlugin(pluginId)
