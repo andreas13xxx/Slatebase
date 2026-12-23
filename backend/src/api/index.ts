@@ -28,7 +28,7 @@ import { putFileBodySchema } from '@slatebase/shared-contracts'
 import { getContentTypeFromExtension } from '../vault/mime.js'
 import type { IVaultShareRegistry } from '../vault/registry.js'
 import { computeAffectedFilePairs } from '../link-index/index.js'
-import type { IImportService, UploadedFile } from '../import/index.js'
+import type { IImportService, UploadedFile, ImportConflictPolicy } from '../import/index.js'
 import type { IUserRepository } from '../user/index.js'
 import type { IEventBus } from '../realtime/types.js'
 import type { IActivityService } from '../activity/index.js'
@@ -126,6 +126,12 @@ export interface LinkIndexHook {
 export interface VaultDeletionHook {
   /** Called after a vault has been successfully deleted. */
   onVaultDeleted(vaultId: string): void
+}
+
+/** Reads the optional `onConflict` form field; absent means 'fail', anything unknown is rejected (undefined). */
+function parseImportConflictPolicy(value: unknown): ImportConflictPolicy | undefined {
+  if (value === undefined || value === '') return 'fail'
+  return value === 'fail' || value === 'skip' || value === 'overwrite' ? value : undefined
 }
 
 // --- IVaultController Interface ---
@@ -515,12 +521,19 @@ export class VaultController implements IVaultController {
         stream: file.stream(),
       }
 
-      await this.importService.importFile(vaultId, uploadedFile)
+      const onConflict = parseImportConflictPolicy(body['onConflict'])
+      if (!onConflict) {
+        return c.json(createApiError('VALIDATION_ERROR', "onConflict must be 'fail', 'skip' or 'overwrite'"), 400)
+      }
+
+      const result = await this.importService.importFile(vaultId, uploadedFile, onConflict)
 
       // Publish vault:change event (the writing window skips its own echo)
-      await this.publishVaultChange(vaultId, 'saved', file.name, session.userId, session.username, clientOriginOf(c))
+      if (result.imported > 0) {
+        await this.publishVaultChange(vaultId, 'saved', file.name, session.userId, session.username, clientOriginOf(c))
+      }
 
-      return c.json({ path: file.name, name: file.name, size: file.size }, 201)
+      return c.json({ path: file.name, name: file.name, size: file.size, skipped: result.skipped }, 201)
     } catch (error) {
       return this.handleError(c, error)
     }
@@ -589,13 +602,25 @@ export class VaultController implements IVaultController {
 
       dirCount = createdDirs.size
 
-      await this.importService.importFolder(vaultId, uploadedFiles)
+      const onConflict = parseImportConflictPolicy(body['onConflict'])
+      if (!onConflict) {
+        return c.json(createApiError('VALIDATION_ERROR', "onConflict must be 'fail', 'skip' or 'overwrite'"), 400)
+      }
+
+      const result = await this.importService.importFolder(vaultId, uploadedFiles, onConflict)
 
       // Publish vault:change event (the writing window skips its own echo)
-      const changedPath = uploadedFiles.length === 1 ? uploadedFiles[0]!.relativePath : '/'
-      await this.publishVaultChange(vaultId, 'saved', changedPath, session.userId, session.username, clientOriginOf(c))
+      if (result.imported > 0) {
+        const changedPath = uploadedFiles.length === 1 ? uploadedFiles[0]!.relativePath : '/'
+        await this.publishVaultChange(vaultId, 'saved', changedPath, session.userId, session.username, clientOriginOf(c))
+      }
 
-      return c.json({ importedFiles: uploadedFiles.length, importedFolders: dirCount }, 201)
+      return c.json({
+        importedFiles: result.imported,
+        skippedFiles: result.skipped,
+        overwrittenFiles: result.overwritten,
+        importedFolders: dirCount,
+      }, 201)
     } catch (error) {
       return this.handleError(c, error)
     }

@@ -356,13 +356,13 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'LOADING_STARTED' })
       expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'TREE_LOADED', payload: tree })
-      expect(mockImportFile).toHaveBeenCalledWith('vault-1', mockFile)
+      expect(mockImportFile).toHaveBeenCalledWith('vault-1', mockFile, 'fail')
       expect(mockFetchTree).toHaveBeenCalledWith('vault-1')
     })
 
     it('dispatches LOADING_STARTED then ERROR_OCCURRED on failure', async () => {
       const apiClient = createMockApiClient({
-        importFile: vi.fn().mockRejectedValue({ code: 'FILE_CONFLICT', message: 'File already exists' }),
+        importFile: vi.fn().mockRejectedValue({ code: 'DEPTH_EXCEEDED', message: 'Too deep' }),
       })
       const dispatch = vi.fn()
 
@@ -373,8 +373,41 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'LOADING_STARTED' })
       expect(dispatch).toHaveBeenNthCalledWith(2, {
         type: 'ERROR_OCCURRED',
-        payload: { code: 'FILE_CONFLICT', message: 'File already exists' },
+        payload: { code: 'DEPTH_EXCEEDED', message: 'Too deep' },
       })
+    })
+
+    it('retries with the chosen policy after FILE_CONFLICT', async () => {
+      const importFileMock = vi.fn()
+        .mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'File already exists' })
+        .mockResolvedValueOnce(undefined)
+      const tree: DirectoryTree = { name: 'root', type: 'directory', path: '/', children: [] }
+      const apiClient = createMockApiClient({ importFile: importFileMock, fetchVaultTree: vi.fn().mockResolvedValue(tree) })
+      const dispatch = vi.fn()
+      // No dialog host in tests: the fallback confirms the last choice (overwrite)
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+      const mockFile = new File(['content'], 'doc.md', { type: 'text/plain' })
+      await importFile(dispatch, apiClient, 'vault-1', mockFile)
+
+      expect(importFileMock).toHaveBeenNthCalledWith(1, 'vault-1', mockFile, 'fail')
+      expect(importFileMock).toHaveBeenNthCalledWith(2, 'vault-1', mockFile, 'overwrite')
+      expect(dispatch).toHaveBeenLastCalledWith({ type: 'TREE_LOADED', payload: tree })
+      vi.restoreAllMocks()
+    })
+
+    it('does not retry when the user cancels the conflict choice', async () => {
+      const importFileMock = vi.fn().mockRejectedValue({ code: 'FILE_CONFLICT', message: 'File already exists' })
+      const tree: DirectoryTree = { name: 'root', type: 'directory', path: '/', children: [] }
+      const apiClient = createMockApiClient({ importFile: importFileMock, fetchVaultTree: vi.fn().mockResolvedValue(tree) })
+      const dispatch = vi.fn()
+      vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+      await importFile(dispatch, apiClient, 'vault-1', new File(['c'], 'doc.md'))
+
+      expect(importFileMock).toHaveBeenCalledTimes(1)
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ERROR_OCCURRED' }))
+      vi.restoreAllMocks()
     })
   })
 
@@ -397,7 +430,7 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'LOADING_STARTED' })
       expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'TREE_LOADED', payload: tree })
-      expect(mockImportFolder).toHaveBeenCalledWith('vault-1', mockFiles)
+      expect(mockImportFolder).toHaveBeenCalledWith('vault-1', mockFiles, 'fail')
       expect(mockFetchTree).toHaveBeenCalledWith('vault-1')
     })
 
