@@ -118,8 +118,12 @@ function legDetails(leg: Leg): string {
   return `${km} · [Start](${mapLink(from.lat, from.lon)}) → [Ziel](${mapLink(to.lat, to.lon)})`
 }
 
-function renderRows(segments: DaySegment[], zone: string): string[] {
+/**
+ * @param colored - The map draws the ways: each way with a line gets the emoji of its line colour.
+ */
+function renderRows(segments: DaySegment[], zone: string, colored: boolean): string[] {
   const rows: string[] = []
+  let track = 0
   for (const segment of segments) {
     const span = `${zoneParts(segment.start, zone).time}–${zoneParts(segment.end, zone).time}`
     const duration = formatDuration(segment.end - segment.start)
@@ -127,14 +131,38 @@ function renderRows(segments: DaySegment[], zone: string): string[] {
       const label = segment.name === undefined || segment.name === '' ? 'Ort' : cleanText(segment.name)
       rows.push(`| ${span} | 📍 ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
-      rows.push(`| ${span} | ➡️ Weg | ${duration} | ${legDetails(segment)} |`)
+      const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
+      rows.push(`| ${span} | ➡️ ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
     }
   }
   return rows
 }
 
-/** Line colour of the ways on the map. */
-const ROUTE_COLOR = '#3b82f6'
+/**
+ * Colours of the ways on the map, one per way in turn, each with the round emoji the table shows next to
+ * the way. The hues are picked to look like the emoji, so a reader matches row and line by eye.
+ */
+const ROUTE_COLORS: ReadonlyArray<{ stroke: string; emoji: string }> = [
+  { stroke: '#2563eb', emoji: '🔵' },
+  { stroke: '#dc2626', emoji: '🔴' },
+  { stroke: '#16a34a', emoji: '🟢' },
+  { stroke: '#ea580c', emoji: '🟠' },
+  { stroke: '#9333ea', emoji: '🟣' },
+  { stroke: '#ca8a04', emoji: '🟡' },
+  { stroke: '#92400e', emoji: '🟤' },
+  { stroke: '#111827', emoji: '⚫' },
+]
+
+/** True when a way has a line on the map. */
+function hasTrack(leg: Leg): boolean {
+  return (leg.path?.length ?? 0) >= 2
+}
+
+/** The colour of the n-th way with a line; after the last one the list starts again. */
+function routeColor(n: number): { stroke: string; emoji: string } {
+  return ROUTE_COLORS[n % ROUTE_COLORS.length] as { stroke: string; emoji: string }
+}
+
 /** Line width in pixels; Leaflet's default of 2 at 60 % opacity is hard to see under the markers. */
 const ROUTE_WIDTH = 4
 const ROUTE_OPACITY = 0.9
@@ -196,13 +224,14 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
   for (const segment of segments) {
     if (segment.type !== 'leg') continue
     const path = (segment as Leg).path
-    if (!path || path.length < 2) continue
+    if (!path || !hasTrack(segment as Leg)) continue
+    const color = routeColor(features.length)
     features.push({
       type: 'Feature',
       properties: {
         label: 'Weg',
         km: Math.round(segment.distanceM / 100) / 10,
-        stroke: ROUTE_COLOR,
+        stroke: color.stroke,
         'stroke-width': ROUTE_WIDTH,
         'stroke-opacity': ROUTE_OPACITY,
         time: zoneParts(segment.start, zone).time,
@@ -213,9 +242,14 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
   return features.length > 0 ? { type: 'FeatureCollection', features } : null
 }
 
+/** True when the day's map draws the ways: there is a route file and a way with a line. */
+function drawsRoutes(segments: DaySegment[], zone: string, geojsonPath?: string): boolean {
+  return geojsonPath !== undefined && buildRoutes(segments, zone) !== null
+}
+
 function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string[] {
   const stays = segments.filter((s): s is Stay => s.type === 'stay').slice(0, MAX_MARKERS)
-  const routes = geojsonPath !== undefined && buildRoutes(segments, zone) !== null
+  const routes = drawsRoutes(segments, zone, geojsonPath)
   const tracks = routes ? segments.flatMap((s) => (s.type === 'leg' ? (s.path ?? []) : [])) : []
   const view = fitView([...stays, ...tracks])
   if (!view) return []
@@ -244,7 +278,7 @@ export function renderManagedDay(date: string, segments: DaySegment[], zone: str
   if (segments.length === 0) {
     lines.push('Keine Aufenthalte erkannt.')
   } else {
-    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone), ...renderMap(date, segments, zone, geojsonPath))
+    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone, drawsRoutes(segments, zone, geojsonPath)), ...renderMap(date, segments, zone, geojsonPath))
   }
   lines.push(DAY_END)
   return lines.join('\n')

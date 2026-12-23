@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAILY_END, DAILY_START, DAY_END, DAY_START,
-  addDays, applyDailyBlock, fitView, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
+  addDays, applyDailyBlock, buildRoutes, fitView, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
 } from './render.js'
 import type { DaySegment } from './types.js'
 
@@ -174,6 +174,20 @@ describe('tracks of a way', () => {
     expect(result.ok && result.text).toContain('geojson: [[OwnTracks/2026/12/2026-12-13.geojson]]')
     expect(result.ok && result.text).toContain('maxZoom: 17')
     expect(result.ok && result.text).toMatch(/4\.2 km · \[Start\]\(.*\) → \[Ziel\]\(/)
+  })
+
+  it('gives each way its own colour on the map and in the table', () => {
+    const second: DaySegment = { type: 'leg', start: ms('2026-12-13T19:00:00Z'), end: ms('2026-12-13T19:30:00Z'), distanceM: 2000, path }
+    const plain: DaySegment = { type: 'leg', start: ms('2026-12-13T20:00:00Z'), end: ms('2026-12-13T20:10:00Z'), distanceM: 500 }
+    const segments = [...withTrack, second, plain]
+    const colors = buildRoutes(segments, ZONE)?.features.map((f) => f.properties.stroke)
+    expect(colors).toEqual(['#2563eb', '#dc2626'])
+    const text = renderDayFile('2026-12-13', segments, STATS, ZONE, null, 'x.geojson')
+    expect(text.ok && text.text).toContain('| ➡️ 🔵 Weg | 20 Min |')
+    expect(text.ok && text.text).toContain('| ➡️ 🔴 Weg | 30 Min |')
+    expect(text.ok && text.text).toContain('| ➡️ Weg | 10 Min |')
+    const noMap = renderDayFile('2026-12-13', segments, STATS, ZONE, null)
+    expect(noMap.ok && noMap.text).not.toContain('🔵')
   })
 
   it('leaves the geojson line out when no way has a track', () => {
