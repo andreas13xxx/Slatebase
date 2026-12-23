@@ -109,13 +109,23 @@ function germanDate(date: string): string {
 
 // ─── Day file ────────────────────────────────────────────────────────────────
 
-/** Length of a way, and where it began and ended when its track is known. */
+/** Most intermediate points listed in the details of one way. */
+const MAX_VIA_LINKS = 8
+
+/** Length of a way, and where it began, passed and ended when its track is known. */
 function legDetails(leg: Leg): string {
   const km = `${(leg.distanceM / 1000).toFixed(1)} km`
-  const from = leg.path?.[0]
-  const to = leg.path?.[leg.path.length - 1]
-  if (!from || !to || leg.path === undefined || leg.path.length < 2) return km
-  return `${km} · [Start](${mapLink(from.lat, from.lon)}) → [Ziel](${mapLink(to.lat, to.lon)})`
+  const path = leg.path
+  const from = path?.[0]
+  const to = path?.[path.length - 1]
+  if (!path || !from || !to || path.length < 2) return km
+  const inner = path.slice(1, -1)
+  const step = Math.max(1, Math.ceil(inner.length / MAX_VIA_LINKS))
+  const via = inner
+    .filter((_, i) => i % step === 0)
+    .map((p, i) => `[${i + 1}](${mapLink(p.lat, p.lon)})`)
+  const parts = [`[Start](${mapLink(from.lat, from.lon)})`, ...(via.length > 0 ? [`Via ${via.join(' ')}`] : []), `[Ziel](${mapLink(to.lat, to.lon)})`]
+  return `${km} · ${parts.join(' → ')}`
 }
 
 /**
