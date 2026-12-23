@@ -171,7 +171,7 @@ function dayRows(summaries: DaySummary[], folder: string): string[] {
       rows.push(`| ${dayLabel(s.date)} | – | – | – |`)
       continue
     }
-    const link = `[[${folder}/${s.date.slice(0, 4)}/${s.date.slice(5, 7)}/${s.date}|${dayLabel(s.date)}]]`
+    const link = `[[${folder}/${s.date.slice(0, 4)}/${s.date.slice(5, 7)}/${s.date}\\|${dayLabel(s.date)}]]`
     rows.push(`| ${link} | ${s.km.toFixed(1)} | ${s.places} | ${formatDuration(s.awayMs)} |`)
   }
   return rows
@@ -183,7 +183,7 @@ function monthRows(summaries: DaySummary[], folder: string): string[] {
     const key = `${summaries[0]?.date.slice(0, 4) ?? ''}-${String(m).padStart(2, '0')}`
     const t = totalsOf(summaries.filter((s) => s.date.startsWith(key)))
     const name = MONTHS_SHORT[m - 1] ?? key
-    rows.push(t.days === 0 ? `| ${name} | – | – | – |` : `| [[${folder}/${OVERVIEW_DIR}/${key}|${name}]] | ${t.days} | ${t.km.toFixed(1)} | ${t.places} |`)
+    rows.push(t.days === 0 ? `| ${name} | – | – | – |` : `| [[${folder}/${OVERVIEW_DIR}/${key}\\|${name}]] | ${t.days} | ${t.km.toFixed(1)} | ${t.places} |`)
   }
   return rows
 }
@@ -222,7 +222,7 @@ export function renderOverviewBlock(period: Period, summaries: DaySummary[], fol
     const places = topPlaces(summaries)
     if (places.length > 0) {
       lines.push('', '| Ort | Tage | Zeit |', '|---|---:|---:|')
-      for (const place of places.slice(0, TOP_PLACES)) lines.push(`| 📍 ${placeLabel(place)} | ${place.days.size} | ${formatDuration(place.ms)} |`)
+      for (const place of places.slice(0, TOP_PLACES)) lines.push(`| 📍 ${placeLabel(place).replace(/\|/g, '\\|')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
     }
     lines.push(...mapBlock(period, places))
   }

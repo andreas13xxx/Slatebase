@@ -206,11 +206,11 @@ describe('OwnTracksService', () => {
     const week = files.get('OwnTracks/Übersicht/2026-W11.md') ?? ''
     expect(week).toContain('owntracks: true')
     expect(week).toContain('overview: week')
-    expect(week).toContain('[[OwnTracks/2026/03/2026-03-10|Di 10.03.]]')
+    expect(week).toContain('[[OwnTracks/2026/03/2026-03-10\\|Di 10.03.]]')
     expect(week).toContain('```leaflet')
     expect(week).toContain('| 📍')
     expect(files.get('OwnTracks/Übersicht/2026-03.md')).toContain('# März 2026')
-    expect(files.get('OwnTracks/Übersicht/2026.md')).toContain('[[OwnTracks/Übersicht/2026-03|Mär]]')
+    expect(files.get('OwnTracks/Übersicht/2026.md')).toContain('[[OwnTracks/Übersicht/2026-03\\|Mär]]')
   })
 
   it('leaves an overview that is somebody else\'s note alone', async () => {
@@ -226,11 +226,11 @@ describe('OwnTracksService', () => {
     const past = Date.UTC(2026, 2, 9, 10, 0, 0) / 1000
     await service.ingest(V, loc(T0), 'ph')
     await service.flush()
-    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).not.toContain('2026-03-09|')
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).not.toContain('2026-03-09\\|')
     await service.ingest(V, loc(past), 'ph')
     await service.ingest(V, loc(past + 3600), 'ph')
     await service.flush()
-    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain('2026-03-09|')
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain('2026-03-09\\|')
   })
 })
 
