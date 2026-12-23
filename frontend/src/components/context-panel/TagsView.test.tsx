@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { TagsView } from './TagsView'
+import * as dialogBridge from '../../state/dialogBridge'
 
 /** The buttons of the tag rows and file lists, without the filter toolbar. */
 function rowButtons(): HTMLElement[] {
@@ -304,5 +305,58 @@ describe('TagsView', () => {
     ]
     render(React.createElement(TagsView, { ...defaultProps, tags, expandedTag: 'rezepte/Salat', tagFiles: ['b.md'] }))
     expect(screen.getByText('Salat')).toBeInTheDocument()
+  })
+
+  describe('rename, move and nesting', () => {
+    const tags: TagEntry[] = [
+      { name: 'alpha', count: 1 },
+      { name: 'beta', count: 1 },
+    ]
+
+    it('offers no menu without write access', () => {
+      render(React.createElement(TagsView, { ...defaultProps, tags, onTagRename: vi.fn() }))
+      fireEvent.contextMenu(screen.getByText('#alpha'))
+      expect(screen.queryByText('Umbenennen …')).toBeNull()
+    })
+
+    it('renames through the context menu and drops a typed #', async () => {
+      const onTagRename = vi.fn().mockResolvedValue(undefined)
+      vi.spyOn(dialogBridge, 'showPromptDialog').mockResolvedValue('#gamma')
+      render(React.createElement(TagsView, { ...defaultProps, tags, canWrite: true, onTagRename }))
+      fireEvent.contextMenu(screen.getByText('#alpha'))
+      await userEvent.click(screen.getByText('Umbenennen …'))
+      await waitFor(() => expect(onTagRename).toHaveBeenCalledWith('alpha', 'gamma'))
+    })
+
+    it('moves a tag under a parent, keeping its last segment', async () => {
+      const onTagRename = vi.fn().mockResolvedValue(undefined)
+      vi.spyOn(dialogBridge, 'showPromptDialog').mockResolvedValue('projekt')
+      render(React.createElement(TagsView, { ...defaultProps, tags, canWrite: true, onTagRename }))
+      fireEvent.contextMenu(screen.getByText('#alpha'))
+      await userEvent.click(screen.getByText('Verschieben nach …'))
+      await waitFor(() => expect(onTagRename).toHaveBeenCalledWith('alpha', 'projekt/alpha'))
+    })
+
+    it('refuses an invalid name without a request', async () => {
+      const onTagRename = vi.fn()
+      vi.spyOn(dialogBridge, 'showPromptDialog').mockResolvedValue('1bad')
+      render(React.createElement(TagsView, { ...defaultProps, tags, canWrite: true, onTagRename }))
+      fireEvent.contextMenu(screen.getByText('#alpha'))
+      await userEvent.click(screen.getByText('Umbenennen …'))
+      await waitFor(() => expect(dialogBridge.showPromptDialog).toHaveBeenCalled())
+      expect(onTagRename).not.toHaveBeenCalled()
+    })
+
+    it('nests a tag by dropping it on another', () => {
+      const onTagRename = vi.fn().mockResolvedValue(undefined)
+      render(React.createElement(TagsView, { ...defaultProps, tags, canWrite: true, onTagRename }))
+      const source = screen.getByText('#alpha').closest('.context-panel-tags-row') as HTMLElement
+      const target = screen.getByText('#beta').closest('.context-panel-tags-row') as HTMLElement
+      const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+      fireEvent.dragStart(source, { dataTransfer })
+      fireEvent.dragOver(target, { dataTransfer })
+      fireEvent.drop(target, { dataTransfer })
+      expect(onTagRename).toHaveBeenCalledWith('alpha', 'beta/alpha')
+    })
   })
 })

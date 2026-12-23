@@ -27,15 +27,41 @@
  * @returns Array of unique tag names (without `#` prefix)
  */
 export function extractTags(content: string): string[] {
-  const tags = new Set<string>()
+  return Array.from(new Set(scanTagOccurrences(content).map((occurrence) => occurrence.name)))
+}
+
+/** One inline tag in a document: its name and where that name sits (without the `#`). */
+export interface TagOccurrence {
+  /** Tag name without the `#`. */
+  name: string
+  /** Offset of the first character of the name (right after the `#`). */
+  start: number
+  /** Offset just past the last character of the name. */
+  end: number
+}
+
+/**
+ * Finds every inline tag in markdown content, with its position. The same rules as
+ * {@link extractTags} (which is built on this), so a rewrite touches exactly the
+ * tags the index sees — never one in code, a comment, a link or math.
+ *
+ * @param content - The markdown content to scan
+ * @returns Occurrences in document order, duplicates included
+ */
+export function scanTagOccurrences(content: string): TagOccurrence[] {
+  const occurrences: TagOccurrence[] = []
   const lines = content.split('\n')
 
   let inFencedCodeBlock = false
   let fenceChar = ''
   let fenceLength = 0
   let comment: CommentClose = null
+  let lineStart = 0
 
   for (const line of lines) {
+    const offset = lineStart
+    lineStart += line.length + 1
+
     // ─── Fenced Code Block Detection ─────────────────────────────────
     if (inFencedCodeBlock) {
       if (isClosingFence(line, fenceChar, fenceLength)) {
@@ -58,16 +84,16 @@ export function extractTags(content: string): string[] {
     }
 
     // ─── Extract tags from line (skipping inline code) ───────────────
-    comment = extractTagsFromLine(line, tags, comment)
+    comment = scanTagsOfLine(line, offset, occurrences, comment)
   }
 
-  return Array.from(tags)
+  return occurrences
 }
 
 /**
- * Extracts tags from a single line, skipping content inside inline code spans.
+ * Scans a single line, skipping content inside inline code spans.
  */
-function extractTagsFromLine(line: string, tags: Set<string>, comment: CommentClose): CommentClose {
+function scanTagsOfLine(line: string, lineOffset: number, occurrences: TagOccurrence[], comment: CommentClose): CommentClose {
   // Blank out spans in which a `#` is not a tag before extracting
   const blanked = blankNonTagSpans(line, comment)
   const withoutInlineCode = blanked.text
@@ -80,7 +106,8 @@ function extractTagsFromLine(line: string, tags: Set<string>, comment: CommentCl
   while ((match = tagRegex.exec(withoutInlineCode)) !== null) {
     const tagName = match[1]
     if (tagName !== undefined) {
-      tags.add(tagName)
+      const start = lineOffset + match.index + 1
+      occurrences.push({ name: tagName, start, end: start + tagName.length })
     }
   }
   return blanked.open

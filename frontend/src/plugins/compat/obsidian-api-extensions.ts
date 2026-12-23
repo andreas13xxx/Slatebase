@@ -99,6 +99,10 @@ import { BaseComponent, TextComponent, ValueComponent } from './base-components'
  *   addSearch()/SettingGroup.addSearch() (setting-tab.ts); displayValue/status
  *   on declarative-settings SettingDefinitionPage rows
  *   (declarative-settings-renderer.ts)
+ * - 1.16.0: Setting.addStepper()/StepperComponent and the `stepper` control type
+ *   (setting-tab.ts, declarative-settings-renderer.ts), `Command.aliases` found by
+ *   the command palette (command-registry.ts, CommandPalette.tsx), the folder control
+ *   offering to create a missing folder (`allowCreate`, declarative-settings-renderer.ts)
  * - Bases plugin API (database/formula-query views, 1.10.0/1.10.2): now
  *   functionally implemented. `Plugin.registerBasesView()` stores the
  *   registration (bases-view-registry.ts), the Value hierarchy has real

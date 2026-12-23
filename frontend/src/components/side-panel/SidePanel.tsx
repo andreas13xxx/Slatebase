@@ -44,6 +44,8 @@ export interface SidePanelDocumentProps {
   onHeadingFold: (index: number, collapsed: boolean, anchor: string) => void
   onLinkClick: (target: string, resolved: boolean) => void
   onTagClick: (tagName: string) => void
+  /** Renames a tag (nested tags follow) in every note. Names without `#`. */
+  onTagRename: (from: string, to: string) => Promise<void>
   onFileClick: (filePath: string) => void
   /** Scrolls the active note to a footnote's first reference marker. */
   onFootnoteClick: (anchor: string) => void
@@ -278,6 +280,8 @@ export function SidePanel({
               expandedTag={documentPanel.tags.expandedTag}
               tagFiles={documentPanel.tags.tagFiles}
               onTagClick={documentPanel.onTagClick}
+              canWrite={search.hasWriteAccess}
+              onTagRename={documentPanel.onTagRename}
               onFileClick={documentPanel.onFileClick}
             />
           </div>

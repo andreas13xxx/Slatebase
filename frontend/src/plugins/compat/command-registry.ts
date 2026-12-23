@@ -27,6 +27,8 @@ export interface Command {
   editorCallback?: (editor: IEditor, ctx: unknown) => void;
   editorCheckCallback?: (checking: boolean, editor: IEditor, ctx: unknown) => boolean | void;
   hotkeys?: Hotkey[];
+  /** Other words the command palette finds the command by (Obsidian 1.16 `Command.aliases`). */
+  aliases?: string[];
   pluginId: string;
 }
 
@@ -39,6 +41,8 @@ export interface CommandInput {
   editorCallback?: (editor: IEditor, ctx: unknown) => void;
   editorCheckCallback?: (checking: boolean, editor: IEditor, ctx: unknown) => boolean | void;
   hotkeys?: Hotkey[];
+  /** Other words the command palette finds the command by (Obsidian 1.16). */
+  aliases?: string[];
 }
 
 /**
@@ -70,6 +74,29 @@ const MAX_SEARCH_RESULTS = 50;
 function normalizeHotkey(hotkey: Hotkey): string {
   const mods = [...hotkey.modifiers].sort().map(m => m.toLowerCase());
   return [...mods, hotkey.key.toLowerCase()].join('+');
+}
+
+/**
+ * Keeps the string entries of a plugin's `aliases`; anything else is reported and dropped,
+ * so the palette's search never meets a non-string.
+ */
+function sanitizeAliases(aliases: unknown, commandId: string): string[] | undefined {
+  if (aliases === undefined) return undefined;
+  if (!Array.isArray(aliases)) {
+    console.warn(`[CommandRegistry] "${commandId}": aliases must be an array of strings, ignored`);
+    return undefined;
+  }
+  const kept = aliases.filter((alias): alias is string => typeof alias === 'string' && alias.trim() !== '');
+  if (kept.length !== aliases.length) {
+    console.warn(`[CommandRegistry] "${commandId}": non-string or empty aliases ignored`);
+  }
+  return kept;
+}
+
+/** Whether the lower-cased query occurs in the command's name or one of its aliases. */
+export function commandMatches(cmd: Pick<Command, 'name' | 'aliases'>, lowerQuery: string): boolean {
+  if (cmd.name.toLowerCase().includes(lowerQuery)) return true;
+  return cmd.aliases?.some((alias) => alias.toLowerCase().includes(lowerQuery)) ?? false;
 }
 
 /**
@@ -120,6 +147,8 @@ export class CommandRegistry implements ICommandRegistry {
       hotkeys: command.hotkeys,
       pluginId,
     };
+    const aliases = sanitizeAliases(command.aliases, namespacedId);
+    if (aliases) cmd.aliases = aliases;
 
     this.commands.set(namespacedId, cmd);
 
@@ -280,7 +309,7 @@ export class CommandRegistry implements ICommandRegistry {
     const results: Command[] = [];
 
     for (const cmd of this.commands.values()) {
-      if (cmd.name.toLowerCase().includes(lowerQuery)) {
+      if (commandMatches(cmd, lowerQuery)) {
         results.push(cmd);
         if (results.length >= MAX_SEARCH_RESULTS) break;
       }

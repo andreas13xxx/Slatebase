@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from '../i18n'
-import { Search } from 'lucide-react'
+import { Search, Pin, PinOff } from 'lucide-react'
 import type { Command } from '../plugins/compat/command-registry'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { getShortcut, formatShortcut } from '../state/keybindingsStore'
@@ -15,6 +15,10 @@ export interface CommandPaletteProps {
   onClose: () => void;
   /** Called when a command should be executed */
   onExecute: (commandId: string) => void;
+  /** IDs of the pinned commands, in their order; they are listed first (Obsidian 1.16). */
+  pinnedIds?: readonly string[];
+  /** Pins or unpins a command. Without it the pin buttons are hidden (no vault, no write access). */
+  onTogglePin?: (commandId: string) => void;
 }
 
 /**
@@ -36,7 +40,7 @@ const MAX_RESULTS = 300;
  * The keyboard shortcut (Ctrl+P / Cmd+P) is registered at the App level,
  * not inside this component.
  */
-export function CommandPalette({ commands, isOpen, onClose, onExecute }: CommandPaletteProps) {
+export function CommandPalette({ commands, isOpen, onClose, onExecute, pinnedIds = [], onTogglePin }: CommandPaletteProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -48,8 +52,8 @@ export function CommandPalette({ commands, isOpen, onClose, onExecute }: Command
     returnFocusOnDeactivate: true,
   })
 
-  // Filter commands by case-insensitive substring match on name
-  const filteredCommands = filterCommands(commands, query)
+  // Filter commands by accent-insensitive substring match on name or alias; pinned ones first
+  const filteredCommands = filterCommands(commands, query, pinnedIds)
 
   const totalItems = filteredCommands.length
 
@@ -176,11 +180,12 @@ export function CommandPalette({ commands, isOpen, onClose, onExecute }: Command
           ) : (
             filteredCommands.map((cmd, index) => {
               const shortcut = resolveShortcut(cmd)
+              const isPinned = pinnedIds.includes(cmd.id)
               return (
                 <li
                   key={cmd.id}
                   id={`command-palette-item-${index}`}
-                  className={`command-palette-item${index === selectedIndex ? ' command-palette-item--selected' : ''}`}
+                  className={`command-palette-item${index === selectedIndex ? ' command-palette-item--selected' : ''}${isPinned ? ' command-palette-item--pinned' : ''}`}
                   role="option"
                   aria-selected={index === selectedIndex}
                   onClick={() => handleExecute(cmd.id)}
@@ -190,6 +195,22 @@ export function CommandPalette({ commands, isOpen, onClose, onExecute }: Command
                     <kbd className="command-palette-item-shortcut">{shortcut}</kbd>
                   )}
                   <span className="command-palette-item-plugin">{cmd.pluginId}</span>
+                  {onTogglePin && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={`command-palette-item-pin${isPinned ? ' command-palette-item-pin--active' : ''}`}
+                      aria-label={isPinned ? t('commonUi.c_unpinCommand') : t('commonUi.c_pinCommand')}
+                      aria-pressed={isPinned}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onTogglePin(cmd.id)
+                        inputRef.current?.focus()
+                      }}
+                    >
+                      {isPinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+                    </button>
+                  )}
                 </li>
               )
             })
@@ -235,8 +256,9 @@ function resolveShortcut(command: Command): string {
 }
 
 /**
- * Filter commands by case-insensitive substring match on the command name.
- * Returns at most MAX_RESULTS items, alphabetically sorted.
+ * Filter commands by accent-insensitive substring match on the command name or one of its
+ * aliases (Obsidian 1.16 `Command.aliases`). Returns at most MAX_RESULTS items: the pinned
+ * commands first, in their pinned order, then the rest alphabetically.
  *
  * Sorting matters most for the empty-query case: `commands` arrives in
  * registration order (native commands first, then the ~120 Obsidian core-compat
@@ -245,8 +267,18 @@ function resolveShortcut(command: Command): string {
  * at that boundary, so a real plugin's own commands never appear until the user
  * types a query that searches the full (unsliced) list instead.
  */
-function filterCommands(commands: Command[], query: string): Command[] {
-  const sorted = [...commands].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+function filterCommands(commands: Command[], query: string, pinnedIds: readonly string[] = []): Command[] {
+  const pinnedRank = new Map(pinnedIds.map((id, index) => [id, index]))
+  const sorted = [...commands].sort((a, b) => {
+    const pa = pinnedRank.get(a.id)
+    const pb = pinnedRank.get(b.id)
+    if (pa !== undefined || pb !== undefined) {
+      if (pa === undefined) return 1
+      if (pb === undefined) return -1
+      return pa - pb
+    }
+    return a.name.localeCompare(b.name, 'de')
+  })
 
   if (!query) {
     return sorted.slice(0, MAX_RESULTS)
@@ -256,7 +288,9 @@ function filterCommands(commands: Command[], query: string): Command[] {
   const results: Command[] = []
 
   for (const cmd of sorted) {
-    if (foldForSearch(cmd.name).text.includes(lowerQuery)) {
+    const matches = foldForSearch(cmd.name).text.includes(lowerQuery)
+      || (cmd.aliases?.some((alias) => foldForSearch(alias).text.includes(lowerQuery)) ?? false)
+    if (matches) {
       results.push(cmd)
       if (results.length >= MAX_RESULTS) break
     }

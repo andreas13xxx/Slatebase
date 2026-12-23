@@ -178,6 +178,7 @@ All follow the method default; the only exception among them is `POST …/proper
 | `propertyTypeRoutes.ts` | GET `/property-types` | read |
 | | PUT `/property-types`, `/property-types/:key` | write |
 | `searchRoutes.ts` | GET `/vaults/:vaultId/search` | read |
+| `tagRoutes.ts` | POST `/vaults/:vaultId/tags/rename` | write (rewrites notes) |
 | | POST `/vaults/:vaultId/replace` | write |
 | `uploadRoutes.ts` | POST `/upload` | write |
 | `trashRoutes.ts` | GET `/trash` | read |
@@ -348,6 +349,7 @@ the factories hold an `accessControl` only for event recipients and do no access
 | `/bookmarks-config` | `.obsidian/bookmarks.json` | GET read, PATCH write |
 | `/hotkeys-config` | `.obsidian/hotkeys.json` | GET read, PATCH write |
 | `/page-preview-config` | `.obsidian/page-preview.json` | GET read, PATCH write |
+| `/command-palette-config` | `.obsidian/command-palette.json` (pinned commands) | GET read, PATCH write |
 | `/explorer-sort-config` | `sortOrder` of the file-explorer leaf in `.obsidian/workspace.json` | GET read, PATCH write |
 | `/workspaces-config` | `.obsidian/workspaces.json` (saved layouts) | GET read, PATCH write |
 
@@ -461,8 +463,8 @@ the success and `VaultNotFoundError` mapping tests; the 403 coverage lives in
 **F8 — The table-driven test does not cover every vault route (open).** The sweep wires
 `app` by hand in `vault-authorization-middleware.test.ts`; it mounts the core vault routes
 and most feature modules but **not** themes (6 routes), theme-store vault routes (2),
-hotkeys-config, page-preview-config, explorer-sort-config and workspaces-config (2 each),
-activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7), 43 routes in all. Bases (the 44th route) is
+hotkeys-config, page-preview-config, command-palette-config, explorer-sort-config and workspaces-config (2 each),
+activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7), 45 routes in all. Bases (the 46th route) is
 covered by a separate small harness in the same file. For the unmounted modules only
 `resolveRequiredLevel` assertions exist (for example the timeline and rename cases), so
 the 403 sweep cannot detect a missing guard on those routes. The middleware itself is

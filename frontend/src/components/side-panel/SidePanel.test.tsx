@@ -70,6 +70,7 @@ const documentPanel: SidePanelDocumentProps = {
   onHeadingClick: () => {},
   onLinkClick: () => {},
   onTagClick: () => {},
+  onTagRename: async () => {},
   onFileClick: () => {},
   onLinkMention: async () => {},
   activeFilePath: null,

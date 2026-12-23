@@ -19,6 +19,9 @@ import type { Dispatch } from 'react'
 import type { IApiClient } from '../api'
 import type { DirectoryTree } from '../types'
 import { onRealtimeVaultChange } from './realtimeVaultBridge'
+import { showToast } from '../components/ToastNotification'
+import { useTranslation } from '../i18n'
+import { extractErrorMessage } from '../utils/error'
 import { getActiveEditorView } from '../editor/plugin-extensions'
 import { jumpToOutlineHeading, setOutlineHeadingFolded } from '../editor/folding'
 import {
@@ -29,6 +32,7 @@ import {
   loadTags,
   loadDocumentTags,
   expandTag,
+  renameTag,
 } from './documentPanelActions'
 import { extractFootnotes, type FootnoteEntry } from '../components/context-panel/utils/extractFootnotes'
 
@@ -318,6 +322,8 @@ export interface UseDocumentPanelDataResult {
   onHeadingFold: (index: number, collapsed: boolean, anchor: string) => void
   /** Expands/collapses a tag, fetching its file list on first expand. */
   onTagClick: (tagName: string) => void
+  /** Renames a tag (nested tags follow) in every note; reports the outcome as a notice. Names without `#`. */
+  onTagRename: (from: string, to: string) => Promise<void>
 }
 
 /**
@@ -334,6 +340,7 @@ export function useDocumentPanelData({
   directoryTree,
 }: UseDocumentPanelDataParams): UseDocumentPanelDataResult {
   const [state, dispatch] = useReducer(documentPanelReducer, undefined, createInitialState)
+  const { t: translate } = useTranslation()
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const backlinksRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -508,6 +515,20 @@ export function useDocumentPanelData({
     }
   }, [state.tags.expandedTag, vaultId, apiClient])
 
+  const onTagRename = useCallback(async (from: string, to: string) => {
+    if (!vaultId || !apiClient) return
+    try {
+      const result = await renameTag(dispatch, apiClient, vaultId, from, to)
+      if (result.failedFiles.length > 0) {
+        showToast('warning', translate('contextPanel.tags.renamePartial', { count: String(result.failedFiles.length), tag: to }))
+      } else {
+        showToast('success', translate('contextPanel.tags.renamed', { tag: to, count: String(result.renamedFiles.length) }))
+      }
+    } catch (err) {
+      showToast('error', translate('contextPanel.tags.renameFailed', { message: extractErrorMessage(err, '') }))
+    }
+  }, [vaultId, apiClient, translate])
+
   // The vault-wide list only moves when the backend re-indexes on save; the
   // open document's own tags are layered on live so setting or deleting one
   // shows up in the panel as it is typed rather than a save later.
@@ -528,5 +549,5 @@ export function useDocumentPanelData({
     [state, liveTags, liveTagFiles],
   )
 
-  return { state: liveState, dispatch, onHeadingClick, onHeadingJump, onHeadingFold, onTagClick }
+  return { state: liveState, dispatch, onHeadingClick, onHeadingJump, onHeadingFold, onTagClick, onTagRename }
 }

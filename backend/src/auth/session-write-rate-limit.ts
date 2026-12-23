@@ -180,6 +180,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: MINUTE,
   },
   {
+    // Rewrites every note that carries the tag, like a replace across the vault.
+    name: 'tag-rename',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/tags/rename$`),
+    limit: 20,
+    windowMs: MINUTE,
+  },
+  {
     name: 'search',
     // HEAD is answered by the GET handler, so it must not bypass the rule.
     methods: ['GET', 'HEAD'],
