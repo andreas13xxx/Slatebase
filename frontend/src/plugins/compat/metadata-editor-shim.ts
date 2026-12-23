@@ -77,7 +77,13 @@ export function createMetadataEditorShim(host: MetadataEditorHost) {
       const view = editorViewFor(pathOf())
       if (!view) {
         // No live editor for this note (another tab is active): change the view's text instead.
-        warnOnce('metadata-editor-inactive', '[PluginCompat] metadataEditor.synchronize() on a note that is not the active editor changes its text only; rows are not redrawn.')
+        // Without drawn rows nothing is missing: they are built from the text when the note is shown.
+        // Rows that ARE drawn (properties panel) stay as they were, which is a real gap.
+        if (getRenderedProperties(pathOf()).length > 0) {
+          warnOnce('metadata-editor-inactive', '[PluginCompat] metadataEditor.synchronize() on a note that is not the active editor changes its text only; the rows drawn in the properties panel are not redrawn.')
+        } else {
+          debugOnce('metadata-editor-inactive-text', '[PluginCompat] metadataEditor.synchronize() on a note with no live editor changes its text; rows are drawn from it when the note is shown.')
+        }
         host.setViewData(applyFrontmatterChange(host.getViewData(), data))
         return
       }

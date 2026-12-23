@@ -164,11 +164,11 @@ export function registerBundleUrl(url: string, pluginId: string): void {
  * Plugin that called the shared `window.require`. Reads the call stack for bundle blob URLs: that
  * stays right after an await, where the ambient context is already gone or names another plugin.
  * The first bundle frame is `window.require` itself (installed by whichever bundle ran first), so
- * it is skipped. Falls back to the ambient context when no bundle frame is on the stack.
+ * it is skipped (`skipBundleFrames` = 1); a caller outside the bundle, such as a shim, passes 0. Falls back to the ambient context when no bundle frame is on the stack.
  */
-export function getCallingPluginId(): string | null {
+export function getCallingPluginId(skipBundleFrames = 1): string | null {
   const urls = (new Error().stack ?? '').match(/blob:[^\s)]+?(?=:\d+:\d+)/g) ?? [];
-  const caller = urls[1];
+  const caller = urls[skipBundleFrames];
   return (caller ? bundleOwners.get(caller) : undefined) ?? getCurrentPluginId();
 }
 

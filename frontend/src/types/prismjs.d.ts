@@ -8,3 +8,6 @@ declare module 'prismjs' {
   const Prism: Record<string, unknown>;
   export default Prism;
 }
+
+/** Grammar files register themselves on the global `Prism`; they export nothing. */
+declare module 'prismjs/components/*' {}

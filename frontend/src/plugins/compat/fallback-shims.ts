@@ -643,6 +643,8 @@ export function registerFallbackShims(): void {
   set('MarkdownPreviewRenderer', {
     registerPostProcessor(): void { warnNoOp('MarkdownPreviewRenderer', 'registerPostProcessor', 'The processor never runs.') },
     unregisterPostProcessor(): void { warnNoOp('MarkdownPreviewRenderer', 'unregisterPostProcessor', 'Nothing was registered.') },
+    registerCodeBlockPostProcessor(): void { warnNoOp('MarkdownPreviewRenderer', 'registerCodeBlockPostProcessor', 'The processor never runs.') },
+    unregisterCodeBlockPostProcessor(): void { warnNoOp('MarkdownPreviewRenderer', 'unregisterCodeBlockPostProcessor', 'Nothing was registered.') },
     createCodeBlockPostProcessor(): () => void { warnNoOp('MarkdownPreviewRenderer', 'createCodeBlockPostProcessor', 'The processor never runs.'); return () => {} },
   })
   const escapeToEl = async (md: string, el: HTMLElement): Promise<void> => {
