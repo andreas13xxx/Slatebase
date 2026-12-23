@@ -48,7 +48,7 @@ describe('renderOverviewBlock', () => {
       d === '2026-12-22' ? day(d, 11.3, [{ ...home, ms: 3_600_000 }]) : emptySummary(d))
     const { block, totals } = renderOverviewBlock(week as never, summaries, 'OwnTracks')
     expect(totals).toEqual({ km: 32.4, places: 3, days: 2 })
-    expect(block).toContain('[[OwnTracks/2026/12/2026-12-21|Mo 21.12.]]')
+    expect(block).toContain('[[OwnTracks/2026/12/2026-12-21\\|Mo 21.12.]]')
     expect(block).toContain('| Mi 23.12. | – | – | – |')
     expect(block).toContain('**Summe:** 32.4 km an 2 Tagen')
     expect(block).toMatch(/\| 📍 Zuhause \| 2 \| 3 Std \|/)
@@ -59,7 +59,7 @@ describe('renderOverviewBlock', () => {
   it('makes a row per month for a year and links the month files', () => {
     const summaries = datesOf(year as never).map((d) => (d === '2026-12-21' ? day(d, 5, [{ ...home, ms: 60_000 * 30 }]) : emptySummary(d)))
     const { block } = renderOverviewBlock(year as never, summaries, 'OwnTracks')
-    expect(block).toContain('| [[OwnTracks/Übersicht/2026-12|Dez]] | 1 | 5.0 | 1 |')
+    expect(block).toContain('| [[OwnTracks/Übersicht/2026-12\\|Dez]] | 1 | 5.0 | 1 |')
     expect(block).toContain('| Jan | – | – | – |')
   })
 
