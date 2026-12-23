@@ -190,6 +190,16 @@ describe('tracks of a way', () => {
     expect(noMap.ok && noMap.text).not.toContain('🔵')
   })
 
+  it('lists the points between start and end as numbered links, at most eight', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ lat: 50 + i / 100, lon: 8 + i / 100 }))
+    const segments: DaySegment[] = [{ ...(SEGMENTS[1] as DaySegment), path: many } as DaySegment]
+    const result = renderDayFile('2026-12-13', segments, STATS, ZONE, null, 'x.geojson')
+    const text = result.ok ? result.text : ''
+    expect(text).toMatch(/\[Start\]\(.*\) → Via \[1\]\(.*\) \[2\]\(.*\) → \[Ziel\]\(/)
+    expect(text).not.toContain('[9](')
+    expect(text).toContain('[8](')
+  })
+
   it('leaves the geojson line out when no way has a track', () => {
     const result = renderDayFile('2026-12-13', SEGMENTS, STATS, ZONE, null, 'x.geojson')
     expect(result.ok && result.text).not.toContain('geojson:')
