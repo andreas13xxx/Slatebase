@@ -37,7 +37,12 @@ import { Events } from './events';
 import { renderLucideIconInto } from './lucide-icons';
 import { getCustomIconSvg, sizeCustomIconSvg } from '../../utils/pluginIcon';
 import { getCurrentPluginId } from './plugin-execution-context';
-import { registerPostProcessor as registerPostProcessorReal, registerCodeBlockProcessor as registerCodeBlockProcessorReal, unregisterCodeBlockProcessor as unregisterCodeBlockProcessorReal } from './code-block-processor-registry';
+import {
+  registerPostProcessor as registerPostProcessorReal,
+  registerCodeBlockProcessor as registerCodeBlockProcessorReal,
+  hasCodeBlockProcessor,
+  unregisterCodeBlockProcessor as unregisterCodeBlockProcessorReal,
+} from './code-block-processor-registry';
 import { InputSuggestPopover } from './input-suggest-popover';
 import { BaseComponent, TextComponent, ValueComponent } from './base-components';
 
@@ -1470,6 +1475,11 @@ function createAbstractInputSuggestClass(PopoverSuggest: PopoverSuggestBase) {
 
 // ─── MarkdownPreviewRenderer ─────────────────────────────────────────────────────
 
+/** Language -> handler table of `registerCodeBlockPostProcessor` (Obsidian's `codeBlockPostProcessors`). */
+const codeBlockPostProcessors: Record<string, { handler: unknown; pluginId: string }> = Object.create(null)
+/** Languages this table handed to the real registry (removed again on unregister). */
+const mirroredCodeBlockLanguages = new Set<string>()
+
 /** Local tracking array for unregister support (maps processor → pluginId). */
 const postProcessorTracking: Array<{ processor: (el: HTMLElement, ctx: unknown) => unknown; pluginId: string; sortOrder: number }> = [];
 
@@ -1497,6 +1507,41 @@ export class MarkdownPreviewRenderer {
     // best-effort removal from our tracking — the real cleanup happens at plugin unload.
   }
 
+  /**
+   * Obsidian-internal (not in obsidian.d.ts; real Obsidian calls it from
+   * `registerMarkdownCodeBlockProcessor` and plugins such as fix-require-modules
+   * call it directly). Like Obsidian it keeps its own language -> handler table
+   * and throws when the language is already registered there. Reading view
+   * rendering in Obsidian runs through `registerPostProcessor`, so the handler is
+   * handed to the real registry only when no processor owns the language yet
+   * (`registerMarkdownCodeBlockProcessor` already did that in the usual case).
+   */
+  static registerCodeBlockPostProcessor(
+    language: string,
+    handler: (source: string, el: HTMLElement, ctx: unknown) => unknown,
+  ): void {
+    if (Object.prototype.hasOwnProperty.call(codeBlockPostProcessors, language)) {
+      throw new Error(`Code block postprocessor for language ${language} is already registered`)
+    }
+    const pluginId = getCurrentPluginId() ?? 'unknown'
+    codeBlockPostProcessors[language] = { handler, pluginId }
+    if (!hasCodeBlockProcessor(language)) {
+      registerCodeBlockProcessorReal(
+        language,
+        handler as import('./code-block-processor-registry').CodeBlockHandler,
+        pluginId,
+        0,
+      )
+      mirroredCodeBlockLanguages.add(language)
+    }
+  }
+
+  /** Obsidian-internal counterpart of {@link registerCodeBlockPostProcessor}. */
+  static unregisterCodeBlockPostProcessor(language: string): void {
+    delete codeBlockPostProcessors[language]
+    if (mirroredCodeBlockLanguages.delete(language)) unregisterCodeBlockProcessorReal(language)
+  }
+
   static createCodeBlockPostProcessor(
     language: string,
     handler: (source: string, el: HTMLElement, ctx: unknown) => unknown
@@ -1515,27 +1560,23 @@ export class MarkdownPreviewRenderer {
     };
   }
 
-  /**
-   * Obsidian's internal (untyped, widely used) helper: renders the code blocks of one language
-   * through `handler(source, el, ctx)`. Backed by the real code-block registry, so the handler runs
-   * in reading view and Live Preview like `registerMarkdownCodeBlockProcessor`.
-   */
-  static registerCodeBlockPostProcessor(
-    language: string,
-    handler: (source: string, el: HTMLElement, ctx: unknown) => unknown
-  ): void {
-    const pluginId = getCurrentPluginId() ?? 'unknown'
-    registerCodeBlockProcessorReal(language, handler as Parameters<typeof registerCodeBlockProcessorReal>[1], pluginId)
-  }
-
-  /** Removes the handler {@link registerCodeBlockPostProcessor} installed for `language`. */
-  static unregisterCodeBlockPostProcessor(language: string): void {
-    unregisterCodeBlockProcessorReal(language)
-  }
-
   /** Get all registered post processors (used internally). */
   static getPostProcessors(): Array<{ processor: (el: HTMLElement, ctx: unknown) => unknown; sortOrder: number }> {
     return postProcessorTracking;
+  }
+}
+
+/**
+ * Drops the `registerCodeBlockPostProcessor` entries of a plugin on unload
+ * (Obsidian does this through the plugin's `register()` callbacks), so a reload
+ * can register the same language again. The real registry is cleaned separately
+ * by `unregisterAllForPlugin`.
+ */
+export function unregisterCodeBlockPostProcessorsForPlugin(pluginId: string): void {
+  for (const language of Object.keys(codeBlockPostProcessors)) {
+    if (codeBlockPostProcessors[language]?.pluginId !== pluginId) continue
+    delete codeBlockPostProcessors[language]
+    mirroredCodeBlockLanguages.delete(language)
   }
 }
 

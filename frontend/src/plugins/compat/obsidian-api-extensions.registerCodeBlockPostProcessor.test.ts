@@ -3,7 +3,10 @@ import { MarkdownPreviewRenderer, registerObsidianApiExtensions } from './obsidi
 import { hasCodeBlockProcessor, resetCodeBlockProcessors } from './code-block-processor-registry'
 
 describe('MarkdownPreviewRenderer.registerCodeBlockPostProcessor', () => {
-  afterEach(() => resetCodeBlockProcessors())
+  afterEach(() => {
+    MarkdownPreviewRenderer.unregisterCodeBlockPostProcessor('csv')
+    resetCodeBlockProcessors()
+  })
 
   it('registers a handler in the real registry', () => {
     MarkdownPreviewRenderer.registerCodeBlockPostProcessor('csv', () => {})
