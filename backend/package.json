@@ -26,17 +26,17 @@
     "tar": "^8.1.5"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.12",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@simplewebauthn/server": "14.2.0",
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@simplewebauthn/server": "14.2.1",
     "@slatebase/shared-contracts": "file:../shared-contracts",
     "adm-zip": "0.6.1",
     "argon2": "0.45.3",
-    "hono": "^5.0.3",
-    "imapflow": "^2.12.4",
-    "nodemailer": "10.6.7",
+    "hono": "^5.0.4",
+    "imapflow": "^2.15.1",
+    "nodemailer": "10.6.10",
     "pino": "^10.4.0",
-    "postal-mime": "^4.2.1",
+    "postal-mime": "^4.2.2",
     "re2": "1.27.2",
     "turndown": "^7.2.5",
     "undici": "^8.14.1",
@@ -54,7 +54,7 @@
     "globals": "^17.15.0",
     "tsx": "^4.23.16",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.0.0"
   },
   "allowScripts": {
