@@ -4,6 +4,12 @@ import 'vitest-axe/extend-expect'
 // Set navigator.language to German for consistent test behavior
 Object.defineProperty(navigator, 'language', { value: 'de-DE', configurable: true })
 
+// jsdom 31.3 throws NotFoundError when a pointer id is not an active pointer.
+// Tests dispatch synthetic pointer events, which never create one, so the
+// capture calls become no-ops here (real browsers always have an active pointer).
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+
 // Mock ResizeObserver (not available in jsdom)
 global.ResizeObserver = class ResizeObserver {
   observe() {}
