@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.118.0](https://github.com/andreas13xxx/Slatebase/compare/v0.117.0...v0.118.0) (2026-12-24)
+
+
+### Features
+
+* **owntracks:** list via points of a way in the day details ([#735](https://github.com/andreas13xxx/Slatebase/issues/735)) ([4a1df20](https://github.com/andreas13xxx/Slatebase/commit/4a1df20ffe5ffeebc972d748de02d35ea1b528fe))
+* **owntracks:** street-level zoom, coloured ways on all maps ([#734](https://github.com/andreas13xxx/Slatebase/issues/734)) ([3964de3](https://github.com/andreas13xxx/Slatebase/commit/3964de35ea4242032c1912838617de77a76c24cd))
+* **plugins:** support plugin file views for binary files (XMind) ([#738](https://github.com/andreas13xxx/Slatebase/issues/738)) ([1297bae](https://github.com/andreas13xxx/Slatebase/commit/1297baed44f869e18b09b54fd433c2b8102b32dd))
+
+
+### Bugfixes
+
+* escape pipes in OwnTracks overview tables ([#733](https://github.com/andreas13xxx/Slatebase/issues/733)) ([4555c7e](https://github.com/andreas13xxx/Slatebase/commit/4555c7e71900f0a8cd265cc11c98d5d886a4e54c))
+* **owntracks:** fit the map view to the real map size ([#737](https://github.com/andreas13xxx/Slatebase/issues/737)) ([f58c193](https://github.com/andreas13xxx/Slatebase/commit/f58c193eb2c4d8bf6536bb03262935537df13ef5))
+
+
+### Sonstige Änderungen
+
+* bump fast-check from 4.11.0 to 5.0.1 in /backend ([#741](https://github.com/andreas13xxx/Slatebase/issues/741)) ([344e6f3](https://github.com/andreas13xxx/Slatebase/commit/344e6f39a85e0c570edefb4f6afffb60e920fc04))
+* bump fast-check from 4.11.0 to 5.0.1 in /frontend ([#743](https://github.com/andreas13xxx/Slatebase/issues/743)) ([ea36e08](https://github.com/andreas13xxx/Slatebase/commit/ea36e086a216a97ccfffc5c34a7a8cb6fe258ecf))
+* bump html-to-image from 1.11.13 to 2.0.1 in /frontend ([#744](https://github.com/andreas13xxx/Slatebase/issues/744)) ([ee64d5f](https://github.com/andreas13xxx/Slatebase/commit/ee64d5fe8cb12453b2a7c5d957955e2c90e3fc3b))
+* bump the minor-patch group across 1 directory with 11 updates ([#742](https://github.com/andreas13xxx/Slatebase/issues/742)) ([7969546](https://github.com/andreas13xxx/Slatebase/commit/79695465be2cf4c64cfa4649f47c7cd9b0fbc3c8))
+* bump the minor-patch group in /backend with 8 updates ([#739](https://github.com/andreas13xxx/Slatebase/issues/739)) ([d1274ab](https://github.com/andreas13xxx/Slatebase/commit/d1274abfa8a219683e568fefbffc301487632ad1))
+* stub pointer capture for jsdom 31.3 ([#746](https://github.com/andreas13xxx/Slatebase/issues/746)) ([dda53f0](https://github.com/andreas13xxx/Slatebase/commit/dda53f0dfc05cb14296812b74f1a683716fedd57))
+
 ## [0.117.0](https://github.com/andreas13xxx/Slatebase/compare/v0.116.0...v0.117.0) (2026-12-23)
 
 
