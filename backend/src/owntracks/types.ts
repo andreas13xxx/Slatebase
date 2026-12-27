@@ -106,6 +106,8 @@ export interface IPointStore {
   append(vaultId: string, date: string, point: OwnTracksPoint): Promise<'stored' | 'duplicate' | 'limit'>
   /** All points of a day and the number of lines that could not be read. A day without a file is empty. */
   read(vaultId: string, date: string): Promise<{ points: OwnTracksPoint[]; unreadable: number }>
+  /** The days that have a file with raw points, oldest first. */
+  listDates(vaultId: string): Promise<string[]>
   /** Number of stored points of a day. */
   count(vaultId: string, date: string): Promise<number>
 }
@@ -150,7 +152,43 @@ export const RECENT_RAW_MAX_CHARS = 4000
 /** How many recent messages are kept per vault. */
 export const RECENT_MAX = 50
 
+/** A place the module knows by name: a spot, a radius and a label. */
+export interface KnownPlace {
+  id: string
+  lat: number
+  lon: number
+  /** Meters around the spot in which a stay counts as being here. */
+  radius: number
+  name: string
+}
+
+export type KnownPlaceInput = Omit<KnownPlace, 'id'>
+
+export const MAX_KNOWN_PLACES = 5000
+export const MAX_PLACE_NAME_LENGTH = 160
+export const PLACE_RADIUS_RANGE = { min: 10, max: 2000 } as const
+/** Radius of a place that was added by a lookup. */
+export const DEFAULT_PLACE_RADIUS_M = 50
+
+/** Persistence of the known places. */
+export interface IKnownPlaceStore {
+  list(vaultId: string): Promise<KnownPlace[]>
+  /** Adds a place; `null` when it is invalid or the list is full. */
+  add(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace | null>
+  /** Adds the places no existing place covers yet. */
+  addMany(vaultId: string, inputs: KnownPlaceInput[]): Promise<void>
+  update(vaultId: string, id: string, input: KnownPlaceInput): Promise<KnownPlace | null>
+  remove(vaultId: string, id: string): Promise<boolean>
+}
+
 export interface IOwnTracksService {
+  /** The known places, most recent additions last. */
+  listPlaces(vaultId: string): Promise<KnownPlace[]>
+  addPlace(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace>
+  updatePlace(vaultId: string, id: string, input: KnownPlaceInput): Promise<KnownPlace>
+  removePlace(vaultId: string, id: string): Promise<void>
+  /** Starts writing every day again from the raw points (in the background). Rejects when it already runs. */
+  startRewriteAll(vaultId: string): Promise<{ total: number }>
   getConfig(vaultId: string): Promise<OwnTracksConfigView>
   setConfig(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView>
   /** Makes a new token (the old one stops working) and returns it. This is the only time it is readable. */
@@ -173,4 +211,6 @@ export interface OwnTracksStatus {
   rejected: Record<RejectReason | 'duplicate' | 'limit', number>
   /** Why the last write of a day file or daily note did not happen. */
   lastError: string | null
+  /** The run that writes every day again, or `null` when none ran since the start. */
+  rewrite: { running: boolean; done: number; total: number } | null
 }

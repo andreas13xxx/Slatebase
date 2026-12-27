@@ -12,6 +12,7 @@ import type { OwnTracksConfigInfo, OwnTracksRecentInfo, OwnTracksStatusInfo } fr
 import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
 import { SettingSection, SettingRow, Button } from './ui'
+import { OwnTracksPlaces } from './OwnTracksPlaces'
 import './OwnTracksSection.css'
 
 /** Address the phone app posts to. */
@@ -76,6 +77,20 @@ export function OwnTracksSection() {
   }, [vaultId, apiClient, isOwner])
 
   useEffect(() => loadStatus(), [loadStatus])
+
+  /** After a rewrite started, the status is read every few seconds until it is over. */
+  const pollRewrite = useCallback(() => {
+    if (!vaultId || !apiClient) return
+    const tick = () => {
+      apiClient.getOwnTracksStatus(vaultId)
+        .then((loaded) => {
+          setStatus(loaded)
+          if (loaded.rewrite?.running) window.setTimeout(tick, 2000)
+        })
+        .catch((err: unknown) => setStatusError(extractErrorMessage(err, translateNow('owntracks.statusFailed'))))
+    }
+    tick()
+  }, [vaultId, apiClient])
 
   const minStayNumber = Number(minStay)
   const accuracyNumber = Number(accuracy)
@@ -295,6 +310,8 @@ export function OwnTracksSection() {
           <Button variant="secondary" onClick={() => { loadStatus() }}>{t('owntracks.statusRefresh')}</Button>
         </div>
       </SettingSection>
+
+      {apiClient && <OwnTracksPlaces vaultId={vaultId} apiClient={apiClient} status={status} onRewriteStarted={pollRewrite} />}
 
       <SettingSection title={t('owntracks.recentTitle')} description={t('owntracks.recentDesc')}>
         {recentError && <p className="st-message st-message--error" role="alert">{recentError}</p>}

@@ -1,9 +1,13 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { OwnTracksService, dayFilePath } from './service.js'
 import { generateToken, hashToken, tokenMatches } from './token.js'
 import { DEFAULT_OWNTRACKS_CONFIG } from './types.js'
 import type { IGeocoder } from '../timeline/geocoder.js'
-import type { IOwnTracksConfigStore, IOwnTracksSecrets, IPointStore, OwnTracksConfig, OwnTracksPoint } from './types.js'
+import { KnownPlaceStore } from './place-store.js'
+import type { IKnownPlaceStore, IOwnTracksConfigStore, IOwnTracksSecrets, IPointStore, OwnTracksConfig, OwnTracksPoint } from './types.js'
 
 type ServiceNames = ConstructorParameters<typeof OwnTracksService>[0]['placeNames']
 
@@ -11,7 +15,7 @@ const V = 'abcdef012345'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -28,6 +32,7 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     },
     read: async (_v, date) => ({ points: [...(days.get(date) ?? [])], unreadable: 0 }),
     count: async (_v, date) => (days.get(date) ?? []).length,
+    listDates: async () => opts.dates ?? [...days.keys()].sort(),
   }
   let hash: string | null = null
   const secrets: IOwnTracksSecrets = {
@@ -55,11 +60,12 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     vault,
     dailyNotePath: async (_v, date) => `Daily/${date}.md`,
     ...(opts.names ? { placeNames: opts.names } : {}),
+    ...(opts.places ? { places: opts.places } : {}),
     hooks: { changed },
-    now: () => (T0 + 3600) * 1000,
+    now: opts.now ?? (() => (T0 + 3600) * 1000),
     debounceMs: 10_000_000,
   })
-  return { service, files, writes, changed }
+  return { service, files, writes, changed, days }
 }
 
 const loc = (tst: number, lat = 52.5, lon = 13.4) => ({ _type: 'location', tst, lat, lon, acc: 10, tid: 'ph' })
@@ -294,6 +300,17 @@ describe('OwnTracksService: routes and place names', () => {
     expect(files.get(FILE)).toContain('Zuhause-Bäckerei')
   })
 
+  it('shows the cached place name in the overviews and does not cut a long one', async () => {
+    const long = 'Restaurant Finkenherd Inselrestaurant (Weserstraße 6A, 34125 Kassel-Wesertor, Hessen)'
+    const reverse = vi.fn(async () => null)
+    const { names: deps } = names(reverse, { 'osm:52.5000,13.4000': long, 'osm:52.6000,13.5000': '' })
+    const { service, files } = setup({ config: { placeNames: true }, names: deps })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect(files.get(FILE)).toContain(long)
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain(long)
+  })
+
   it('never looks up when the setting is off', async () => {
     const reverse = vi.fn(async () => null)
     const { names: deps } = names(reverse)
@@ -308,5 +325,112 @@ describe('OwnTracksService: routes and place names', () => {
     await feedDay(service)
     await service.writeDay(V, '2026-03-10')
     expect((await service.getStatus(V)).lastError).toContain('kein Namensdienst')
+  })
+})
+
+describe('OwnTracksService: known places and rewrite', () => {
+  const FILE = dayFilePath('OwnTracks', '2026-03-10')
+  const MIN = 60
+
+  async function feedDay(service: OwnTracksService) {
+    for (const [dt, lat, lon] of [[0, 52.5, 13.4], [30, 52.5, 13.4], [35, 52.52, 13.42], [40, 52.54, 13.44], [60, 52.6, 13.5], [90, 52.6, 13.5]] as const) {
+      await service.ingest(V, loc(T0 + dt * MIN, lat, lon), 'ph')
+    }
+  }
+
+  function memoryPlaces(initial: Array<{ lat: number; lon: number; radius: number; name: string }> = []) {
+    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = []
+    const store: IKnownPlaceStore = {
+      list: async () => [...list],
+      add: async (_v, input) => {
+        const place = { id: `p${list.length}`, ...input }
+        list.push(place)
+        return place
+      },
+      addMany: async (_v, inputs) => {
+        for (const input of inputs) list.push({ id: `p${list.length}`, ...input })
+      },
+      update: async () => null,
+      remove: async () => false,
+    }
+    for (const p of initial) list.push({ id: `p${list.length}`, ...p })
+    return { store, list }
+  }
+
+  it('uses a known place before asking the geocoder, even with names off', async () => {
+    const reverse = vi.fn(async () => ({ name: 'Falscher Ort', address: '', country: 'de' }))
+    const geocoder = { getGeocoder: async () => ({ kind: 'osm' as const, geocoder: { reverse, nearby: async () => [] } }), cache: { load: async () => ({}), merge: async () => undefined } }
+    const { store } = memoryPlaces([{ lat: 52.5002, lon: 13.4002, radius: 100, name: 'Mein Ort' }])
+    const { service, files } = setup({ config: { placeNames: true }, names: geocoder, places: store })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    await vi.waitFor(() => expect(files.get(FILE)).toContain('Falscher Ort'))
+    expect(files.get(FILE)).toContain('Mein Ort')
+    expect(reverse).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds a looked-up spot to the known places', async () => {
+    const reverse = vi.fn(async () => ({ name: 'Café Mitte', address: '', country: 'de' }))
+    const cache = { load: async () => ({}), merge: vi.fn(async () => undefined) }
+    const { store, list } = memoryPlaces()
+    const { service, files } = setup({ config: { placeNames: true }, names: { getGeocoder: async () => ({ kind: 'osm' as const, geocoder: { reverse, nearby: async () => [] } }), cache }, places: store })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    await vi.waitFor(() => expect(files.get(FILE)).toContain('Café Mitte'))
+    expect(list.map((p) => p.name)).toEqual(['Café Mitte', 'Café Mitte'])
+    expect(list[0]).toMatchObject({ lat: 52.5, lon: 13.4, radius: 50 })
+  })
+
+  it('writes every day again and reports progress', async () => {
+    const { service, files, writes } = setup({ dates: ['2026-03-10'] })
+    await feedDay(service)
+    files.clear()
+    writes.length = 0
+    expect(await service.startRewriteAll(V)).toEqual({ total: 1 })
+    await vi.waitFor(async () => expect((await service.getStatus(V)).rewrite).toEqual({ running: false, done: 1, total: 1 }))
+    expect(files.get(FILE)).toContain('<!--ot:start-->')
+  })
+
+  it('refuses a second rewrite while one runs', async () => {
+    const { service } = setup({ dates: ['2026-03-10', '2026-03-11'] })
+    await feedDay(service)
+    await service.startRewriteAll(V)
+    await expect(service.startRewriteAll(V)).rejects.toThrow('läuft schon')
+  })
+
+  it('closes the day before when the first point of a new day arrives', async () => {
+    let now = (T0 + 3600) * 1000
+    const { service, writes, files } = setup({ now: () => now })
+    await service.ingest(V, loc(T0, 52.5, 13.4), 'ph')
+    await service.ingest(V, loc(T0 + 1800, 52.5, 13.4), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/2026/03/2026-03-10.md')).not.toContain('–23:59 |')
+    now = (T0 + 86_400 + 3600) * 1000
+    writes.length = 0
+    await service.ingest(V, loc(T0 + 86_400, 52.5, 13.4), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/2026/03/2026-03-10.md')).toContain('–23:59 |')
+    expect(writes).toContain('OwnTracks/2026/03/2026-03-10.md')
+    expect(writes).toContain('OwnTracks/2026/03/2026-03-11.md')
+  })
+})
+
+describe('KnownPlaceStore', () => {
+  it('adds, covers, changes and removes places', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'otp-'))
+    try {
+      const store = new KnownPlaceStore(() => root, { info() {}, warn() {}, error() {}, debug() {} })
+      const home = await store.add(V, { lat: 50.1, lon: 8.5, radius: 80, name: 'Zuhause' })
+      expect(home).not.toBeNull()
+      await store.addMany(V, [{ lat: 50.1001, lon: 8.5001, radius: 50, name: 'Doppelt' }, { lat: 51, lon: 9, radius: 50, name: 'Büro' }])
+      expect((await store.list(V)).map((p) => p.name)).toEqual(['Zuhause', 'Büro'])
+      const changed = await store.update(V, home?.id ?? '', { lat: 50.1, lon: 8.5, radius: 120, name: 'Zuhause neu' })
+      expect(changed).toMatchObject({ radius: 120, name: 'Zuhause neu' })
+      expect(await store.update(V, 'nope', { lat: 1, lon: 1, radius: 50, name: 'x' })).toBeNull()
+      expect(await store.remove(V, home?.id ?? '')).toBe(true)
+      expect(await store.remove(V, home?.id ?? '')).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

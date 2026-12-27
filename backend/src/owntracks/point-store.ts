@@ -108,6 +108,18 @@ export class PointStore implements IPointStore {
     return { points, unreadable }
   }
 
+  async listDates(vaultId: string): Promise<string[]> {
+    const root = this.resolveVaultPath(vaultId)
+    if (root === null) throw new Error(`Vault not found: ${vaultId}`)
+    try {
+      const names = await fs.readdir(path.join(root, '.slatebase', 'owntracks'))
+      return names.filter((n) => n.endsWith('.jsonl') && DATE.test(n.slice(0, -6))).map((n) => n.slice(0, -6)).sort()
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') return []
+      throw error
+    }
+  }
+
   async count(vaultId: string, date: string): Promise<number> {
     const file = this.filePath(vaultId, date)
     return this.locks.runExclusive(`${vaultId}|${date}`, async () => (await this.knownKeys(vaultId, date, file)).keys.size)

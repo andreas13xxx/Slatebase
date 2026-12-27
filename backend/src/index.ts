@@ -126,7 +126,7 @@ import { KeychainService } from './keychain/index.js'
 import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
-import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver } from './owntracks/index.js'
+import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
@@ -1424,6 +1424,7 @@ const ownTracksVault = createOwnTracksVaultAccess({ vaultService, getVaultRoot: 
 const ownTracksService = new OwnTracksService({
   config: new OwnTracksConfigStore(ownTracksRoot, logger),
   points: new OwnTracksPointStore(ownTracksRoot, logger),
+  places: new OwnTracksPlaceStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
   vault: ownTracksVault,
   placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },

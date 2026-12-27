@@ -119,6 +119,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Rereads every day of raw points, rewrites all day files and overviews and may start geocoder lookups.
+    name: 'owntracks-rewrite',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/owntracks/rewrite$`),
+    limit: 3,
+    windowMs: 10 * MINUTE,
+  },
+  {
     // Each call may reach a third-party geocoder (a key check, or a run of lookups).
     name: 'timeline-naming',
     methods: ['POST', 'PUT', 'DELETE'],

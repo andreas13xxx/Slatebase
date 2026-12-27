@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isKnownZone } from './render.js'
+import { MAX_PLACE_NAME_LENGTH, PLACE_RADIUS_RANGE } from './types.js'
 
 const MAX_FOLDER_LENGTH = 200
 
@@ -39,3 +40,13 @@ export const updateOwnTracksConfigSchema = z.strictObject({
 })
 
 export type UpdateOwnTracksConfigInput = z.infer<typeof updateOwnTracksConfigSchema>
+
+/** Body of a known place (add and change). */
+export const knownPlaceSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  radius: z.number().int().min(PLACE_RADIUS_RANGE.min).max(PLACE_RADIUS_RANGE.max),
+  name: z.string().trim().min(1, 'Die Bezeichnung darf nicht leer sein').max(MAX_PLACE_NAME_LENGTH),
+})
+
+export const placeIdParamSchema = z.object({ id: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Orts-ID') })
