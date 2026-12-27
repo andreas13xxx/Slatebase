@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.120.0](https://github.com/andreas13xxx/Slatebase/compare/v0.119.0...v0.120.0) (2026-12-27)
+
+
+### Features
+
+* **activity:** group all events of one file into one row ([#752](https://github.com/andreas13xxx/Slatebase/issues/752)) ([acab451](https://github.com/andreas13xxx/Slatebase/commit/acab4517ebf2d9f61d6ee931118ce01ad30d3e38))
+* **owntracks:** known places, full names, rewrite all days ([#753](https://github.com/andreas13xxx/Slatebase/issues/753)) ([ec77c9e](https://github.com/andreas13xxx/Slatebase/commit/ec77c9e32b9471ded0f509f30fec58285cfc84a9))
+
+
+### Bugfixes
+
+* **explorer:** do not append .md to new folder names ([#749](https://github.com/andreas13xxx/Slatebase/issues/749)) ([02d9371](https://github.com/andreas13xxx/Slatebase/commit/02d9371736d8393376d0a4e832d8caa6ffc1296b))
+* **import:** import into the folder of the active note ([#750](https://github.com/andreas13xxx/Slatebase/issues/750)) ([0fa3c20](https://github.com/andreas13xxx/Slatebase/commit/0fa3c20a4b8095cb42b6f08eebeff69cbf68f49e))
+
 ## [0.119.0](https://github.com/andreas13xxx/Slatebase/compare/v0.118.0...v0.119.0) (2026-12-27)
 
 
