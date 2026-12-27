@@ -717,6 +717,20 @@ describe('ApiClient.importFolder', () => {
     const body = fetchMock.mock.calls[0]?.[1]?.body as FormData
     expect(body.getAll('relativePaths')).toEqual(['a.md', 'sub/b.md'])
     expect(body.getAll('files')).toHaveLength(2)
+    expect(body.has('targetDir')).toBe(false)
+    vi.restoreAllMocks()
+  })
+
+  it('sends the target folder when one is given, for a folder and for a single file', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const f = new File(['x'], 'a.md')
+    Object.defineProperty(f, 'webkitRelativePath', { value: 'demo/a.md' })
+    await new ApiClient().importFolder('v1', [f] as unknown as FileList, 'fail', 'Projekte/Alpha')
+    expect((fetchMock.mock.calls[0]?.[1]?.body as FormData).get('targetDir')).toBe('Projekte/Alpha')
+
+    await new ApiClient().importFile('v1', new File(['x'], 'b.md'), 'skip', 'Projekte')
+    expect((fetchMock.mock.calls[1]?.[1]?.body as FormData).get('targetDir')).toBe('Projekte')
     vi.restoreAllMocks()
   })
 })

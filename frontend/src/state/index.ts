@@ -341,17 +341,19 @@ async function runImportWithConflictChoice(run: (onConflict: ImportConflictPolic
  * Imports a single file into a vault, then refreshes the tree.
  * Dispatches LOADING_STARTED → API call → fetch tree → TREE_LOADED or ERROR_OCCURRED.
  * An existing file lets the user choose between skipping and overwriting.
+ * `targetDir` is the vault-relative folder to import into ('' = vault root).
  */
 export async function importFile(
   dispatch: Dispatch<AppAction>,
   apiClient: IApiClient,
   vaultId: string,
   file: File,
+  targetDir = '',
 ): Promise<void> {
   dispatch({ type: 'LOADING_STARTED' })
   try {
     // A cancelled choice still reloads the tree: that is what ends the loading state
-    await runImportWithConflictChoice((policy) => apiClient.importFile(vaultId, file, policy))
+    await runImportWithConflictChoice((policy) => apiClient.importFile(vaultId, file, policy, targetDir))
     const tree = await apiClient.fetchVaultTree(vaultId)
     dispatch({ type: 'TREE_LOADED', payload: tree })
   } catch (err: unknown) {
@@ -364,17 +366,19 @@ export async function importFile(
  * Imports a folder (multiple files) into a vault, then refreshes the tree.
  * Dispatches LOADING_STARTED → API call → fetch tree → TREE_LOADED or ERROR_OCCURRED.
  * Existing files let the user choose between skipping and overwriting them.
+ * `targetDir` is the vault-relative folder to import into ('' = vault root).
  */
 export async function importFolder(
   dispatch: Dispatch<AppAction>,
   apiClient: IApiClient,
   vaultId: string,
   files: FileList,
+  targetDir = '',
 ): Promise<void> {
   dispatch({ type: 'LOADING_STARTED' })
   try {
     // A cancelled choice still reloads the tree: that is what ends the loading state
-    await runImportWithConflictChoice((policy) => apiClient.importFolder(vaultId, files, policy))
+    await runImportWithConflictChoice((policy) => apiClient.importFolder(vaultId, files, policy, targetDir))
     const tree = await apiClient.fetchVaultTree(vaultId)
     dispatch({ type: 'TREE_LOADED', payload: tree })
   } catch (err: unknown) {

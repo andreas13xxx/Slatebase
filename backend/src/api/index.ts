@@ -38,6 +38,7 @@ import {
   FileConflictError,
   DepthExceededError,
   FileCountExceededError,
+  parseImportTargetDir,
 } from '../import/index.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { clientOriginOf } from './vaultChangeEvents.js'
@@ -526,14 +527,20 @@ export class VaultController implements IVaultController {
         return c.json(createApiError('VALIDATION_ERROR', "onConflict must be 'fail', 'skip' or 'overwrite'"), 400)
       }
 
-      const result = await this.importService.importFile(vaultId, uploadedFile, onConflict)
+      const targetDir = parseImportTargetDir(body['targetDir'])
+      if (targetDir === undefined) {
+        return c.json(createApiError('VALIDATION_ERROR', 'targetDir must be a relative folder path without . or .. segments'), 400)
+      }
+
+      const result = await this.importService.importFile(vaultId, uploadedFile, onConflict, targetDir)
+      const importedPath = targetDir === '' ? file.name : `${targetDir}/${file.name}`
 
       // Publish vault:change event (the writing window skips its own echo)
       if (result.imported > 0) {
-        await this.publishVaultChange(vaultId, 'saved', file.name, session.userId, session.username, clientOriginOf(c))
+        await this.publishVaultChange(vaultId, 'saved', importedPath, session.userId, session.username, clientOriginOf(c))
       }
 
-      return c.json({ path: file.name, name: file.name, size: file.size, skipped: result.skipped }, 201)
+      return c.json({ path: importedPath, name: file.name, size: file.size, skipped: result.skipped }, 201)
     } catch (error) {
       return this.handleError(c, error)
     }
@@ -607,11 +614,17 @@ export class VaultController implements IVaultController {
         return c.json(createApiError('VALIDATION_ERROR', "onConflict must be 'fail', 'skip' or 'overwrite'"), 400)
       }
 
-      const result = await this.importService.importFolder(vaultId, uploadedFiles, onConflict)
+      const targetDir = parseImportTargetDir(body['targetDir'])
+      if (targetDir === undefined) {
+        return c.json(createApiError('VALIDATION_ERROR', 'targetDir must be a relative folder path without . or .. segments'), 400)
+      }
+
+      const result = await this.importService.importFolder(vaultId, uploadedFiles, onConflict, targetDir)
 
       // Publish vault:change event (the writing window skips its own echo)
       if (result.imported > 0) {
-        const changedPath = uploadedFiles.length === 1 ? uploadedFiles[0]!.relativePath : '/'
+        const onlyPath = uploadedFiles.length === 1 ? uploadedFiles[0]!.relativePath : null
+        const changedPath = onlyPath === null ? '/' : targetDir === '' ? onlyPath : `${targetDir}/${onlyPath}`
         await this.publishVaultChange(vaultId, 'saved', changedPath, session.userId, session.username, clientOriginOf(c))
       }
 
