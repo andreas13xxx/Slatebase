@@ -94,11 +94,33 @@ export interface ImportResult {
 }
 
 export interface IImportService {
-  importFile(vaultId: string, file: UploadedFile, onConflict?: ImportConflictPolicy): Promise<ImportResult>
-  importFolder(vaultId: string, files: UploadedFile[], onConflict?: ImportConflictPolicy): Promise<ImportResult>
+  /** `targetDir` is a vault-relative folder ('' = vault root) the file is written into. */
+  importFile(vaultId: string, file: UploadedFile, onConflict?: ImportConflictPolicy, targetDir?: string): Promise<ImportResult>
+  /** `targetDir` is a vault-relative folder ('' = vault root) the files' relative paths are placed under. */
+  importFolder(vaultId: string, files: UploadedFile[], onConflict?: ImportConflictPolicy, targetDir?: string): Promise<ImportResult>
 }
 
 // --- Implementation ---
+
+/**
+ * Reads the optional `targetDir` form field: the vault-relative folder an import is placed in.
+ * Absent or empty means the vault root (''). Returns undefined for an invalid value: not a string,
+ * longer than 1000 characters, a NUL byte, an absolute path or a `.`/`..`/empty segment.
+ */
+export function parseImportTargetDir(value: unknown): string | undefined {
+  if (value === undefined || value === '') return ''
+  if (typeof value !== 'string' || value.length > 1000 || value.includes('\0')) return undefined
+  const trimmed = value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  if (trimmed === '') return ''
+  if (value.startsWith('/') || value.startsWith('\\')) return undefined
+  const segments = trimmed.split('/')
+  return segments.some((segment) => segment === '' || segment === '.' || segment === '..') ? undefined : trimmed
+}
+
+/** Places a relative path under a target folder ('' = vault root). */
+function joinTargetDir(targetDir: string, relativePath: string): string {
+  return targetDir === '' ? relativePath : `${targetDir}/${relativePath}`
+}
 
 export class ImportService implements IImportService {
   constructor(
@@ -117,7 +139,7 @@ export class ImportService implements IImportService {
    * 4. Check for name conflict at root level
    * 5. Write file to vault storage; on failure, clean up partial file
    */
-  async importFile(vaultId: string, file: UploadedFile, onConflict: ImportConflictPolicy = 'fail'): Promise<ImportResult> {
+  async importFile(vaultId: string, file: UploadedFile, onConflict: ImportConflictPolicy = 'fail', targetDir = ''): Promise<ImportResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -135,8 +157,8 @@ export class ImportService implements IImportService {
       )
     }
 
-    // 4. Check for name conflict at root level
-    const targetPath = await this.resolveContained(vaultId, vault.info.path, file.name)
+    // 4. Check for name conflict in the target folder
+    const targetPath = await this.resolveContained(vaultId, vault.info.path, joinTargetDir(targetDir, file.name))
     const existing = await this.statTarget(targetPath)
     if (existing === 'directory') {
       throw new FileConflictError(`A folder named '${file.name}' already exists at the target location`)
@@ -153,6 +175,7 @@ export class ImportService implements IImportService {
 
     // 5. Write file to vault storage (temp file, then rename: an existing target is never half-written)
     this.logger.debug('Importing file', { vaultId, filename: file.name, size: file.size })
+    if (targetDir !== '') await fs.mkdir(path.dirname(targetPath), { recursive: true })
 
     const tempPath = this.tempPathFor(targetPath)
     try {
@@ -190,8 +213,9 @@ export class ImportService implements IImportService {
    */
   async importFolder(
     vaultId: string,
-    files: UploadedFile[],
+    pickedFiles: UploadedFile[],
     onConflict: ImportConflictPolicy = 'fail',
+    targetDir = '',
   ): Promise<ImportResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
@@ -204,14 +228,14 @@ export class ImportService implements IImportService {
     const maxDepth = config.maxImportDepth
 
     // 2. Validate file count
-    if (files.length > maxFiles) {
+    if (pickedFiles.length > maxFiles) {
       throw new FileCountExceededError(
-        `Folder contains ${files.length} files, exceeding the maximum of ${maxFiles} files`,
+        `Folder contains ${pickedFiles.length} files, exceeding the maximum of ${maxFiles} files`,
       )
     }
 
     // 3. Validate depth for each file's relativePath
-    for (const file of files) {
+    for (const file of pickedFiles) {
       const segments = file.relativePath.split('/').filter((s) => s.length > 0)
       if (segments.length > maxDepth) {
         throw new DepthExceededError(
@@ -219,6 +243,11 @@ export class ImportService implements IImportService {
         )
       }
     }
+
+    // Everything below works on paths inside the target folder (the depth limit above counts the picked folder only)
+    const files = targetDir === ''
+      ? pickedFiles
+      : pickedFiles.map((file) => ({ ...file, relativePath: joinTargetDir(targetDir, file.relativePath) }))
 
     // 4. Check for name conflicts at all target paths before writing
     const toWrite: Array<{ file: UploadedFile; targetPath: string; replaces: boolean }> = []

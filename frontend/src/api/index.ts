@@ -1037,8 +1037,10 @@ export interface IApiClient {
   deleteVault(vaultId: string): Promise<void>
   /** Renames a vault (owner only). */
   renameVault(vaultId: string, name: string): Promise<VaultInfo>
-  importFile(vaultId: string, file: File, onConflict?: ImportConflictPolicy): Promise<void>
-  importFolder(vaultId: string, files: FileList, onConflict?: ImportConflictPolicy): Promise<void>
+  /** `targetDir` is the vault-relative folder to import into ('' or omitted = vault root). */
+  importFile(vaultId: string, file: File, onConflict?: ImportConflictPolicy, targetDir?: string): Promise<void>
+  /** `targetDir` is the vault-relative folder to import into ('' or omitted = vault root). */
+  importFolder(vaultId: string, files: FileList, onConflict?: ImportConflictPolicy, targetDir?: string): Promise<void>
   deleteContent(vaultId: string, path: string): Promise<void>
   /**
    * Saves file content. Pass `ifMatch` (an {@link FileContent.etag} from a
@@ -1581,16 +1583,18 @@ export class ApiClient implements IApiClient {
     return this.request<VaultInfo>('PATCH', `/api/v1/vaults/${vaultId}`, { name })
   }
 
-  async importFile(vaultId: string, file: File, onConflict: ImportConflictPolicy = 'fail'): Promise<void> {
+  async importFile(vaultId: string, file: File, onConflict: ImportConflictPolicy = 'fail', targetDir = ''): Promise<void> {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('onConflict', onConflict)
+    if (targetDir !== '') formData.append('targetDir', targetDir)
     await this.requestFormData('POST', `/api/v1/vaults/${vaultId}/import/file`, formData)
   }
 
-  async importFolder(vaultId: string, files: FileList, onConflict: ImportConflictPolicy = 'fail'): Promise<void> {
+  async importFolder(vaultId: string, files: FileList, onConflict: ImportConflictPolicy = 'fail', targetDir = ''): Promise<void> {
     const formData = new FormData()
     formData.append('onConflict', onConflict)
+    if (targetDir !== '') formData.append('targetDir', targetDir)
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
       if (!file) continue

@@ -193,6 +193,16 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'VAULTS_LOADED', payload: vaults })
     })
 
+    it('passes the target folder on to the API', async () => {
+      const mockImportFolder = vi.fn().mockResolvedValue(undefined)
+      const apiClient = createMockApiClient({ importFolder: mockImportFolder, fetchVaultTree: vi.fn().mockResolvedValue({ name: 'root', type: 'directory', path: '/', children: [] }) })
+      const files = { length: 0 } as unknown as FileList
+
+      await importFolder(vi.fn(), apiClient, 'vault-1', files, 'Projekte')
+
+      expect(mockImportFolder).toHaveBeenCalledWith('vault-1', files, 'fail', 'Projekte')
+    })
+
     it('dispatches LOADING_STARTED then ERROR_OCCURRED on failure', async () => {
       const apiClient = createMockApiClient({
         fetchVaults: vi.fn().mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'Network error' }),
@@ -356,7 +366,7 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'LOADING_STARTED' })
       expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'TREE_LOADED', payload: tree })
-      expect(mockImportFile).toHaveBeenCalledWith('vault-1', mockFile, 'fail')
+      expect(mockImportFile).toHaveBeenCalledWith('vault-1', mockFile, 'fail', '')
       expect(mockFetchTree).toHaveBeenCalledWith('vault-1')
     })
 
@@ -390,8 +400,8 @@ describe('Action Creators', () => {
       const mockFile = new File(['content'], 'doc.md', { type: 'text/plain' })
       await importFile(dispatch, apiClient, 'vault-1', mockFile)
 
-      expect(importFileMock).toHaveBeenNthCalledWith(1, 'vault-1', mockFile, 'fail')
-      expect(importFileMock).toHaveBeenNthCalledWith(2, 'vault-1', mockFile, 'overwrite')
+      expect(importFileMock).toHaveBeenNthCalledWith(1, 'vault-1', mockFile, 'fail', '')
+      expect(importFileMock).toHaveBeenNthCalledWith(2, 'vault-1', mockFile, 'overwrite', '')
       expect(dispatch).toHaveBeenLastCalledWith({ type: 'TREE_LOADED', payload: tree })
       vi.restoreAllMocks()
     })
@@ -430,7 +440,7 @@ describe('Action Creators', () => {
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(dispatch).toHaveBeenNthCalledWith(1, { type: 'LOADING_STARTED' })
       expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'TREE_LOADED', payload: tree })
-      expect(mockImportFolder).toHaveBeenCalledWith('vault-1', mockFiles, 'fail')
+      expect(mockImportFolder).toHaveBeenCalledWith('vault-1', mockFiles, 'fail', '')
       expect(mockFetchTree).toHaveBeenCalledWith('vault-1')
     })
 

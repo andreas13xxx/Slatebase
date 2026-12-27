@@ -10,6 +10,7 @@ import {
   FileConflictError,
   DepthExceededError,
   FileCountExceededError,
+  parseImportTargetDir,
 } from './index.js'
 import { VaultNotFoundError } from '../business/index.js'
 import { PathTraversalError } from '../vault/index.js'
@@ -626,6 +627,70 @@ describe('ImportService', () => {
       expect(contentA).toBe('a')
     })
 
+  })
+
+  describe('targetDir', () => {
+    function service(): ImportService {
+      return new ImportService(createMockVaultManager(createTestVault()), createMockConfig(), createMockLogger())
+    }
+
+    it('importFile writes into the target folder, creating it when missing', async () => {
+      await service().importFile('testvault123', createUploadedFile('note.txt', 'in folder'), 'fail', 'Projekte/Alpha')
+      expect(await fs.readFile(path.join(vaultPath, 'Projekte/Alpha/note.txt'), 'utf-8')).toBe('in folder')
+      await expect(fs.stat(path.join(vaultPath, 'note.txt'))).rejects.toThrow()
+    })
+
+    it('importFile checks the conflict in the target folder, not at the root', async () => {
+      await fs.writeFile(path.join(vaultPath, 'note.txt'), 'root')
+      await fs.mkdir(path.join(vaultPath, 'docs'))
+      await service().importFile('testvault123', createUploadedFile('note.txt', 'new'), 'fail', 'docs')
+      expect(await fs.readFile(path.join(vaultPath, 'note.txt'), 'utf-8')).toBe('root')
+      expect(await fs.readFile(path.join(vaultPath, 'docs/note.txt'), 'utf-8')).toBe('new')
+    })
+
+    it('importFolder places the files under the target folder and keeps their structure', async () => {
+      await fs.mkdir(path.join(vaultPath, 'docs'))
+      await service().importFolder('testvault123', [
+        createUploadedFileWithPath('a.txt', 'A'),
+        createUploadedFileWithPath('sub/b.txt', 'B'),
+      ], 'fail', 'docs')
+      expect(await fs.readFile(path.join(vaultPath, 'docs/a.txt'), 'utf-8')).toBe('A')
+      expect(await fs.readFile(path.join(vaultPath, 'docs/sub/b.txt'), 'utf-8')).toBe('B')
+      await expect(fs.stat(path.join(vaultPath, 'a.txt'))).rejects.toThrow()
+    })
+
+    it('importFolder counts the depth limit from the picked folder, not from the target', async () => {
+      const deepTarget = 'a/b/c/d/e/f/g/h'
+      const files = [createUploadedFileWithPath('x/y.txt', 'ok')]
+      await service().importFolder('testvault123', files, 'fail', deepTarget)
+      expect(await fs.readFile(path.join(vaultPath, deepTarget, 'x/y.txt'), 'utf-8')).toBe('ok')
+    })
+
+    it('importFolder still refuses a target that leaves the vault', async () => {
+      await expect(
+        service().importFolder('testvault123', [createUploadedFileWithPath('a.txt', 'A')], 'fail', '../outside'),
+      ).rejects.toThrow(PathTraversalError)
+    })
+  })
+
+  describe('parseImportTargetDir', () => {
+    it.each([
+      [undefined, ''],
+      ['', ''],
+      ['/', ''],
+      ['docs', 'docs'],
+      ['docs/sub/', 'docs/sub'],
+      ['docs\\sub', 'docs/sub'],
+    ])('accepts %j as %j', (input, expected) => {
+      expect(parseImportTargetDir(input)).toBe(expected)
+    })
+
+    it.each([['..'], ['../x'], ['a/../b'], ['a//b'], ['./a'], ['/abs/path'], ['a\0b'], [42], ['x'.repeat(1001)]])(
+      'rejects %j',
+      (input) => {
+        expect(parseImportTargetDir(input)).toBeUndefined()
+      },
+    )
   })
 
   describe('symlink escape', () => {
