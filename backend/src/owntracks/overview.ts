@@ -130,7 +130,7 @@ function topPlaces(summaries: DaySummary[]): Place[] {
   const places = new Map<string, Place>()
   for (const summary of summaries) {
     for (const stay of summary.stays) {
-      const name = stay.name === undefined || stay.name === '' ? undefined : cleanText(stay.name, 40)
+      const name = stay.name === undefined || stay.name === '' ? undefined : cleanText(stay.name)
       const key = name ?? `${stay.lat.toFixed(GRID_DIGITS)},${stay.lon.toFixed(GRID_DIGITS)}`
       const place = places.get(key) ?? { lat: stay.lat, lon: stay.lon, name, ms: 0, days: new Set<string>() }
       place.ms += stay.ms
@@ -214,7 +214,7 @@ function mapBlock(period: Period, places: Place[], routes: string[]): string[] {
     `id: owntracks-${period.id}`,
     `lat: ${view.lat.toFixed(5)}`,
     `long: ${view.lon.toFixed(5)}`,
-    'height: 350px',
+    'height: 700px',
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
     ...shown.map((p) => `marker: default, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`),

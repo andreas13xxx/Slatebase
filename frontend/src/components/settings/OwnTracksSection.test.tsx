@@ -17,7 +17,7 @@ function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' })
 }
 
 const CONFIG = { folder: 'OwnTracks', dailyNote: true, minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin', placeNames: false, routes: true, tokenSet: false }
-const STATUS = { lastPointAt: null, lastDevice: null, pointsToday: 0, rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 }, lastError: null }
+const STATUS = { lastPointAt: null, lastDevice: null, pointsToday: 0, rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 }, lastError: null, rewrite: null }
 
 function createApi() {
   return {
@@ -27,6 +27,11 @@ function createApi() {
     removeOwnTracksToken: vi.fn(async () => {}),
     getOwnTracksStatus: vi.fn(async () => STATUS),
     getOwnTracksRecent: vi.fn(async () => [] as object[]),
+    getOwnTracksPlaces: vi.fn(async () => [{ id: 'aaaaaaaaaaaa', lat: 51.5, lon: 9.5, radius: 50, name: 'Finkenherd' }]),
+    addOwnTracksPlace: vi.fn(async (_v: string, p: object) => ({ id: 'bbbbbbbbbbbb', ...p })),
+    updateOwnTracksPlace: vi.fn(async (_v: string, id: string, p: object) => ({ id, ...p })),
+    removeOwnTracksPlace: vi.fn(async () => {}),
+    rewriteOwnTracksDays: vi.fn(async () => ({ total: 3 })),
   }
 }
 
@@ -103,4 +108,34 @@ describe('OwnTracksSection', () => {
     await screen.findByLabelText(/Zielordner|Target folder/)
     expect(await axe(container)).toHaveNoViolations()
   }, 30_000)
+
+  it('lists the known places and changes one', async () => {
+    const api = createApi()
+    renderSection(api)
+    expect(await screen.findByText('Finkenherd')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^(Bearbeiten|Edit)$/ }))
+    const radius = screen.getByLabelText(/Radius/) as HTMLInputElement
+    fireEvent.change(radius, { target: { value: '120' } })
+    const group = screen.getByRole('group')
+    fireEvent.click(Array.from(group.querySelectorAll('button')).find((b) => /Speichern|Save/.test(b.textContent ?? ''))!)
+    await waitFor(() => expect(api.updateOwnTracksPlace).toHaveBeenCalledWith('v1', 'aaaaaaaaaaaa', { name: 'Finkenherd', lat: 51.5, lon: 9.5, radius: 120 }))
+  })
+
+  it('refuses a place with a wrong radius', async () => {
+    const api = createApi()
+    renderSection(api)
+    await screen.findByText('Finkenherd')
+    fireEvent.click(screen.getByRole('button', { name: /^(Ort hinzufügen|Add place)$/ }))
+    const group = screen.getByRole('group')
+    const save = Array.from(group.querySelectorAll('button')).find((b) => /Speichern|Save/.test(b.textContent ?? ''))!
+    expect((save as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('starts the rewrite of all days', async () => {
+    const api = createApi()
+    renderSection(api)
+    await screen.findByText('Finkenherd')
+    fireEvent.click(screen.getAllByRole('button', { name: /Alle Tage neu schreiben|Rewrite all days/ })[0]!)
+    await waitFor(() => expect(api.rewriteOwnTracksDays).toHaveBeenCalledWith('v1'))
+  })
 })

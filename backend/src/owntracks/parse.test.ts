@@ -76,7 +76,7 @@ describe('cleanText', () => {
     expect(cleanText('a|b\nc <!-- x --> `d` [e]')).toBe('a/b c x d e')
   })
   it('cuts to the limit', () => {
-    expect(cleanText('x'.repeat(200))).toHaveLength(80)
+    expect(cleanText('x'.repeat(200))).toHaveLength(160)
   })
   it('cleanDevice never returns an empty name', () => {
     expect(cleanDevice('', '  ')).toBe('gerät')

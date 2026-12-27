@@ -13,7 +13,8 @@ const MAX_FUTURE_SECONDS = 24 * 60 * 60
 /** Earliest accepted `tst` (2000-01-01). Rejects a device that sends `0`. */
 const MIN_TST = 946_684_800
 const MAX_REGIONS = 5
-const MAX_TEXT = 80
+/** Longer than the geocoder's names (120), so a looked-up place is never cut. */
+const MAX_TEXT = 160
 
 export interface ParseOptions {
   /** Current time in epoch ms. */

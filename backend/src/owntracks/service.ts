@@ -12,6 +12,7 @@ import { KeyedMutex } from '../shared/async-mutex.js'
 import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, formatPlace } from '../timeline/geocoder.js'
 import type { IGeocoder } from '../timeline/geocoder.js'
 import type { IPlaceCache } from '../timeline/types.js'
+import { findKnownPlace } from './place-store.js'
 import { analyzeDay, frameDay, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError } from './errors.js'
 import { parseMessage } from './parse.js'
@@ -21,12 +22,16 @@ import type { DaySummary, Period } from './overview.js'
 import { generateToken, hashToken, tokenMatches } from './token.js'
 import type {
   DaySegment,
+  Stay,
   DropReason,
   IOwnTracksConfigStore,
   IOwnTracksSecrets,
   IOwnTracksService,
   IOwnTracksVaultAccess,
+  IKnownPlaceStore,
   IPointStore,
+  KnownPlace,
+  KnownPlaceInput,
   IngestResult,
   OwnTracksConfig,
   OwnTracksConfigView,
@@ -34,7 +39,7 @@ import type {
   OwnTracksRecentMessage,
   OwnTracksStatus,
 } from './types.js'
-import { RECENT_MAX, RECENT_RAW_MAX_CHARS } from './types.js'
+import { DEFAULT_PLACE_RADIUS_M, RECENT_MAX, RECENT_RAW_MAX_CHARS } from './types.js'
 import { ACCURACY_RANGE, MIN_STAY_RANGE, checkFolder } from './validation.js'
 
 /** Longest token accepted for comparison; a real one has 43 characters. */
@@ -61,6 +66,8 @@ export interface OwnTracksServiceDeps {
     getGeocoder: (vaultId: string) => Promise<{ kind: 'osm' | 'google'; geocoder: IGeocoder } | null>
     cache: IPlaceCache
   }
+  /** The places known by name; checked before any lookup, and new lookups are added to it. */
+  places?: IKnownPlaceStore
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
   onError?: (vaultId: string, error: unknown) => void
 }
@@ -70,6 +77,7 @@ interface StatusState {
   lastDevice: string | null
   rejected: Record<DropReason, number>
   lastError: string | null
+  rewrite: { running: boolean; done: number; total: number } | null
 }
 
 const newStatus = (): StatusState => ({
@@ -77,6 +85,7 @@ const newStatus = (): StatusState => ({
   lastDevice: null,
   rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 },
   lastError: null,
+  rewrite: null,
 })
 
 /** Vault path of a day file. */
@@ -222,7 +231,65 @@ export class OwnTracksService implements IOwnTracksService {
     this.summaryDrops += 1
     this.summaries.delete(`${vaultId}|${date}`)
     this.schedule(vaultId, date)
+    // The first point of a new day closes the day before: its last place runs to the end of that day.
+    if ((await this.deps.points.count(vaultId, date)) === 1) {
+      const previous = addDays(date, -1)
+      if ((await this.deps.points.count(vaultId, previous)) > 0) this.schedule(vaultId, previous)
+    }
     return 'stored'
+  }
+
+  // ─── Known places ──────────────────────────────────────────────────────────
+
+  private placeStore(): IKnownPlaceStore {
+    if (!this.deps.places) throw new OwnTracksConfigError('Der Server hat keine Ortsliste')
+    return this.deps.places
+  }
+
+  listPlaces(vaultId: string): Promise<KnownPlace[]> {
+    return this.deps.places ? this.deps.places.list(vaultId) : Promise.resolve([])
+  }
+
+  async addPlace(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace> {
+    const place = await this.placeStore().add(vaultId, input)
+    if (!place) throw new OwnTracksConfigError('Der Ort konnte nicht angelegt werden (ungültig oder die Liste ist voll)')
+    return place
+  }
+
+  async updatePlace(vaultId: string, id: string, input: KnownPlaceInput): Promise<KnownPlace> {
+    const place = await this.placeStore().update(vaultId, id, input)
+    if (!place) throw new OwnTracksConfigError('Diesen Ort gibt es nicht')
+    return place
+  }
+
+  async removePlace(vaultId: string, id: string): Promise<void> {
+    if (!(await this.placeStore().remove(vaultId, id))) throw new OwnTracksConfigError('Diesen Ort gibt es nicht')
+  }
+
+  /** Days are written one after the other in the background; progress is part of the status. */
+  async startRewriteAll(vaultId: string): Promise<{ total: number }> {
+    const state = this.statusOf(vaultId)
+    if (state.rewrite?.running) throw new OwnTracksConfigError('Das Neuschreiben läuft schon')
+    const dates = await this.deps.points.listDates(vaultId)
+    state.rewrite = { running: true, done: 0, total: dates.length }
+    const run = state.rewrite
+    // Kept summaries are stale: the places may have changed.
+    this.summaryDrops += 1
+    for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
+    void (async () => {
+      try {
+        for (const date of dates) {
+          await this.writeDay(vaultId, date)
+          run.done += 1
+        }
+      } catch (error) {
+        state.lastError = `Neuschreiben abgebrochen: ${reasonOf(error)}`
+        this.deps.onError?.(vaultId, error)
+      } finally {
+        run.running = false
+      }
+    })()
+    return { total: dates.length }
   }
 
   async getStatus(vaultId: string): Promise<OwnTracksStatus> {
@@ -240,6 +307,7 @@ export class OwnTracksService implements IOwnTracksService {
       pointsToday,
       rejected: { ...state.rejected },
       lastError: state.lastError,
+      rewrite: state.rewrite ? { ...state.rewrite } : null,
     }
   }
 
@@ -353,6 +421,16 @@ export class OwnTracksService implements IOwnTracksService {
    * the spots nobody has asked for yet. The write never waits for a geocoder.
    */
   private async applyPlaceNames(vaultId: string, date: string, segments: DaySegment[], problems: string[]): Promise<void> {
+    const config = await this.deps.config.get(vaultId)
+    const places = (await this.deps.places?.list(vaultId)) ?? []
+    const open: Array<Stay> = []
+    for (const segment of segments) {
+      if (segment.type !== 'stay' || (segment.name !== undefined && segment.name !== '')) continue
+      const place = findKnownPlace(places, segment.lat, segment.lon)
+      if (place) segment.name = place.name
+      else open.push(segment)
+    }
+    if (!config.placeNames || open.length === 0) return
     const names = this.deps.placeNames
     if (!names) {
       problems.push('Ortsnamen sind an, aber der Server hat keinen Namensdienst.')
@@ -365,13 +443,38 @@ export class OwnTracksService implements IOwnTracksService {
     }
     const known = await names.cache.load(vaultId)
     const missing: Array<{ lat: number; lon: number }> = []
-    for (const segment of segments) {
-      if (segment.type !== 'stay' || (segment.name !== undefined && segment.name !== '')) continue
+    const learned: KnownPlaceInput[] = []
+    for (const segment of open) {
       const found = known[placeKeyOf(choice.kind, segment.lat, segment.lon)]
       if (found === undefined) missing.push({ lat: segment.lat, lon: segment.lon })
-      else if (found !== '') segment.name = found
+      else if (found !== '') {
+        segment.name = found
+        learned.push({ lat: segment.lat, lon: segment.lon, radius: DEFAULT_PLACE_RADIUS_M, name: found })
+      }
     }
+    await this.deps.places?.addMany(vaultId, learned)
     if (missing.length > 0) this.startNaming(vaultId, date, choice.kind, choice.geocoder, missing)
+  }
+
+  /** Gives unnamed stays the name already looked up (no new lookup), so overviews show places, not coordinates. */
+  private async nameFromCache(vaultId: string, segments: DaySegment[]): Promise<void> {
+    const places = (await this.deps.places?.list(vaultId)) ?? []
+    const open: Stay[] = []
+    for (const segment of segments) {
+      if (segment.type !== 'stay' || (segment.name !== undefined && segment.name !== '')) continue
+      const place = findKnownPlace(places, segment.lat, segment.lon)
+      if (place) segment.name = place.name
+      else open.push(segment)
+    }
+    const names = this.deps.placeNames
+    if (open.length === 0 || !names || !(await this.deps.config.get(vaultId)).placeNames) return
+    const choice = await names.getGeocoder(vaultId)
+    if (!choice) return
+    const known = await names.cache.load(vaultId)
+    for (const segment of open) {
+      const found = known[placeKeyOf(choice.kind, segment.lat, segment.lon)]
+      if (found) segment.name = found
+    }
   }
 
   /** Looks the spots up one by one (the geocoder paces itself), keeps the answers, and writes the day again. */
@@ -399,13 +502,24 @@ export class OwnTracksService implements IOwnTracksService {
           }
         }
         await cache.merge(vaultId, found)
+        await this.deps.places?.addMany(
+          vaultId,
+          spots.flatMap((spot) => {
+            const name = found[placeKeyOf(kind, spot.lat, spot.lon)]
+            return name ? [{ lat: spot.lat, lon: spot.lon, radius: DEFAULT_PLACE_RADIUS_M, name }] : []
+          }),
+        )
       } catch (error) {
         state.lastError = `Ortsnamen konnten nicht gesucht werden: ${reasonOf(error)}`
         this.deps.onError?.(vaultId, error)
       } finally {
         this.naming.delete(key)
       }
-      if (Object.keys(found).length > 0) await this.writeDay(vaultId, date)
+      if (Object.keys(found).length > 0) {
+        // The kept summary of this day has no names yet.
+        this.summaries.delete(key)
+        await this.writeDay(vaultId, date)
+      }
     })()
   }
 
@@ -416,7 +530,12 @@ export class OwnTracksService implements IOwnTracksService {
     if (cached) return cached
     const dropsBefore = this.summaryDrops
     const { points } = await this.deps.points.read(vaultId, date)
-    const summary = points.length === 0 ? emptySummary(date) : summarizeDay(date, analyzeDay(points, minStayMinutes * 60_000))
+    let summary = emptySummary(date)
+    if (points.length > 0) {
+      const analysis = analyzeDay(points, minStayMinutes * 60_000)
+      await this.nameFromCache(vaultId, analysis.segments)
+      summary = summarizeDay(date, analysis)
+    }
     if (date < today && dropsBefore === this.summaryDrops) {
       if (this.summaries.size > 4000) this.summaries.clear()
       this.summaries.set(key, summary)

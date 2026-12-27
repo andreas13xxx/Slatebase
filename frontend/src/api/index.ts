@@ -421,6 +421,17 @@ export interface OwnTracksStatusInfo {
   pointsToday: number
   rejected: Record<'invalid' | 'future' | 'accuracy' | 'duplicate' | 'limit', number>
   lastError: string | null
+  /** The run that writes every day again, or `null` when none ran since the server started. */
+  rewrite: { running: boolean; done: number; total: number } | null
+}
+
+/** A place OwnTracks knows by name: a spot, a radius in meters and a label. */
+export interface OwnTracksPlaceInfo {
+  id: string
+  lat: number
+  lon: number
+  radius: number
+  name: string
 }
 
 /** One request the OwnTracks feed received lately, with its raw body and what became of it. */
@@ -1429,6 +1440,16 @@ export interface IApiClient {
   getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo>
   /** The latest requests of the OwnTracks feed with raw body and result, newest first (owner). */
   getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]>
+  /** The places OwnTracks knows by name (owner). */
+  getOwnTracksPlaces(vaultId: string): Promise<OwnTracksPlaceInfo[]>
+  /** Add a place (owner). */
+  addOwnTracksPlace(vaultId: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
+  /** Change a place (owner). */
+  updateOwnTracksPlace(vaultId: string, id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
+  /** Remove a place (owner). */
+  removeOwnTracksPlace(vaultId: string, id: string): Promise<void>
+  /** Start writing every day again from the raw points; returns how many days (owner). */
+  rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }>
 
   // --- Timeline methods ---
   /** Timeline settings of a vault. */
@@ -1891,6 +1912,26 @@ export class ApiClient implements IApiClient {
 
   async getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]> {
     return this.request<OwnTracksRecentInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/recent`)
+  }
+
+  async getOwnTracksPlaces(vaultId: string): Promise<OwnTracksPlaceInfo[]> {
+    return this.request<OwnTracksPlaceInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/places`)
+  }
+
+  async addOwnTracksPlace(vaultId: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
+    return this.request<OwnTracksPlaceInfo>('POST', `/api/v1/vaults/${vaultId}/owntracks/places`, place)
+  }
+
+  async updateOwnTracksPlace(vaultId: string, id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
+    return this.request<OwnTracksPlaceInfo>('PUT', `/api/v1/vaults/${vaultId}/owntracks/places/${id}`, place)
+  }
+
+  async removeOwnTracksPlace(vaultId: string, id: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/places/${id}`)
+  }
+
+  async rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }> {
+    return this.request<{ total: number }>('POST', `/api/v1/vaults/${vaultId}/owntracks/rewrite`)
   }
 
   async getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo> {

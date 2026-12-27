@@ -11,6 +11,8 @@
  *   DELETE /vaults/:vaultId/owntracks/token  — remove the token (receiving stops)
  *   GET    /vaults/:vaultId/owntracks/status — last point, points today, refused counts, last error
  *   GET    /vaults/:vaultId/owntracks/recent — the last requests with raw body and result (memory only)
+ *   GET/POST /vaults/:vaultId/owntracks/places, PUT/DELETE .../places/:id — the known places (spot, radius, name)
+ *   POST   /vaults/:vaultId/owntracks/rewrite — write every day again from the raw points (background; progress in status)
  */
 
 import type { Context } from 'hono'
@@ -19,7 +21,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import { SlidingWindowRateLimiter } from '../shared/sliding-window-rate-limiter.js'
-import { OwnTracksConfigError, updateOwnTracksConfigSchema, vaultIdParamSchema } from '../owntracks/index.js'
+import { OwnTracksConfigError, knownPlaceSchema, placeIdParamSchema, updateOwnTracksConfigSchema, vaultIdParamSchema } from '../owntracks/index.js'
 import type { IOwnTracksService, OwnTracksConfig } from '../owntracks/index.js'
 
 /** A request body larger than this is not a location message. */
@@ -227,6 +229,81 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
       return c.json(service.getRecent(id.vaultId), 200)
     } catch (error) {
       return handleError(c, error, 'read recent messages of', id.vaultId)
+    }
+  })
+
+  // ─── Known places ──────────────────────────────────────────────────────────
+
+  app.get('/vaults/:vaultId/owntracks/places', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      return c.json(await service.listPlaces(id.vaultId), 200)
+    } catch (error) {
+      return handleError(c, error, 'list places of', id.vaultId)
+    }
+  })
+
+  async function readPlace(c: Context): Promise<{ lat: number; lon: number; radius: number; name: string } | { response: Response }> {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return { response: c.json(createApiError('VALIDATION_ERROR', 'Der Body ist kein gültiges JSON'), 400) }
+    }
+    const parsed = knownPlaceSchema.safeParse(body)
+    if (!parsed.success) {
+      return { response: c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültiger Ort'), 400) }
+    }
+    return parsed.data
+  }
+
+  app.post('/vaults/:vaultId/owntracks/places', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    const place = await readPlace(c)
+    if ('response' in place) return place.response
+    try {
+      return c.json(await service.addPlace(id.vaultId, place), 201)
+    } catch (error) {
+      return handleError(c, error, 'add a place to', id.vaultId)
+    }
+  })
+
+  app.put('/vaults/:vaultId/owntracks/places/:id', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    const placeId = placeIdParamSchema.safeParse({ id: c.req.param('id') })
+    if (!placeId.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Orts-ID'), 400)
+    const place = await readPlace(c)
+    if ('response' in place) return place.response
+    try {
+      return c.json(await service.updatePlace(id.vaultId, placeId.data.id, place), 200)
+    } catch (error) {
+      return handleError(c, error, 'change a place of', id.vaultId)
+    }
+  })
+
+  app.delete('/vaults/:vaultId/owntracks/places/:id', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    const placeId = placeIdParamSchema.safeParse({ id: c.req.param('id') })
+    if (!placeId.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Orts-ID'), 400)
+    try {
+      await service.removePlace(id.vaultId, placeId.data.id)
+      return c.body(null, 204)
+    } catch (error) {
+      return handleError(c, error, 'remove a place of', id.vaultId)
+    }
+  })
+
+  app.post('/vaults/:vaultId/owntracks/rewrite', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      return c.json(await service.startRewriteAll(id.vaultId), 202)
+    } catch (error) {
+      return handleError(c, error, 'rewrite the days of', id.vaultId)
     }
   })
 

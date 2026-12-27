@@ -269,10 +269,10 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
     `id: owntracks-${date}`,
     `lat: ${view.lat.toFixed(5)}`,
     `long: ${view.lon.toFixed(5)}`,
-    'height: 350px',
+    'height: 700px',
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
-    ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '', 40) || 'Ort').replace(/,/g, ' ')}`),
+    ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
     ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]
