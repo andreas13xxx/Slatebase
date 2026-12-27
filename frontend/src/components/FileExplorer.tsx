@@ -1121,13 +1121,14 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
         showToast('error', msg)
       }
     } else if (inlineInputState.mode === 'newFolder') {
-      const normalizedName = normalizeFileName(value)
-      const validationError = validateFileName(normalizedName)
+      // A folder name is taken as typed: no ".md" is appended (that is for notes only).
+      const folderName = value.trim()
+      const validationError = validateFileName(folderName)
       if (validationError) return
 
       const folderPath = inlineInputState.parentPath
-        ? `${inlineInputState.parentPath}/${normalizedName}`
-        : normalizedName
+        ? `${inlineInputState.parentPath}/${folderName}`
+        : folderName
 
       // Create a folder by creating a placeholder file inside it, then the folder exists
       // We use saveFile with a .gitkeep or directly with a trailing path that implies directory
@@ -1652,6 +1653,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
                                   const name = value.trim().endsWith('.canvas') ? value.trim() : `${value.trim()}.canvas`
                                   return validateFileName(name)
                                 }
+                                if (inlineInputState.mode === 'newFolder') return validateFileName(value.trim())
                                 const normalized = normalizeFileName(value)
                                 return validateFileName(normalized)
                               }}
