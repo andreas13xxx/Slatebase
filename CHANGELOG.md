@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.119.0](https://github.com/andreas13xxx/Slatebase/compare/v0.118.0...v0.119.0) (2026-12-27)
+
+
+### Features
+
+* **activity:** keep full history, load whole range, daily counts for heatmap ([#747](https://github.com/andreas13xxx/Slatebase/issues/747)) ([fbaa399](https://github.com/andreas13xxx/Slatebase/commit/fbaa3992a012573b20f80c23fe378fe6ac68d3c7))
+
 ## [0.118.0](https://github.com/andreas13xxx/Slatebase/compare/v0.117.0...v0.118.0) (2026-12-24)
 
 
