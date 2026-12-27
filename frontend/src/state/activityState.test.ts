@@ -43,6 +43,11 @@ describe('activityReducer', () => {
     expect(s1.loading).toBe(false)
   })
 
+  it('LOAD_START clears a "loading more" flag left by a cancelled load', () => {
+    const s1 = activityReducer({ ...createInitialActivityState(), loadingMore: true }, { type: 'LOAD_START' })
+    expect(s1.loadingMore).toBe(false)
+  })
+
   it('SET_RANGE updates the range without touching events', () => {
     const s0 = { ...createInitialActivityState(), events: [evt('a', '2026-10-10T00:00:00Z')] }
     const s1 = activityReducer(s0, { type: 'SET_RANGE', range: 'month' })
@@ -50,10 +55,10 @@ describe('activityReducer', () => {
     expect(s1.events).toBe(s0.events)
   })
 
-  it('HEATMAP_LOADED stores heatmap events separately from the list', () => {
+  it('HEATMAP_LOADED stores the day counts separately from the list', () => {
     const s0 = { ...createInitialActivityState(), events: [evt('list', '2026-10-10T00:00:00Z')] }
-    const s1 = activityReducer(s0, { type: 'HEATMAP_LOADED', events: [evt('hm', '2026-09-01T00:00:00Z')] })
-    expect(s1.heatmapEvents.map(e => e.id)).toEqual(['hm'])
+    const s1 = activityReducer(s0, { type: 'HEATMAP_LOADED', days: [{ date: '2026-09-01', count: 4 }] })
+    expect(s1.dayCounts).toEqual([{ date: '2026-09-01', count: 4 }])
     expect(s1.events).toBe(s0.events) // list untouched (L4)
   })
 

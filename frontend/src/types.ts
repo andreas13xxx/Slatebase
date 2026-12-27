@@ -195,6 +195,13 @@ export interface ActivityQueryParams {
   pathPrefix?: string
 }
 
+/** Number of activity events recorded on one calendar day. */
+export interface ActivityDayCount {
+  /** Calendar day as YYYY-MM-DD in the browser's time zone. */
+  date: string
+  count: number
+}
+
 /** Discriminated union of all actions dispatched to the app reducer. */
 export type AppAction =
   | { type: 'VAULTS_LOADED'; payload: VaultInfo[] }

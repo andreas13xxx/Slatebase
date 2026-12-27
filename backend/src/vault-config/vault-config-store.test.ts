@@ -29,7 +29,7 @@ describe('VaultConfigStore', () => {
       dailyNoteTemplate: 'Templates/daily.md',
       dailyNoteFormat: null,
       uniqueNoteDirectory: '',
-      activityRetentionDays: 90,
+      activityRetentionDays: 1825,
     })
   })
 

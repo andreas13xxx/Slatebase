@@ -130,6 +130,24 @@ describe('CleanupJob', () => {
     })
   })
 
+  describe('activity cleanup', () => {
+    it('runs the purge for each vault, also when the age limit is 0 (the size cap still applies)', async () => {
+      vaultManager = createMockVaultManager([createTestVault('v1', '/tmp/v1')])
+      configService = createMockConfigService()
+      const activityService = { record: vi.fn(), query: vi.fn(), dailyCounts: vi.fn(), purgeExpired: vi.fn().mockResolvedValue(2) }
+      const vaultConfigService = { getConfig: vi.fn().mockResolvedValue({ activityRetentionDays: 0 }), updateConfig: vi.fn() }
+      cleanupJob = new CleanupJob(
+        trashService, versionService, vaultManager, configService, logger,
+        activityService as never, vaultConfigService as never,
+      )
+
+      await cleanupJob.runOnce()
+
+      expect(activityService.purgeExpired).toHaveBeenCalledWith('v1', 0)
+      expect(logger.info).toHaveBeenCalledWith('Activity day-files purged', { vaultId: 'v1', purged: 2 })
+    })
+  })
+
   describe('start()', () => {
     it('should run immediately on start', async () => {
       const vault = createTestVault('abc123', '/tmp/vault1')

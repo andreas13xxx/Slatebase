@@ -6,8 +6,9 @@
  * `VaultController`, `trashRoutes`, MCP `tool-handlers`); this module only
  * reads back what the {@link import('../activity/index.js').ActivityStore} wrote.
  *
- * Route:
- *   GET /vaults/:vaultId/activity — a page of events (type/time filtered, paginated)
+ * Routes:
+ *   GET /vaults/:vaultId/activity       — a page of events (type/time filtered, paginated)
+ *   GET /vaults/:vaultId/activity/daily — event counts per calendar day (heatmap, trend)
  *
  * Vault access is enforced by the shared vault-authorization middleware that
  * guards every `/api/v1/vaults/:vaultId/*` route (read level), so this handler
@@ -65,9 +66,26 @@ const querySchema = z.object({
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
   cursor: z.string().max(200).optional(),
-  limit: z.coerce.number().int().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(1000).optional(),
   /** Vault-relative folder prefix to restrict events to (path='/' events always pass). */
   pathPrefix: z.string().max(1000).optional(),
+})
+
+const dailyQuerySchema = z.object({
+  from: z.string().datetime().optional(),
+  /** IANA time zone name deciding which calendar day an event counts for. */
+  timeZone: z
+    .string()
+    .max(64)
+    .refine(zone => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    }, 'Unknown time zone')
+    .optional(),
 })
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -126,6 +144,32 @@ export function createActivityRoutes(deps: ActivityRoutesDeps): Hono {
       return c.json(page, 200)
     } catch (error) {
       logger.error('Failed to read activity', { vaultId, error: String(error) })
+      return c.json(createApiError('INTERNAL_ERROR', 'Internal server error'), 500)
+    }
+  })
+
+  // GET /vaults/:vaultId/activity/daily — events per calendar day
+  app.get('/vaults/:vaultId/activity/daily', async (c: Context) => {
+    const vaultId = c.req.param('vaultId') as string
+
+    const parsed = dailyQuerySchema.safeParse({
+      from: c.req.query('from'),
+      timeZone: c.req.query('timeZone'),
+    })
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]
+      const message = firstIssue !== undefined ? firstIssue.message : 'Invalid query'
+      return c.json(createApiError('VALIDATION_ERROR', message), 400)
+    }
+
+    try {
+      const days = await activityService.dailyCounts(vaultId, {
+        ...(parsed.data.from ? { from: parsed.data.from } : {}),
+        ...(parsed.data.timeZone ? { timeZone: parsed.data.timeZone } : {}),
+      })
+      return c.json({ days }, 200)
+    } catch (error) {
+      logger.error('Failed to count activity per day', { vaultId, error: String(error) })
       return c.json(createApiError('INTERNAL_ERROR', 'Internal server error'), 500)
     }
   })

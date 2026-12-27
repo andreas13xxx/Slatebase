@@ -113,6 +113,30 @@ describe('Activity Route', () => {
     expect(body.items).toHaveLength(1)
     expect(body.items[0]?.type).toBe('sync.completed')
   })
+
+  describe('GET /activity/daily', () => {
+    it('returns the event count per day', async () => {
+      await store.record('vault-1', { type: 'note.created', path: 'A.md', user: 'andreas' })
+      await store.record('vault-1', { type: 'note.deleted', path: 'B.md', user: 'andreas' })
+
+      const res = await app.request('/api/v1/vaults/vault-1/activity/daily?timeZone=UTC')
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { days: { date: string; count: number }[] }
+      expect(body.days).toHaveLength(1)
+      expect(body.days[0]?.count).toBe(2)
+    })
+
+    it('rejects an unknown time zone with 400', async () => {
+      const res = await app.request('/api/v1/vaults/vault-1/activity/daily?timeZone=Mars/Base')
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR')
+    })
+
+    it('rejects a malformed from with 400', async () => {
+      const res = await app.request('/api/v1/vaults/vault-1/activity/daily?from=yesterday')
+      expect(res.status).toBe(400)
+    })
+  })
 })
 
 describe('Activity Route — access control & feature gate (composed with middleware)', () => {

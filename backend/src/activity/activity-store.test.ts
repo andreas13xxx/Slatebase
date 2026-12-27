@@ -250,10 +250,104 @@ describe('ActivityStore', () => {
     expect(remaining).not.toContain(`${old}.jsonl`)
   })
 
-  it('purges nothing for retentionDays <= 0', async () => {
+  it('purges nothing by age for retentionDays <= 0', async () => {
     await store.record(VAULT_ID, { type: 'note.created', path: 'A.md', user: 'andreas' })
     expect(await store.purgeExpired(VAULT_ID, 0)).toBe(0)
     expect(await readAll()).toHaveLength(1)
+  })
+
+  /** Writes a day-file with `count` events. */
+  async function writeDay(date: string, count: number, hour = 10): Promise<void> {
+    const activityDir = path.join(vaultDir, '.slatebase', 'activity')
+    await fs.mkdir(activityDir, { recursive: true })
+    const lines = Array.from({ length: count }, (_, i) => JSON.stringify({
+      id: `${date}-${i}`, type: 'note.edited', timestamp: `${date}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      lastModified: `${date}T${String(hour).padStart(2, '0')}:00:00.000Z`, path: 'X.md', user: 'a',
+    }))
+    await fs.writeFile(path.join(activityDir, `${date}.jsonl`), lines.join('\n') + '\n')
+  }
+
+  it('keeps old day-files when retentionDays is 0 and the size cap is not reached', async () => {
+    await writeDay('2020-01-01', 3)
+    expect(await store.purgeExpired(VAULT_ID, 0, 100)).toBe(0)
+    expect(await fs.readdir(path.join(vaultDir, '.slatebase', 'activity'))).toEqual(['2020-01-01.jsonl'])
+  })
+
+  it('drops the oldest day-files once the vault holds more events than the cap', async () => {
+    await writeDay('2026-01-01', 4)
+    await writeDay('2026-01-02', 4)
+    await writeDay('2026-01-03', 4)
+
+    expect(await store.purgeExpired(VAULT_ID, 0, 9)).toBe(1)
+    expect((await fs.readdir(path.join(vaultDir, '.slatebase', 'activity'))).sort()).toEqual(['2026-01-02.jsonl', '2026-01-03.jsonl'])
+  })
+
+  it('never drops the newest day-file for the size cap alone', async () => {
+    await writeDay('2026-01-01', 2)
+    await writeDay('2026-01-02', 10)
+
+    await store.purgeExpired(VAULT_ID, 0, 5)
+    expect(await fs.readdir(path.join(vaultDir, '.slatebase', 'activity'))).toEqual(['2026-01-02.jsonl'])
+  })
+
+  // ─── dailyCounts ───────────────────────────────────────────────────────────
+
+  it('counts events per day, oldest day first', async () => {
+    await writeDay('2026-03-02', 3)
+    await writeDay('2026-03-01', 2)
+
+    expect(await store.dailyCounts(VAULT_ID)).toEqual([
+      { date: '2026-03-01', count: 2 },
+      { date: '2026-03-02', count: 3 },
+    ])
+  })
+
+  it('assigns events to the day of the requested time zone', async () => {
+    await writeDay('2026-03-01', 2, 23) // 23:00 UTC is 00:00 the next day in Berlin
+    expect(await store.dailyCounts(VAULT_ID, { timeZone: 'Europe/Berlin' })).toEqual([{ date: '2026-03-02', count: 2 }])
+    expect(await store.dailyCounts(VAULT_ID, { timeZone: 'UTC' })).toEqual([{ date: '2026-03-01', count: 2 }])
+  })
+
+  it('leaves out events before `from` and returns [] for a vault without activity', async () => {
+    await writeDay('2026-03-01', 2)
+    await writeDay('2026-03-05', 1)
+    expect(await store.dailyCounts(VAULT_ID, { from: '2026-03-03T00:00:00.000Z' })).toEqual([{ date: '2026-03-05', count: 1 }])
+    const emptyDir = path.join(tmpDir, 'empty-vault')
+    expect(await new ActivityStore(() => emptyDir, logger).dailyCounts(VAULT_ID)).toEqual([])
+  })
+
+  it('counts an unknown time zone in UTC and logs it', async () => {
+    const warn = vi.fn()
+    const loud = new ActivityStore(() => vaultDir, { ...logger, warn })
+    await writeDay('2026-03-01', 1)
+    expect(await loud.dailyCounts(VAULT_ID, { timeZone: 'Mars/Base' })).toEqual([{ date: '2026-03-01', count: 1 }])
+    expect(warn).toHaveBeenCalled()
+  })
+
+  // ─── OwnTracks: one event per stretch of tracking ──────────────────────────
+
+  it('folds OwnTracks edits minutes apart into one event, but not an edit of another origin', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-01T10:00:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'Orte/2026-03-01.md', user: 'OwnTracks', origin: 'owntracks' })
+    vi.setSystemTime(new Date('2026-03-01T10:05:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'Orte/2026-03-01.md', user: 'OwnTracks', origin: 'owntracks' })
+    vi.setSystemTime(new Date('2026-03-01T10:10:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'Orte/2026-03-01.md', user: 'andreas' })
+
+    const events = await readAll()
+    expect(events).toHaveLength(2)
+    expect(events.filter(e => e.origin === 'owntracks')).toHaveLength(1)
+  })
+
+  it('starts a new OwnTracks event after a pause of more than 30 minutes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-01T10:00:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'Orte/2026-03-01.md', user: 'OwnTracks', origin: 'owntracks' })
+    vi.setSystemTime(new Date('2026-03-01T10:31:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'Orte/2026-03-01.md', user: 'OwnTracks', origin: 'owntracks' })
+
+    expect(await readAll()).toHaveLength(2)
   })
 
   // ─── R1.6: record never throws on I/O failure ──────────────────────────────

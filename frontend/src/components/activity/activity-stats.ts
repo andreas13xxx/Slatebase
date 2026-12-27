@@ -4,10 +4,10 @@
  * Both take an event list as an argument and compute from it alone (no fetch,
  * no clock reads beyond `buildHeatmap`'s explicit `now`), the same shape as
  * `time-buckets.ts`. `countByType` runs over the range-loaded events;
- * `buildHeatmap` runs over the heatmap window's own events (a separate fetch).
+ * `buildHeatmap` and `buildDailySeries` run over the server's per-day counts (a separate fetch).
  */
 
-import type { ActivityEvent, ActivityEventType } from '../../types'
+import type { ActivityDayCount, ActivityEvent, ActivityEventType } from '../../types'
 
 /** One day-cell of the heatmap. */
 export interface HeatmapCell {
@@ -51,19 +51,13 @@ function mondayIndex(d: Date): number {
 
 /**
  * Build a `weeks` × 7 heatmap grid ending at the week containing `now`.
- * Each cell is one local calendar day; `count` is how many of `events` fell on
+ * Each cell is one local calendar day; `count` is how many events the server counted on
  * that day. Days outside the window simply never match. Pure given `now`
  * (defaults to the current time) so it is testable with a fixed clock.
  */
-export function buildHeatmap(events: ActivityEvent[], weeks: number, now: Date = new Date()): Heatmap {
+export function buildHeatmap(days: ActivityDayCount[], weeks: number, now: Date = new Date()): Heatmap {
   const safeWeeks = Math.max(1, Math.floor(weeks))
-
-  // Count events per local day.
-  const perDay = new Map<string, number>()
-  for (const evt of events) {
-    const key = dayKey(new Date(evt.timestamp))
-    perDay.set(key, (perDay.get(key) ?? 0) + 1)
-  }
+  const perDay = new Map(days.map(d => [d.date, d.count]))
 
   // Grid start: Monday of the week `safeWeeks - 1` weeks before `now`'s week.
   const startOfThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -93,12 +87,8 @@ export function buildHeatmap(events: ActivityEvent[], weeks: number, now: Date =
  * Daily event counts for the last `days` days ending at `now` (oldest first),
  * the data behind the sparkline. Pure given `now`.
  */
-export function buildDailySeries(events: ActivityEvent[], days: number, now: Date = new Date()): number[] {
-  const perDay = new Map<string, number>()
-  for (const evt of events) {
-    const key = dayKey(new Date(evt.timestamp))
-    perDay.set(key, (perDay.get(key) ?? 0) + 1)
-  }
+export function buildDailySeries(dayCounts: ActivityDayCount[], days: number, now: Date = new Date()): number[] {
+  const perDay = new Map(dayCounts.map(d => [d.date, d.count]))
   const series: number[] = []
   const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   cursor.setDate(cursor.getDate() - (Math.max(1, Math.floor(days)) - 1))
