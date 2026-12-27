@@ -1221,6 +1221,7 @@ export const en: TranslationShape = {
     },
     bucketCount: '{count} events',
     groupTitle: '{count} × {label}',
+    groupFileTitle: '{count} activities on {file}',
     bucketCountOne: '1 event',
     bucket: {
       today: 'Today',

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ActivityEvent } from '../../types'
-import { groupLookAlikeRuns } from './group-runs'
+import { groupActivityRows, groupLookAlikeRuns } from './group-runs'
 
 const T0 = Date.parse('2026-11-28T12:00:00Z')
 
@@ -49,5 +49,41 @@ describe('groupLookAlikeRuns', () => {
 
   it('never nests sync summaries', () => {
     expect(kinds([evt('b', 0, { type: 'sync.completed' }), evt('a', 5, { type: 'sync.completed' })])).toEqual(['single', 'single'])
+  })
+})
+
+describe('groupActivityRows', () => {
+  it('folds events of one file across types and across unrelated events', () => {
+    const rows = groupActivityRows([
+      evt('d', 0, { type: 'note.edited', path: 'a.md' }),
+      evt('x', 20, { type: 'note.created', path: 'other.md' }),
+      evt('c', 60, { type: 'note.moved', path: 'a.md' }),
+      evt('a', 120, { type: 'note.created', path: 'a.md' }),
+    ])
+    expect(rows.map(r => r.kind)).toEqual(['group', 'single'])
+    const g = rows[0]
+    if (g?.kind === 'group') {
+      expect(g.path).toBe('a.md')
+      expect(g.events.map(e => e.id)).toEqual(['d', 'c', 'a'])
+    }
+  })
+
+  it('starts a new group after a long pause', () => {
+    const rows = groupActivityRows([evt('c', 0, { path: 'a.md' }), evt('b', 5, { path: 'a.md' }), evt('a', 5000, { path: 'a.md' })])
+    expect(rows.map(r => r.kind)).toEqual(['group', 'single'])
+  })
+
+  it('keeps users and origins apart', () => {
+    const rows = groupActivityRows([evt('b', 0, { path: 'a.md' }), evt('a', 5, { path: 'a.md', user: 'bob' })])
+    expect(rows.map(r => r.kind)).toEqual(['single', 'single'])
+  })
+
+  it('still folds look-alike runs of different files', () => {
+    expect(groupActivityRows([evt('c', 0), evt('b', 5), evt('a', 10)]).map(r => r.kind)).toEqual(['group'])
+  })
+
+  it('never nests sync summaries', () => {
+    const s = (id: string, sec: number) => evt(id, sec, { type: 'sync.completed', path: '/' })
+    expect(groupActivityRows([s('b', 0), s('a', 5)]).map(r => r.kind)).toEqual(['single', 'single'])
   })
 })

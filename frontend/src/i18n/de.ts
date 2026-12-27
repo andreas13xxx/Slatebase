@@ -1215,6 +1215,7 @@ export const de = {
     },
     bucketCount: '{count} Ereignisse',
     groupTitle: '{count} × {label}',
+    groupFileTitle: '{count} Aktivitäten an {file}',
     bucketCountOne: '1 Ereignis',
     bucket: {
       today: 'Heute',
