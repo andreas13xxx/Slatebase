@@ -96,7 +96,10 @@ export function ActivityTimelineView({ onOpenFile, variant }: ActivityTimelineVi
   // Initial load + reload whenever the vault or the active filter changes.
   useEffect(() => {
     if (!vaultId || !apiClient) return
-    void loadActivity(dispatch, apiClient, vaultId, state.activeTypes, state.range, state.pathPrefix || undefined)
+    // The loader keeps fetching older pages; a change of vault, range or filter stops it.
+    const signal = { cancelled: false }
+    void loadActivity(dispatch, apiClient, vaultId, state.activeTypes, state.range, state.pathPrefix || undefined, signal)
+    return () => { signal.cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vaultId, apiClient, state.activeTypes, state.range, state.pathPrefix])
 
@@ -375,7 +378,7 @@ export function ActivityTimelineView({ onOpenFile, variant }: ActivityTimelineVi
         {vaultId && apiClient && (
           <ActivityStatPanel
             events={state.events}
-            heatmapEvents={state.heatmapEvents}
+            dayCounts={state.dayCounts}
             range={state.range}
             onRangeChange={selectRange}
             apiClient={apiClient}

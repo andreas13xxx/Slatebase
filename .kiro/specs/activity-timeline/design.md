@@ -22,7 +22,7 @@ Der Editor-Auto-Save feuert alle 1,5 s. Ein `note.edited` pro Speichervorgang w�
 
 ### D2 — Aufbewahrung: pro Vault konfigurierbar, Standard 90 Tage, bestehender Cleanup-Job
 
-**Entscheidung:** Die Aufbewahrungsdauer ist pro Vault konfigurierbar, Standardwert 90 Tage. Das Aufräumen übernimmt der vorhandene periodische Cleanup-Job (`backend/src/cleanup/`), der schon Trash purgt und Versionen prunt — **kein neuer Scheduler**. Abgelaufene Tages-JSONL-Dateien werden pro Datei fehlertolerant gelöscht (ein gesperrtes File stoppt die übrigen nicht), gleicher Stil wie das bestehende Trash-/Versions-Pruning.
+**Entscheidung:** Die Aufbewahrungsdauer ist pro Vault konfigurierbar, Standardwert 1825 Tage (5 Jahre; 0 = keine Altersgrenze), dazu eine Obergrenze von 1 Mio. Ereignissen pro Vault. Das Aufräumen übernimmt der vorhandene periodische Cleanup-Job (`backend/src/cleanup/`), der schon Trash purgt und Versionen prunt — **kein neuer Scheduler**. Abgelaufene Tages-JSONL-Dateien werden pro Datei fehlertolerant gelöscht (ein gesperrtes File stoppt die übrigen nicht), gleicher Stil wie das bestehende Trash-/Versions-Pruning.
 
 ### D3 — Verschieben/Umbenennen: ein `note.moved`-Ereignis mit altem und neuem Pfad
 

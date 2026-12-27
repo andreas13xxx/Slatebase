@@ -80,6 +80,9 @@ export interface ActivityEvent {
  */
 export type ActivityEventInput = Omit<ActivityEvent, 'id' | 'timestamp' | 'lastModified'>
 
+/** A vault keeps at most this many activity events; beyond it the oldest day-files are pruned. */
+export const MAX_ACTIVITY_EVENTS_PER_VAULT = 1_000_000
+
 /**
  * Query parameters for reading a page of activity, newest first.
  */
@@ -118,6 +121,22 @@ export interface ActivityPage {
   nextCursor: string | null
 }
 
+/** Number of events recorded on one local calendar day. */
+export interface ActivityDayCount {
+  /** Calendar day as YYYY-MM-DD, in the time zone the caller asked for. */
+  date: string
+  /** Events recorded that day. */
+  count: number
+}
+
+/** Options for {@link IActivityService.dailyCounts}. */
+export interface ActivityDailyCountsQuery {
+  /** Only events at or after this ISO 8601 timestamp. */
+  from?: string
+  /** IANA time zone that decides which day an event belongs to. Default UTC. */
+  timeZone?: string
+}
+
 // ─── Service Interface ───────────────────────────────────────────────────────
 
 /**
@@ -143,8 +162,17 @@ export interface IActivityService {
   query(vaultId: string, query: ActivityQuery): Promise<ActivityPage>
 
   /**
-   * Delete activity files older than `retentionDays` for a vault.
+   * Count events per calendar day, oldest day first. Days without events are
+   * left out. Reads the day-files without building event objects, so a year of
+   * history is cheap even when it holds hundreds of thousands of events.
+   */
+  dailyCounts(vaultId: string, query?: ActivityDailyCountsQuery): Promise<ActivityDayCount[]>
+
+  /**
+   * Delete day-files for a vault: those older than `retentionDays` (0 = no age
+   * limit), then the oldest ones while the vault holds more than `maxEvents`
+   * events (default {@link MAX_ACTIVITY_EVENTS_PER_VAULT}).
    * Per-file fault tolerant. Returns the number of day-files removed.
    */
-  purgeExpired(vaultId: string, retentionDays: number): Promise<number>
+  purgeExpired(vaultId: string, retentionDays: number, maxEvents?: number): Promise<number>
 }

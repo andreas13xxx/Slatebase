@@ -33,23 +33,14 @@ describe('buildHeatmap', () => {
     expect(hm.max).toBe(0)
   })
 
-  it('counts an event onto its local calendar day and tracks the max', () => {
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0)
-    const events = [
-      evt('note.created', today.toISOString()),
-      evt('note.edited', today.toISOString()),
-    ]
-    const hm = buildHeatmap(events, 10, now)
-    const flat = hm.weeks.flat()
-    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    const cell = flat.find(c => c.date === todayKey)
-    expect(cell?.count).toBe(2)
+  it('puts the server count onto its calendar day and tracks the max', () => {
+    const hm = buildHeatmap([{ date: '2026-03-18', count: 2 }, { date: '2026-03-17', count: 1 }], 10, now)
+    expect(hm.weeks.flat().find(c => c.date === '2026-03-18')?.count).toBe(2)
     expect(hm.max).toBe(2)
   })
 
-  it('ignores events outside the window', () => {
-    const old = new Date(now.getFullYear() - 1, 0, 1).toISOString()
-    const hm = buildHeatmap([evt('note.created', old)], 10, now)
+  it('ignores days outside the window', () => {
+    const hm = buildHeatmap([{ date: '2025-01-01', count: 5 }], 10, now)
     expect(hm.max).toBe(0)
   })
 
@@ -63,15 +54,11 @@ describe('buildDailySeries', () => {
   const now = new Date('2026-03-18T12:00:00')
 
   it('returns one count per day, oldest first, ending today', () => {
-    const series = buildDailySeries([
-      evt('note.edited', '2026-03-18T09:00:00'),
-      evt('note.edited', '2026-03-18T10:00:00'),
-      evt('note.created', '2026-03-16T09:00:00'),
-    ], 4, now)
+    const series = buildDailySeries([{ date: '2026-03-18', count: 2 }, { date: '2026-03-16', count: 1 }], 4, now)
     expect(series).toEqual([0, 1, 0, 2])
   })
 
-  it('ignores events outside the window', () => {
-    expect(buildDailySeries([evt('note.edited', '2026-01-01T09:00:00')], 3, now)).toEqual([0, 0, 0])
+  it('ignores days outside the window', () => {
+    expect(buildDailySeries([{ date: '2026-01-01', count: 1 }], 3, now)).toEqual([0, 0, 0])
   })
 })

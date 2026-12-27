@@ -34,7 +34,9 @@ export interface VaultConfig {
   uniqueNoteDirectory: string
   /**
    * How many days of activity-timeline events to retain for this vault before
-   * the periodic cleanup job prunes them. Default 90. 0 disables pruning.
+   * the periodic cleanup job prunes them. Default 1825 (5 years). 0 keeps events
+   * regardless of age. Independent of this value, the oldest day-files go once a
+   * vault holds more than `MAX_ACTIVITY_EVENTS_PER_VAULT` events.
    */
   activityRetentionDays: number
 }
@@ -46,7 +48,7 @@ export const DEFAULT_VAULT_CONFIG: VaultConfig = {
   dailyNoteTemplate: 'Templates/daily.md',
   dailyNoteFormat: null,
   uniqueNoteDirectory: '',
-  activityRetentionDays: 90,
+  activityRetentionDays: 1825,
 }
 
 // ─── Service Interface ───────────────────────────────────────────────────────

@@ -17,9 +17,9 @@ import type { Dispatch } from 'react'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import type { IApiClient } from '../../api'
-import type { ActivityEvent } from '../../types'
+import type { ActivityDayCount, ActivityEvent } from '../../types'
 import type { ActivityAction, ActivityRange } from '../../state/activityState'
-import { HEATMAP_WEEKS, HEATMAP_MAX_EVENTS } from '../../state/activityState'
+import { HEATMAP_WEEKS } from '../../state/activityState'
 import { loadActivityHeatmap } from '../../state/activityActions'
 import { countByType, buildHeatmap, buildDailySeries } from './activity-stats'
 import { ACTIVITY_EVENT_META } from './activity-event-meta'
@@ -33,8 +33,8 @@ const RANGES: ActivityRange[] = ['day', 'week', 'month', 'year']
 export interface ActivityStatPanelProps {
   /** Range-loaded events (for the by-type bars). */
   events: ActivityEvent[]
-  /** Heatmap-window events (loaded via its own fetch). */
-  heatmapEvents: ActivityEvent[]
+  /** Events per day in the heatmap window (loaded via its own fetch). */
+  dayCounts: ActivityDayCount[]
   /** Current range selection. */
   range: ActivityRange
   /** Change the range. */
@@ -46,7 +46,7 @@ export interface ActivityStatPanelProps {
 }
 
 export function ActivityStatPanel({
-  events, heatmapEvents, range, onRangeChange, apiClient, vaultId, dispatch,
+  events, dayCounts, range, onRangeChange, apiClient, vaultId, dispatch,
 }: ActivityStatPanelProps): React.ReactElement {
   const { t } = useTranslation()
   const latestVault = useRef(vaultId)
@@ -65,16 +65,15 @@ export function ActivityStatPanel({
     return [...counts.entries()].sort((a, b) => b[1] - a[1])
   }, [events])
 
-  const heatmap = useMemo(() => buildHeatmap(heatmapEvents, HEATMAP_WEEKS), [heatmapEvents])
-  const truncated = heatmapEvents.length >= HEATMAP_MAX_EVENTS
+  const heatmap = useMemo(() => buildHeatmap(dayCounts, HEATMAP_WEEKS), [dayCounts])
   const total = useMemo(() => heatmap.weeks.flat().reduce((n, c) => n + c.count, 0), [heatmap])
   const sparkPoints = useMemo(() => {
-    const series = buildDailySeries(heatmapEvents, SPARK_DAYS)
+    const series = buildDailySeries(dayCounts, SPARK_DAYS)
     const max = Math.max(1, ...series)
     return series
       .map((v, i) => `${((i / (series.length - 1)) * 100).toFixed(2)},${(22 - (v / max) * 20).toFixed(2)}`)
       .join(' ')
-  }, [heatmapEvents])
+  }, [dayCounts])
   const monthLabels = useMemo(() => {
     const labels: { week: number; text: string }[] = []
     let last = -1
@@ -135,14 +134,14 @@ export function ActivityStatPanel({
 
       {/* Year tracker */}
       <section className="activity-stat-panel__section">
-        <h4 className="activity-stat-panel__heading">{t('activity.stats.lastYear', { count: truncated ? `${total}+` : total })}</h4>
+        <h4 className="activity-stat-panel__heading">{t('activity.stats.lastYear', { count: total })}</h4>
         <div className="activity-year">
           <div className="activity-year__months" aria-hidden="true">
             {monthLabels.map(l => (
               <span key={l.week} style={{ gridColumnStart: l.week + 1 }}>{l.text}</span>
             ))}
           </div>
-          <div className="activity-heatmap" role="img" aria-label={t('activity.stats.lastYear', { count: truncated ? `${total}+` : total })}>
+          <div className="activity-heatmap" role="img" aria-label={t('activity.stats.lastYear', { count: total })}>
             {heatmap.weeks.map((week, wi) => (
               <div key={wi} className="activity-heatmap__week">
                 {week.map(cell => {

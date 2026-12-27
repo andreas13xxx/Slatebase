@@ -136,11 +136,10 @@ export class CleanupJob implements ICleanupJob {
         if (this.activityService && this.vaultConfigService) {
           try {
             const config = await this.vaultConfigService.getConfig(vaultId)
-            if (config.activityRetentionDays > 0) {
-              const purged = await this.activityService.purgeExpired(vaultId, config.activityRetentionDays)
-              if (purged > 0) {
-                this.logger.info('Activity day-files purged', { vaultId, purged })
-              }
+            // Retention 0 keeps events whatever their age; the per-vault size cap still applies.
+            const purged = await this.activityService.purgeExpired(vaultId, config.activityRetentionDays)
+            if (purged > 0) {
+              this.logger.info('Activity day-files purged', { vaultId, purged })
             }
           } catch (err) {
             this.logger.error('Activity cleanup failed for vault', {

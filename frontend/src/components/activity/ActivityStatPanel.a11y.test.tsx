@@ -11,7 +11,7 @@ function evt(type: ActivityEvent['type']): ActivityEvent {
 }
 
 const apiClient = {
-  getActivity: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+  getActivityDaily: vi.fn().mockResolvedValue([]),
 } as unknown as IApiClient
 
 describe('ActivityStatPanel accessibility', () => {
@@ -19,7 +19,7 @@ describe('ActivityStatPanel accessibility', () => {
     const { container } = render(
       <ActivityStatPanel
         events={[evt('note.created'), evt('note.edited'), evt('sync.completed')]}
-        heatmapEvents={[evt('note.created')]}
+        dayCounts={[{ date: '2026-03-18', count: 1 }]}
         range="week"
         onRangeChange={() => {}}
         apiClient={apiClient}

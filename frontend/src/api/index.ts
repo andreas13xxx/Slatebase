@@ -1,4 +1,4 @@
-import type { VaultInfo, DirectoryTree, FileContent, FileSaveResult, AppError, Conversation, PaginatedConversations, PaginatedMessages, Message, GraphData, GraphMeta, GraphQueryOptions, BacklinksResponse, ActivityPage, ActivityQueryParams } from '../types'
+import type { VaultInfo, DirectoryTree, FileContent, FileSaveResult, AppError, Conversation, PaginatedConversations, PaginatedMessages, Message, GraphData, GraphMeta, GraphQueryOptions, BacklinksResponse, ActivityPage, ActivityQueryParams, ActivityDayCount } from '../types'
 import { announceContentDelete } from '../state/contentDeleteBridge'
 import type { PublicUserInfo, AvatarType } from '../state/authState'
 import type { PropertyType, PropertyTypeRegistry } from '../state/propertyTypes'
@@ -1107,6 +1107,8 @@ export interface IApiClient {
   getBacklinks(vaultId: string, filePath: string): Promise<BacklinksResponse>
   /** Get a page of activity-timeline events for a vault (newest first). */
   getActivity(vaultId: string, params?: ActivityQueryParams): Promise<ActivityPage>
+  /** Get the number of activity events per calendar day (browser time zone), oldest day first. */
+  getActivityDaily(vaultId: string, from?: string): Promise<ActivityDayCount[]>
   /** Get all tags for a vault with occurrence counts and file lists. */
   getVaultTags(vaultId: string): Promise<VaultTagsResponse>
   /** Renames a tag (and the tags nested under it) in every note of the vault. Names are given without `#`. */
@@ -1828,6 +1830,15 @@ export class ApiClient implements IApiClient {
     if (params?.pathPrefix) search.set('pathPrefix', params.pathPrefix)
     const qs = search.toString()
     return this.request<ActivityPage>('GET', `/api/v1/vaults/${vaultId}/activity${qs ? '?' + qs : ''}`)
+  }
+
+  /** Get the number of activity events per calendar day (browser time zone), oldest day first. */
+  async getActivityDaily(vaultId: string, from?: string): Promise<ActivityDayCount[]> {
+    const search = new URLSearchParams()
+    if (from) search.set('from', from)
+    search.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const body = await this.request<{ days: ActivityDayCount[] }>('GET', `/api/v1/vaults/${vaultId}/activity/daily?${search.toString()}`)
+    return body.days
   }
 
   /** Get all tags for a vault with occurrence counts and file lists. */

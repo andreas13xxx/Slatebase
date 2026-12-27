@@ -7,21 +7,25 @@
  * dispatch these actions.
  */
 
-import type { ActivityEvent, ActivityEventType } from '../types'
+import type { ActivityDayCount, ActivityEvent, ActivityEventType } from '../types'
 
 /** Time range for the list + by-type stats (NOT the heatmap, which has its own fixed window). */
 export type ActivityRange = 'day' | 'week' | 'month' | 'year'
 
 /** Default list/stats range. */
-export const DEFAULT_ACTIVITY_RANGE: ActivityRange = 'week'
+export const DEFAULT_ACTIVITY_RANGE: ActivityRange = 'month'
 
 /** Fixed heatmap window, independent of the range switcher (L4). */
 export const HEATMAP_WEEKS = 53
 
-/** Page cap (200 events each) for the year window; hitting it means the oldest days may be missing. */
-export const HEATMAP_MAX_PAGES = 25
-/** Event count at which the year window counts as truncated. */
-export const HEATMAP_MAX_EVENTS = HEATMAP_MAX_PAGES * 200
+/** Events per request when the list loads a range. */
+export const ACTIVITY_PAGE_SIZE = 1000
+
+/**
+ * Events loaded automatically per range. A range with more shows "load more" for the rest, so a
+ * flood of events (an import, a sync) cannot fill the browser's memory.
+ */
+export const ACTIVITY_AUTO_LOAD_LIMIT = 20_000
 
 export interface ActivityState {
   /** Loaded events, newest first (may span multiple fetched pages). */
@@ -32,8 +36,8 @@ export interface ActivityState {
   activeTypes: ActivityEventType[]
   /** Selected list/stats time range. */
   range: ActivityRange
-  /** Heatmap-window events, loaded separately from the range (L4). */
-  heatmapEvents: ActivityEvent[]
+  /** Events per day in the heatmap window, loaded separately from the range (L4). */
+  dayCounts: ActivityDayCount[]
   /** Folder prefix filter ('' = all folders). */
   pathPrefix: string
   /** True while the first page is loading. */
@@ -50,7 +54,7 @@ export function createInitialActivityState(): ActivityState {
     nextCursor: null,
     activeTypes: [],
     range: DEFAULT_ACTIVITY_RANGE,
-    heatmapEvents: [],
+    dayCounts: [],
     pathPrefix: '',
     loading: false,
     loadingMore: false,
@@ -68,7 +72,7 @@ export type ActivityAction =
   | { type: 'PREPEND_RECENT'; events: ActivityEvent[] }
   | { type: 'SET_ACTIVE_TYPES'; types: ActivityEventType[] }
   | { type: 'SET_RANGE'; range: ActivityRange }
-  | { type: 'HEATMAP_LOADED'; events: ActivityEvent[] }
+  | { type: 'HEATMAP_LOADED'; days: ActivityDayCount[] }
   | { type: 'SET_PATH_PREFIX'; pathPrefix: string }
 
 /** Merge new events into existing ones, de-duplicating by id, newest first. */
@@ -85,7 +89,7 @@ function mergeNewestFirst(existing: ActivityEvent[], incoming: ActivityEvent[]):
 export function activityReducer(state: ActivityState, action: ActivityAction): ActivityState {
   switch (action.type) {
     case 'LOAD_START':
-      return { ...state, loading: true, error: null }
+      return { ...state, loading: true, loadingMore: false, error: null }
     case 'LOAD_SUCCESS':
       return { ...state, loading: false, events: action.events, nextCursor: action.nextCursor, error: null }
     case 'LOAD_ERROR':
@@ -108,7 +112,7 @@ export function activityReducer(state: ActivityState, action: ActivityAction): A
     case 'SET_RANGE':
       return { ...state, range: action.range }
     case 'HEATMAP_LOADED':
-      return { ...state, heatmapEvents: action.events }
+      return { ...state, dayCounts: action.days }
     case 'SET_PATH_PREFIX':
       return { ...state, pathPrefix: action.pathPrefix }
     default:

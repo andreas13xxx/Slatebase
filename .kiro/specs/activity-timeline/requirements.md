@@ -76,7 +76,7 @@ Das Mockup zeigt außerdem „Task completed/killed"- und „Captured · Raindro
 
 #### Acceptance Criteria
 
-1. THE Activity_Store SHALL eine konfigurierbare Aufbewahrungsdauer pro Vault haben, Standard 90 Tage.
+1. THE Activity_Store SHALL eine konfigurierbare Aufbewahrungsdauer pro Vault haben, Standard 1825 Tage (5 Jahre), 0 = keine Altersgrenze; zusätzlich Obergrenze von 1 Mio. Ereignissen pro Vault (älteste Tagesdateien zuerst).
 2. THE Cleanup_Job SHALL abgelaufene Activity-JSONL-Dateien im Rahmen des bestehenden periodischen Cleanup-Jobs (`backend/src/cleanup/`) löschen — kein neuer Scheduler.
 3. THE Cleanup SHALL pro Datei fehlertolerant sein (ein nicht löschbares Tagesfile stoppt nicht die übrigen).
 

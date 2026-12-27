@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdir, appendFile, readFile, writeFile, readdir, unlink, rename } from 'node:fs/promises'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
@@ -9,7 +10,10 @@ import type {
   ActivityEventType,
   ActivityQuery,
   ActivityPage,
+  ActivityDayCount,
+  ActivityDailyCountsQuery,
 } from './types.js'
+import { MAX_ACTIVITY_EVENTS_PER_VAULT } from './types.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isMissing } from '../shared/fs-retry.js'
@@ -23,8 +27,18 @@ export type VaultPathResolver = (vaultId: string) => string
 /** Coalescing window for rapid `note.edited` events (frozen decision D1). */
 const EDIT_COALESCE_WINDOW_MS = 60_000
 
+/** Picks the `timestamp` out of one JSONL line without parsing the whole event. */
+const TIMESTAMP_PATTERN = /"timestamp":"([^"]+)"/
+
+/**
+ * Coalescing window for `note.edited` events written by OwnTracks. The phone reports about once a
+ * minute, so the 60 s window would give one event per minute; 30 minutes gives one event per
+ * stretch of tracking and a new one after a pause.
+ */
+const OWNTRACKS_EDIT_COALESCE_WINDOW_MS = 30 * 60_000
+
 /** Default page size cap for reads. */
-const MAX_QUERY_LIMIT = 200
+const MAX_QUERY_LIMIT = 1000
 
 /** An open coalescing window for one (vaultId, path). */
 interface OpenEditWindow {
@@ -36,6 +50,8 @@ interface OpenEditWindow {
   startedAtMs: number
   /** Epoch ms of the most recent edit folded in. */
   lastEditMs: number
+  /** Origin of the event; only edits of the same origin fold into it. */
+  origin: ActivityEventInput['origin']
 }
 
 /**
@@ -165,17 +181,48 @@ export class ActivityStore implements IActivityService {
   }
 
   /**
-   * Delete activity day-files older than `retentionDays` for a vault.
+   * Count events per calendar day (in `timeZone`), oldest day first.
+   * Counts lines and reads only the timestamp of each, so no event objects are built.
+   */
+  async dailyCounts(vaultId: string, query: ActivityDailyCountsQuery = {}): Promise<ActivityDayCount[]> {
+    const activityDir = this.activityDir(vaultId)
+    const timeZone = query.timeZone ?? 'UTC'
+    const fromMs = query.from !== undefined ? Date.parse(query.from) : Number.NEGATIVE_INFINITY
+
+    return this.locks.runExclusive(activityDir, async () => {
+      const files = (await this.relevantFiles(activityDir, query.from)).reverse()
+      const perDay = new Map<string, number>()
+      for (const file of files) {
+        const content = await this.readFileSafe(path.join(activityDir, file))
+        if (content === null) continue
+        const fileDay = file.slice(0, 10)
+        // Offset of the zone at noon UTC of the file's day; a day file spans one UTC day.
+        const offsetMs = this.zoneOffsetMs(Date.parse(`${fileDay}T12:00:00Z`), timeZone)
+        for (const line of content.split('\n')) {
+          const match = TIMESTAMP_PATTERN.exec(line)
+          const stamp = match?.[1]
+          if (stamp === undefined) continue
+          const ms = Date.parse(stamp)
+          if (Number.isNaN(ms) || ms < fromMs) continue
+          const day = new Date(ms + offsetMs).toISOString().slice(0, 10)
+          perDay.set(day, (perDay.get(day) ?? 0) + 1)
+        }
+      }
+      return [...perDay.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([date, count]) => ({ date, count }))
+    })
+  }
+
+  /**
+   * Delete activity day-files for a vault. First those older than `retentionDays`
+   * (0 = no age limit), then the oldest ones while more than `maxEvents` events remain.
    * Per-file fault tolerant (D2). Returns the number of files removed.
    */
-  async purgeExpired(vaultId: string, retentionDays: number): Promise<number> {
-    if (retentionDays <= 0) return 0
+  async purgeExpired(vaultId: string, retentionDays: number, maxEvents: number = MAX_ACTIVITY_EVENTS_PER_VAULT): Promise<number> {
     const activityDir = this.activityDir(vaultId)
 
     return this.locks.runExclusive(activityDir, async () => {
-      const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
-      const cutoffDate = cutoff.toISOString().slice(0, 10)
-
       let files: string[]
       try {
         files = await readdir(activityDir)
@@ -185,17 +232,44 @@ export class ActivityStore implements IActivityService {
       }
 
       const datePattern = /^(\d{4}-\d{2}-\d{2})\.jsonl$/
+      const dayFiles = files.filter(file => datePattern.test(file)).sort()
       let purged = 0
-      for (const file of files) {
-        const match = datePattern.exec(file)
-        const fileDate = match?.[1]
-        if (!fileDate) continue
-        if (fileDate >= cutoffDate) continue
+      const remove = async (file: string): Promise<boolean> => {
         try {
           await unlink(path.join(activityDir, file))
           purged++
+          return true
         } catch (err) {
           this.logger.warn('activity purge: could not remove day-file', { vaultId, file, err: this.errText(err) })
+          return false
+        }
+      }
+
+      let kept = dayFiles
+      if (retentionDays > 0) {
+        const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+        kept = []
+        for (const file of dayFiles) {
+          if (file.slice(0, 10) >= cutoffDate || !(await remove(file))) kept.push(file)
+        }
+      }
+
+      // Size cap: drop the oldest day-files until the total is back under the cap.
+      if (maxEvents > 0) {
+        let total = 0
+        const counts = new Map<string, number>()
+        for (const file of kept) {
+          const lines = await this.countLines(path.join(activityDir, file))
+          if (lines === null) continue
+          counts.set(file, lines)
+          total += lines
+        }
+        // The newest day-file stays even when it alone is over the cap: it holds today's events.
+        for (const file of kept.slice(0, -1)) {
+          if (total <= maxEvents) break
+          const lines = counts.get(file)
+          if (lines === undefined) continue
+          if (await remove(file)) total -= lines
         }
       }
       return purged
@@ -243,7 +317,9 @@ export class ActivityStore implements IActivityService {
     const nowMs = Date.now()
     const open = this.openEditWindows.get(key)
 
-    if (open && nowMs - open.lastEditMs <= EDIT_COALESCE_WINDOW_MS) {
+    const windowMs = input.origin === 'owntracks' ? OWNTRACKS_EDIT_COALESCE_WINDOW_MS : EDIT_COALESCE_WINDOW_MS
+
+    if (open && open.origin === input.origin && nowMs - open.lastEditMs <= windowMs) {
       // Extend: update the event's lastModified in its day-file.
       const updated = await this.updateLastModified(activityDir, open.dateStr, open.eventId, new Date(nowMs).toISOString())
       if (updated) {
@@ -259,6 +335,7 @@ export class ActivityStore implements IActivityService {
       dateStr: event.timestamp.slice(0, 10),
       startedAtMs: nowMs,
       lastEditMs: nowMs,
+      origin: input.origin,
     })
   }
 
@@ -372,6 +449,43 @@ export class ActivityStore implements IActivityService {
       })
       .sort()
       .reverse()
+  }
+
+  /** Offset (ms) of `timeZone` from UTC at the instant `atMs`. An unknown zone counts as UTC. */
+  private zoneOffsetMs(atMs: number, timeZone: string): number {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+      }).formatToParts(new Date(atMs))
+      const get = (type: string): number => Number(parts.find(p => p.type === type)?.value ?? 0)
+      const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+      return asUtc - Math.floor(atMs / 1000) * 1000
+    } catch (err) {
+      this.logger.warn('activity: unknown time zone, counting days in UTC', { timeZone, err: this.errText(err) })
+      return 0
+    }
+  }
+
+  /** Number of non-empty lines in a day-file, or null when it cannot be read. */
+  private async countLines(filePath: string): Promise<number | null> {
+    try {
+      let lines = 0
+      let lineHasContent = false
+      for await (const chunk of createReadStream(filePath)) {
+        for (const byte of chunk as Buffer) {
+          if (byte === 0x0a) {
+            if (lineHasContent) lines++
+            lineHasContent = false
+          } else if (byte !== 0x20 && byte !== 0x0d && byte !== 0x09) {
+            lineHasContent = true
+          }
+        }
+      }
+      return lineHasContent ? lines + 1 : lines
+    } catch (err) {
+      this.logger.warn('activity purge: could not count the events of a day-file; it is kept', { filePath, err: this.errText(err) })
+      return null
+    }
   }
 
   private async readFileSafe(filePath: string): Promise<string | null> {
