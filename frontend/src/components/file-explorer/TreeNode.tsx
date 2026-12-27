@@ -255,6 +255,7 @@ export function TreeNode({
                       const name = value.trim().endsWith('.canvas') ? value.trim() : `${value.trim()}.canvas`
                       return validateFileName(name)
                     }
+                    if (inlineInputState.mode === 'newFolder') return validateFileName(value.trim())
                     const normalized = normalizeFileName(value)
                     return validateFileName(normalized)
                   }}
