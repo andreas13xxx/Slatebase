@@ -28,7 +28,7 @@ import { loadActivity, loadMoreActivity, refreshRecentActivity } from '../../sta
 import { useVaultSetting, updateVaultSettings } from '../../state/vaultSettingsStore'
 import { groupIntoTimeBuckets } from './time-buckets'
 import { countByType } from './activity-stats'
-import { groupLookAlikeRuns } from './group-runs'
+import { groupActivityRows } from './group-runs'
 import {
   ACTIVITY_EVENT_META,
   typesForLane,
@@ -322,7 +322,7 @@ export function ActivityTimelineView({ onOpenFile, variant }: ActivityTimelineVi
                   </h3>
                   {!collapsed.has(bucket.key) && (
                   <ul className="activity-bucket__list">
-                    {groupLookAlikeRuns(bucket.events).map(row => {
+                    {groupActivityRows(bucket.events).map(row => {
                       if (row.kind === 'single') return renderEvent(row.event)
                       const first = row.events[0]
                       const last = row.events[row.events.length - 1]
@@ -330,7 +330,10 @@ export function ActivityTimelineView({ onOpenFile, variant }: ActivityTimelineVi
                       const meta = ACTIVITY_EVENT_META[first.type]
                       const Icon = meta.icon
                       const open = expandedGroups.has(row.key)
-                      const label = t(meta.labelKey as TranslationKey)
+                      const fileName = row.path?.split('/').pop() ?? ''
+                      const title = row.path !== undefined
+                        ? t('activity.groupFileTitle', { count: row.events.length, file: fileName })
+                        : t('activity.groupTitle', { count: row.events.length, label: t(meta.labelKey as TranslationKey) })
                       return (
                         <li key={`group-${row.key}`} className="activity-row activity-row--group">
                           <button
@@ -345,7 +348,7 @@ export function ActivityTimelineView({ onOpenFile, variant }: ActivityTimelineVi
                             <span className="activity-row__body">
                               <span className="activity-row__title">
                                 {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-                                {' '}{t('activity.groupTitle', { count: row.events.length, label })}
+                                {' '}{title}
                               </span>
                               <span className="activity-row__meta">
                                 {first.user} · {formatRelativeTime(first.timestamp)}
