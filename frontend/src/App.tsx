@@ -1,6 +1,7 @@
 import { PluginLeafEditors } from './components/PluginLeafEditors'
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, lazy, Suspense } from 'react'
-import { importTargetFolder } from './utils/importTarget'
+import { importTargetFolder, type ImportTargetInput } from './utils/importTarget'
+import { getExplorerFocus } from './state/explorerFocusStore'
 import { AppProvider, useAppContext, loadVaults, importFile, importFolder, exportVault, reloadVaultTree } from './state'
 import { ApiClient } from './api'
 import { AuthProvider, useAuthContext } from './state/authContext'
@@ -988,20 +989,26 @@ function AppContent() {
     setSidebarRefreshKey((v) => v + 1)
   }, [state.selectedVaultId, tabDispatch, dispatch])
 
-  /** The active tab, whose folder is where an import lands. */
-  function activeImportTab() {
-    return tabState.tabs.find((tab) => tab.id === tabState.activeTabId)
+  /** What decides the import folder: the clicked explorer folder, else the active tab's folder. */
+  function importTargetInput(vaultId: string): ImportTargetInput {
+    const tree = state.vaultTrees[vaultId] ?? null
+    return {
+      vaultId,
+      focus: getExplorerFocus(),
+      folderExists: (folder) => findFolder(tree, folder) !== undefined,
+      activeTab: tabState.tabs.find((tab) => tab.id === tabState.activeTabId),
+    }
   }
 
   function handleFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
-    if (file && state.selectedVaultId) importFile(dispatch, apiClient, state.selectedVaultId, file, importTargetFolder(state.selectedVaultId, activeImportTab()))
+    if (file && state.selectedVaultId) importFile(dispatch, apiClient, state.selectedVaultId, file, importTargetFolder(importTargetInput(state.selectedVaultId)))
     event.target.value = ''
   }
 
   function handleFolderSelected(event: React.ChangeEvent<HTMLInputElement>) {
     const files = event.target.files
-    if (files && files.length > 0 && state.selectedVaultId) importFolder(dispatch, apiClient, state.selectedVaultId, files, importTargetFolder(state.selectedVaultId, activeImportTab()))
+    if (files && files.length > 0 && state.selectedVaultId) importFolder(dispatch, apiClient, state.selectedVaultId, files, importTargetFolder(importTargetInput(state.selectedVaultId)))
     event.target.value = ''
   }
 

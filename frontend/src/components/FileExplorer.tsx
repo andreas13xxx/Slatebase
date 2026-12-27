@@ -11,6 +11,7 @@ import { copyLinkWithFeedback } from '../deep-link/copyDeepLink'
 import { getValidDropTargets } from '../utils/pathUtils'
 import { MoveTargetDialog } from './MoveTargetDialog'
 import { mergeNotes } from '../state/mergeNotes'
+import { setExplorerFocus, parentFolderOf } from '../state/explorerFocusStore'
 import { showNotePickerDialog } from '../state/dialogBridge'
 import { ContextMenu } from './ContextMenu'
 import type { ContextMenuItem } from './ContextMenu'
@@ -645,6 +646,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
 
   /** Toggle a vault's expanded state and lazy-load its tree. */
   function handleToggleVault(vaultId: string) {
+    setExplorerFocus({ vaultId, folder: '' })
     // Select this vault on click
     if (state.selectedVaultId !== vaultId) {
       dispatch({ type: 'VAULT_SELECTED', payload: vaultId })
@@ -675,6 +677,9 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   }
 
   function handleToggleFolder(path: string) {
+    // `path` is `${vaultId}::${folderPath}`
+    const separator = path.indexOf('::')
+    if (separator !== -1) setExplorerFocus({ vaultId: path.slice(0, separator), folder: path.slice(separator + 2) })
     setExpandedPaths((prev) => {
       const next = new Set(prev)
       if (next.has(path)) {
@@ -687,6 +692,7 @@ export function FileExplorer({ onRegisterCreateFile, onRegisterCreateFolder, onR
   }
 
   function handleSelectFile(vaultId: string, filePath: string, fileName: string) {
+    setExplorerFocus({ vaultId, folder: parentFolderOf(filePath) })
     if (apiClient) {
       // Implicitly select this vault
       if (state.selectedVaultId !== vaultId) {
