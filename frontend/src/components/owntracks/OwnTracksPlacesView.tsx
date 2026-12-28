@@ -94,25 +94,30 @@ export function OwnTracksPlacesView() {
     tick()
   }, [vaultId, apiClient])
 
-  const rows = useMemo<Row[]>(() => {
-    const needle = filter.trim().toLowerCase()
+  /** Every row in list order, unfiltered: the number of a row stays the same while the filter changes. */
+  const ordered = useMemo<Row[]>(() => {
     const list: Row[] = []
     for (const place of places ?? []) list.push({ key: `p:${place.id}`, place })
     for (const spot of spots ?? []) list.push({ key: `s:${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`, spot })
-    const text = (row: Row) => (row.place ? row.place.name : `${row.spot.name ?? ''} ${coordinates(row.spot.lat, row.spot.lon)}`).toLowerCase()
-    const shown = needle === '' ? list : list.filter((row) => text(row).includes(needle))
     // Named places first, by name; spots below, longest stay first (the server sorts them so).
-    return [...shown.filter((r) => r.place).sort((a, b) => (a.place?.name ?? '').localeCompare(b.place?.name ?? '')), ...shown.filter((r) => r.spot)]
-  }, [places, spots, filter])
-
-  const markers = useMemo<MapMarker[]>(() => {
-    const all: MapMarker[] = []
-    for (const place of places ?? []) all.push({ id: `p:${place.id}`, lat: place.lat, lon: place.lon, label: place.name, kind: place.confirmed ? 'place' : 'unconfirmed' })
-    for (const spot of spots ?? []) {
-      all.push({ id: `s:${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`, lat: spot.lat, lon: spot.lon, label: spot.name ?? coordinates(spot.lat, spot.lon), kind: 'spot' })
-    }
-    return all
+    return [...list.filter((r) => r.place).sort((a, b) => (a.place?.name ?? '').localeCompare(b.place?.name ?? '')), ...list.filter((r) => r.spot)]
   }, [places, spots])
+
+  /** The number a row carries in the list and on its map marker. */
+  const numbers = useMemo(() => new Map(ordered.map((row, i) => [row.key, i + 1])), [ordered])
+
+  const rows = useMemo<Row[]>(() => {
+    const needle = filter.trim().toLowerCase()
+    const text = (row: Row) => (row.place ? row.place.name : `${row.spot.name ?? ''} ${coordinates(row.spot.lat, row.spot.lon)}`).toLowerCase()
+    return needle === '' ? ordered : ordered.filter((row) => text(row).includes(needle))
+  }, [ordered, filter])
+
+  const markers = useMemo<MapMarker[]>(
+    () => ordered.map((row) => row.place
+      ? { id: row.key, lat: row.place.lat, lon: row.place.lon, label: row.place.name, kind: row.place.confirmed ? 'place' : 'unconfirmed', number: numbers.get(row.key) ?? 0 }
+      : { id: row.key, lat: row.spot.lat, lon: row.spot.lon, label: row.spot.name ?? coordinates(row.spot.lat, row.spot.lon), kind: 'spot', number: numbers.get(row.key) ?? 0 }),
+    [ordered, numbers],
+  )
 
   const selectedRow = rows.find((r) => r.key === selected) ?? null
   const radiusM = selectedRow?.place ? selectedRow.place.radius : editing === selected && editing !== null ? (parseDraft(draft)?.radius ?? null) : null
@@ -283,7 +288,7 @@ export function OwnTracksPlacesView() {
             <li key={row.key} className={`ot-places__row${row.key === selected ? ' ot-places__row--selected' : ''}`}>
               <button type="button" className="ot-places__pick" onClick={() => setSelected(row.key)}>
                 <span className="ot-places__row-name">
-                  <span className={`ot-places__dot ot-places__dot--${kindOf(row)}`} aria-hidden="true" />
+                  <span className={`ot-places__dot ot-places__dot--${kindOf(row)}`} aria-hidden="true">{numbers.get(row.key)}</span>
                   {row.place ? row.place.name : (row.spot.name ?? t('ownTracksPlaces.unnamed'))}
                   {row.place && <span className={`ot-places__badge${row.place.confirmed ? ' ot-places__badge--ok' : ''}`}>{row.place.confirmed ? t('ownTracksPlaces.confirmed') : t('ownTracksPlaces.unconfirmed')}</span>}
                 </span>

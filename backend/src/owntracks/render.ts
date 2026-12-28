@@ -134,18 +134,36 @@ export function stayMark(number: number): string {
 }
 
 /**
+ * The number of every stay of a day: the same place gets the same number however often the day returns
+ * to it ("Zuhause" in the morning and in the evening is #1 both times). A place is its name, or its rounded
+ * coordinates when it has none. Numbers run in the order the places first appear.
+ */
+export function placeNumbers(stays: Stay[]): number[] {
+  const seen = new Map<string, number>()
+  return stays.map((stay) => {
+    const name = cleanText(stay.name ?? '')
+    const key = name !== '' ? name : `${stay.lat.toFixed(3)},${stay.lon.toFixed(3)}`
+    const known = seen.get(key)
+    if (known !== undefined) return known
+    seen.set(key, seen.size + 1)
+    return seen.size
+  })
+}
+
+/**
  * @param colored - The map draws the ways: each way with a line gets the emoji of its line colour.
  */
 function renderRows(segments: DaySegment[], zone: string, colored: boolean): string[] {
   const rows: string[] = []
   let track = 0
-  let stayNo = 0
+  let stayIndex = 0
+  const numbers = placeNumbers(segments.filter((s): s is Stay => s.type === 'stay'))
   for (const segment of segments) {
     const span = `${zoneParts(segment.start, zone).time}–${zoneParts(segment.end, zone).time}`
     const duration = formatDuration(segment.end - segment.start)
     if (segment.type === 'stay') {
       const label = segment.name === undefined || segment.name === '' ? 'Ort' : cleanText(segment.name)
-      stayNo += 1
+      const stayNo = numbers[stayIndex++] ?? 0
       rows.push(`| ${span} | 📍 ${stayMark(stayNo)} ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
       const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
@@ -196,10 +214,10 @@ export const MAP_MAX_ZOOM = 17
  */
 export const MAP_LAYER_LINES: readonly string[] = [
   'tileServer:',
-  '  - https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}|Satellit',
-  '  - https://tile.openstreetmap.org/{z}/{x}/{y}.png|Straßenkarte',
+  '- https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}|Satellit',
+  '- https://tile.openstreetmap.org/{z}/{x}/{y}.png|Straßenkarte',
   'tileOverlay:',
-  '  - https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}|Ortsnamen',
+  '- https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}|Ortsnamen',
 ]
 
 /** The opening view of a map: its centre and the zoom that shows all points. */
@@ -277,7 +295,9 @@ function drawsRoutes(segments: DaySegment[], zone: string, geojsonPath?: string)
 }
 
 function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string[] {
-  const stays = segments.filter((s): s is Stay => s.type === 'stay').slice(0, MAX_MARKERS)
+  const allStays = segments.filter((s): s is Stay => s.type === 'stay')
+  const numbers = placeNumbers(allStays)
+  const stays = allStays.slice(0, MAX_MARKERS)
   const routes = drawsRoutes(segments, zone, geojsonPath)
   const tracks = routes ? segments.flatMap((s) => (s.type === 'leg' ? (s.path ?? []) : [])) : []
   const view = fitView([...stays, ...tracks])
@@ -292,7 +312,7 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
     ...MAP_LAYER_LINES,
-    ...stays.map((s, i) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(i + 1)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
+    ...stays.map((s, i) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(numbers[i] ?? 0)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
     ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]

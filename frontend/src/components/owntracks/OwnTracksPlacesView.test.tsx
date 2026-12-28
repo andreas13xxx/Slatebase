@@ -51,6 +51,16 @@ describe('OwnTracksPlacesView', () => {
     expect(screen.getByText(/^(Nicht bestätigt|Not confirmed)$/)).toBeTruthy()
   })
 
+  it('gives a row and its map marker the same number', async () => {
+    // jsdom has no layout: give the map a size so it draws its markers.
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 600 })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 400 })
+    renderView(createApi())
+    await screen.findByText('Finkenherd')
+    expect(screen.getByRole('button', { name: /^1 Finkenherd/ }).textContent).toBe('1')
+    expect(screen.getByRole('button', { name: /^2 / }).textContent).toBe('2')
+  })
+
   it('changes a place and starts the status polling', async () => {
     const api = createApi()
     renderView(api)
