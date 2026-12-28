@@ -27,6 +27,7 @@ const CanvasView = lazy(() => import('./canvas/CanvasView').then((m) => ({ defau
 const BasesView = lazy(() => import('./bases/BasesView').then((m) => ({ default: m.BasesView })))
 const TimelineDayView = lazy(() => import('./timeline/TimelineDayView').then((m) => ({ default: m.TimelineDayView })))
 const MailView = lazy(() => import('./mail/MailView').then((m) => ({ default: m.MailView })))
+const OwnTracksPlacesView = lazy(() => import('./owntracks/OwnTracksPlacesView').then((m) => ({ default: m.OwnTracksPlacesView })))
 const CalendarView = lazy(() => import('./calendar/CalendarView').then((m) => ({ default: m.CalendarView })))
 const ActivityTimelineView = lazy(() => import('./activity/ActivityTimelineView').then((m) => ({ default: m.ActivityTimelineView })))
 const WebViewer = lazy(() => import('./WebViewer').then((m) => ({ default: m.WebViewer })))
@@ -543,6 +544,19 @@ export function TabContent() {
         <ErrorBoundary>
           <Suspense fallback={<PageLoadingFallback />}>
             <CalendarView />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    )
+  }
+
+  // Known places of OwnTracks — list, map and editor
+  if (activeTab.filePath === '__view::owntracks-places') {
+    return (
+      <div className="tab-content tab-content--owntracks-places" role="tabpanel" aria-label={activeTab.fileName}>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <OwnTracksPlacesView />
           </Suspense>
         </ErrorBoundary>
       </div>

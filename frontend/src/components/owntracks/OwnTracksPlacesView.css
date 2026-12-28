@@ -1,0 +1,174 @@
+/* The places tab: list and editor on the left, the map on the right; stacked on a narrow window. */
+
+.ot-places {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-base);
+}
+
+.ot-places__list-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 420px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 14px;
+  gap: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.ot-places__map-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ot-places__head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.ot-places__hint {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-subtle);
+}
+
+.ot-places__bar {
+  display: flex;
+  gap: 8px;
+}
+
+.ot-places__bar .st-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ot-places__status {
+  min-height: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--text-subtle);
+}
+
+.ot-places__form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.ot-places__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--text-subtle);
+}
+
+.ot-places__wide {
+  grid-column: 1 / -1;
+}
+
+.ot-places__lookup {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ot-places__lookup label {
+  flex: 1 1 auto;
+}
+
+.ot-places__suggestions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ot-places__suggestion {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ot-places__suggestion:hover,
+.ot-places__suggestion:focus-visible {
+  background: var(--bg-surface);
+}
+
+.ot-places__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-places__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ot-places__row--selected {
+  background: var(--bg-surface);
+}
+
+.ot-places__pick {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ot-places__row-name {
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.ot-places__row-meta {
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+}
+
+@media (max-width: 900px) {
+  .ot-places {
+    flex-direction: column-reverse;
+  }
+
+  .ot-places__list-pane {
+    flex: 1 1 auto;
+    border-right: 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .ot-places__map-pane {
+    flex: 0 0 280px;
+  }
+}

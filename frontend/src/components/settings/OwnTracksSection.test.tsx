@@ -109,32 +109,20 @@ describe('OwnTracksSection', () => {
     expect(await axe(container)).toHaveNoViolations()
   }, 30_000)
 
-  it('lists the known places and changes one', async () => {
+  it('opens the places tab from the settings', async () => {
     const api = createApi()
     renderSection(api)
-    expect(await screen.findByText('Finkenherd')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /^(Bearbeiten|Edit)$/ }))
-    const radius = screen.getByLabelText(/Radius/) as HTMLInputElement
-    fireEvent.change(radius, { target: { value: '120' } })
-    const group = screen.getByRole('group')
-    fireEvent.click(Array.from(group.querySelectorAll('button')).find((b) => /Speichern|Save/.test(b.textContent ?? ''))!)
-    await waitFor(() => expect(api.updateOwnTracksPlace).toHaveBeenCalledWith('v1', 'aaaaaaaaaaaa', { name: 'Finkenherd', lat: 51.5, lon: 9.5, radius: 120 }))
-  })
-
-  it('refuses a place with a wrong radius', async () => {
-    const api = createApi()
-    renderSection(api)
-    await screen.findByText('Finkenherd')
-    fireEvent.click(screen.getByRole('button', { name: /^(Ort hinzufügen|Add place)$/ }))
-    const group = screen.getByRole('group')
-    const save = Array.from(group.querySelectorAll('button')).find((b) => /Speichern|Save/.test(b.textContent ?? ''))!
-    expect((save as HTMLButtonElement).disabled).toBe(true)
+    const listener = vi.fn()
+    window.addEventListener('slatebase:open-owntracks-places', listener)
+    fireEvent.click(await screen.findByRole('button', { name: /Bekannte Orte öffnen|Open known places/ }))
+    window.removeEventListener('slatebase:open-owntracks-places', listener)
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('starts the rewrite of all days', async () => {
     const api = createApi()
     renderSection(api)
-    await screen.findByText('Finkenherd')
+    await screen.findByLabelText(/Zielordner|Target folder/)
     fireEvent.click(screen.getAllByRole('button', { name: /Alle Tage neu schreiben|Rewrite all days/ })[0]!)
     await waitFor(() => expect(api.rewriteOwnTracksDays).toHaveBeenCalledWith('v1'))
   })

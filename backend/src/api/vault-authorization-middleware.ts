@@ -109,6 +109,8 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'POST', pathPattern: '/owntracks/places', level: 'owner' },
   { method: 'PUT', pathPattern: '/owntracks/places/:id', level: 'owner' },
   { method: 'DELETE', pathPattern: '/owntracks/places/:id', level: 'owner' },
+  { method: 'GET', pathPattern: '/owntracks/spots', level: 'owner' },
+  { method: 'POST', pathPattern: '/owntracks/lookup', level: 'owner' },
   { method: 'POST', pathPattern: '/owntracks/rewrite', level: 'owner' },
   // The search near a point sends coordinates to a third party; reading rights are not enough for that.
   { method: 'GET', pathPattern: '/timeline/nearby', level: 'write' },

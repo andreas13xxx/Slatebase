@@ -12,6 +12,8 @@
  *   GET    /vaults/:vaultId/owntracks/status — last point, points today, refused counts, last error
  *   GET    /vaults/:vaultId/owntracks/recent — the last requests with raw body and result (memory only)
  *   GET/POST /vaults/:vaultId/owntracks/places, PUT/DELETE .../places/:id — the known places (spot, radius, name)
+ *   GET    /vaults/:vaultId/owntracks/spots  — spots of all days no known place covers yet
+ *   POST   /vaults/:vaultId/owntracks/lookup — names the name service offers near a spot (sends the spot to it)
  *   POST   /vaults/:vaultId/owntracks/rewrite — write every day again from the raw points (background; progress in status)
  */
 
@@ -21,7 +23,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import { SlidingWindowRateLimiter } from '../shared/sliding-window-rate-limiter.js'
-import { OwnTracksConfigError, knownPlaceSchema, placeIdParamSchema, updateOwnTracksConfigSchema, vaultIdParamSchema } from '../owntracks/index.js'
+import { OwnTracksConfigError, knownPlaceSchema, lookupSchema, placeIdParamSchema, updateOwnTracksConfigSchema, vaultIdParamSchema } from '../owntracks/index.js'
 import type { IOwnTracksService, OwnTracksConfig } from '../owntracks/index.js'
 
 /** A request body larger than this is not a location message. */
@@ -294,6 +296,34 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
       return c.body(null, 204)
     } catch (error) {
       return handleError(c, error, 'remove a place of', id.vaultId)
+    }
+  })
+
+  app.get('/vaults/:vaultId/owntracks/spots', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    try {
+      return c.json(await service.listSpots(id.vaultId), 200)
+    } catch (error) {
+      return handleError(c, error, 'list spots of', id.vaultId)
+    }
+  })
+
+  app.post('/vaults/:vaultId/owntracks/lookup', async (c: Context) => {
+    const id = vaultIdOf(c)
+    if ('response' in id) return id.response
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Der Body ist kein gültiges JSON'), 400)
+    }
+    const parsed = lookupSchema.safeParse(body)
+    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültige Anfrage'), 400)
+    try {
+      return c.json(await service.lookupPlaces(id.vaultId, parsed.data.lat, parsed.data.lon, parsed.data.query), 200)
+    } catch (error) {
+      return handleError(c, error, 'look up places for', id.vaultId)
     }
   })
 

@@ -434,6 +434,25 @@ export interface OwnTracksPlaceInfo {
   name: string
 }
 
+/** A spot the phone stayed at that no known place covers yet. */
+export interface OwnTracksSpotInfo {
+  lat: number
+  lon: number
+  visits: number
+  /** Total time spent here, in ms. */
+  ms: number
+  name: string | null
+  /** Latest day with a stay here (`YYYY-MM-DD`). */
+  lastDate: string
+}
+
+/** A name the name service offers near a spot. */
+export interface OwnTracksSuggestionInfo {
+  name: string
+  lat: number
+  lon: number
+}
+
 /** One request the OwnTracks feed received lately, with its raw body and what became of it. */
 export interface OwnTracksRecentInfo {
   receivedAt: number
@@ -1448,6 +1467,10 @@ export interface IApiClient {
   updateOwnTracksPlace(vaultId: string, id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
   /** Remove a place (owner). */
   removeOwnTracksPlace(vaultId: string, id: string): Promise<void>
+  /** Spots of all days that no known place covers yet (owner). */
+  getOwnTracksSpots(vaultId: string): Promise<OwnTracksSpotInfo[]>
+  /** Names the name service offers near a spot; `query` narrows them (owner). */
+  lookupOwnTracksPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]>
   /** Start writing every day again from the raw points; returns how many days (owner). */
   rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }>
 
@@ -1928,6 +1951,14 @@ export class ApiClient implements IApiClient {
 
   async removeOwnTracksPlace(vaultId: string, id: string): Promise<void> {
     await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/places/${id}`)
+  }
+
+  async getOwnTracksSpots(vaultId: string): Promise<OwnTracksSpotInfo[]> {
+    return this.request<OwnTracksSpotInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/spots`)
+  }
+
+  async lookupOwnTracksPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]> {
+    return this.request<OwnTracksSuggestionInfo[]>('POST', `/api/v1/vaults/${vaultId}/owntracks/lookup`, query ? { lat, lon, query } : { lat, lon })
   }
 
   async rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }> {

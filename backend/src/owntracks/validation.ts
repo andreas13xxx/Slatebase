@@ -50,3 +50,10 @@ export const knownPlaceSchema = z.strictObject({
 })
 
 export const placeIdParamSchema = z.object({ id: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Orts-ID') })
+
+/** Body of a name lookup near a spot. */
+export const lookupSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  query: z.string().trim().max(120).optional(),
+})
