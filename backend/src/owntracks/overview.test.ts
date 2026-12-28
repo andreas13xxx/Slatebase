@@ -51,9 +51,9 @@ describe('renderOverviewBlock', () => {
     expect(block).toContain('[[OwnTracks/2026/12/2026-12-21\\|Mo 21.12.]]')
     expect(block).toContain('| Mi 23.12. | – | – | – |')
     expect(block).toContain('**Summe:** 32.4 km an 2 Tagen')
-    expect(block).toMatch(/\| 📍 Zuhause \| 2 \| 3 Std \|/)
+    expect(block).toMatch(/\| 📍 #1 Zuhause \| 2 \| 3 Std \|/)
     expect(block).toContain('```leaflet')
-    expect(block).toContain('marker: default, 50.14630, 8.49370, , Zuhause (3 Std)')
+    expect(block).toContain('marker: default, 50.14630, 8.49370, , #1 Zuhause (3 Std)')
   })
 
   it('makes a row per month for a year and links the month files', () => {
@@ -82,7 +82,7 @@ describe('renderOverviewBlock', () => {
   it('merges stays at one place without a name and cleans names', () => {
     const near = [{ lat: 50.12341, lon: 8.1, ms: 60_000 * 20 }, { lat: 50.12349, lon: 8.1, ms: 60_000 * 20 }]
     const { block } = renderOverviewBlock(week as never, [day('2026-12-21', 1, near), day('2026-12-22', 1, [{ lat: 1, lon: 1, name: 'A|B <x>', ms: 60_000 }])], 'OwnTracks')
-    expect(block).toMatch(/\| 📍 \[50\.1234, 8\.1000\].*\| 1 \| 40 Min \|/)
+    expect(block).toMatch(/\| 📍 #1 \[50\.1234, 8\.1000\].*\| 1 \| 40 Min \|/)
     expect(block).toContain('A/B x')
     expect(block).not.toContain('<x>')
   })

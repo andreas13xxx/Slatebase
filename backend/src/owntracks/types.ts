@@ -160,9 +160,12 @@ export interface KnownPlace {
   /** Meters around the spot in which a stay counts as being here. */
   radius: number
   name: string
+  /** The owner has checked the place. Places the name service added by itself start unconfirmed. */
+  confirmed: boolean
 }
 
-export type KnownPlaceInput = Omit<KnownPlace, 'id'>
+/** What a place is made from. Without `confirmed` a place is unconfirmed. */
+export type KnownPlaceInput = Omit<KnownPlace, 'id' | 'confirmed'> & { confirmed?: boolean | undefined }
 
 export const MAX_KNOWN_PLACES = 5000
 export const MAX_PLACE_NAME_LENGTH = 160

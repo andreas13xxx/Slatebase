@@ -3364,6 +3364,8 @@ export const en: TranslationShape = {
     lat: 'Latitude',
     lon: 'Longitude',
     radius: 'Radius (m)',
+    confirmed: 'Confirmed',
+    unconfirmed: 'Not confirmed',
     unnamed: 'No name',
     visits: '{n} visits',
     none: 'No places found.',

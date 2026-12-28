@@ -47,6 +47,7 @@ export const knownPlaceSchema = z.strictObject({
   lon: z.number().min(-180).max(180),
   radius: z.number().int().min(PLACE_RADIUS_RANGE.min).max(PLACE_RADIUS_RANGE.max),
   name: z.string().trim().min(1, 'Die Bezeichnung darf nicht leer sein').max(MAX_PLACE_NAME_LENGTH),
+  confirmed: z.boolean().optional(),
 })
 
 export const placeIdParamSchema = z.object({ id: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Orts-ID') })

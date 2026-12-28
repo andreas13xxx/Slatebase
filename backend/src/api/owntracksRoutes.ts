@@ -246,7 +246,7 @@ export function createOwnTracksRoutes(deps: OwnTracksRoutesDeps): Hono {
     }
   })
 
-  async function readPlace(c: Context): Promise<{ lat: number; lon: number; radius: number; name: string } | { response: Response }> {
+  async function readPlace(c: Context): Promise<{ lat: number; lon: number; radius: number; name: string; confirmed?: boolean | undefined } | { response: Response }> {
     let body: unknown
     try {
       body = await c.req.json()

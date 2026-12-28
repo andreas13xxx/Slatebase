@@ -432,6 +432,8 @@ export interface OwnTracksPlaceInfo {
   lon: number
   radius: number
   name: string
+  /** The owner has checked the place; places the name service added by itself are not. */
+  confirmed: boolean
 }
 
 /** A spot the phone stayed at that no known place covers yet. */

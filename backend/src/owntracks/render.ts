@@ -128,21 +128,28 @@ function legDetails(leg: Leg): string {
   return `${km} · ${parts.join(' → ')}`
 }
 
+/** The number a stay carries in the table and on its map marker, so a row and a marker are matched by eye. */
+export function stayMark(number: number): string {
+  return `#${number}`
+}
+
 /**
  * @param colored - The map draws the ways: each way with a line gets the emoji of its line colour.
  */
 function renderRows(segments: DaySegment[], zone: string, colored: boolean): string[] {
   const rows: string[] = []
   let track = 0
+  let stayNo = 0
   for (const segment of segments) {
     const span = `${zoneParts(segment.start, zone).time}–${zoneParts(segment.end, zone).time}`
     const duration = formatDuration(segment.end - segment.start)
     if (segment.type === 'stay') {
       const label = segment.name === undefined || segment.name === '' ? 'Ort' : cleanText(segment.name)
-      rows.push(`| ${span} | 📍 ${label} | ${duration} | ${coordinates(segment)} |`)
+      stayNo += 1
+      rows.push(`| ${span} | 📍 ${stayMark(stayNo)} ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
       const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
-      rows.push(`| ${span} | ➡️ ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
+      rows.push(`| ${span} | ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
     }
   }
   return rows
@@ -272,7 +279,7 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
     'height: 700px',
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
-    ...stays.map((s) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
+    ...stays.map((s, i) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(i + 1)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
     ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]
