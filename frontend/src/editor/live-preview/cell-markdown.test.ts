@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { renderCellMarkdown } from './cell-markdown'
 
 function render(text: string): { ok: boolean; el: HTMLElement } {
@@ -99,11 +99,17 @@ describe('renderCellMarkdown', () => {
     expect(el.textContent).toBe('einszweidrei')
   })
 
-  it('renders inline math into a math span instead of its dollar source', () => {
+  it('renders inline math into a math span instead of its dollar source', async () => {
     const { el } = render('Fläche $a^2$')
     const math = el.querySelector('.cm-lp-math-inline')
     expect(math).not.toBeNull()
     expect(el.textContent).toBe('Fläche $a^2$')
+    // The span is filled once KaTeX has loaded. Wait for that, so the load does not end after the test
+    // file and fail on a torn-down environment.
+    await vi.waitFor(() => {
+      const done = math?.classList.contains('cm-lp-math-rendered') || math?.classList.contains('cm-lp-math-load-failed') || math?.classList.contains('cm-lp-math-error')
+      expect(done).toBe(true)
+    })
   })
 
   it('renders an image embed with its size, resolved in the vault', () => {
