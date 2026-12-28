@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.121.0](https://github.com/andreas13xxx/Slatebase/compare/v0.120.0...v0.121.0) (2026-12-28)
+
+
+### Features
+
+* **owntracks:** places tab with map, lookup and targeted rewrite ([#754](https://github.com/andreas13xxx/Slatebase/issues/754)) ([2bae732](https://github.com/andreas13xxx/Slatebase/commit/2bae732adb6ae6d7177939d48ad194160db02acb))
+
+
+### Bugfixes
+
+* **plugins:** vault.modifyBinary overwrites instead of uploading a copy ([#756](https://github.com/andreas13xxx/Slatebase/issues/756)) ([665f521](https://github.com/andreas13xxx/Slatebase/commit/665f521ee53395f62da8bb6cc757653703146045))
+
 ## [0.120.0](https://github.com/andreas13xxx/Slatebase/compare/v0.119.0...v0.120.0) (2026-12-27)
 
 
