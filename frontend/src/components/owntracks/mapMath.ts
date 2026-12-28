@@ -11,7 +11,7 @@ export const MAX_LAT = 85.0511
 
 /** A choice of base map: the tile address and the credit line that has to stay visible. */
 export interface MapLayer {
-  id: 'street' | 'satellite'
+  id: 'street' | 'satellite' | 'terrain'
   tileUrl: (zoom: number, x: number, y: number) => string
   credit: string
   creditUrl: string
@@ -31,6 +31,12 @@ export const MAP_LAYERS: readonly MapLayer[] = [
     tileUrl: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
     credit: '© Esri, Maxar, Earthstar Geographics',
     creditUrl: 'https://www.esri.com/en-us/legal/terms/full-master-agreement',
+  },
+  {
+    id: 'terrain',
+    tileUrl: (z, x, y) => `https://tile.opentopomap.org/${z}/${x}/${y}.png`,
+    credit: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap',
+    creditUrl: 'https://opentopomap.org/about',
   },
 ]
 

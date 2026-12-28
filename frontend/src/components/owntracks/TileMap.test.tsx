@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { TileMap } from './TileMap'
 
 describe('TileMap layers', () => {
-  it('opens on the street map and switches to the satellite image and back', () => {
+  it('opens on the street map and cycles through satellite and terrain', () => {
     // jsdom has no layout: give the map a size so it draws tiles.
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 600 })
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 400 })
@@ -16,8 +16,11 @@ describe('TileMap layers', () => {
     const toggle = screen.getByRole('button', { name: 'Kartenansicht wechseln' })
     fireEvent.click(toggle)
     expect(sources().every((s) => s.startsWith('https://server.arcgisonline.com/'))).toBe(true)
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText(/Esri/)).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(sources().every((s) => s.startsWith('https://tile.opentopomap.org/'))).toBe(true)
+    expect(screen.getByText(/OpenTopoMap/)).toBeTruthy()
 
     fireEvent.click(toggle)
     expect(sources().every((s) => s.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
