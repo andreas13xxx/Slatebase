@@ -402,7 +402,7 @@ function splitLeadingCompound(selector: string): { head: string; rest: string } 
       i++;
       continue;
     }
-    if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) {
+    if (depth === 0 && (isWhitespace(ch) || ch === '>' || ch === '+' || ch === '~')) {
       break;
     }
     i++;

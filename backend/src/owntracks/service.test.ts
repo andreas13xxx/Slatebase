@@ -15,7 +15,7 @@ const V = 'abcdef012345'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -63,7 +63,8 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     ...(opts.places ? { places: opts.places } : {}),
     hooks: { changed },
     now: opts.now ?? (() => (T0 + 3600) * 1000),
-    debounceMs: 10_000_000,
+    ...(opts.active ? { isActive: opts.active } : {}),
+    debounceMs: opts.debounceMs ?? 10_000_000,
   })
   return { service, files, writes, changed, days }
 }
@@ -237,6 +238,54 @@ describe('OwnTracksService', () => {
     await service.ingest(V, loc(past + 3600), 'ph')
     await service.flush()
     expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain('2026-03-09\\|')
+  })
+})
+
+describe('OwnTracksService: how often overviews are written', () => {
+  const WEEK = 'OwnTracks/Übersicht/2026-W11.md'
+  const MONTH = 'OwnTracks/Übersicht/2026-03.md'
+
+  it('writes the week at most once an hour and month and year once a day, and loses no point', async () => {
+    let nowMs = (T0 + 3600) * 1000
+    const { service, files, writes } = setup({ now: () => nowMs })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.writeDay(V, '2026-03-10')
+    expect(writes.filter((w) => w === WEEK)).toHaveLength(1)
+    expect(writes.filter((w) => w === MONTH)).toHaveLength(1)
+
+    // Half an hour later: the day is written, the overviews wait.
+    nowMs += 30 * 60_000
+    await service.ingest(V, loc(T0 + 1800, 52.6, 13.5), 'ph')
+    await service.ingest(V, loc(T0 + 3600, 52.6, 13.5), 'ph')
+    await service.writeDay(V, '2026-03-10')
+    expect(writes.filter((w) => w === WEEK)).toHaveLength(1)
+
+    // After the hour the week follows with everything that came meanwhile; the month still waits.
+    nowMs += 31 * 60_000
+    await service.writeDay(V, '2026-03-10')
+    expect(writes.filter((w) => w === WEEK)).toHaveLength(2)
+    expect(writes.filter((w) => w === MONTH)).toHaveLength(1)
+
+    // A shutdown writes what is still waiting.
+    await service.ingest(V, loc(T0 + 7200, 52.7, 13.6), 'ph')
+    await service.writeDay(V, '2026-03-10')
+    await service.flush()
+    expect(writes.filter((w) => w === MONTH)).toHaveLength(2)
+    expect(files.get(MONTH)).toContain('# März 2026')
+  })
+
+  it('writes an overview once per period after a rewrite of many days', async () => {
+    const { service, writes } = setup({ dates: ['2026-03-09', '2026-03-10'] })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.flush()
+    const before = writes.filter((w) => w === WEEK).length
+    // Two points on another day change the overview, so the rewrite has something to write.
+    const past = Date.UTC(2026, 2, 9, 10, 0, 0) / 1000
+    await service.ingest(V, loc(past), 'ph')
+    await service.ingest(V, loc(past + 3600), 'ph')
+    await service.startRewriteAll(V)
+    await vi.waitFor(async () => expect((await service.getStatus(V)).rewrite?.running).toBe(false))
+    expect(writes.filter((w) => w === WEEK).length - before).toBe(1)
   })
 })
 
@@ -497,6 +546,20 @@ describe('KnownPlaceStore', () => {
       expect(await store.remove(V, home?.id ?? '')).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('feature switched off', () => {
+  it('writes nothing when a day timer fires', async () => {
+    vi.useFakeTimers()
+    try {
+      const { service, writes } = setup({ active: () => false, debounceMs: 50 })
+      await service.ingest(V, loc(T0 + 10), 'ph')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(writes).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

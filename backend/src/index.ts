@@ -1426,6 +1426,7 @@ const ownTracksService = new OwnTracksService({
   points: new OwnTracksPointStore(ownTracksRoot, logger),
   places: new OwnTracksPlaceStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
+  isActive: () => featureToggleService.isEnabled('owntracks'),
   vault: ownTracksVault,
   placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },
   dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),

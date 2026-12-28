@@ -69,6 +69,7 @@ describe('renderOverviewBlock', () => {
       d === '2026-12-23' ? day(d, 2, [{ ...home, ms: 3_600_000 }]) : emptySummary(d))
     const { block } = renderOverviewBlock(week as never, summaries, 'OwnTracks', true)
     expect(block).toContain('maxZoom: 17')
+    expect(block).toContain('|Satellit')
     expect(block).toContain('geojson: [[OwnTracks/2026/12/2026-12-22.geojson]]')
     expect(block).not.toContain('2026-12-23.geojson')
     expect(renderOverviewBlock(week as never, summaries, 'OwnTracks').block).not.toContain('geojson:')

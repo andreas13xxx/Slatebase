@@ -173,6 +173,8 @@ describe('tracks of a way', () => {
     const result = renderDayFile('2026-12-13', withTrack, STATS, ZONE, null, 'OwnTracks/2026/12/2026-12-13.geojson')
     expect(result.ok && result.text).toContain('geojson: [[OwnTracks/2026/12/2026-12-13.geojson]]')
     expect(result.ok && result.text).toContain('maxZoom: 17')
+    expect(result.ok && result.text).toContain('|Satellit')
+    expect(result.ok && result.text).toContain('tileOverlay:')
     expect(result.ok && result.text).toMatch(/4\.2 km · \[Start\]\(.*\) → \[Ziel\]\(/)
   })
 

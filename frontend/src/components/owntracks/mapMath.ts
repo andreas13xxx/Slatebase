@@ -9,6 +9,31 @@ export const MIN_ZOOM = 2
 export const MAX_ZOOM = 19
 export const MAX_LAT = 85.0511
 
+/** A choice of base map: the tile address and the credit line that has to stay visible. */
+export interface MapLayer {
+  id: 'street' | 'satellite'
+  tileUrl: (zoom: number, x: number, y: number) => string
+  credit: string
+  creditUrl: string
+}
+
+/** The base maps of the places map; the first one is the opening choice. */
+export const MAP_LAYERS: readonly MapLayer[] = [
+  {
+    id: 'street',
+    tileUrl: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+    credit: '© OpenStreetMap',
+    creditUrl: 'https://www.openstreetmap.org/copyright',
+  },
+  {
+    id: 'satellite',
+    // Esri's tile order is zoom/row/column.
+    tileUrl: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+    credit: '© Esri, Maxar, Earthstar Geographics',
+    creditUrl: 'https://www.esri.com/en-us/legal/terms/full-master-agreement',
+  },
+]
+
 /** World pixel position of a coordinate at a zoom. */
 export function project(lat: number, lon: number, zoom: number): { x: number; y: number } {
   const size = TILE * 2 ** zoom
