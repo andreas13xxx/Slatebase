@@ -119,6 +119,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Each call sends a spot to a third-party geocoder.
+    name: 'owntracks-lookup',
+    methods: ['POST'],
+    pattern: new RegExp(`^${V}/owntracks/lookup$`),
+    limit: 30,
+    windowMs: MINUTE,
+  },
+  {
     // Rereads every day of raw points, rewrites all day files and overviews and may start geocoder lookups.
     name: 'owntracks-rewrite',
     methods: ['POST'],

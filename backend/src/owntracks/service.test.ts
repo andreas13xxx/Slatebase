@@ -415,6 +415,69 @@ describe('OwnTracksService: known places and rewrite', () => {
   })
 })
 
+describe('OwnTracksService: spot list, lookup and changes', () => {
+  const FILE = dayFilePath('OwnTracks', '2026-03-10')
+  const MIN = 60
+
+  async function feedDay(service: OwnTracksService) {
+    for (const [dt, lat, lon] of [[0, 52.5, 13.4], [30, 52.5, 13.4], [35, 52.52, 13.42], [40, 52.54, 13.44], [60, 52.6, 13.5], [90, 52.6, 13.5]] as const) {
+      await service.ingest(V, loc(T0 + dt * MIN, lat, lon), 'ph')
+    }
+  }
+
+  function geocoderOf(nearby: IGeocoder['nearby']): ServiceNames {
+    return {
+      getGeocoder: async () => ({ kind: 'osm' as const, geocoder: { reverse: async () => null, nearby } }),
+      cache: { load: async () => ({}), merge: async () => undefined },
+    }
+  }
+
+  it('lists the spots of all days that no place covers', async () => {
+    const places = new KnownPlaceStore(() => '/nonexistent', { info() {}, warn() {}, error() {}, debug() {} })
+    const known: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = [{ id: 'k1', lat: 52.6, lon: 13.5, radius: 100, name: 'Büro' }]
+    const store = { ...places, list: async () => known, add: async () => null, addMany: async () => undefined, update: async () => null, remove: async () => false } as unknown as IKnownPlaceStore
+    const { service } = setup({ places: store })
+    await feedDay(service)
+    const spots = await service.listSpots(V)
+    expect(spots).toHaveLength(1)
+    expect(spots[0]).toMatchObject({ visits: 1, name: null, lastDate: '2026-03-10' })
+    expect(spots[0]?.lat).toBeCloseTo(52.5, 3)
+  })
+
+  it('offers the names of the name service near a spot', async () => {
+    const nearby = vi.fn(async () => [{ name: 'Café Mitte', address: 'Hauptstr. 1, Berlin', country: 'de', point: { lat: 52.501, lon: 13.401 } }])
+    const { service } = setup({ names: geocoderOf(nearby) })
+    expect(await service.lookupPlaces(V, 52.5, 13.4, 'café')).toEqual([{ name: 'Café Mitte (Hauptstr. 1, Berlin)', lat: 52.501, lon: 13.401 }])
+    expect(nearby).toHaveBeenCalledWith({ lat: 52.5, lon: 13.4 }, 'café')
+  })
+
+  it('says so when there is no name service', async () => {
+    const { service } = setup()
+    await expect(service.lookupPlaces(V, 52.5, 13.4)).rejects.toThrow('Namensdienst')
+  })
+
+  it('writes the days again that have a stay near a place that was changed', async () => {
+    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = []
+    const store: IKnownPlaceStore = {
+      list: async () => [...list],
+      add: async (_v, input) => { const p = { id: 'p0', ...input }; list.push(p); return p },
+      addMany: async () => undefined,
+      update: async (_v, id, input) => { const i = list.findIndex((p) => p.id === id); const p = { id, ...input }; list[i] = p; return p },
+      remove: async () => false,
+    }
+    const { service, files } = setup({ places: store })
+    await feedDay(service)
+    await service.writeDay(V, '2026-03-10')
+    expect(files.get(FILE)).not.toContain('Neuer Name')
+    const place = await service.addPlace(V, { lat: 52.5, lon: 13.4, radius: 100, name: 'Neuer Name' })
+    await vi.waitFor(async () => expect((await service.getStatus(V)).rewrite?.running).toBe(false))
+    expect(files.get(FILE)).toContain('Neuer Name')
+    await service.updatePlace(V, place.id, { lat: 52.5, lon: 13.4, radius: 100, name: 'Anderer Name' })
+    await vi.waitFor(() => expect(files.get(FILE)).toContain('Anderer Name'))
+    expect(files.get('OwnTracks/Übersicht/2026-W11.md')).toContain('Anderer Name')
+  })
+})
+
 describe('KnownPlaceStore', () => {
   it('adds, covers, changes and removes places', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'otp-'))

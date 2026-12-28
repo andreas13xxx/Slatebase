@@ -13,7 +13,7 @@ import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, formatPl
 import type { IGeocoder } from '../timeline/geocoder.js'
 import type { IPlaceCache } from '../timeline/types.js'
 import { findKnownPlace } from './place-store.js'
-import { analyzeDay, frameDay, lastPointOf } from './analyze.js'
+import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError } from './errors.js'
 import { parseMessage } from './parse.js'
 import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
@@ -32,6 +32,8 @@ import type {
   IPointStore,
   KnownPlace,
   KnownPlaceInput,
+  OwnTracksSpot,
+  OwnTracksSuggestion,
   IngestResult,
   OwnTracksConfig,
   OwnTracksConfigView,
@@ -98,12 +100,22 @@ function placeKeyOf(kind: string, lat: number, lon: number): string {
   return `${kind}:${lat.toFixed(4)},${lon.toFixed(4)}`
 }
 
+interface RewriteArea { lat: number; lon: number; radius: number }
+const areaOf = (p: KnownPlace): RewriteArea => ({ lat: p.lat, lon: p.lon, radius: p.radius })
+
+/** Stays closer than this to each other are one spot in the spot list. */
+const SPOT_CLUSTER_M = 75
+/** Most spots listed. */
+const MAX_SPOTS = 2000
+
 const EMPTY_ROUTES = JSON.stringify({ type: 'FeatureCollection', features: [] })
 
 export class OwnTracksService implements IOwnTracksService {
   private readonly locks = new KeyedMutex()
   /** Days whose place names are being looked up right now. */
   private readonly naming = new Set<string>()
+  /** The last queued rewrite per vault; the next one starts after it. */
+  private readonly rewriteTail = new Map<string, Promise<void>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly status = new Map<string, StatusState>()
   private readonly recent = new Map<string, OwnTracksRecentMessage[]>()
@@ -253,17 +265,70 @@ export class OwnTracksService implements IOwnTracksService {
   async addPlace(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace> {
     const place = await this.placeStore().add(vaultId, input)
     if (!place) throw new OwnTracksConfigError('Der Ort konnte nicht angelegt werden (ungültig oder die Liste ist voll)')
+    this.enqueueRewrite(vaultId, [areaOf(place)])
     return place
   }
 
   async updatePlace(vaultId: string, id: string, input: KnownPlaceInput): Promise<KnownPlace> {
+    const old = (await this.placeStore().list(vaultId)).find((p) => p.id === id)
     const place = await this.placeStore().update(vaultId, id, input)
     if (!place) throw new OwnTracksConfigError('Diesen Ort gibt es nicht')
+    // Days with a stay in the old or the new area carry the old name: write them again.
+    this.enqueueRewrite(vaultId, old ? [areaOf(old), areaOf(place)] : [areaOf(place)])
     return place
   }
 
   async removePlace(vaultId: string, id: string): Promise<void> {
+    const old = (await this.placeStore().list(vaultId)).find((p) => p.id === id)
     if (!(await this.placeStore().remove(vaultId, id))) throw new OwnTracksConfigError('Diesen Ort gibt es nicht')
+    if (old) this.enqueueRewrite(vaultId, [areaOf(old)])
+  }
+
+  async listSpots(vaultId: string): Promise<OwnTracksSpot[]> {
+    const config = await this.deps.config.get(vaultId)
+    const today = zoneParts(this.now(), config.timezone).date
+    const places = await this.listPlaces(vaultId)
+    interface Cluster { lat: number; lon: number; visits: number; ms: number; names: Map<string, number>; lastDate: string }
+    const clusters: Cluster[] = []
+    for (const date of await this.deps.points.listDates(vaultId)) {
+      const summary = await this.summaryOf(vaultId, date, config.minStayMinutes, today)
+      for (const stay of summary.stays) {
+        if (findKnownPlace(places, stay.lat, stay.lon)) continue
+        let cluster = clusters.find((c) => haversineM(c.lat, c.lon, stay.lat, stay.lon) <= SPOT_CLUSTER_M)
+        if (!cluster) {
+          if (clusters.length >= MAX_SPOTS) continue
+          cluster = { lat: stay.lat, lon: stay.lon, visits: 0, ms: 0, names: new Map(), lastDate: date }
+          clusters.push(cluster)
+        }
+        const n = cluster.visits
+        cluster.lat = (cluster.lat * n + stay.lat) / (n + 1)
+        cluster.lon = (cluster.lon * n + stay.lon) / (n + 1)
+        cluster.visits += 1
+        cluster.ms += stay.ms
+        if (date > cluster.lastDate) cluster.lastDate = date
+        if (stay.name) cluster.names.set(stay.name, (cluster.names.get(stay.name) ?? 0) + 1)
+      }
+    }
+    return clusters
+      .map((c) => {
+        const top = [...c.names.entries()].sort((a, b) => b[1] - a[1])[0]
+        return { lat: c.lat, lon: c.lon, visits: c.visits, ms: c.ms, name: top ? top[0] : null, lastDate: c.lastDate }
+      })
+      .sort((a, b) => b.ms - a.ms)
+  }
+
+  async lookupPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestion[]> {
+    const choice = await this.deps.placeNames?.getGeocoder(vaultId)
+    if (!choice) throw new OwnTracksConfigError('In den Timeline-Einstellungen ist kein Namensdienst gewählt')
+    try {
+      const found = await choice.geocoder.nearby({ lat, lon }, query)
+      return found.slice(0, 10).map((p) => ({ name: formatPlace(p), lat: p.point?.lat ?? lat, lon: p.point?.lon ?? lon })).filter((p) => p.name !== '')
+    } catch (error) {
+      if (error instanceof GeocoderAuthError || error instanceof GeocoderQuotaError || error instanceof GeocoderTransientError) {
+        throw new OwnTracksConfigError(`Namensdienst: ${error.message}`)
+      }
+      throw error
+    }
   }
 
   /** Days are written one after the other in the background; progress is part of the status. */
@@ -271,13 +336,30 @@ export class OwnTracksService implements IOwnTracksService {
     const state = this.statusOf(vaultId)
     if (state.rewrite?.running) throw new OwnTracksConfigError('Das Neuschreiben läuft schon')
     const dates = await this.deps.points.listDates(vaultId)
-    state.rewrite = { running: true, done: 0, total: dates.length }
-    const run = state.rewrite
-    // Kept summaries are stale: the places may have changed.
-    this.summaryDrops += 1
-    for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
-    void (async () => {
+    const run = { running: true, done: 0, total: dates.length }
+    state.rewrite = run
+    this.queueRewrite(vaultId, async () => dates, run)
+    return { total: dates.length }
+  }
+
+  /** Writes the days again that have a stay in one of the areas, after the run before has ended. */
+  private enqueueRewrite(vaultId: string, areas: RewriteArea[]): void {
+    const state = this.statusOf(vaultId)
+    const run = { running: true, done: 0, total: 0 }
+    state.rewrite = run
+    this.queueRewrite(vaultId, async () => this.datesWithStayIn(vaultId, areas), run)
+  }
+
+  private queueRewrite(vaultId: string, pick: () => Promise<string[]>, run: { running: boolean; done: number; total: number }): void {
+    const state = this.statusOf(vaultId)
+    const previous = this.rewriteTail.get(vaultId) ?? Promise.resolve()
+    const next = previous.then(async () => {
       try {
+        // Kept summaries are stale: the places may have changed.
+        this.summaryDrops += 1
+        for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
+        const dates = await pick()
+        run.total = dates.length
         for (const date of dates) {
           await this.writeDay(vaultId, date)
           run.done += 1
@@ -288,8 +370,20 @@ export class OwnTracksService implements IOwnTracksService {
       } finally {
         run.running = false
       }
-    })()
-    return { total: dates.length }
+    })
+    this.rewriteTail.set(vaultId, next)
+  }
+
+  /** The days with a stay whose centre lies inside one of the areas. */
+  private async datesWithStayIn(vaultId: string, areas: RewriteArea[]): Promise<string[]> {
+    const config = await this.deps.config.get(vaultId)
+    const today = zoneParts(this.now(), config.timezone).date
+    const hit: string[] = []
+    for (const date of await this.deps.points.listDates(vaultId)) {
+      const summary = await this.summaryOf(vaultId, date, config.minStayMinutes, today)
+      if (summary.stays.some((stay) => areas.some((a) => haversineM(a.lat, a.lon, stay.lat, stay.lon) <= a.radius))) hit.push(date)
+    }
+    return hit
   }
 
   async getStatus(vaultId: string): Promise<OwnTracksStatus> {
@@ -359,7 +453,7 @@ export class OwnTracksService implements IOwnTracksService {
         const written: string[] = []
         const problems: string[] = []
 
-        if (config.placeNames) await this.applyPlaceNames(vaultId, date, analysis.segments, problems)
+        await this.applyPlaceNames(vaultId, date, analysis.segments, problems)
 
         const file = dayFilePath(config.folder, date)
         const existing = await this.readText(vaultId, file, problems)

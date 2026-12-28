@@ -874,6 +874,26 @@ function AppContent() {
     }
   }
 
+  function handleOpenOwnTracksPlaces() {
+    if (!state.selectedVaultId) return
+    const existing = tabState.tabs.find((t) => t.filePath === '__view::owntracks-places' && t.vaultId === state.selectedVaultId)
+    setActiveSettingsPage(null)
+    if (existing) {
+      tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId: existing.id } })
+    } else {
+      const vault = state.vaults.find((v) => v.id === state.selectedVaultId)
+      const tabName = vault ? translateNow('ownTracksPlaces.tabVault', { vault: vault.name }) : translateNow('ownTracksPlaces.tab')
+      tabDispatch({
+        type: 'OPEN_TAB',
+        payload: { vaultId: state.selectedVaultId, filePath: '__view::owntracks-places', fileName: tabName },
+      })
+      tabDispatch({
+        type: 'TAB_CONTENT_LOADED',
+        payload: { tabId: `${state.selectedVaultId}::__view::owntracks-places`, content: '', isBinary: false },
+      })
+    }
+  }
+
   /** Opens (or activates) a Lokaler_Graph tab centered on the given note. */
   function handleOpenLocalGraph(filePath: string) {
     if (!state.selectedVaultId) return
@@ -1352,6 +1372,7 @@ function AppContent() {
         onOpenActivity={handleOpenActivity}
         onOpenMail={handleOpenMail}
         onOpenCalendar={handleOpenCalendar}
+        onOpenOwnTracksPlaces={handleOpenOwnTracksPlaces}
         onOpenLocalGraph={handleOpenLocalGraph}
         onDailyNote={handleDailyNote}
         onDailyNoteOffset={handleDailyNoteOffset}

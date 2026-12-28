@@ -160,6 +160,7 @@ export interface CommandPaletteContainerProps {
   onOpenActivity: () => void
   onOpenMail: () => void
   onOpenCalendar: () => void
+  onOpenOwnTracksPlaces: () => void
   onOpenLocalGraph: (filePath: string) => void
   onDailyNote: () => void
   onDailyNoteOffset: (offsetDays: number) => void
@@ -197,6 +198,7 @@ export function CommandPaletteContainer({
   onOpenActivity,
   onOpenMail,
   onOpenCalendar,
+  onOpenOwnTracksPlaces,
   onOpenLocalGraph,
   onDailyNote,
   onDailyNoteOffset,
@@ -435,6 +437,8 @@ export function CommandPaletteContainer({
   useEffect(() => { onOpenMailRef.current = onOpenMail }, [onOpenMail])
   const onOpenCalendarRef = useRef(onOpenCalendar)
   useEffect(() => { onOpenCalendarRef.current = onOpenCalendar }, [onOpenCalendar])
+  const onOpenOwnTracksPlacesRef = useRef(onOpenOwnTracksPlaces)
+  useEffect(() => { onOpenOwnTracksPlacesRef.current = onOpenOwnTracksPlaces }, [onOpenOwnTracksPlaces])
 
   // ─── Custom events for the toolbar buttons ─────────────────────────────────
   // The toolbar buttons and the palette commands must do the same thing, so the
@@ -447,6 +451,7 @@ export function CommandPaletteContainer({
     function handleOpenActivitySidebar() { openActivitySidebar() }
     function handleOpenMail() { onOpenMailRef.current() }
     function handleOpenCalendar() { onOpenCalendarRef.current() }
+    function handleOpenOwnTracksPlaces() { onOpenOwnTracksPlacesRef.current() }
 
     window.addEventListener('slatebase:open-random-note', handleRandomNote)
     window.addEventListener('slatebase:insert-template', handleInsertTemplate)
@@ -455,6 +460,7 @@ export function CommandPaletteContainer({
     window.addEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
     window.addEventListener('slatebase:open-mail', handleOpenMail)
     window.addEventListener('slatebase:open-calendar', handleOpenCalendar)
+    window.addEventListener('slatebase:open-owntracks-places', handleOpenOwnTracksPlaces)
     return () => {
       window.removeEventListener('slatebase:open-random-note', handleRandomNote)
       window.removeEventListener('slatebase:insert-template', handleInsertTemplate)
@@ -463,6 +469,7 @@ export function CommandPaletteContainer({
       window.removeEventListener('slatebase:open-activity-sidebar', handleOpenActivitySidebar)
       window.removeEventListener('slatebase:open-mail', handleOpenMail)
       window.removeEventListener('slatebase:open-calendar', handleOpenCalendar)
+      window.removeEventListener('slatebase:open-owntracks-places', handleOpenOwnTracksPlaces)
     }
   }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar])
 
@@ -1118,6 +1125,15 @@ export function CommandPaletteContainer({
           id: 'slatebase:open-calendar',
           name: t('calendar.cmdOpen'),
           callback: onOpenCalendar,
+          pluginId: 'slatebase',
+        })
+      }
+
+      if (isEnabled('owntracks')) {
+        commands.push({
+          id: 'slatebase:open-owntracks-places',
+          name: t('ownTracksPlaces.cmdOpen'),
+          callback: onOpenOwnTracksPlaces,
           pluginId: 'slatebase',
         })
       }

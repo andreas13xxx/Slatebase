@@ -181,7 +181,32 @@ export interface IKnownPlaceStore {
   remove(vaultId: string, id: string): Promise<boolean>
 }
 
+/** A spot the phone stayed at that no known place covers yet (only coordinates, maybe a name from elsewhere). */
+export interface OwnTracksSpot {
+  lat: number
+  lon: number
+  /** How many stays were seen here. */
+  visits: number
+  /** Total time spent here, in ms. */
+  ms: number
+  /** The name most of the stays carry, or `null` when there is none. */
+  name: string | null
+  /** Latest day with a stay here (`YYYY-MM-DD`). */
+  lastDate: string
+}
+
+/** One answer of the name service for a spot or a search. */
+export interface OwnTracksSuggestion {
+  name: string
+  lat: number
+  lon: number
+}
+
 export interface IOwnTracksService {
+  /** Spots of all days that no known place covers, most time first. */
+  listSpots(vaultId: string): Promise<OwnTracksSpot[]>
+  /** Names the name service offers near a spot; `query` narrows them (OpenStreetMap needs one for more than one answer). */
+  lookupPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestion[]>
   /** The known places, most recent additions last. */
   listPlaces(vaultId: string): Promise<KnownPlace[]>
   addPlace(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace>
