@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.122.0](https://github.com/andreas13xxx/Slatebase/compare/v0.121.0...v0.122.0) (2026-12-28)
+
+
+### Features
+
+* **owntracks:** confirmed places, numbered stays, no arrow before ways ([#757](https://github.com/andreas13xxx/Slatebase/issues/757)) ([5c59158](https://github.com/andreas13xxx/Slatebase/commit/5c59158d36e59b03b496582ab18accc0b3963883))
+
+
+### Bugfixes
+
+* **owntracks:** map layers, rarer overview writes, plugin CSS fix ([#759](https://github.com/andreas13xxx/Slatebase/issues/759)) ([94e3038](https://github.com/andreas13xxx/Slatebase/commit/94e30381ef33fc1bd11e4e51e516684816ab977b))
+
 ## [0.121.0](https://github.com/andreas13xxx/Slatebase/compare/v0.120.0...v0.121.0) (2026-12-28)
 
 
