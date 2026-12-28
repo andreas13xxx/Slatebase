@@ -177,6 +177,19 @@ describe('VaultShim', () => {
     vault = new VaultShim('vault-123', 'Test Vault', apiClient, tree);
   });
 
+  describe('modifyBinary()', () => {
+    it('overwrites through the save endpoint (base64) and never uploads a copy', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const file = { path: 'maps/plan.xmind', name: 'plan.xmind', basename: 'plan', extension: 'xmind', stat: { mtime: 0, ctime: 0, size: 3 }, parent: null } as TFile;
+
+      await vault.modifyBinary(file, new Uint8Array([1, 2, 3]).buffer);
+
+      expect(apiClient.saveFile).toHaveBeenCalledWith('vault-123', 'maps/plan.xmind', 'AQID', undefined, { encoding: 'base64' });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
+  });
+
   describe('getName()', () => {
     it('returns the plain vault name, as Obsidian does', () => {
       expect(vault.getName()).toBe('Test Vault');

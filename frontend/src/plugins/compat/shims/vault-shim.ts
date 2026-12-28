@@ -19,7 +19,7 @@ import { markPluginWrite } from '../plugin-event-bridge';
 import { warnLog, warnNoOp } from '../log';
 import { isDeletedViewFile } from '../file-view-registry';
 import { recordGapRead, recordGapCall, isObjectPrototypeMember } from '../api-gap-registry';
-import { VaultAdapterShim } from './vault-adapter-shim';
+import { VaultAdapterShim, arrayBufferToBase64 } from './vault-adapter-shim';
 import type { IVaultAdapter } from './vault-adapter-shim';
 import { resolveAttachmentTargetDir } from '../../../utils/internalLink';
 
@@ -1077,31 +1077,14 @@ export class VaultShim implements IVaultShim {
 
   /**
    * Modify a binary file in the vault.
-   * Writes binary data to the backend via upload endpoint.
+   * Goes through the save endpoint (base64), not the upload endpoint: an upload never overwrites,
+   * it stores a copy as "name-1", so every save of a binary file (an .xmind map) piled up a new file.
    */
   async modifyBinary(file: TFile, data: ArrayBuffer): Promise<void> {
     validatePath(file.path);
     if (skipWriteToDeletedFile(file)) return;
     try {
-      const name = file.name;
-      const targetDir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
-
-      const blob = new Blob([data]);
-      const uploadFile = new File([blob], name);
-      const formData = new FormData();
-      formData.append('file', uploadFile, name);
-      formData.append('targetDir', targetDir);
-
-      const response = await fetch(`/api/v1/vaults/${this.vaultId}/upload`, {
-        method: 'POST',
-        headers: {
-          'X-CSRF-Token': getCsrfToken() ?? '',
-        },
-        body: formData,
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
+      await this.apiClient.saveFile(this.vaultId, file.path, arrayBufferToBase64(data), undefined, { encoding: 'base64' });
       markPluginWrite(file.path);
       this.events.trigger('modify', file);
     } catch (err: unknown) {
