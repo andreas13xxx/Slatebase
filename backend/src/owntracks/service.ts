@@ -82,6 +82,11 @@ export interface OwnTracksServiceDeps {
   }
   /** The places known by name; checked before any lookup, and new lookups are added to it. */
   places?: IKnownPlaceStore
+  /**
+   * Makes sure the numbered pin types exist in the Leaflet plugin's settings of the vault, so the
+   * markers show the number of their table row. Called before a day is written.
+   */
+  numberedPins?: (vaultId: string) => Promise<void>
   /** False while the feature is switched off: waiting timers then write nothing. Without it the module is always on. */
   isActive?: () => boolean
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
@@ -485,6 +490,14 @@ export class OwnTracksService implements IOwnTracksService {
         const problems: string[] = []
 
         await this.applyPlaceNames(vaultId, date, analysis.segments, problems)
+        if (this.deps.numberedPins) {
+          try {
+            await this.deps.numberedPins(vaultId)
+          } catch (error) {
+            // The maps still work with the plugin's default pin; the reason shows in the status.
+            problems.push(`Nummerierte Marker im Leaflet-Plugin nicht eingetragen: ${reasonOf(error)}`)
+          }
+        }
 
         const file = dayFilePath(config.folder, date)
         const existing = await this.readText(vaultId, file, problems)

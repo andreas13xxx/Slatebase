@@ -126,7 +126,7 @@ import { KeychainService } from './keychain/index.js'
 import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
-import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver } from './owntracks/index.js'
+import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
@@ -1427,6 +1427,12 @@ const ownTracksService = new OwnTracksService({
   places: new OwnTracksPlaceStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
   isActive: () => featureToggleService.isEnabled('owntracks'),
+  // Only where the Leaflet plugin is installed: the pins live in its own settings.
+  numberedPins: async (vaultId) => {
+    if ((await pluginService.getManifest(vaultId, LEAFLET_PLUGIN_ID)) === null) return
+    const next = withNumberedPins(await pluginService.loadSettings(vaultId, LEAFLET_PLUGIN_ID))
+    if (next !== null) await pluginService.saveSettings(vaultId, LEAFLET_PLUGIN_ID, next)
+  },
   vault: ownTracksVault,
   placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },
   dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),

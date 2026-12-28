@@ -53,7 +53,7 @@ describe('renderOverviewBlock', () => {
     expect(block).toContain('**Summe:** 32.4 km an 2 Tagen')
     expect(block).toMatch(/\| 📍 #1 Zuhause \| 2 \| 3 Std \|/)
     expect(block).toContain('```leaflet')
-    expect(block).toContain('marker: default, 50.14630, 8.49370, , #1 Zuhause (3 Std)')
+    expect(block).toContain('marker: owntracks-1, 50.14630, 8.49370, , #1 Zuhause (3 Std)')
   })
 
   it('makes a row per month for a year and links the month files', () => {

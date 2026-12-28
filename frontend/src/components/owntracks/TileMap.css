@@ -99,11 +99,6 @@
   margin-top: 6px;
 }
 
-.tile-map__zoom .tile-map__layer[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
 .tile-map__credit {
   position: absolute;
   right: 0;

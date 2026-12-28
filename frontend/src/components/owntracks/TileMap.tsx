@@ -12,6 +12,13 @@ import { useTranslation } from '../../i18n'
 import { MAP_LAYERS, MAX_LAT, MAX_ZOOM, MIN_ZOOM, TILE, fitMarkers, project, unproject } from './mapMath'
 import './TileMap.css'
 
+/** The hint of the layer switch: the layer the next click shows. */
+const LAYER_HINT = {
+  street: 'ownTracksPlaces.layerStreet',
+  satellite: 'ownTracksPlaces.layerSatellite',
+  terrain: 'ownTracksPlaces.layerTerrain',
+} as const
+
 export interface MapMarker {
   id: string
   lat: number
@@ -38,8 +45,9 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
   /** Set once the user moves or zooms the map or picks a marker; until then the map fits all markers. */
   const [userView, setUserView] = useState<{ lat: number; lon: number; zoom: number } | null>(null)
   const [seenSelected, setSeenSelected] = useState<string | null>(null)
-  const [layerId, setLayerId] = useState<'street' | 'satellite'>('street')
-  const layer = MAP_LAYERS.find((l) => l.id === layerId) ?? MAP_LAYERS[0]!
+  const [layerIndex, setLayerIndex] = useState(0)
+  const layer = MAP_LAYERS[layerIndex] ?? MAP_LAYERS[0]!
+  const nextLayer = MAP_LAYERS[(layerIndex + 1) % MAP_LAYERS.length] ?? MAP_LAYERS[0]!
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
   useLayoutEffect(() => {
@@ -186,9 +194,8 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
           type="button"
           className="tile-map__layer"
           aria-label={t('ownTracksPlaces.layerSwitch')}
-          aria-pressed={layer.id === 'satellite'}
-          title={layer.id === 'satellite' ? t('ownTracksPlaces.layerStreet') : t('ownTracksPlaces.layerSatellite')}
-          onClick={() => setLayerId(layer.id === 'satellite' ? 'street' : 'satellite')}
+          title={t(LAYER_HINT[nextLayer.id])}
+          onClick={() => setLayerIndex((i) => (i + 1) % MAP_LAYERS.length)}
         >
           <Layers size={16} aria-hidden="true" />
         </button>

@@ -3355,6 +3355,7 @@ export const en: TranslationShape = {
     layerSwitch: 'Switch map view',
     layerStreet: 'Show street map',
     layerSatellite: 'Show satellite image',
+    layerTerrain: 'Show terrain map',
     loadFailed: 'The places could not be loaded',
     spotsFailed: 'The places without a name could not be loaded',
     filter: 'Filter places',

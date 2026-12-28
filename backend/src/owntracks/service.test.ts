@@ -15,7 +15,7 @@ const V = 'abcdef012345'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number; numberedPins?: (vaultId: string) => Promise<void> } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -64,6 +64,7 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     hooks: { changed },
     now: opts.now ?? (() => (T0 + 3600) * 1000),
     ...(opts.active ? { isActive: opts.active } : {}),
+    ...(opts.numberedPins ? { numberedPins: opts.numberedPins } : {}),
     debounceMs: opts.debounceMs ?? 10_000_000,
   })
   return { service, files, writes, changed, days }
@@ -153,6 +154,16 @@ describe('OwnTracksService', () => {
     expect(changed).toHaveBeenCalledWith(V, writes)
     await service.writeDay(V, '2026-03-10')
     expect(writes).toHaveLength(4)
+  })
+
+  it('sets up the numbered pins and still writes the day when that fails', async () => {
+    const pins = vi.fn(async () => { throw new Error('kaputt') })
+    const { service, writes } = setup({ numberedPins: pins })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.flush()
+    expect(pins).toHaveBeenCalledWith(V)
+    expect(writes).toContain(dayFilePath(DEFAULT_OWNTRACKS_CONFIG.folder, '2026-03-10'))
+    expect((await service.getStatus(V)).lastError).toContain('Nummerierte Marker')
   })
 
   it('leaves an unreadable file alone and reports it', async () => {

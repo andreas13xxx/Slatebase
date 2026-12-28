@@ -7,6 +7,7 @@
  */
 
 import type { DayAnalysis } from './analyze.js'
+import { pinType } from './marker-icons.js'
 import { cleanText } from './parse.js'
 import { DAY_END, DAY_START, MAP_LAYER_LINES, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, stayMark, zoneParts } from './render.js'
 
@@ -218,7 +219,7 @@ function mapBlock(period: Period, places: Place[], routes: string[]): string[] {
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
     ...MAP_LAYER_LINES,
-    ...shown.map((p, i) => `marker: default, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${stayMark(i + 1)} ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`),
+    ...shown.map((p, i) => `marker: ${pinType(i + 1)}, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${stayMark(i + 1)} ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`),
     // One `geojson:` line per file, like the repeated `marker:` lines; the plugin collects them all.
     ...routes.map((file) => `geojson: [[${file}]]`),
     '```',

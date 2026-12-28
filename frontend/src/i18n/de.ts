@@ -3349,6 +3349,7 @@ export const de = {
     layerSwitch: 'Kartenansicht wechseln',
     layerStreet: 'Straßenkarte anzeigen',
     layerSatellite: 'Satellitenbild anzeigen',
+    layerTerrain: 'Geländekarte anzeigen',
     loadFailed: 'Die Orte konnten nicht geladen werden',
     spotsFailed: 'Die Orte ohne Bezeichnung konnten nicht geladen werden',
     filter: 'Orte filtern',
