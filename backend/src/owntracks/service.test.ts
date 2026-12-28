@@ -15,7 +15,7 @@ const V = 'abcdef012345'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -63,7 +63,8 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     ...(opts.places ? { places: opts.places } : {}),
     hooks: { changed },
     now: opts.now ?? (() => (T0 + 3600) * 1000),
-    debounceMs: 10_000_000,
+    ...(opts.active ? { isActive: opts.active } : {}),
+    debounceMs: opts.debounceMs ?? 10_000_000,
   })
   return { service, files, writes, changed, days }
 }
@@ -545,6 +546,20 @@ describe('KnownPlaceStore', () => {
       expect(await store.remove(V, home?.id ?? '')).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('feature switched off', () => {
+  it('writes nothing when a day timer fires', async () => {
+    vi.useFakeTimers()
+    try {
+      const { service, writes } = setup({ active: () => false, debounceMs: 50 })
+      await service.ingest(V, loc(T0 + 10), 'ph')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(writes).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

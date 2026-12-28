@@ -82,6 +82,8 @@ export interface OwnTracksServiceDeps {
   }
   /** The places known by name; checked before any lookup, and new lookups are added to it. */
   places?: IKnownPlaceStore
+  /** False while the feature is switched off: waiting timers then write nothing. Without it the module is always on. */
+  isActive?: () => boolean
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
   onError?: (vaultId: string, error: unknown) => void
 }
@@ -434,6 +436,7 @@ export class OwnTracksService implements IOwnTracksService {
     if (this.timers.has(key)) return
     const timer = setTimeout(() => {
       this.timers.delete(key)
+      if (this.deps.isActive?.() === false) return
       void this.writeDay(vaultId, date)
     }, this.debounceMs)
     timer.unref?.()
@@ -683,6 +686,7 @@ export class OwnTracksService implements IOwnTracksService {
       } else if (!this.overviewPending.has(key)) {
         const timer = setTimeout(() => {
           this.overviewPending.delete(key)
+          if (this.deps.isActive?.() === false) return
           void this.writeOverviewsNow(vaultId, [period])
         }, waitMs)
         timer.unref?.()
@@ -723,12 +727,14 @@ export class OwnTracksService implements IOwnTracksService {
     written: string[],
   ): Promise<void> {
     const today = zoneParts(this.now(), config.timezone).date
+    const problemsBefore = problems.length
     try {
       // One after the other: a year is 365 reads, and parallel ones can run out of file handles.
       const summaries: DaySummary[] = []
       for (const d of datesOf(period)) summaries.push(await this.summaryOf(vaultId, d, config.minStayMinutes, today))
       await this.writeOverview(vaultId, config.folder, period, summaries, config.routes, problems, written)
-      this.overviewWrittenAt.set(`${vaultId}|${period.id}`, this.now())
+      // A failed write is not stamped, so the next point tries again instead of waiting an hour or a day.
+      if (problems.length === problemsBefore) this.overviewWrittenAt.set(`${vaultId}|${period.id}`, this.now())
     } catch (error) {
       problems.push(`Übersicht ${period.id} fehlgeschlagen: ${reasonOf(error)}`)
     }
