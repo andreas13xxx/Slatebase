@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.124.0](https://github.com/andreas13xxx/Slatebase/compare/v0.123.0...v0.124.0) (2026-12-28)
+
+
+### Features
+
+* **owntracks:** numbered map pins and a terrain layer ([#763](https://github.com/andreas13xxx/Slatebase/issues/763)) ([e2006b5](https://github.com/andreas13xxx/Slatebase/commit/e2006b5ae76ce000a523e18b25139d7d45869a3a))
+
 ## [0.123.0](https://github.com/andreas13xxx/Slatebase/compare/v0.122.0...v0.123.0) (2026-12-28)
 
 
