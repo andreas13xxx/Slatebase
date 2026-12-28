@@ -37,6 +37,10 @@
   cursor: pointer;
 }
 
+.tile-map__marker--unconfirmed {
+  background: var(--warning, #d97706);
+}
+
 .tile-map__marker--spot {
   background: var(--text-subtle);
 }

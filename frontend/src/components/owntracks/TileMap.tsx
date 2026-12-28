@@ -16,8 +16,8 @@ export interface MapMarker {
   lat: number
   lon: number
   label: string
-  /** Marker colour class: places are the accent, spots are muted. */
-  kind: 'place' | 'spot'
+  /** Marker colour class: confirmed places are the accent, unconfirmed ones amber, spots muted. */
+  kind: 'place' | 'unconfirmed' | 'spot'
 }
 
 interface Props {

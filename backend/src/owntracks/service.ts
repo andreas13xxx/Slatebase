@@ -263,7 +263,8 @@ export class OwnTracksService implements IOwnTracksService {
   }
 
   async addPlace(vaultId: string, input: KnownPlaceInput): Promise<KnownPlace> {
-    const place = await this.placeStore().add(vaultId, input)
+    // A place the owner adds by hand counts as checked.
+    const place = await this.placeStore().add(vaultId, { ...input, confirmed: input.confirmed ?? true })
     if (!place) throw new OwnTracksConfigError('Der Ort konnte nicht angelegt werden (ungültig oder die Liste ist voll)')
     this.enqueueRewrite(vaultId, [areaOf(place)])
     return place
@@ -271,7 +272,7 @@ export class OwnTracksService implements IOwnTracksService {
 
   async updatePlace(vaultId: string, id: string, input: KnownPlaceInput): Promise<KnownPlace> {
     const old = (await this.placeStore().list(vaultId)).find((p) => p.id === id)
-    const place = await this.placeStore().update(vaultId, id, input)
+    const place = await this.placeStore().update(vaultId, id, { ...input, confirmed: input.confirmed ?? true })
     if (!place) throw new OwnTracksConfigError('Diesen Ort gibt es nicht')
     // Days with a stay in the old or the new area carry the old name: write them again.
     this.enqueueRewrite(vaultId, old ? [areaOf(old), areaOf(place)] : [areaOf(place)])

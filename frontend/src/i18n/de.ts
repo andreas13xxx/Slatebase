@@ -3358,6 +3358,8 @@ export const de = {
     lat: 'Breite',
     lon: 'Länge',
     radius: 'Radius (m)',
+    confirmed: 'Bestätigt',
+    unconfirmed: 'Nicht bestätigt',
     unnamed: 'Ohne Bezeichnung',
     visits: '{n} Besuche',
     none: 'Keine Orte gefunden.',

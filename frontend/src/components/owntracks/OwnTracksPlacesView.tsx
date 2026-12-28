@@ -24,11 +24,18 @@ const DEFAULT_RADIUS = '50'
 type Row = { key: string; place: OwnTracksPlaceInfo; spot?: undefined } | { key: string; spot: OwnTracksSpotInfo; place?: undefined }
 
 function placeDraft(place: OwnTracksPlaceInfo): Draft {
-  return { name: place.name, lat: String(place.lat), lon: String(place.lon), radius: String(place.radius) }
+  // Opening a place to edit it and saving it counts as checking it.
+  return { name: place.name, lat: String(place.lat), lon: String(place.lon), radius: String(place.radius), confirmed: true }
 }
 
 function spotDraft(spot: OwnTracksSpotInfo): Draft {
-  return { name: spot.name ?? '', lat: spot.lat.toFixed(5), lon: spot.lon.toFixed(5), radius: DEFAULT_RADIUS }
+  return { name: spot.name ?? '', lat: spot.lat.toFixed(5), lon: spot.lon.toFixed(5), radius: DEFAULT_RADIUS, confirmed: true }
+}
+
+/** The marker kind of a row; the dot in the list has the colour of the marker on the map. */
+function kindOf(row: Row): MapMarker['kind'] {
+  if (!row.place) return 'spot'
+  return row.place.confirmed ? 'place' : 'unconfirmed'
 }
 
 function coordinates(lat: number, lon: number): string {
@@ -51,7 +58,7 @@ export function OwnTracksPlacesView() {
   const [selected, setSelected] = useState<string | null>(null)
   /** What the editor edits: the key of a row, or `new` for a place typed from scratch. */
   const [editing, setEditing] = useState<string | null>(null)
-  const [draft, setDraft] = useState<Draft>({ name: '', lat: '', lon: '', radius: DEFAULT_RADIUS })
+  const [draft, setDraft] = useState<Draft>({ name: '', lat: '', lon: '', radius: DEFAULT_RADIUS, confirmed: true })
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<OwnTracksSuggestionInfo[] | null>(null)
@@ -100,7 +107,7 @@ export function OwnTracksPlacesView() {
 
   const markers = useMemo<MapMarker[]>(() => {
     const all: MapMarker[] = []
-    for (const place of places ?? []) all.push({ id: `p:${place.id}`, lat: place.lat, lon: place.lon, label: place.name, kind: 'place' })
+    for (const place of places ?? []) all.push({ id: `p:${place.id}`, lat: place.lat, lon: place.lon, label: place.name, kind: place.confirmed ? 'place' : 'unconfirmed' })
     for (const spot of spots ?? []) {
       all.push({ id: `s:${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`, lat: spot.lat, lon: spot.lon, label: spot.name ?? coordinates(spot.lat, spot.lon), kind: 'spot' })
     }
@@ -121,12 +128,12 @@ export function OwnTracksPlacesView() {
   const startNew = () => {
     setEditing('new')
     setSelected(null)
-    setDraft({ name: '', lat: '', lon: '', radius: DEFAULT_RADIUS })
+    setDraft({ name: '', lat: '', lon: '', radius: DEFAULT_RADIUS, confirmed: true })
     setSuggestions(null)
     setLookupError(null)
     setQuery('')
   }
-  const field = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }))
+  const field = (key: Exclude<keyof Draft, 'confirmed'>) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }))
 
   const parsed = parseDraft(draft)
   const draftSpot = (() => {
@@ -230,6 +237,11 @@ export function OwnTracksPlacesView() {
               <input type="number" className="st-input" min={10} max={2000} value={draft.radius} onChange={field('radius')} />
             </label>
 
+            <label className="ot-places__wide ot-places__check">
+              <input type="checkbox" checked={draft.confirmed} onChange={(e) => setDraft((d) => ({ ...d, confirmed: e.target.checked }))} />
+              <span>{t('ownTracksPlaces.confirmed')}</span>
+            </label>
+
             <div className="ot-places__wide ot-places__lookup">
               <label>
                 <span>{t('ownTracksPlaces.lookupQuery')}</span>
@@ -271,7 +283,9 @@ export function OwnTracksPlacesView() {
             <li key={row.key} className={`ot-places__row${row.key === selected ? ' ot-places__row--selected' : ''}`}>
               <button type="button" className="ot-places__pick" onClick={() => setSelected(row.key)}>
                 <span className="ot-places__row-name">
+                  <span className={`ot-places__dot ot-places__dot--${kindOf(row)}`} aria-hidden="true" />
                   {row.place ? row.place.name : (row.spot.name ?? t('ownTracksPlaces.unnamed'))}
+                  {row.place && <span className={`ot-places__badge${row.place.confirmed ? ' ot-places__badge--ok' : ''}`}>{row.place.confirmed ? t('ownTracksPlaces.confirmed') : t('ownTracksPlaces.unconfirmed')}</span>}
                 </span>
                 <span className="ot-places__row-meta">
                   {row.place

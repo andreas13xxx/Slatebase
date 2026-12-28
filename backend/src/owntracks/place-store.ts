@@ -20,14 +20,14 @@ const PLACES_PATH = path.join('.slatebase', 'owntracks-places.json')
 function sanitizePlace(raw: unknown): KnownPlace | null {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  const { id, lat, lon, radius, name } = r
+  const { id, lat, lon, radius, name, confirmed } = r
   if (typeof id !== 'string' || id === '' || typeof name !== 'string') return null
   if (typeof lat !== 'number' || typeof lon !== 'number' || typeof radius !== 'number') return null
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
   const clean = name.replace(/\s+/g, ' ').trim().slice(0, MAX_PLACE_NAME_LENGTH)
   if (clean === '') return null
   const rad = Math.min(PLACE_RADIUS_RANGE.max, Math.max(PLACE_RADIUS_RANGE.min, Math.round(radius)))
-  return { id, lat, lon, radius: rad, name: clean }
+  return { id, lat, lon, radius: rad, name: clean, confirmed: confirmed === true }
 }
 
 function sanitize(raw: unknown): KnownPlace[] {

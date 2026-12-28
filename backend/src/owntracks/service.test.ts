@@ -339,21 +339,21 @@ describe('OwnTracksService: known places and rewrite', () => {
   }
 
   function memoryPlaces(initial: Array<{ lat: number; lon: number; radius: number; name: string }> = []) {
-    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = []
+    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string; confirmed: boolean }> = []
     const store: IKnownPlaceStore = {
       list: async () => [...list],
       add: async (_v, input) => {
-        const place = { id: `p${list.length}`, ...input }
+        const place = { id: `p${list.length}`, ...input, confirmed: input.confirmed === true }
         list.push(place)
         return place
       },
       addMany: async (_v, inputs) => {
-        for (const input of inputs) list.push({ id: `p${list.length}`, ...input })
+        for (const input of inputs) list.push({ id: `p${list.length}`, ...input, confirmed: input.confirmed === true })
       },
       update: async () => null,
       remove: async () => false,
     }
-    for (const p of initial) list.push({ id: `p${list.length}`, ...p })
+    for (const p of initial) list.push({ id: `p${list.length}`, ...p, confirmed: false })
     return { store, list }
   }
 
@@ -378,7 +378,7 @@ describe('OwnTracksService: known places and rewrite', () => {
     await service.writeDay(V, '2026-03-10')
     await vi.waitFor(() => expect(files.get(FILE)).toContain('Café Mitte'))
     expect(list.map((p) => p.name)).toEqual(['Café Mitte', 'Café Mitte'])
-    expect(list[0]).toMatchObject({ lat: 52.5, lon: 13.4, radius: 50 })
+    expect(list[0]).toMatchObject({ lat: 52.5, lon: 13.4, radius: 50, confirmed: false })
   })
 
   it('writes every day again and reports progress', async () => {
@@ -434,7 +434,7 @@ describe('OwnTracksService: spot list, lookup and changes', () => {
 
   it('lists the spots of all days that no place covers', async () => {
     const places = new KnownPlaceStore(() => '/nonexistent', { info() {}, warn() {}, error() {}, debug() {} })
-    const known: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = [{ id: 'k1', lat: 52.6, lon: 13.5, radius: 100, name: 'Büro' }]
+    const known: Array<{ id: string; lat: number; lon: number; radius: number; name: string; confirmed: boolean }> = [{ id: 'k1', lat: 52.6, lon: 13.5, radius: 100, name: 'Büro', confirmed: true }]
     const store = { ...places, list: async () => known, add: async () => null, addMany: async () => undefined, update: async () => null, remove: async () => false } as unknown as IKnownPlaceStore
     const { service } = setup({ places: store })
     await feedDay(service)
@@ -457,12 +457,12 @@ describe('OwnTracksService: spot list, lookup and changes', () => {
   })
 
   it('writes the days again that have a stay near a place that was changed', async () => {
-    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string }> = []
+    const list: Array<{ id: string; lat: number; lon: number; radius: number; name: string; confirmed: boolean }> = []
     const store: IKnownPlaceStore = {
       list: async () => [...list],
-      add: async (_v, input) => { const p = { id: 'p0', ...input }; list.push(p); return p },
+      add: async (_v, input) => { const p = { id: 'p0', ...input, confirmed: input.confirmed === true }; list.push(p); return p },
       addMany: async () => undefined,
-      update: async (_v, id, input) => { const i = list.findIndex((p) => p.id === id); const p = { id, ...input }; list[i] = p; return p },
+      update: async (_v, id, input) => { const i = list.findIndex((p) => p.id === id); const p = { id, ...input, confirmed: input.confirmed === true }; list[i] = p; return p },
       remove: async () => false,
     }
     const { service, files } = setup({ places: store })
@@ -470,6 +470,7 @@ describe('OwnTracksService: spot list, lookup and changes', () => {
     await service.writeDay(V, '2026-03-10')
     expect(files.get(FILE)).not.toContain('Neuer Name')
     const place = await service.addPlace(V, { lat: 52.5, lon: 13.4, radius: 100, name: 'Neuer Name' })
+    expect(place.confirmed).toBe(true)
     await vi.waitFor(async () => expect((await service.getStatus(V)).rewrite?.running).toBe(false))
     expect(files.get(FILE)).toContain('Neuer Name')
     await service.updatePlace(V, place.id, { lat: 52.5, lon: 13.4, radius: 100, name: 'Anderer Name' })
@@ -483,8 +484,10 @@ describe('KnownPlaceStore', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'otp-'))
     try {
       const store = new KnownPlaceStore(() => root, { info() {}, warn() {}, error() {}, debug() {} })
-      const home = await store.add(V, { lat: 50.1, lon: 8.5, radius: 80, name: 'Zuhause' })
-      expect(home).not.toBeNull()
+      const home = await store.add(V, { lat: 50.1, lon: 8.5, radius: 80, name: 'Zuhause', confirmed: true })
+      expect(home).toMatchObject({ confirmed: true })
+      expect((await store.add(V, { lat: 52, lon: 10, radius: 50, name: 'Gelernt' }))?.confirmed).toBe(false)
+      await store.remove(V, (await store.list(V)).find((p) => p.name === 'Gelernt')?.id ?? '')
       await store.addMany(V, [{ lat: 50.1001, lon: 8.5001, radius: 50, name: 'Doppelt' }, { lat: 51, lon: 9, radius: 50, name: 'Büro' }])
       expect((await store.list(V)).map((p) => p.name)).toEqual(['Zuhause', 'Büro'])
       const changed = await store.update(V, home?.id ?? '', { lat: 50.1, lon: 8.5, radius: 120, name: 'Zuhause neu' })

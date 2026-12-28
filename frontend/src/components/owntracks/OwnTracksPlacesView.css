@@ -172,3 +172,43 @@
     flex: 0 0 280px;
   }
 }
+
+/* The dot in front of a row has the colour of the marker on the map. */
+.ot-places__dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--border-default);
+}
+
+.ot-places__dot--unconfirmed {
+  background: var(--warning, #d97706);
+}
+
+.ot-places__dot--spot {
+  background: var(--text-subtle);
+}
+
+.ot-places__badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-subtle);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.ot-places__badge--ok {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ot-places__form label.ot-places__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
