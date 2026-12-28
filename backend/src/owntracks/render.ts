@@ -190,6 +190,18 @@ const ROUTE_OPACITY = 0.9
  */
 export const MAP_MAX_ZOOM = 17
 
+/**
+ * Further base layers of every map, switched in the plugin's layer control: aerial photos and the plain
+ * street map. The place names of the aerial view are an overlay that is off by default.
+ */
+export const MAP_LAYER_LINES: readonly string[] = [
+  'tileServer:',
+  '  - https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}|Satellit',
+  '  - https://tile.openstreetmap.org/{z}/{x}/{y}.png|Straßenkarte',
+  'tileOverlay:',
+  '  - https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}|Ortsnamen',
+]
+
 /** The opening view of a map: its centre and the zoom that shows all points. */
 export interface MapView {
   lat: number
@@ -279,6 +291,7 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
     'height: 700px',
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
+    ...MAP_LAYER_LINES,
     ...stays.map((s, i) => `marker: default, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(i + 1)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
     ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',

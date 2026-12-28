@@ -49,6 +49,18 @@ const MAX_TOKEN_LENGTH = 200
 /** How long writes of one day are collected before the file is written. */
 const DEFAULT_DEBOUNCE_MS = 60_000
 
+/**
+ * How often an overview is written at most while points keep coming: the week once an hour, month and
+ * year once a day. They are read from the raw points, so a wait costs no data; the next write (or a
+ * shutdown) catches up.
+ */
+const OVERVIEW_INTERVAL_MS: Record<Period['kind'], number> = { week: 3_600_000, month: 86_400_000, year: 86_400_000 }
+
+/** What a day write does about the overviews: write them if due, always, or not at all. */
+type OverviewMode = 'throttled' | 'now' | 'skip'
+
+interface PendingOverview { period: Period; timer: ReturnType<typeof setTimeout> }
+
 export interface OwnTracksServiceDeps {
   config: IOwnTracksConfigStore
   points: IPointStore
@@ -117,6 +129,10 @@ export class OwnTracksService implements IOwnTracksService {
   /** The last queued rewrite per vault; the next one starts after it. */
   private readonly rewriteTail = new Map<string, Promise<void>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** When each overview was written last (`vault|period`); lost on restart, so the first write then goes through. */
+  private readonly overviewWrittenAt = new Map<string, number>()
+  /** Overviews that are due later, one timer each. */
+  private readonly overviewPending = new Map<string, PendingOverview>()
   private readonly status = new Map<string, StatusState>()
   private readonly recent = new Map<string, OwnTracksRecentMessage[]>()
   /** Summaries of past days for the overviews; a stored point or a changed setting drops the entry. */
@@ -361,10 +377,14 @@ export class OwnTracksService implements IOwnTracksService {
         for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
         const dates = await pick()
         run.total = dates.length
+        const periods = new Map<string, Period>()
         for (const date of dates) {
-          await this.writeDay(vaultId, date)
+          // The overviews are written once per period at the end, not once per day.
+          await this.writeDay(vaultId, date, 'skip')
+          for (const period of periodsOf(date)) periods.set(period.id, period)
           run.done += 1
         }
+        await this.writeOverviewsNow(vaultId, [...periods.values()])
       } catch (error) {
         state.lastError = `Neuschreiben abgebrochen: ${reasonOf(error)}`
         this.deps.onError?.(vaultId, error)
@@ -430,13 +450,20 @@ export class OwnTracksService implements IOwnTracksService {
       const [vaultId, date] = key.split('|')
       if (vaultId !== undefined && date !== undefined) await this.writeDay(vaultId, date)
     }
+    // Overviews that wait for their hour or day are written now too.
+    for (const [key, pendingOverview] of [...this.overviewPending]) {
+      clearTimeout(pendingOverview.timer)
+      this.overviewPending.delete(key)
+      const vaultId = key.split('|')[0]
+      if (vaultId !== undefined) await this.writeOverviewsNow(vaultId, [pendingOverview.period])
+    }
   }
 
   /**
    * Writes the day file and, if wanted, the daily-note block of one day. Never throws: a failure is kept
    * in the status with its reason, and the raw points stay, so the next point of the day tries again.
    */
-  async writeDay(vaultId: string, date: string): Promise<void> {
+  async writeDay(vaultId: string, date: string, overviews: OverviewMode = 'throttled'): Promise<void> {
     const state = this.statusOf(vaultId)
     try {
       await this.locks.runExclusive(vaultId, async () => {
@@ -483,7 +510,7 @@ export class OwnTracksService implements IOwnTracksService {
           }
         }
 
-        await this.writeOverviews(vaultId, date, config.folder, config.minStayMinutes, problems, written)
+        await this.planOverviews(vaultId, date, overviews, problems, written)
 
         state.lastError = problems.length > 0 ? problems.join(' ') : null
         if (written.length > 0) this.deps.hooks?.changed?.(vaultId, written)
@@ -638,19 +665,72 @@ export class OwnTracksService implements IOwnTracksService {
     return summary
   }
 
-  /** Writes the week, month and year overview a day belongs to. A failure is a problem, never a throw. */
-  private async writeOverviews(vaultId: string, date: string, folder: string, minStayMinutes: number, problems: string[], written: string[]): Promise<void> {
+  /**
+   * Writes the week, month and year overview a day belongs to when their interval has passed, and plans
+   * the rest for later. A failure is a problem, never a throw.
+   */
+  private async planOverviews(vaultId: string, date: string, mode: OverviewMode, problems: string[], written: string[]): Promise<void> {
+    if (mode === 'skip') return
     const config = await this.deps.config.get(vaultId)
-    const today = zoneParts(this.now(), config.timezone).date
     for (const period of periodsOf(date)) {
-      try {
-        // One after the other: a year is 365 reads, and parallel ones can run out of file handles.
-        const summaries: DaySummary[] = []
-        for (const d of datesOf(period)) summaries.push(await this.summaryOf(vaultId, d, minStayMinutes, today))
-        await this.writeOverview(vaultId, folder, period, summaries, config.routes, problems, written)
-      } catch (error) {
-        problems.push(`Übersicht ${period.id} fehlgeschlagen: ${reasonOf(error)}`)
+      const key = `${vaultId}|${period.id}`
+      const waitMs = (this.overviewWrittenAt.get(key) ?? -Infinity) + OVERVIEW_INTERVAL_MS[period.kind] - this.now()
+      if (mode === 'now' || waitMs <= 0) {
+        const pendingOverview = this.overviewPending.get(key)
+        if (pendingOverview) clearTimeout(pendingOverview.timer)
+        this.overviewPending.delete(key)
+        await this.renderOverview(vaultId, period, config, problems, written)
+      } else if (!this.overviewPending.has(key)) {
+        const timer = setTimeout(() => {
+          this.overviewPending.delete(key)
+          void this.writeOverviewsNow(vaultId, [period])
+        }, waitMs)
+        timer.unref?.()
+        this.overviewPending.set(key, { period, timer })
       }
+    }
+  }
+
+  /** Writes the given overviews now, under the vault lock; a timer or a rewrite calls this. */
+  private async writeOverviewsNow(vaultId: string, periods: Period[]): Promise<void> {
+    const state = this.statusOf(vaultId)
+    try {
+      await this.locks.runExclusive(vaultId, async () => {
+        const config = await this.deps.config.get(vaultId)
+        const problems: string[] = []
+        const written: string[] = []
+        for (const period of periods) {
+          const key = `${vaultId}|${period.id}`
+          const pendingOverview = this.overviewPending.get(key)
+          if (pendingOverview) clearTimeout(pendingOverview.timer)
+          this.overviewPending.delete(key)
+          await this.renderOverview(vaultId, period, config, problems, written)
+        }
+        if (problems.length > 0) state.lastError = problems.join(' ')
+        if (written.length > 0) this.deps.hooks?.changed?.(vaultId, written)
+      })
+    } catch (error) {
+      state.lastError = `Übersichten schreiben fehlgeschlagen: ${reasonOf(error)}`
+      this.deps.onError?.(vaultId, error)
+    }
+  }
+
+  private async renderOverview(
+    vaultId: string,
+    period: Period,
+    config: OwnTracksConfig,
+    problems: string[],
+    written: string[],
+  ): Promise<void> {
+    const today = zoneParts(this.now(), config.timezone).date
+    try {
+      // One after the other: a year is 365 reads, and parallel ones can run out of file handles.
+      const summaries: DaySummary[] = []
+      for (const d of datesOf(period)) summaries.push(await this.summaryOf(vaultId, d, config.minStayMinutes, today))
+      await this.writeOverview(vaultId, config.folder, period, summaries, config.routes, problems, written)
+      this.overviewWrittenAt.set(`${vaultId}|${period.id}`, this.now())
+    } catch (error) {
+      problems.push(`Übersicht ${period.id} fehlgeschlagen: ${reasonOf(error)}`)
     }
   }
 

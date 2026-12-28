@@ -7,8 +7,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { Layers } from 'lucide-react'
 import { useTranslation } from '../../i18n'
-import { MAX_LAT, MAX_ZOOM, MIN_ZOOM, TILE, fitMarkers, project, unproject } from './mapMath'
+import { MAP_LAYERS, MAX_LAT, MAX_ZOOM, MIN_ZOOM, TILE, fitMarkers, project, unproject } from './mapMath'
 import './TileMap.css'
 
 export interface MapMarker {
@@ -35,6 +36,8 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
   /** Set once the user moves or zooms the map or picks a marker; until then the map fits all markers. */
   const [userView, setUserView] = useState<{ lat: number; lon: number; zoom: number } | null>(null)
   const [seenSelected, setSeenSelected] = useState<string | null>(null)
+  const [layerId, setLayerId] = useState<'street' | 'satellite'>('street')
+  const layer = MAP_LAYERS.find((l) => l.id === layerId) ?? MAP_LAYERS[0]!
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
   useLayoutEffect(() => {
@@ -128,7 +131,7 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
       if (ty < 0 || ty >= count) continue
       for (let tx = Math.floor(originX / TILE); tx <= Math.floor((originX + size.width) / TILE); tx++) {
         const wrapped = ((tx % count) + count) % count
-        tiles.push({ key: `${view.zoom}/${tx}/${ty}`, x: tx * TILE - originX, y: ty * TILE - originY, src: `https://tile.openstreetmap.org/${view.zoom}/${wrapped}/${ty}.png` })
+        tiles.push({ key: `${view.zoom}/${tx}/${ty}`, x: tx * TILE - originX, y: ty * TILE - originY, src: layer.tileUrl(view.zoom, wrapped, ty) })
       }
     }
     for (const marker of markers) {
@@ -175,8 +178,18 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
       <div className="tile-map__zoom">
         <button type="button" aria-label={t('ownTracksPlaces.zoomIn')} onClick={() => zoomBy(1)}>+</button>
         <button type="button" aria-label={t('ownTracksPlaces.zoomOut')} onClick={() => zoomBy(-1)}>−</button>
+        <button
+          type="button"
+          className="tile-map__layer"
+          aria-label={t('ownTracksPlaces.layerSwitch')}
+          aria-pressed={layer.id === 'satellite'}
+          title={layer.id === 'satellite' ? t('ownTracksPlaces.layerStreet') : t('ownTracksPlaces.layerSatellite')}
+          onClick={() => setLayerId(layer.id === 'satellite' ? 'street' : 'satellite')}
+        >
+          <Layers size={16} aria-hidden="true" />
+        </button>
       </div>
-      <a className="tile-map__credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+      <a className="tile-map__credit" href={layer.creditUrl} target="_blank" rel="noopener noreferrer">{layer.credit}</a>
     </div>
   )
 }

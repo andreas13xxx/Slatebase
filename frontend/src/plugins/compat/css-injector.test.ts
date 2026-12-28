@@ -119,6 +119,16 @@ describe('CssInjector', () => {
 });
 
 describe('scopeCss()', () => {
+  // Leaflet's stylesheet (and every one written with a line break after the first compound) breaks
+  // its selectors across lines. The break is a descendant combinator, not part of the first compound.
+  it('treats a line break after the first compound as a combinator', () => {
+    const result = scopeCss('.block-language-leaflet\n    .leaflet-control-expandable-icon {\n  width: 18px;\n}', 'p');
+    const forms = result.slice(0, result.indexOf('{')).split(', ').map((f) => f.trim());
+    expect(forms).toContain('[data-plugin-id="p"].block-language-leaflet\n    .leaflet-control-expandable-icon');
+    expect(forms).toContain('.block-language-leaflet:has([data-plugin-id="p"])\n    .leaflet-control-expandable-icon');
+    expect(result).not.toMatch(/\n:has\(/);
+  });
+
   const pluginId = 'test-plugin';
   const scope = `[data-plugin-id="${pluginId}"]`;
 
