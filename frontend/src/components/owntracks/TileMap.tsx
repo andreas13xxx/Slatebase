@@ -19,6 +19,8 @@ export interface MapMarker {
   label: string
   /** Marker colour class: confirmed places are the accent, unconfirmed ones amber, spots muted. */
   kind: 'place' | 'unconfirmed' | 'spot'
+  /** Shown in the marker; the list row of the same place carries the same number. */
+  number?: number
 }
 
 interface Props {
@@ -170,10 +172,12 @@ export function TileMap({ markers, selectedId, radiusM, onSelect }: Props) {
           type="button"
           className={`tile-map__marker tile-map__marker--${marker.kind}${marker.id === selectedId ? ' tile-map__marker--selected' : ''}`}
           style={{ left: x, top: y }}
-          aria-label={marker.label}
-          title={marker.label}
+          aria-label={marker.number ? `${marker.number} ${marker.label}` : marker.label}
+          title={marker.number ? `${marker.number} ${marker.label}` : marker.label}
           onClick={() => onSelect(marker.id)}
-        />
+        >
+          {marker.number}
+        </button>
       ))}
       <div className="tile-map__zoom">
         <button type="button" aria-label={t('ownTracksPlaces.zoomIn')} onClick={() => zoomBy(1)}>+</button>

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAILY_END, DAILY_START, DAY_END, DAY_START,
-  addDays, applyDailyBlock, buildRoutes, fitView, formatDuration, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
+  addDays, applyDailyBlock, buildRoutes, fitView, formatDuration, placeNumbers, zoneDayBounds, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, zoneParts,
 } from './render.js'
-import type { DaySegment } from './types.js'
+import type { DaySegment, Stay } from './types.js'
 
 const ZONE = 'Europe/Berlin'
 // 2026-12-13 is a Sunday. Berlin is UTC+1 in winter.
@@ -30,6 +30,13 @@ describe('zoneParts and formatDuration', () => {
   it('knows real zones only', () => {
     expect(isKnownZone('Europe/Berlin')).toBe(true)
     expect(isKnownZone('Mars/Base')).toBe(false)
+  })
+})
+
+describe('placeNumbers', () => {
+  it('gives a place that is visited again the same number', () => {
+    const stay = (lat: number, name?: string): Stay => ({ type: 'stay', start: 0, end: 1, lat, lon: 8.5, ...(name ? { name } : {}) })
+    expect(placeNumbers([stay(50.1, 'Zuhause'), stay(50.2, 'Büro'), stay(50.1, 'Zuhause'), stay(50.3), stay(50.3)])).toEqual([1, 2, 1, 3, 3])
   })
 })
 
