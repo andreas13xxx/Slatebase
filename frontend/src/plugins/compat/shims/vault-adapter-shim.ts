@@ -712,7 +712,7 @@ function findNodeByPath(tree: DirectoryTree, targetPath: string): DirectoryTree 
 }
 
 /** Base64 of a byte buffer, built in slices so a large buffer does not overflow the call stack. */
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
   const slice = 0x8000
   let binary = ''
