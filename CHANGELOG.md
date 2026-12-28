@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.123.0](https://github.com/andreas13xxx/Slatebase/compare/v0.122.0...v0.123.0) (2026-12-28)
+
+
+### Features
+
+* **owntracks:** one number per place, numbered places view ([#760](https://github.com/andreas13xxx/Slatebase/issues/760)) ([b361df8](https://github.com/andreas13xxx/Slatebase/commit/b361df8989c5d42aaf4c0cfe356ea8517ff66dab))
+
+
+### Sonstige Änderungen
+
+* wait for KaTeX in the cell math test ([#762](https://github.com/andreas13xxx/Slatebase/issues/762)) ([3405576](https://github.com/andreas13xxx/Slatebase/commit/3405576ae7534741d49823c3f4efe19929a21d2b))
+
 ## [0.122.0](https://github.com/andreas13xxx/Slatebase/compare/v0.121.0...v0.122.0) (2026-12-28)
 
 
