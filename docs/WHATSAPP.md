@@ -1,0 +1,129 @@
+# WhatsApp
+
+Slatebase kann ein Telefon wie bei WhatsApp Web verbinden, die Chats mitlesen, in einem Tab anzeigen und als
+Markdown-Notizen in einen eigenen Vault schreiben. Der Schalter `whatsapp` ist **aus** und braucht einen
+Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
+
+## Wichtig vorab
+
+- **Inoffiziell.** Für private Nummern gibt es keine offizielle Schnittstelle. Slatebase nutzt die Bibliothek
+  [Baileys](https://github.com/WhiskeySockets/Baileys), die das WhatsApp-Web-Protokoll nachbaut. Das verstößt
+  gegen die Regeln von WhatsApp. **WhatsApp kann die Nummer sperren.** Die Einstellungen sagen das vor dem
+  Verbinden.
+- **Senden nur auf deinen Klick.** Das Modul schickt nie von selbst etwas. Eine Nachricht geht nur ab, wenn du im
+  Chat-Tab auf „Senden“ drückst: Text oder eine Datei (Bild, Video, Audio, Dokument, bis 25 MB), auch als
+  Antwort auf eine Nachricht, und nur in einen Chat, der schon gespeichert ist (nicht an beliebige Nummern).
+  Höchstens 20 pro Minute. Es markiert keinen Chat als gelesen und schaltet dich nicht
+  „online“ (`markOnlineOnConnect: false`). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
+  verschickt, bleiben. Wer viel oder automatisch sendet, riskiert die Sperre am meisten.
+- **Der Login-Schlüssel ist ein Zugang zu deinem WhatsApp.** Er liegt verschlüsselt auf dem Server
+  (siehe „Sicherheit“). Wer den Server und den Modul-Schlüssel hat, hat auch ihn.
+
+## Einrichten
+
+1. Einstellungen → Integrationen → **WhatsApp**.
+2. **Ziel-Vault** wählen (nur eigene Vaults) und den Zielordner prüfen.
+3. **Telefon verbinden.** Es erscheint ein QR-Code. Auf dem Telefon: WhatsApp → Einstellungen → Verknüpfte
+   Geräte → Gerät hinzufügen → Code scannen.
+4. Nach dem Verbinden lädt WhatsApp den Verlauf nach. Der Fortschritt steht in den Einstellungen.
+5. **Chats ansehen** öffnet den Tab, **In den Vault importieren** schreibt die Notizen.
+
+Die Verbindung bleibt nach einem Neustart des Servers bestehen. **Trennen** schließt die Verbindung und behält
+den Login. **Abmelden und alles löschen** meldet das Gerät bei WhatsApp ab und löscht Schlüssel, gespeicherte
+Chats, Medien und den Import-Merker; Notizen im Vault bleiben. Geht das nur bei offener Verbindung: war sie zu, kann
+WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das Gerät auf dem Telefon selbst entfernen musst.
+
+## Dateien senden, antworten, alte Medien laden
+
+- **Datei senden:** im Chat auf die Dateiauswahl klicken, der Text im Feld wird zur Bildunterschrift. Bilder, Videos
+  und Audio gehen als solche, alles andere als Dokument. Der Typ kommt aus derselben Liste wie beim Empfang
+  (`image/svg+xml` wird also ein Dokument, kein Bild); der Dateiname wird von Pfaden und Steuerzeichen befreit.
+  Vorschaubilder erzeugt Baileys nur, wenn die optionalen Pakete `sharp` oder `jimp` da sind; ohne sie geht die Datei
+  ohne Vorschau raus.
+- **Antworten:** „Antworten“ an einer Nachricht zitiert sie. Zitiert wird der gespeicherte Text (oder `[image]`
+  usw.), höchstens 200 Zeichen.
+- **Alte Medien laden:** Medien, die beim Eintreffen nicht geladen wurden (Verlauf beim Verbinden, fehlgeschlagener
+  Download, voller Speicher), haben im Chat eine Schaltfläche „Medium laden“. Der Server hält dafür nur den
+  Verweis bereit (Medienschlüssel und Pfad, nie im Client sichtbar). WhatsApp-Links laufen ab; dann bittet der
+  Server das Telefon, die Datei neu hochzuladen, das klappt nur, wenn es online ist. Sonst kommt „nicht mehr
+  abrufbar“.
+
+## Medien und ihre Sicherheit
+
+Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/html` …). Slatebase vertraut dem nicht:
+
+- Nur eine kurze Liste (JPEG, PNG, GIF, WebP, OGG, MP3, M4A, AAC, MP4, WebM) wird inline gezeigt. Die Endung
+  kommt aus dieser Liste, nicht aus dem Dateinamen.
+- PDF und alles andere wird als Download ausgeliefert (`application/octet-stream`). Endungen wie `html`, `svg`,
+  `js`, `exe` werden nie übernommen (`.bin`).
+- Die Auslieferung hat `X-Content-Type-Options: nosniff` und `Content-Security-Policy: default-src 'none'; sandbox`.
+- Der Dateiname ist `<Nachrichten-ID>.<Endung>` (Zeichen gefiltert); ein Routenparameter kann den Ordner nicht verlassen.
+
+## Live-Ansicht, Ungelesen und automatischer Import
+
+- Neue Nachrichten und Änderungen der Verbindung kommen sofort im Tab an: der Server meldet sie über die
+  bestehende Echtzeit-Verbindung (`whatsapp:update`, nur an den eigenen Nutzer). Es wird nichts nachgeladen, was
+  nicht neu ist.
+- **Ungelesen:** Live eingetroffene fremde Nachrichten zählen als ungelesen, bis du den Chat im Tab öffnest. Der
+  Verlauf, den WhatsApp beim Verbinden nachliefert, und eigene Nachrichten zählen nicht. Das „gelesen“ gilt nur in
+  Slatebase; WhatsApp bekommt keine Lesebestätigung.
+- **Automatisch importieren** (Einstellung, aus): Neue Nachrichten werden etwa 30 Sekunden nach dem Eintreffen
+  gesammelt in den Ziel-Vault geschrieben. Schlägt das fehl, steht der Grund im Verbindungsstatus.
+
+## Was gespeichert wird
+
+| Was | Wo | Hinweis |
+|---|---|---|
+| Einstellungen | `data/whatsapp/config/<userId>.json` | inkl. Ziel-Vault |
+| Login-Schlüssel | `data/whatsapp/auth/<userId>/` | je Schlüssel eine verschlüsselte Datei, Modus 0600 |
+| Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats |
+| Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
+| Was schon importiert ist | `data/whatsapp/imported/<userId>/<vaultId>/` | eine ID je Zeile; je Ziel-Vault getrennt, ein neuer Ziel-Vault bekommt also alles von Anfang an |
+
+Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
+und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz
+voll, wird die Nachricht gespeichert, das Medium nicht (der Status sagt es). Medien des Verlaufs, den WhatsApp
+beim Verbinden nachliefert, und zu große Dateien bleiben zunächst Platzhalter wie `[Bild]` und lassen sich bei Bedarf
+einzeln nachladen (siehe oben). Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
+Git-Sync; nur die importierten Notizen liegen im Vault (und erscheinen im Activity-Log mit dem Ursprung „WhatsApp“).
+
+## Notizen im Vault
+
+`<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone). Der Ordnername eines
+Chats wird beim ersten Import festgelegt und bleibt, auch wenn der Chat später umbenannt wird; zwei Chats mit
+gleichem Namen bekommen verschiedene Ordner (der zweite mit der Nummer). Medien liegen in
+`<Zielordner>/<Chatname>/attachments/` und sind eingebettet (`![[…]]`, Dokumente als Link):
+
+```
+# Anna – 2026-03-10
+
+- **13:00** Anna: Hallo
+- **13:01** Ich: Hallo zurück
+  zweite Zeile derselben Nachricht
+```
+
+Der Import hängt nur ans Ende an. Text, den du selbst in die Notiz geschrieben hast, bleibt. Ein zweiter Import
+fügt nur neue Nachrichten hinzu. Fällt das Schreiben einer Notiz aus, bleiben bereits geschriebene Tage
+erhalten und die Nachrichten des fehlgeschlagenen Tages werden beim nächsten Import erneut versucht (in dem
+seltenen Fall, dass die Datei schon geschrieben, der Merker aber nicht, kann eine Nachricht doppelt stehen).
+
+## Sicherheit
+
+- Schlüssel: AES-256-GCM mit dem Modul-Schlüssel (`SLATEBASE_MODULE_SECRET_KEY` oder `data/.module-secret-key`),
+  wie der Modul-Secret-Store. Eine Datei, die sich nicht entschlüsseln lässt, gilt als fehlend und wird
+  gewarnt; bei den Zugangsdaten heißt das: neu verbinden.
+- Der QR-Text steht nur im Status der Anfrage (`Cache-Control: no-store`) und im Speicher, nie auf der Platte.
+- Baileys-Logs enthalten private Daten. Ein Adapter reicht nur den Text von Warnungen und Fehlern weiter.
+- Die Routen liegen auf Nutzer-Ebene (`/api/v1/whatsapp/*`, siehe `VAULT-ROUTE-AUTHORIZATION.md`). Der Ziel-Vault
+  muss dem Nutzer gehören; das wird bei jedem Import geprüft.
+- Wird ein Nutzer gelöscht, werden Schlüssel, Chats, Merker und Einstellungen entfernt. War seine Verbindung
+  zu dem Zeitpunkt nicht offen, kann WhatsApp nicht benachrichtigt werden: das Gerät bleibt dann in der Liste
+  der verknüpften Geräte auf dem Telefon, bis es dort entfernt wird.
+
+## Grenzen
+
+- Kein Weiterleiten, keine Reaktionen, kein Bearbeiten oder Löschen, keine Sprachnachrichten-Aufnahme. Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
+  zählt der Anzeigename, den jemand selbst gesetzt hat, sonst die Nummer).
+- Eine Nachricht, die WhatsApp erst später entschlüsseln lässt, kann fehlen, bis der Absender sie erneut sendet.
+- Ein Schlüsselspeicher mit Tausenden Dateien (viele Chats/Gruppen) ist langsamer beim Start; ein
+  Server-Neustart verbindet alle Nutzer nacheinander.

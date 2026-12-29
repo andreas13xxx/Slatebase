@@ -3,9 +3,11 @@
 /** Where place names come from. `none` sends nothing to a third party. */
 export type TimelineGeocoder = 'none' | 'osm' | 'google'
 
-/** Per-vault timeline settings. */
+/** Timeline settings of one user. */
 export interface TimelineConfig {
-  /** Vault folder the day files go to (no leading or trailing slash, no hidden segment). */
+  /** Vault the day files go to; it must be owned by the user. `null` until one is chosen. */
+  vaultId: string | null
+  /** Folder in that vault the day files go to (no leading or trailing slash, no hidden segment). */
   targetFolder: string
   geocoder: TimelineGeocoder
   /** Also write a `.geojson` route file next to each day. */
@@ -13,6 +15,7 @@ export interface TimelineConfig {
 }
 
 export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
+  vaultId: null,
   targetFolder: 'Timeline',
   geocoder: 'none',
   routes: false,
@@ -48,14 +51,14 @@ export interface IPlaceCache {
   merge(vaultId: string, additions: Record<string, string>): Promise<void>
 }
 
-/** The Google Places key of a vault, kept encrypted and apart from the vault's own keychain. */
+/** The Google Places key of a user, kept encrypted and apart from any vault's keychain. */
 export interface ITimelineSecrets {
-  getGoogleKey(vaultId: string): Promise<string | null>
-  setGoogleKey(vaultId: string, key: string): Promise<void>
-  deleteGoogleKey(vaultId: string): Promise<void>
+  getGoogleKey(ownerId: string): Promise<string | null>
+  setGoogleKey(ownerId: string, key: string): Promise<void>
+  deleteGoogleKey(ownerId: string): Promise<void>
 }
 
-/** Progress of naming the places of a vault. */
+/** Progress of naming the places of a user's timeline. */
 export interface NamingStatus {
   state: 'idle' | 'running' | 'done' | 'error'
   /** Places looked up or found in the cache. */
@@ -74,11 +77,22 @@ export interface TimelineConfigView extends TimelineConfig {
   googleKeySet: boolean
 }
 
-/** Persistence of the settings. */
+/** Persistence of the settings, one record per user. */
 export interface ITimelineConfigStore {
-  get(vaultId: string): Promise<TimelineConfig>
-  patch(vaultId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfig>
+  get(ownerId: string): Promise<TimelineConfig>
+  patch(ownerId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfig>
+  /** Users that have settings saved. */
+  listOwnerIds(): Promise<string[]>
+  /** Takes the target vault away from every user who chose `vaultId`; returns how many. */
+  clearVault(vaultId: string): Promise<number>
+  /** Removes the settings of a user. */
+  removeOwner(ownerId: string): Promise<void>
+  /** Stores settings moved over from the old per-vault layout, unless the user has some. Returns whether they were stored. */
+  importIfAbsent(ownerId: string, config: TimelineConfig): Promise<boolean>
 }
+
+/** Tells whether a vault belongs to a user: the only vaults a timeline may write into. */
+export type OwnsVault = (ownerId: string, vaultId: string) => boolean
 
 /** What the service needs from the vault. Failures other than "does not exist" throw. */
 export interface ITimelineVaultAccess {
@@ -107,22 +121,28 @@ export interface TimelineHooks {
 }
 
 export interface ITimelineService {
-  getConfig(vaultId: string): Promise<TimelineConfigView>
-  /** Saves a partial update and returns the new config. */
-  setConfig(vaultId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfigView>
+  getConfig(ownerId: string): Promise<TimelineConfigView>
+  /**
+   * Saves a partial update and returns the new config.
+   *
+   * @throws TimelineVaultNotFoundError — the chosen vault does not exist or is not the user's own
+   */
+  setConfig(ownerId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfigView>
   /** Checks a Google Places key with a real request and stores it encrypted. */
-  setGoogleKey(vaultId: string, key: string): Promise<void>
+  setGoogleKey(ownerId: string, key: string): Promise<void>
   /** Removes the key (and switches naming off if Google was chosen). */
-  removeGoogleKey(vaultId: string): Promise<void>
-  /** Progress of naming the places of a vault. */
-  getNamingStatus(vaultId: string): NamingStatus
+  removeGoogleKey(ownerId: string): Promise<void>
+  /** Progress of naming the places of the user's timeline. */
+  getNamingStatus(ownerId: string): NamingStatus
   /** Starts naming the unnamed places in the background. */
-  startNaming(vaultId: string): Promise<NamingStatus>
+  startNaming(ownerId: string): Promise<NamingStatus>
   /**
    * Reads a Google export (parsed JSON) and writes or merges one file per day.
    *
    * @throws TimelineFormatError — the data is not a readable export
    * @throws TimelineTooManyDaysError — more than {@link MAX_IMPORT_DAYS} days
+   * @throws TimelineConfigError — no target vault chosen
+   * @throws TimelineVaultNotFoundError — the target vault is not the user's own (any more)
    */
-  importExport(vaultId: string, json: unknown, actor: TimelineActor): Promise<TimelineImportResult>
+  importExport(ownerId: string, json: unknown, actor: TimelineActor): Promise<TimelineImportResult>
 }

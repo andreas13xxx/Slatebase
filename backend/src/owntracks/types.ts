@@ -55,8 +55,10 @@ export const MAX_LEG_POINTS = 200
 
 export type DaySegment = Stay | Leg
 
-/** Per-vault settings. */
+/** Settings of one user. The day files go to the user's own vault named in `vaultId`. */
 export interface OwnTracksConfig {
+  /** Own vault the places are written to; `null` until one is chosen. */
+  vaultId: string | null
   /** Vault folder the day files go to (no leading or trailing slash, no hidden segment). */
   folder: string
   /** Also write the places into the daily note. */
@@ -74,6 +76,7 @@ export interface OwnTracksConfig {
 }
 
 export const DEFAULT_OWNTRACKS_CONFIG: OwnTracksConfig = {
+  vaultId: null,
   folder: 'OwnTracks',
   dailyNote: true,
   minStayMinutes: 10,
@@ -86,6 +89,8 @@ export const DEFAULT_OWNTRACKS_CONFIG: OwnTracksConfig = {
 /** The settings with what a client needs to know about the token (never the token). */
 export interface OwnTracksConfigView extends OwnTracksConfig {
   tokenSet: boolean
+  /** Id the phone's address ends with (`/owntracks/<feedId>`): the user's own id. */
+  feedId: string
 }
 
 /** Why a point was not stored, as counted in the status. */
@@ -94,10 +99,23 @@ export type DropReason = RejectReason | 'duplicate' | 'limit'
 /** What {@link IOwnTracksService.ingest} did with a request body. */
 export type IngestResult = 'stored' | 'ignored' | DropReason
 
-/** Persistence of the settings. */
+/**
+ * Persistence of the settings. They belong to the vault's owner and name the target vault. The
+ * vault-keyed calls answer for the owner's settings only while that vault is the target, otherwise
+ * with the defaults.
+ */
 export interface IOwnTracksConfigStore {
+  /** Settings the engine uses for writing into `vaultId`. */
   get(vaultId: string): Promise<OwnTracksConfig>
   patch(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfig>
+  getByOwner(ownerId: string): Promise<OwnTracksConfig>
+  patchByOwner(ownerId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfig>
+  /** Takes the target vault away from the user who chose `vaultId`. Returns how many users had it. */
+  clearVault(vaultId: string): Promise<number>
+  /** Removes the settings of a deleted user. */
+  removeOwner(ownerId: string): Promise<void>
+  /** Stores settings unless the user has some. Returns false when they existed. */
+  importIfAbsent(ownerId: string, config: OwnTracksConfig): Promise<boolean>
 }
 
 /** The raw points of a vault, one file per day. */
@@ -112,11 +130,11 @@ export interface IPointStore {
   count(vaultId: string, date: string): Promise<number>
 }
 
-/** The token hash of a vault, kept encrypted and apart from the vault's own keychain. */
+/** The token hash of a user, kept encrypted and apart from the vault's own keychain. */
 export interface IOwnTracksSecrets {
-  getTokenHash(vaultId: string): Promise<string | null>
-  setTokenHash(vaultId: string, hash: string): Promise<void>
-  deleteTokenHash(vaultId: string): Promise<void>
+  getTokenHash(ownerId: string): Promise<string | null>
+  setTokenHash(ownerId: string, hash: string): Promise<void>
+  deleteTokenHash(ownerId: string): Promise<void>
 }
 
 /** What the service needs from the vault. Failures other than "does not exist" throw. */
@@ -217,13 +235,19 @@ export interface IOwnTracksService {
   removePlace(vaultId: string, id: string): Promise<void>
   /** Starts writing every day again from the raw points (in the background). Rejects when it already runs. */
   startRewriteAll(vaultId: string): Promise<{ total: number }>
-  getConfig(vaultId: string): Promise<OwnTracksConfigView>
-  setConfig(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView>
+  /** Settings of a user, with whether a token exists. */
+  getConfig(ownerId: string): Promise<OwnTracksConfigView>
+  /** Changes settings; `vaultId` must be a vault the user owns (or `null`). */
+  setConfig(ownerId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView>
   /** Makes a new token (the old one stops working) and returns it. This is the only time it is readable. */
-  createToken(vaultId: string): Promise<string>
-  removeToken(vaultId: string): Promise<void>
-  /** True when the token is the vault's current one. */
-  verifyToken(vaultId: string, token: string): Promise<boolean>
+  createToken(ownerId: string): Promise<string>
+  removeToken(ownerId: string): Promise<void>
+  /** True when the token is the user's current one. */
+  verifyToken(ownerId: string, token: string): Promise<boolean>
+  /** The user an address of the feed belongs to: a user id, or (old addresses) the id of one of their vaults. `null` when unknown. */
+  ownerOfFeedId(id: string): string | null
+  /** The own vault the user's places go to. Throws {@link OwnTracksConfigError} when none is chosen or it is not theirs. */
+  targetOf(ownerId: string): Promise<string>
   /** Reads one request body, stores the point, plans the file write. Never throws for bad input. */
   ingest(vaultId: string, body: unknown, device: string | undefined): Promise<IngestResult>
   getStatus(vaultId: string): Promise<OwnTracksStatus>

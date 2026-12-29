@@ -33,7 +33,7 @@ export type ActivityEventType =
  * event is interpreted as `web` (events written before this field existed
  * carry none) — see {@link ActivityEvent.origin}.
  */
-export type ActivityOrigin = 'web' | 'mcp' | 'git-sync' | 'mail-import' | 'timeline' | 'owntracks'
+export type ActivityOrigin = 'web' | 'mcp' | 'git-sync' | 'mail-import' | 'timeline' | 'owntracks' | 'whatsapp'
 
 /**
  * A single recorded vault activity, persisted as one JSONL line under

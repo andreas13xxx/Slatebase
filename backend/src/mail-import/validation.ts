@@ -8,6 +8,8 @@ const targetFolderSchema = z.string().max(1024, 'targetFolder too long').refine(
 )
 
 export const createMailImportConfigSchema = z.object({
+  /** Vault the notes are written into; must belong to the caller. */
+  vaultId: z.string().min(1, 'vaultId must not be empty').max(64),
   name: z.string().min(1, 'name must not be empty').max(128, 'name too long'),
   host: z.string().min(1, 'host must not be empty').max(255, 'host too long'),
   port: z.number().int().min(1).max(65535),
@@ -22,6 +24,7 @@ export const createMailImportConfigSchema = z.object({
 export type CreateMailImportConfigInput = z.infer<typeof createMailImportConfigSchema>
 
 export const updateMailImportConfigSchema = z.object({
+  vaultId: z.string().min(1).max(64).optional(),
   name: z.string().min(1).max(128).optional(),
   host: z.string().min(1).max(255).optional(),
   port: z.number().int().min(1).max(65535).optional(),
@@ -35,12 +38,7 @@ export const updateMailImportConfigSchema = z.object({
 })
 export type UpdateMailImportConfigInput = z.infer<typeof updateMailImportConfigSchema>
 
-export const mailImportVaultIdParamSchema = z.object({
-  vaultId: z.string().min(1, 'vaultId must not be empty'),
-})
-
 export const mailImportConfigIdParamSchema = z.object({
-  vaultId: z.string().min(1, 'vaultId must not be empty'),
   configId: z.string().min(1, 'configId must not be empty'),
 })
 

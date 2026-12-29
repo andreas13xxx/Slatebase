@@ -11,6 +11,7 @@ import { RealtimeProvider as RealtimeStateProvider, useRealtimeContext } from '.
 import { useEventSource, type SseEventData } from '../state/useEventSource'
 import { dispatchPresenceChange, getOnlineUserIds } from '../state/realtimePresenceBridge'
 import { dispatchCallSignal, type IncomingCallSignal } from '../state/callBridge'
+import { dispatchWhatsAppUpdate } from '../state/whatsappBridge'
 import { showToast } from './ToastNotification'
 import type { ConnectionStatus } from '../state/realtimeState'
 import { warnOnce } from '../plugins/compat/log'
@@ -222,6 +223,15 @@ function RealtimeInner({
         const pluginId = payload.pluginId as string | undefined
         if (vaultId && pluginId) {
           handlersRef.current?.onPluginSettingsChange?.(vaultId, pluginId)
+        }
+        break
+      }
+
+      case 'whatsapp:update': {
+        const kind = payload.kind
+        if (kind === 'message' || kind === 'status') {
+          const chatId = payload.chatId
+          dispatchWhatsAppUpdate(typeof chatId === 'string' ? { kind, chatId } : { kind })
         }
         break
       }

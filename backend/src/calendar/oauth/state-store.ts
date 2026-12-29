@@ -8,8 +8,8 @@ const STATE_TTL_MS = 10 * 60_000
 const MAX_PENDING = 500
 
 export interface PendingCalendarOAuth {
+  /** The signed-in user; calendar accounts belong to this user. */
   userId: string
-  vaultId: string
   provider: CalendarProviderId
   codeVerifier: string
   /** Set when an existing account signs in again instead of a new one being added. */

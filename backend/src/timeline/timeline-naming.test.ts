@@ -11,8 +11,8 @@ const VAULT = 'abcdef012345'
 const ACTOR = { userId: 'u1', username: 'andreas' }
 
 function configStore(initial: Partial<TimelineConfig> = {}): ITimelineConfigStore {
-  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, ...initial }
-  return { get: async () => current, patch: async (_v, p) => { current = { ...current, ...p }; return current } }
+  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, vaultId: VAULT, ...initial }
+  return { listOwnerIds: async () => [], clearVault: async () => 0, removeOwner: async () => {}, importIfAbsent: async () => false, get: async () => current, patch: async (_v, p) => { current = { ...current, ...p }; return current } }
 }
 
 function memoryVault() {

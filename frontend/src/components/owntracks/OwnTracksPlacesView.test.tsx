@@ -69,7 +69,7 @@ describe('OwnTracksPlacesView', () => {
     const group = screen.getByRole('group')
     fireEvent.change(within(group).getByLabelText(/Radius/), { target: { value: '120' } })
     fireEvent.click(within(group).getByRole('button', { name: /^(Speichern|Save)$/ }))
-    await waitFor(() => expect(api.updateOwnTracksPlace).toHaveBeenCalledWith('v1', 'aaaaaaaaaaaa', { name: 'Finkenherd', lat: 51.5, lon: 9.5, radius: 120, confirmed: true }))
+    await waitFor(() => expect(api.updateOwnTracksPlace).toHaveBeenCalledWith('aaaaaaaaaaaa', { name: 'Finkenherd', lat: 51.5, lon: 9.5, radius: 120, confirmed: true }))
     await waitFor(() => expect(api.getOwnTracksStatus).toHaveBeenCalled())
   })
 
@@ -82,8 +82,8 @@ describe('OwnTracksPlacesView', () => {
     fireEvent.click(within(group).getByRole('button', { name: /Namen suchen|Look up names/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Café Mitte (Hauptstr. 1, Berlin)' }))
     fireEvent.click(within(group).getByRole('button', { name: /^(Speichern|Save)$/ }))
-    await waitFor(() => expect(api.addOwnTracksPlace).toHaveBeenCalledWith('v1', { name: 'Café Mitte (Hauptstr. 1, Berlin)', lat: 50.1464, lon: 8.4936, radius: 50, confirmed: true }))
-    expect(api.lookupOwnTracksPlaces).toHaveBeenCalledWith('v1', 50.1464, 8.4936)
+    await waitFor(() => expect(api.addOwnTracksPlace).toHaveBeenCalledWith({ name: 'Café Mitte (Hauptstr. 1, Berlin)', lat: 50.1464, lon: 8.4936, radius: 50, confirmed: true }))
+    expect(api.lookupOwnTracksPlaces).toHaveBeenCalledWith(50.1464, 8.4936)
   })
 
   it('shows the reason when the lookup fails', async () => {

@@ -60,9 +60,10 @@ root (manual DI, server startup, scheduler/cleanup lifecycle).
 | `trash/`, `version/`, `template/`, `statistics/`, `cleanup/`, `activity/` | Soft-delete (per-vault `KeyedMutex`), file versions, templates, vault statistics, periodic `CleanupJob` (trash purge, version prune, activity purge), per-vault activity log (JSONL under `.slatebase/activity/`, 60 s coalescing for `note.edited`, fire-and-forget recording) |
 | `shared-secrets/`, `keychain/` | `ModuleSecretStore` (AES-256-GCM per value, `data/module-secrets/<vaultId>/<moduleId>/`) — the one place for at-rest credentials of git-sync, mail-import, calendar OAuth, timeline key; vault keychain on top of it (plugins can read it, so server credentials never go there) |
 | `git-sync/` | Per-vault git sync (toggle `git-sync`): `GitCli` (argument arrays only, never a shell string), sync engine, scheduler, `sync-side-effects.ts` (trash/version/activity/link-index effects after a merge) |
-| `mail-import/`, `calendar/` | IMAP import into Markdown notes and read-only calendar (toggles `mail-import`, `calendar`); OAuth apps are per vault (client id in `data/.../oauth-apps/<vaultId>.json`, secret encrypted) |
-| `timeline/` | Google Maps timeline import → one markdown file per day (toggle `timeline`); pure logic in `shared-contracts/src/timeline/`; geocoders via `guarded-fetch` |
-| `owntracks/` | OwnTracks phone feed -> one markdown file per day plus a daily-note block (toggle `owntracks`; docs `docs/OWNTRACKS.md`): `parse.ts` (message -> point), `analyze.ts` (stays/legs), `render.ts` (marker regions), `point-store.ts` (JSONL per day), `config-store.ts`, `service.ts` (debounced day writes, status), `token.ts`/`secrets.ts` (hash only), `vault-access.ts`. Routes in `api/owntracksRoutes.ts`; public path `isPublicOwnTracksPath` in `auth/middleware.ts`. No code shared with `timeline/` |
+| `mail-import/`, `calendar/` | IMAP import into Markdown notes and read-only calendar (toggles `mail-import`, `calendar`); mail-import is per user (config, status, import memory, secrets and OAuth apps keyed by the owner's user id; each account names an own target vault); calendar is per user too (accounts and OAuth app keyed by the user id, no target vault; client id in `data/calendar/oauth-apps/<userId>.json`, secret encrypted) |
+| `timeline/` | Google Maps timeline import → one markdown file per day, per user with an own target vault (toggle `timeline`); pure logic in `shared-contracts/src/timeline/`; geocoders via `guarded-fetch` |
+| `whatsapp/` | WhatsApp link per user (toggle `whatsapp`, cold, default off; docs `docs/WHATSAPP.md`): `session.ts` (one Baileys socket per user: QR pairing, reconnect with backoff, `messaging-history.set`/`messages.upsert` into the store), `auth-store.ts` (login keys, one AES-256-GCM encrypted file per key under `data/whatsapp/auth/<userId>/`), `chat-store.ts` (chat list + one JSONL per chat under `data/whatsapp/chats/<userId>/`), `normalize.ts` (message -> small record), `media.ts`/`media-store.ts` (media allowlist and quota store), `importer.ts` (one folder per chat, one note per day, append-only, imported ids remembered), `config-store.ts` (per user, names the own target vault), `service.ts`, `owner-data.ts`. Routes in `api/whatsappRoutes.ts`. Sends only on an explicit click |
+| `owntracks/` | OwnTracks phone feed -> one markdown file per day plus a daily-note block (toggle `owntracks`; docs `docs/OWNTRACKS.md`): `parse.ts` (message -> point), `analyze.ts` (stays/legs), `render.ts` (marker regions), `point-store.ts` (JSONL per day), `config-store.ts` (per user: `data/owntracks/config/<userId>.json`, names the own target vault), `service.ts` (debounced day writes, status; writes only into the user's current target), `token.ts`/`secrets.ts` (hash only, scope id = user id), `vault-access.ts`, `owner-data.ts` (deletion hooks), `migrate-to-owner.ts` (startup move from `.slatebase/owntracks.json`). Routes in `api/owntracksRoutes.ts`; public path `isPublicOwnTracksPath` in `auth/middleware.ts`. No code shared with `timeline/` |
 | `error-report/` | Error reports from browsers and the server's own log (toggle `error-reporting`; spec `.kiro/specs/error-reporting/`): `ErrorReportStore` (daily JSONL + summary under `data/error-reports/`, size cap, retention via `CleanupJob`), second scrubbing layer, `backend-tap.ts` (mirrors logger `error` lines through `AppLogger.setIssueSink`). Intake `POST /error-reports` and admin read/resolve routes in `api/errorReportRoutes.ts`; admin-only MCP tools in `mcp/error-report-tools.ts` |
 | `account/` | Passkeys (WebAuthn; `Origin` header is the gate, never Host) and mail recovery/verification (toggles `passkeys`, `mail-recovery`); spec `.kiro/specs/passkeys/` |
 | `public-share/` | Public share links (toggle `public-shares`): token shown once, only hash stored; embeds resolved server-side; assets pass `assertRealPathInsideVault` |
@@ -238,8 +239,9 @@ data/plugins/
 data/
 ├── account/settings.json              — SMTP, mail base URL, shared passkey rpId (SMTP password in module-secrets)
 ├── module-secrets/<vaultId>/<moduleId>/secrets.json — encrypted credentials (git-sync, mail-import, calendar, keychain, timeline)
-├── calendar/accounts/<vaultId>.json, calendar/oauth-apps/<vaultId>.json
-├── mail-import/oauth-apps/<vaultId>.json
+├── calendar/accounts/<userId>.json, calendar/oauth-apps/<userId>.json
+├── timeline/config/<userId>.json — per user (target vault, folder, geocoder; Google key under module-secrets/<userId>/timeline/)
+├── mail-import/{config,status,imported,oauth-apps}/<userId>.json — per user (secrets under module-secrets/<userId>/mail-import/)
 ├── theme-store-cache.json             — persisted community theme catalog
 └── features.json                      — runtime feature-toggle overrides
 ```
@@ -253,8 +255,8 @@ data/vaults/<vaultId>/
 │   ├── property-types.json   — Per-vault property type OPTIONS only (allowedValues, dateFormat; no Obsidian equivalent). The types live in `.obsidian/types.json`
 │   ├── link-index.json       — Persistent link index (v2: forwardLinks, tags, properties)
 │   ├── spellcheck-words.json — Personal spellcheck words (sorted, max 5000)
-│   ├── owntracks.json, owntracks/YYYY-MM-DD.jsonl -- OwnTracks settings and raw points
-│   ├── timeline.json, timeline-places.json — Timeline settings and geocoder cache
+│   ├── owntracks/YYYY-MM-DD.jsonl -- OwnTracks raw points (settings are per user: `owntracks/config/<userId>.json`)
+│   ├── timeline-places.json — Timeline geocoder cache (settings are per user: `timeline/config/<userId>.json`)
 │   ├── activity/YYYY-MM-DD.jsonl — Activity events (per day)
 │   ├── trash/
 │   │   ├── _index.json       — Trash index (entries with id, originalPath, deletedAt, isDirectory)

@@ -37,11 +37,11 @@ function createApi(overrides: Record<string, unknown> = {}) {
         { uid: 1, subject: 'First', from: 'ann@example.invalid', date: '2026-01-01T10:00:00.000Z', seen: true, hasAttachment: false, size: 1, messageId: '<1>', imported: true },
       ],
     })),
-    getMailMessage: vi.fn(async (_v: string, _c: string, _f: string, uid: number) => ({
+    getMailMessage: vi.fn(async (_c: string, _f: string, uid: number) => ({
       subject: uid === 2 ? 'Second' : 'First', from: 'bob@example.invalid', to: 'me@example.invalid', cc: '',
       date: '2026-01-02T10:00:00.000Z', text: 'Plain body', html: '', attachments: [{ index: 0, filename: 'a.txt', contentType: 'text/plain', size: 9 }],
     })),
-    importMailMessages: vi.fn(async (_v: string, _c: string, _f: string, uids: number[]) => ({
+    importMailMessages: vi.fn(async (_c: string, _f: string, uids: number[]) => ({
       results: uids.map((uid) => ({ uid, status: 'imported', notePath: `Mail/${uid}.md` })),
     })),
     downloadMailAttachment: vi.fn(),
@@ -70,7 +70,7 @@ describe('MailView', () => {
     const api = createApi()
     renderView(api)
     await screen.findByText('Second')
-    expect(api.listMailMessages).toHaveBeenCalledWith('v1', 'a1', 'INBOX', expect.anything())
+    expect(api.listMailMessages).toHaveBeenCalledWith('a1', 'INBOX', expect.anything())
     expect(screen.getByText('Importiert')).toBeInTheDocument()
     expect(screen.getByText('Ungelesen')).toBeInTheDocument()
   })
@@ -80,7 +80,7 @@ describe('MailView', () => {
     renderView(api)
     fireEvent.click(await screen.findByRole('button', { name: /Second/ }))
     expect(await screen.findByText('Plain body')).toBeInTheDocument()
-    expect(api.getMailMessage).toHaveBeenCalledWith('v1', 'a1', 'INBOX', 2, expect.anything())
+    expect(api.getMailMessage).toHaveBeenCalledWith('a1', 'INBOX', 2, expect.anything())
     expect(api.importMailMessages).not.toHaveBeenCalled()
   })
 
@@ -90,7 +90,7 @@ describe('MailView', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Second/ }))
     await screen.findByText('Plain body')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
-    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('v1', 'a1', 'INBOX', [2], { markSeen: false, force: false }))
+    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('a1', 'INBOX', [2], { markSeen: false, force: false }))
     await waitFor(() => expect(screen.getAllByText('Importiert')).toHaveLength(2))
     expect(await screen.findByRole('button', { name: 'Notiz öffnen' })).toBeInTheDocument()
   })
@@ -104,7 +104,7 @@ describe('MailView', () => {
     expect(await screen.findByText('Erneut importieren?')).toBeInTheDocument()
     expect(api.importMailMessages).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Erneut importieren' }))
-    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('v1', 'a1', 'INBOX', [1], { markSeen: false, force: true }))
+    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('a1', 'INBOX', [1], { markSeen: false, force: true }))
   })
 
   it('imports a multi-selection with one request', async () => {
@@ -113,7 +113,7 @@ describe('MailView', () => {
     await screen.findByText('Second')
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mail auswählen: Second' }))
     fireEvent.click(screen.getByRole('button', { name: 'Auswahl importieren (1)' }))
-    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('v1', 'a1', 'INBOX', [2], { markSeen: false, force: false }))
+    await waitFor(() => expect(api.importMailMessages).toHaveBeenCalledWith('a1', 'INBOX', [2], { markSeen: false, force: false }))
   })
 
   it('shows an error with a retry when the folder list fails', async () => {

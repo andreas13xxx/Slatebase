@@ -67,7 +67,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
   {
     name: 'sync-now',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/(?:git-sync/remotes/[^/]+/sync-now|mail-import/[^/]+/import-now)$`),
+    pattern: new RegExp(`^(?:${V}/git-sync/remotes/[^/]+/sync-now|/api/v1/mail-import/[^/]+/import-now)$`),
     limit: 6,
     windowMs: MINUTE,
   },
@@ -75,14 +75,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call opens its own IMAP connection to a third-party server.
     name: 'mail-read',
     methods: ['GET'],
-    pattern: new RegExp(`^${V}/mail-import/[^/]+/(?:mailbox-tree|folders/.+)$`),
+    pattern: /^\/api\/v1\/mail-import\/[^/]+\/(?:mailbox-tree|folders\/.+)$/,
     limit: 120,
     windowMs: MINUTE,
   },
   {
     name: 'mail-click-import',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/mail-import/[^/]+/import$`),
+    pattern: /^\/api\/v1\/mail-import\/[^/]+\/import$/,
     limit: 20,
     windowMs: MINUTE,
   },
@@ -90,7 +90,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'mail-oauth',
     methods: ['POST', 'PUT'],
-    pattern: new RegExp(`^(?:${V}/mail-oauth/(?:start|providers/[^/]+)|/api/v1/mail-oauth/complete)$`),
+    pattern: /^\/api\/v1\/mail-oauth\/(?:start|complete|providers\/[^/]+)$/,
     limit: 10,
     windowMs: 15 * MINUTE,
   },
@@ -98,7 +98,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Every call reads the owner's calendar from the provider (cached for two minutes).
     name: 'calendar-read',
     methods: ['GET'],
-    pattern: new RegExp(`^${V}/calendar/(?:calendars|events)$`),
+    pattern: /^\/api\/v1\/calendar\/(?:calendars|events)$/,
     limit: 120,
     windowMs: MINUTE,
   },
@@ -106,7 +106,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'calendar-oauth',
     methods: ['POST', 'PUT', 'DELETE'],
-    pattern: new RegExp(`^(?:${V}/calendar-oauth/(?:start|providers/[^/]+)|${V}/calendar/accounts/[^/]+|/api/v1/calendar-oauth/complete)$`),
+    pattern: /^\/api\/v1\/(?:calendar-oauth\/(?:start|complete|providers\/[^/]+)|calendar\/accounts\/[^/]+)$/,
     limit: 10,
     windowMs: 15 * MINUTE,
   },
@@ -114,7 +114,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Parses up to 50 MB and writes up to hundreds of files.
     name: 'timeline-import',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/timeline/import$`),
+    pattern: /^\/api\/v1\/timeline\/import$/,
     limit: 5,
     windowMs: 10 * MINUTE,
   },
@@ -122,7 +122,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call sends a spot to a third-party geocoder.
     name: 'owntracks-lookup',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/owntracks/lookup$`),
+    pattern: /^\/api\/v1\/owntracks\/lookup$/,
     limit: 30,
     windowMs: MINUTE,
   },
@@ -130,15 +130,47 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Rereads every day of raw points, rewrites all day files and overviews and may start geocoder lookups.
     name: 'owntracks-rewrite',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/owntracks/rewrite$`),
+    pattern: /^\/api\/v1\/owntracks\/rewrite$/,
     limit: 3,
+    windowMs: 10 * MINUTE,
+  },
+  {
+    // Opens a connection to WhatsApp (a QR code, or the stored login); too many tries look like abuse to WhatsApp.
+    name: 'whatsapp-link',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/(?:connect|disconnect|logout)$/,
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
+  {
+    // Each send is a message in the user's name; a burst looks like spam to WhatsApp and risks the number.
+    name: 'whatsapp-send',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/send(?:-file)?$/,
+    limit: 20,
+    windowMs: MINUTE,
+  },
+  {
+    // Asks WhatsApp (and maybe the phone) to hand over an old file; a burst is a pattern WhatsApp may not like.
+    name: 'whatsapp-media-load',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/messages\/[^/]+\/media$/,
+    limit: 30,
+    windowMs: MINUTE,
+  },
+  {
+    // Reads every stored message of the chats and writes notes into the vault.
+    name: 'whatsapp-import',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/import$/,
+    limit: 10,
     windowMs: 10 * MINUTE,
   },
   {
     // Each call may reach a third-party geocoder (a key check, or a run of lookups).
     name: 'timeline-naming',
     methods: ['POST', 'PUT', 'DELETE'],
-    pattern: new RegExp(`^${V}/timeline/(?:google-key|names)$`),
+    pattern: /^\/api\/v1\/timeline\/(?:google-key|names)$/,
     limit: 10,
     windowMs: 10 * MINUTE,
   },
@@ -146,7 +178,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call asks a third-party geocoder.
     name: 'timeline-nearby',
     methods: ['GET'],
-    pattern: new RegExp(`^${V}/timeline/nearby$`),
+    pattern: /^\/api\/v1\/timeline\/nearby$/,
     limit: 60,
     windowMs: MINUTE,
   },

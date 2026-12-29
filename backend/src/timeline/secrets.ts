@@ -3,7 +3,7 @@
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 import type { ITimelineSecrets } from './types.js'
 
-/** Module ID under which the timeline keeps its secrets (`data/module-secrets/<vaultId>/timeline/`). */
+/** Module ID under which the timeline keeps its secrets (`data/module-secrets/<userId>/timeline/`). */
 export const TIMELINE_SECRET_MODULE_ID = 'timeline'
 const GOOGLE_KEY_ENTRY = 'google-places-key'
 
@@ -13,8 +13,8 @@ const GOOGLE_KEY_ENTRY = 'google-places-key'
  */
 export function createTimelineSecrets(store: IModuleSecretStore): ITimelineSecrets {
   return {
-    getGoogleKey: (vaultId) => store.getSecret(vaultId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY),
-    setGoogleKey: (vaultId, key) => store.setSecret(vaultId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY, key),
-    deleteGoogleKey: (vaultId) => store.deleteSecret(vaultId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY),
+    getGoogleKey: (ownerId) => store.getSecret(ownerId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY),
+    setGoogleKey: (ownerId, key) => store.setSecret(ownerId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY, key),
+    deleteGoogleKey: (ownerId) => store.deleteSecret(ownerId, TIMELINE_SECRET_MODULE_ID, GOOGLE_KEY_ENTRY),
   }
 }

@@ -13,6 +13,7 @@ export type SseEventType =
   | 'vault:renamed'
   | 'plugin-settings:change'
   | 'preferences:change'
+  | 'whatsapp:update'
   | 'notification:toast'
   | 'server:shutdown'
   | 'server:feature-disabled'

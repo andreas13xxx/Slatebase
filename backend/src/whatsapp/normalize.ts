@@ -1,0 +1,96 @@
+/**
+ * Turns a message as Baileys delivers it into the small record Slatebase stores. Only what the view
+ * and the import need is kept: who, when, what kind, and the text. Media bodies are never downloaded.
+ */
+
+import { BufferJSON, extractMessageContent, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
+import type { WAMessage } from '@whiskeysockets/baileys'
+import type { WhatsAppMediaRef, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
+
+const KIND_BY_CONTENT: Record<string, WhatsAppMessageKind> = {
+  conversation: 'text',
+  extendedTextMessage: 'text',
+  imageMessage: 'image',
+  videoMessage: 'video',
+  ptvMessage: 'video',
+  audioMessage: 'audio',
+  documentMessage: 'document',
+  documentWithCaptionMessage: 'document',
+  stickerMessage: 'sticker',
+  locationMessage: 'location',
+  liveLocationMessage: 'location',
+  contactMessage: 'contact',
+  contactsArrayMessage: 'contact',
+}
+
+/** A chat id that is a real conversation: not the status feed, not a broadcast list, not a channel. */
+export function isConversationJid(jid: string | null | undefined): jid is string {
+  if (!jid) return false
+  if (jid === 'status@broadcast') return false
+  return !isJidBroadcast(jid) && !isJidNewsletter(jid)
+}
+
+/** Epoch seconds of a Baileys timestamp (a number or a protobuf `Long`). */
+export function timestampOf(value: unknown): number {
+  if (typeof value === 'number') return value
+  if (value !== null && typeof value === 'object' && 'toNumber' in value && typeof (value as { toNumber: unknown }).toNumber === 'function') {
+    return (value as { toNumber: () => number }).toNumber()
+  }
+  return 0
+}
+
+/**
+ * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
+ * as a key distribution or a deletion notice, a reaction, the status feed).
+ */
+export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } | null {
+  const chatId = message.key.remoteJid
+  const id = message.key.id
+  if (!isConversationJid(chatId) || !id) return null
+
+  const content = extractMessageContent(message.message ?? undefined)
+  if (!content) return null
+  const contentType = getContentType(content)
+  if (!contentType) return null
+  if (contentType === 'protocolMessage' || contentType === 'reactionMessage' || contentType === 'senderKeyDistributionMessage') return null
+
+  const kind = KIND_BY_CONTENT[contentType] ?? 'other'
+  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown } | string | null | undefined
+  let text = ''
+  if (typeof body === 'string') text = body
+  else if (body && typeof body === 'object') text = body.text ?? body.caption ?? body.name ?? body.displayName ?? ''
+
+  const fromMe = message.key.fromMe === true
+  const sender = fromMe ? 'me' : jidNormalizedUser(message.key.participant ?? chatId)
+  const ts = timestampOf(message.messageTimestamp)
+  if (ts <= 0) return null
+
+  const record: WhatsAppMessage = { id, ts, fromMe, sender, kind, text }
+  if (!fromMe && message.pushName) record.senderName = message.pushName
+  if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId: jidNormalizedUser(chatId), message: record }
+  if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
+    const size = timestampOf(body.fileLength)
+    result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
+    result.ref = { type: contentType, data: JSON.stringify(pickMediaFields(body), BufferJSON.replacer) }
+  }
+  return result
+}
+
+/** The fields of a media descriptor that fetching needs; thumbnails and sidecars are left out (they are big). */
+const MEDIA_FIELDS = ['url', 'directPath', 'mediaKey', 'mediaKeyTimestamp', 'fileEncSha256', 'fileSha256', 'fileLength', 'mimetype', 'fileName'] as const
+
+function pickMediaFields(body: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const source = body as Record<string, unknown>
+  for (const field of MEDIA_FIELDS) {
+    if (source[field] !== undefined && source[field] !== null) out[field] = source[field]
+  }
+  return out
+}
+
+/** A readable fallback name for a chat or sender without a known name: the number part of the id. */
+export function nameFromJid(jid: string): string {
+  const user = jid.split('@')[0] ?? jid
+  return user.split(':')[0] ?? user
+}

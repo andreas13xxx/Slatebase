@@ -3,14 +3,15 @@ import { TimelineFormatError } from '@slatebase/shared-contracts'
 import { OVERVIEW_FILE_NAME, TimelineService, dayPath } from './timeline-service.js'
 import { DEFAULT_TIMELINE_CONFIG } from './types.js'
 import type { ITimelineConfigStore, ITimelineVaultAccess, TimelineConfig, TimelineImportResult } from './types.js'
-import { TimelineConfigError, TimelineTooManyDaysError } from './errors.js'
+import { TimelineConfigError, TimelineTooManyDaysError, TimelineVaultNotFoundError } from './errors.js'
 
 const VAULT = 'abcdef012345'
 const ACTOR = { userId: 'u1', username: 'andreas' }
 
 function createMockConfigStore(initial: Partial<TimelineConfig> = {}): ITimelineConfigStore {
-  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, ...initial }
+  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, vaultId: VAULT, ...initial }
   return {
+    listOwnerIds: async () => [], clearVault: async () => 0, removeOwner: async () => {}, importIfAbsent: async () => false,
     get: async () => current,
     patch: async (_v, patch) => { current = { ...current, ...patch }; return current },
   }
@@ -245,11 +246,40 @@ describe('TimelineService', () => {
   describe('setConfig', () => {
     it('cleans the folder and keeps the other fields', async () => {
       const cfg = await service.setConfig(VAULT, { targetFolder: ' /Reisen/Verlauf/ ', routes: true })
-      expect(cfg).toEqual({ targetFolder: 'Reisen/Verlauf', geocoder: 'none', routes: true, googleKeySet: false })
+      expect(cfg).toEqual({ vaultId: VAULT, targetFolder: 'Reisen/Verlauf', geocoder: 'none', routes: true, googleKeySet: false })
     })
 
     it.each(['', '..', 'a/../b', '.hidden', 'a/.git', 'a:b', 'x'.repeat(300)])('refuses the folder %j', async (folder) => {
       await expect(service.setConfig(VAULT, { targetFolder: folder })).rejects.toThrow(TimelineConfigError)
+    })
+  })
+
+  describe('own target vault', () => {
+    const owns = (ownerId: string, vaultId: string) => ownerId === 'u1' && vaultId === VAULT
+
+    function guarded(initial: Partial<TimelineConfig> = {}) {
+      return new TimelineService(createMockConfigStore(initial), vault, {}, undefined, owns)
+    }
+
+    it('imports into the chosen vault of the user', async () => {
+      const r = await guarded().importExport('u1', exportRows(), ACTOR)
+      expect(r.daysCreated).toBe(1)
+    })
+
+    it('refuses an import without a chosen vault', async () => {
+      await expect(guarded({ vaultId: null }).importExport('u1', exportRows(), ACTOR)).rejects.toThrow(TimelineConfigError)
+    })
+
+    it('refuses an import when the chosen vault is not the user\'s own (any more)', async () => {
+      await expect(guarded().importExport('u2', exportRows(), ACTOR)).rejects.toThrow(TimelineVaultNotFoundError)
+      expect(vault.writes).toEqual([])
+    })
+
+    it('refuses to choose a foreign or unknown vault, and lets the choice be cleared', async () => {
+      const s = guarded()
+      await expect(s.setConfig('u1', { vaultId: '0123456789ab' })).rejects.toThrow(TimelineVaultNotFoundError)
+      expect((await s.setConfig('u1', { vaultId: VAULT })).vaultId).toBe(VAULT)
+      expect((await s.setConfig('u1', { vaultId: null })).vaultId).toBeNull()
     })
   })
 })

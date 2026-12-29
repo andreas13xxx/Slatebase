@@ -894,6 +894,26 @@ function AppContent() {
     }
   }
 
+  function handleOpenWhatsApp() {
+    if (!state.selectedVaultId) return
+    const existing = tabState.tabs.find((t) => t.filePath === '__view::whatsapp' && t.vaultId === state.selectedVaultId)
+    setActiveSettingsPage(null)
+    if (existing) {
+      tabDispatch({ type: 'ACTIVATE_TAB', payload: { tabId: existing.id } })
+    } else {
+      const vault = state.vaults.find((v) => v.id === state.selectedVaultId)
+      const tabName = vault ? translateNow('whatsapp.tabVault', { vault: vault.name }) : translateNow('whatsapp.tab')
+      tabDispatch({
+        type: 'OPEN_TAB',
+        payload: { vaultId: state.selectedVaultId, filePath: '__view::whatsapp', fileName: tabName },
+      })
+      tabDispatch({
+        type: 'TAB_CONTENT_LOADED',
+        payload: { tabId: `${state.selectedVaultId}::__view::whatsapp`, content: '', isBinary: false },
+      })
+    }
+  }
+
   /** Opens (or activates) a Lokaler_Graph tab centered on the given note. */
   function handleOpenLocalGraph(filePath: string) {
     if (!state.selectedVaultId) return
@@ -1373,6 +1393,7 @@ function AppContent() {
         onOpenMail={handleOpenMail}
         onOpenCalendar={handleOpenCalendar}
         onOpenOwnTracksPlaces={handleOpenOwnTracksPlaces}
+        onOpenWhatsApp={handleOpenWhatsApp}
         onOpenLocalGraph={handleOpenLocalGraph}
         onDailyNote={handleDailyNote}
         onDailyNoteOffset={handleDailyNoteOffset}

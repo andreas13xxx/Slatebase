@@ -28,6 +28,7 @@ const BasesView = lazy(() => import('./bases/BasesView').then((m) => ({ default:
 const TimelineDayView = lazy(() => import('./timeline/TimelineDayView').then((m) => ({ default: m.TimelineDayView })))
 const MailView = lazy(() => import('./mail/MailView').then((m) => ({ default: m.MailView })))
 const OwnTracksPlacesView = lazy(() => import('./owntracks/OwnTracksPlacesView').then((m) => ({ default: m.OwnTracksPlacesView })))
+const WhatsAppView = lazy(() => import('./whatsapp/WhatsAppView').then((m) => ({ default: m.WhatsAppView })))
 const CalendarView = lazy(() => import('./calendar/CalendarView').then((m) => ({ default: m.CalendarView })))
 const ActivityTimelineView = lazy(() => import('./activity/ActivityTimelineView').then((m) => ({ default: m.ActivityTimelineView })))
 const WebViewer = lazy(() => import('./WebViewer').then((m) => ({ default: m.WebViewer })))
@@ -544,6 +545,19 @@ export function TabContent() {
         <ErrorBoundary>
           <Suspense fallback={<PageLoadingFallback />}>
             <CalendarView />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    )
+  }
+
+  // WhatsApp view tab — the stored chats of the signed-in user, read-only
+  if (activeTab.filePath === '__view::whatsapp') {
+    return (
+      <div className="tab-content tab-content--whatsapp" role="tabpanel" aria-label={activeTab.fileName}>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <WhatsAppView />
           </Suspense>
         </ErrorBoundary>
       </div>

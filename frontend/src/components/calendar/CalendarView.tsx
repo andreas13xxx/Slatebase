@@ -77,7 +77,7 @@ export function CalendarView() {
   useEffect(() => {
     if (!vaultId || !apiClient || calendarsKey === null) return
     const controller = new AbortController()
-    Promise.all([apiClient.listCalendarAccounts(vaultId), apiClient.listCalendars(vaultId, controller.signal)])
+    Promise.all([apiClient.listCalendarAccounts(), apiClient.listCalendars(controller.signal)])
       .then(([{ accounts }, { calendars, errors }]) => {
         if (!controller.signal.aborted) setCalendarsState({ key: calendarsKey, accounts, calendars, errors, error: null })
       })
@@ -102,7 +102,7 @@ export function CalendarView() {
     if (!vaultId || !apiClient || eventsKey === null) return
     const controller = new AbortController()
     const refs = visible.map((c) => ({ accountId: c.accountId, calendarId: c.id }))
-    apiClient.listCalendarEvents(vaultId, { from: range.from.toISOString(), to: range.to.toISOString(), calendars: refs }, controller.signal)
+    apiClient.listCalendarEvents({ from: range.from.toISOString(), to: range.to.toISOString(), calendars: refs }, controller.signal)
       .then(({ events, errors }) => {
         if (!controller.signal.aborted) setEventsState({ key: eventsKey, events, errors, error: null })
       })

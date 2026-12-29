@@ -59,31 +59,14 @@ describe('CalendarSection', () => {
     expect(screen.getByRole('button', { name: 'Google-Konto verbinden' })).toBeDisabled()
   })
 
-  it('shows the redirect address and saves the vault app, keeping the stored secret when left empty', async () => {
+  it('shows the redirect address and saves the user app, keeping the stored secret when left empty', async () => {
     const api = createApi()
     renderSection(api)
     expect(await screen.findByDisplayValue(REDIRECT)).toHaveAttribute('readonly')
     fireEvent.change(screen.getByLabelText('Client-ID'), { target: { value: 'new-id' } })
     fireEvent.submit(screen.getByRole('form', { name: 'OAuth-App Google' }))
-    await waitFor(() => expect(api.setCalendarOAuthApp).toHaveBeenCalledWith('v1', 'google', 'new-id', undefined))
+    await waitFor(() => expect(api.setCalendarOAuthApp).toHaveBeenCalledWith('google', 'new-id', undefined))
     expect(await screen.findByText('Gespeichert.')).toBeInTheDocument()
-  })
-
-  it('drops a typed but unsaved secret when the vault changes', async () => {
-    function Switcher() {
-      const { dispatch } = useAppContext()
-      return <button onClick={() => { dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'A' }, { id: 'v2', name: 'B' }] }); dispatch({ type: 'VAULT_SELECTED', payload: 'v2' }) }}>switch</button>
-    }
-    render(
-      <AppProvider apiClient={createApi() as unknown as IApiClient}>
-        <VaultSeeder />
-        <Switcher />
-        <CalendarSection />
-      </AppProvider>,
-    )
-    fireEvent.change(await screen.findByLabelText('Client-Secret'), { target: { value: 'typed-for-v1' } })
-    fireEvent.click(screen.getByText('switch'))
-    await waitFor(() => expect(screen.getByLabelText('Client-Secret')).toHaveValue(''))
   })
 
   it('names the missing public base address', async () => {
@@ -97,12 +80,12 @@ describe('CalendarSection', () => {
     expect(await screen.findByText('Forbidden: owner only')).toBeInTheDocument()
   })
 
-  it('starts a sign-in for the vault and names the reason when it fails', async () => {
+  it('starts a sign-in and names the reason when it fails', async () => {
     const api = createApi({ startCalendarOAuth: vi.fn().mockRejectedValue(new Error('Too many sign-ins in progress')) })
     renderSection(api)
     fireEvent.click(await screen.findByRole('button', { name: 'Google-Konto verbinden' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many sign-ins in progress')
-    expect(api.startCalendarOAuth).toHaveBeenCalledWith('v1', 'google', undefined)
+    expect(api.startCalendarOAuth).toHaveBeenCalledWith('google', undefined)
   })
 
   it('removes an account only after the confirmation', async () => {
@@ -111,7 +94,7 @@ describe('CalendarSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Konto me@example.invalid entfernen' }))
     expect(api.deleteCalendarAccount).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Bestätigen' }))
-    await waitFor(() => expect(api.deleteCalendarAccount).toHaveBeenCalledWith('v1', OK.id))
+    await waitFor(() => expect(api.deleteCalendarAccount).toHaveBeenCalledWith(OK.id))
   })
 
   it('names the reason when the accounts cannot be loaded', async () => {

@@ -1,24 +1,24 @@
-// Calendar Routes — a vault's connected calendar accounts (read-only).
+// Calendar Routes — the signed-in user's connected calendar accounts (read-only).
 //
-//   GET    /vaults/:vaultId/calendar/accounts               connected accounts
-//   DELETE /vaults/:vaultId/calendar/accounts/:accountId    disconnect an account
-//   GET    /vaults/:vaultId/calendar/calendars              calendars of all accounts (+ per-account errors)
-//   GET    /vaults/:vaultId/calendar/events                 events in a window (+ per-calendar errors)
-//   GET    /vaults/:vaultId/calendar-oauth/providers            the vault's OAuth app: client id, secret set?, redirect URI
-//   PUT    /vaults/:vaultId/calendar-oauth/providers/:provider  set the vault's client id / secret
-//   POST   /vaults/:vaultId/calendar-oauth/start                -> provider authorization URL
-//   POST   /calendar-oauth/complete                             code + state from the callback page
+//   GET    /calendar/accounts               connected accounts
+//   DELETE /calendar/accounts/:accountId    disconnect an account
+//   GET    /calendar/calendars              calendars of all accounts (+ per-account errors)
+//   GET    /calendar/events                 events in a window (+ per-calendar errors)
+//   GET    /calendar-oauth/providers            the user's OAuth app: client id, secret set?, redirect URI
+//   PUT    /calendar-oauth/providers/:provider  set the user's client id / secret
+//   POST   /calendar-oauth/start                -> provider authorization URL
+//   POST   /calendar-oauth/complete             code + state from the callback page
 //
-// A calendar is private: every vault route is owner-only (VAULT_ROUTE_LEVEL_EXCEPTIONS), including
-// the vault's own OAuth app credentials (each owner registers an app of their own). `complete` is
-// bound to the user who started the sign-in through the single-use `state`.
+// A calendar is private to its user: accounts, sign-ins and the OAuth app (each user registers an
+// app of their own) are keyed by the session user, so nobody else can see or change them. These
+// routes are not vault-scoped. `complete` is bound to the user who started the sign-in through
+// the single-use `state`.
 
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { ILogger } from '../logger/index.js'
 import type { SessionContext } from '../auth/index.js'
-import type { IVaultRegistry } from '../vault/registry.js'
 import {
   CalendarAccountLimitError,
   CalendarAccountNotFoundError,
@@ -33,7 +33,6 @@ function createApiError(code: string, message: string) {
   return { code, message, timestamp: new Date().toISOString() }
 }
 
-const vaultIdSchema = z.string().min(1).max(64)
 const accountIdSchema = z.string().regex(/^[a-f0-9]{12}$/, 'Invalid account')
 
 const eventsQuerySchema = z.object({
@@ -74,12 +73,11 @@ export interface CalendarRouteDependencies {
   service: ICalendarService
   oauth: ICalendarOAuthService
   providers: ICalendarOAuthProviderStore
-  vaultRegistry: IVaultRegistry
   logger: ILogger
 }
 
 export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
-  const { service, oauth, providers, vaultRegistry, logger } = deps
+  const { service, oauth, providers, logger } = deps
   const app = new Hono()
 
   function requireSession(c: Context): SessionContext | Response {
@@ -87,16 +85,11 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     return session ?? c.json(createApiError('UNAUTHORIZED', 'Not authenticated'), 401)
   }
 
-  /** Session plus a valid, existing vault id. Access level is enforced by the vault-authorization middleware. */
-  function requireVault(c: Context): { session: SessionContext; vaultId: string } | Response {
+  /** The signed-in user, or the ready 401. Everything here is scoped to this user. */
+  function requireUser(c: Context): { session: SessionContext; ownerId: string } | Response {
     const session = requireSession(c)
     if (session instanceof Response) return session
-    const parsed = vaultIdSchema.safeParse(c.req.param('vaultId'))
-    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', 'Invalid vault'), 400)
-    if (!vaultRegistry.findById(parsed.data)) {
-      return c.json(createApiError('VAULT_NOT_FOUND', `Vault not found: ${parsed.data}`), 404)
-    }
-    return { session, vaultId: parsed.data }
+    return { session, ownerId: session.userId }
   }
 
   async function readJson(c: Context): Promise<unknown | Response> {
@@ -122,46 +115,46 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     return c.json(createApiError('INTERNAL_ERROR', `${what} failed`), 500)
   }
 
-  /** The vault's OAuth apps (never the secret) plus the redirect URI to register, or null without a public address. */
-  async function describeProviders(vaultId: string) {
-    const [google, redirectUri, available] = await Promise.all([providers.view(vaultId, 'google'), oauth.redirectUri(), oauth.availableProviders(vaultId)])
+  /** The user's OAuth apps (never the secret) plus the redirect URI to register, or null without a public address. */
+  async function describeProviders(ownerId: string) {
+    const [google, redirectUri, available] = await Promise.all([providers.view(ownerId, 'google'), oauth.redirectUri(), oauth.availableProviders(ownerId)])
     return {
       providers: [{ ...google, configured: available.find((p) => p.provider === 'google')?.configured ?? false }],
       redirectUri,
     }
   }
 
-  app.get('/vaults/:vaultId/calendar/accounts', async (c) => {
-    const ctx = requireVault(c)
+  app.get('/calendar/accounts', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
-    return c.json({ accounts: await service.listAccounts(ctx.vaultId) }, 200)
+    return c.json({ accounts: await service.listAccounts(ctx.ownerId) }, 200)
   })
 
-  app.delete('/vaults/:vaultId/calendar/accounts/:accountId', async (c) => {
-    const ctx = requireVault(c)
+  app.delete('/calendar/accounts/:accountId', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
     const accountId = accountIdSchema.safeParse(c.req.param('accountId'))
     if (!accountId.success) return c.json(createApiError('VALIDATION_ERROR', 'Invalid account'), 400)
     try {
-      await service.removeAccount(ctx.vaultId, accountId.data)
+      await service.removeAccount(ctx.ownerId, accountId.data)
       return c.json({ ok: true }, 200)
     } catch (error) {
       return mapError(c, error, 'Calendar account removal')
     }
   })
 
-  app.get('/vaults/:vaultId/calendar/calendars', async (c) => {
-    const ctx = requireVault(c)
+  app.get('/calendar/calendars', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
     try {
-      return c.json(await service.listCalendars(ctx.vaultId), 200)
+      return c.json(await service.listCalendars(ctx.ownerId), 200)
     } catch (error) {
       return mapError(c, error, 'Calendar list')
     }
   })
 
-  app.get('/vaults/:vaultId/calendar/events', async (c) => {
-    const ctx = requireVault(c)
+  app.get('/calendar/events', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
     const parsed = eventsQuerySchema.safeParse({
       from: c.req.query('from'),
@@ -170,20 +163,20 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     })
     if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid query'), 400)
     try {
-      return c.json(await service.listEvents(ctx.vaultId, { from: parsed.data.from, to: parsed.data.to, calendars: parsed.data.calendar }), 200)
+      return c.json(await service.listEvents(ctx.ownerId, { from: parsed.data.from, to: parsed.data.to, calendars: parsed.data.calendar }), 200)
     } catch (error) {
       return mapError(c, error, 'Calendar events')
     }
   })
 
-  app.get('/vaults/:vaultId/calendar-oauth/providers', async (c) => {
-    const ctx = requireVault(c)
+  app.get('/calendar-oauth/providers', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
-    return c.json(await describeProviders(ctx.vaultId), 200)
+    return c.json(await describeProviders(ctx.ownerId), 200)
   })
 
-  app.put('/vaults/:vaultId/calendar-oauth/providers/:provider', async (c) => {
-    const ctx = requireVault(c)
+  app.put('/calendar-oauth/providers/:provider', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
     const provider = c.req.param('provider')
     if (!isCalendarProvider(provider)) return c.json(createApiError('VALIDATION_ERROR', 'Unknown provider'), 400)
@@ -191,20 +184,20 @@ export function createCalendarRoutes(deps: CalendarRouteDependencies): Hono {
     if (body instanceof Response) return body
     const parsed = providerSettingsSchema.safeParse(body)
     if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
-    await providers.set(ctx.vaultId, provider, parsed.data.clientId, parsed.data.clientSecret)
-    logger.info('Calendar OAuth app changed', { vaultId: ctx.vaultId, provider, by: ctx.session.userId })
-    return c.json(await describeProviders(ctx.vaultId), 200)
+    await providers.set(ctx.ownerId, provider, parsed.data.clientId, parsed.data.clientSecret)
+    logger.info('Calendar OAuth app changed', { ownerId: ctx.ownerId, provider })
+    return c.json(await describeProviders(ctx.ownerId), 200)
   })
 
-  app.post('/vaults/:vaultId/calendar-oauth/start', async (c) => {
-    const ctx = requireVault(c)
+  app.post('/calendar-oauth/start', async (c) => {
+    const ctx = requireUser(c)
     if (ctx instanceof Response) return ctx
     const body = await readJson(c)
     if (body instanceof Response) return body
     const parsed = startSchema.safeParse(body)
     if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
     try {
-      const authUrl = await oauth.start({ userId: ctx.session.userId, vaultId: ctx.vaultId, provider: parsed.data.provider, reauthAccountId: parsed.data.reauthAccountId })
+      const authUrl = await oauth.start({ userId: ctx.session.userId, provider: parsed.data.provider, reauthAccountId: parsed.data.reauthAccountId })
       return c.json({ authUrl }, 200)
     } catch (error) {
       return mapError(c, error, 'Calendar sign-in start')

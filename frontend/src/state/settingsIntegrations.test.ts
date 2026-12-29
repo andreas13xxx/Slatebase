@@ -6,8 +6,8 @@ import { SETTINGS_NAV_KEY, createSettingsReducer, initialSettingsState } from '.
 describe('Integrationen category', () => {
   const registry = createSettingsRegistry()
 
-  it('groups companion, git-sync, mail-import, calendar, timeline and owntracks and nothing else', () => {
-    expect(registry.getSections('integrations', false).map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import', 'calendar', 'timeline', 'owntracks'])
+  it('groups companion, mail-import, calendar, timeline, owntracks and whatsapp and nothing else', () => {
+    expect(registry.getSections('integrations', false).map((s) => s.id)).toEqual(['companion', 'mail-import', 'calendar', 'timeline', 'owntracks', 'whatsapp'])
   })
 
   it('is visible to everyone, between vault and administration', () => {
@@ -15,9 +15,9 @@ describe('Integrationen category', () => {
     expect(registry.getCategories(true)).toEqual(['account', 'vault', 'integrations', 'administration'])
   })
 
-  it('no longer lists git-sync and mail-import under vault', () => {
+  it('lists git-sync under vault and no longer under integrations', () => {
     const vaultIds = registry.getSections('vault', false).map((s) => s.id)
-    expect(vaultIds).not.toContain('git-sync')
+    expect(vaultIds).toContain('git-sync')
     expect(vaultIds).not.toContain('mail-import')
   })
 
@@ -30,9 +30,9 @@ describe('Integrationen category', () => {
     })
   })
 
-  it('keeps the gates of git-sync and mail-import', () => {
-    expect(registry.findSection('git-sync')).toMatchObject({ category: 'integrations', requiresVault: true, feature: 'git-sync' })
-    expect(registry.findSection('mail-import')).toMatchObject({ category: 'integrations', requiresVault: true, feature: 'mail-import' })
+  it('keeps the gates of git-sync (vault) and mail-import (user level)', () => {
+    expect(registry.findSection('git-sync')).toMatchObject({ category: 'vault', requiresVault: true, feature: 'git-sync' })
+    expect(registry.findSection('mail-import')).toMatchObject({ category: 'integrations', requiresVault: false, feature: 'mail-import' })
   })
 })
 
@@ -45,11 +45,14 @@ describe('navigation into Integrationen', () => {
     expect(next).toMatchObject({ category: 'integrations', section: 'companion' })
   })
 
-  it('maps a stored legacy position of git-sync and mail-import to the new category', () => {
-    for (const section of ['git-sync', 'mail-import']) {
-      sessionStorage.setItem(SETTINGS_NAV_KEY, JSON.stringify({ category: 'vault', section, selectedVaultId: null }))
-      expect(restoreSettingsNav(false, [])).toMatchObject({ category: 'integrations', section })
-    }
+  it('maps a stored legacy position of mail-import to the new category', () => {
+    sessionStorage.setItem(SETTINGS_NAV_KEY, JSON.stringify({ category: 'vault', section: 'mail-import', selectedVaultId: null }))
+    expect(restoreSettingsNav(false, [])).toMatchObject({ category: 'integrations', section: 'mail-import' })
+  })
+
+  it('maps a stored integrations position of git-sync back to vault', () => {
+    sessionStorage.setItem(SETTINGS_NAV_KEY, JSON.stringify({ category: 'integrations', section: 'git-sync', selectedVaultId: null }))
+    expect(restoreSettingsNav(false, [])).toMatchObject({ category: 'vault', section: 'git-sync' })
   })
 
   it('restores a stored integrations position as it is', () => {

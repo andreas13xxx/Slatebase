@@ -23,12 +23,9 @@ export function checkTargetFolder(input: string): { ok: true; folder: string } |
   return { ok: true, folder }
 }
 
-export const timelineVaultIdParamSchema = z.object({
-  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
-})
-
 /** Partial settings update. Unknown keys are refused. */
 export const updateTimelineConfigSchema = z.strictObject({
+  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID').nullable().optional(),
   targetFolder: z.string().max(MAX_FOLDER_LENGTH + 20).optional(),
   geocoder: z.enum(['none', 'osm', 'google']).optional(),
   routes: z.boolean().optional(),
@@ -54,7 +51,6 @@ const timeSchema = z.string().regex(/^\d{2}:\d{2}$/, 'Die Zeit muss die Form HH:
 
 /** `:date` and `:key` of the day routes. The key is kind and start to the minute, e.g. `v,2026-09-01T18:55`. */
 export const dayParamsSchema = z.object({
-  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Das Datum muss die Form JJJJ-MM-TT haben').refine(isRealDate, 'Dieses Datum gibt es nicht'),
 })
 

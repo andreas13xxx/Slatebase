@@ -279,7 +279,6 @@ const mailImportRoutes = createMailImportRoutes({
   imapClient: stub<IImapClient>('imapClient'),
   credentialResolver: stub<IMailCredentialResolver>('mailCredentialResolver'),
   importedStore: stub<IImportedMessageStore>('importedMessageStore'),
-  accessControl,
   vaultRegistry,
   logger: silentLogger,
 })
@@ -468,18 +467,3 @@ describe('bases query route (read-only despite POST)', () => {
   })
 })
 
-describe('timeline routes', () => {
-  it('reads with read access, imports with write access, and changes the settings as owner', () => {
-    expect(resolveRequiredLevel('GET', '/timeline/config')).toBe('read')
-    expect(resolveRequiredLevel('PUT', '/timeline/config')).toBe('owner')
-    expect(resolveRequiredLevel('POST', '/timeline/import')).toBe('write')
-    expect(resolveRequiredLevel('PUT', '/timeline/google-key')).toBe('owner')
-    expect(resolveRequiredLevel('DELETE', '/timeline/google-key')).toBe('owner')
-    expect(resolveRequiredLevel('POST', '/timeline/names')).toBe('write')
-    expect(resolveRequiredLevel('GET', '/timeline/names')).toBe('read')
-    expect(resolveRequiredLevel('GET', '/timeline/days/2026-09-01')).toBe('read')
-    expect(resolveRequiredLevel('PATCH', '/timeline/days/2026-09-01/entries/v,2026-09-01T08:00')).toBe('write')
-    expect(resolveRequiredLevel('DELETE', '/timeline/days/2026-09-01/entries/v,2026-09-01T08:00')).toBe('write')
-    expect(resolveRequiredLevel('GET', '/timeline/nearby')).toBe('write')
-  })
-})

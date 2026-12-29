@@ -9,7 +9,7 @@
 import type { ComponentType } from 'react'
 import {
   FilePlus, FilePen, FileX, FileSymlink, FileClock,
-  LayoutDashboard, Table2, Palette, RefreshCw, Bot, GitBranch, Mail, MapPin, type LucideProps,
+  LayoutDashboard, Table2, Palette, RefreshCw, Bot, GitBranch, Mail, MapPin, MessageCircle, type LucideProps,
 } from 'lucide-react'
 import type { ActivityEventType, ActivityOrigin } from '../../types'
 
@@ -70,6 +70,7 @@ export const ACTIVITY_ORIGIN_META: Record<Exclude<ActivityOrigin, 'web'>, Activi
   'mail-import': { icon: Mail, labelKey: 'activity.origin.mailImport' },
   timeline: { icon: MapPin, labelKey: 'activity.origin.timeline' },
   owntracks: { icon: MapPin, labelKey: 'activity.origin.owntracks' },
+  whatsapp: { icon: MessageCircle, labelKey: 'activity.origin.whatsapp' },
 }
 
 /** Badge meta for an event's origin, or null for `web`/undefined (no badge). */

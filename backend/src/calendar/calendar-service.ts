@@ -14,15 +14,15 @@ const DAY_MS = 86_400_000
 
 /** Hands out a valid access token for an account; throws {@link CalendarAuthExpiredError} when the sign-in is gone. */
 export interface ICalendarTokenSource {
-  getAccessToken(vaultId: string, account: CalendarAccount): Promise<string>
+  getAccessToken(ownerId: string, account: CalendarAccount): Promise<string>
 }
 
 export interface ICalendarService {
-  listAccounts(vaultId: string): Promise<CalendarAccount[]>
-  listCalendars(vaultId: string): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialError[] }>
-  listEvents(vaultId: string, query: { from: string; to: string; calendars: CalendarRef[] }): Promise<{ events: CalendarEvent[]; errors: CalendarPartialError[] }>
+  listAccounts(ownerId: string): Promise<CalendarAccount[]>
+  listCalendars(ownerId: string): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialError[] }>
+  listEvents(ownerId: string, query: { from: string; to: string; calendars: CalendarRef[] }): Promise<{ events: CalendarEvent[]; errors: CalendarPartialError[] }>
   /** Removes an account and what is cached for it. */
-  removeAccount(vaultId: string, accountId: string): Promise<void>
+  removeAccount(ownerId: string, accountId: string): Promise<void>
 }
 
 export interface CalendarServiceDeps {
@@ -31,7 +31,7 @@ export interface CalendarServiceDeps {
   tokens: ICalendarTokenSource
   cache: CalendarCache
   /** Called after an account is removed (drops tokens and stored secrets). */
-  onAccountRemoved?: (vaultId: string, accountId: string) => Promise<void> | void
+  onAccountRemoved?: (ownerId: string, accountId: string) => Promise<void> | void
 }
 
 function toError(accountId: string, calendarId: string | undefined, error: unknown): CalendarPartialError {
@@ -53,12 +53,12 @@ export function parseRange(from: string, to: string): { fromIso: string; toIso: 
 export class CalendarService implements ICalendarService {
   constructor(private readonly deps: CalendarServiceDeps) {}
 
-  listAccounts(vaultId: string): Promise<CalendarAccount[]> {
-    return this.deps.accounts.listByVault(vaultId)
+  listAccounts(ownerId: string): Promise<CalendarAccount[]> {
+    return this.deps.accounts.listByOwner(ownerId)
   }
 
-  async listCalendars(vaultId: string): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialError[] }> {
-    const accounts = await this.deps.accounts.listByVault(vaultId)
+  async listCalendars(ownerId: string): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialError[] }> {
+    const accounts = await this.deps.accounts.listByOwner(ownerId)
     const calendars: CalendarInfo[] = []
     const errors: CalendarPartialError[] = []
     await Promise.all(accounts.map(async (account) => {
@@ -67,8 +67,8 @@ export class CalendarService implements ICalendarService {
         return
       }
       try {
-        const list = await this.deps.cache.getOrLoad(`${vaultId}:${account.id}:calendars`, async () => {
-          const token = await this.deps.tokens.getAccessToken(vaultId, account)
+        const list = await this.deps.cache.getOrLoad(`${ownerId}:${account.id}:calendars`, async () => {
+          const token = await this.deps.tokens.getAccessToken(ownerId, account)
           return this.deps.providers[account.provider].listCalendars(token)
         })
         for (const item of list) calendars.push({ ...item, accountId: account.id })
@@ -79,16 +79,16 @@ export class CalendarService implements ICalendarService {
     return { calendars, errors }
   }
 
-  async listEvents(vaultId: string, query: { from: string; to: string; calendars: CalendarRef[] }): Promise<{ events: CalendarEvent[]; errors: CalendarPartialError[] }> {
+  async listEvents(ownerId: string, query: { from: string; to: string; calendars: CalendarRef[] }): Promise<{ events: CalendarEvent[]; errors: CalendarPartialError[] }> {
     const { fromIso, toIso } = parseRange(query.from, query.to)
     if (query.calendars.length > MAX_CALENDARS_PER_QUERY) throw new CalendarRangeError(`At most ${MAX_CALENDARS_PER_QUERY} calendars per request`)
-    const accounts = new Map((await this.deps.accounts.listByVault(vaultId)).map((a) => [a.id, a]))
+    const accounts = new Map((await this.deps.accounts.listByOwner(ownerId)).map((a) => [a.id, a]))
     const events: CalendarEvent[] = []
     const errors: CalendarPartialError[] = []
     await Promise.all(query.calendars.map(async (ref) => {
       const account = accounts.get(ref.accountId)
       if (!account) {
-        errors.push(toError(ref.accountId, ref.calendarId, new CalendarAccountNotFoundError(vaultId, ref.accountId)))
+        errors.push(toError(ref.accountId, ref.calendarId, new CalendarAccountNotFoundError(ref.accountId)))
         return
       }
       if (account.needsReauth) {
@@ -96,8 +96,8 @@ export class CalendarService implements ICalendarService {
         return
       }
       try {
-        const list = await this.deps.cache.getOrLoad(`${vaultId}:${account.id}:events:${ref.calendarId}:${fromIso}:${toIso}`, async () => {
-          const token = await this.deps.tokens.getAccessToken(vaultId, account)
+        const list = await this.deps.cache.getOrLoad(`${ownerId}:${account.id}:events:${ref.calendarId}:${fromIso}:${toIso}`, async () => {
+          const token = await this.deps.tokens.getAccessToken(ownerId, account)
           return this.deps.providers[account.provider].listEvents(token, ref.calendarId, fromIso, toIso)
         })
         for (const item of list) events.push({ ...item, accountId: account.id, calendarId: ref.calendarId })
@@ -109,9 +109,9 @@ export class CalendarService implements ICalendarService {
     return { events, errors }
   }
 
-  async removeAccount(vaultId: string, accountId: string): Promise<void> {
-    await this.deps.accounts.remove(vaultId, accountId)
-    this.deps.cache.invalidate(`${vaultId}:${accountId}:`)
-    await this.deps.onAccountRemoved?.(vaultId, accountId)
+  async removeAccount(ownerId: string, accountId: string): Promise<void> {
+    await this.deps.accounts.remove(ownerId, accountId)
+    this.deps.cache.invalidate(`${ownerId}:${accountId}:`)
+    await this.deps.onAccountRemoved?.(ownerId, accountId)
   }
 }

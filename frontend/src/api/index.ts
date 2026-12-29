@@ -402,8 +402,74 @@ export interface TimelineEntryPatchInfo {
   mode?: TimelineModeId
 }
 
-/** OwnTracks settings of a vault. The token itself never comes back. */
+/** WhatsApp settings of the signed-in user. */
+export interface WhatsAppConfigInfo {
+  /** Own vault the notes go to; `null` until one is chosen. */
+  vaultId: string | null
+  folder: string
+  timezone: string
+  /** Write new messages into the vault by itself. */
+  autoImport: boolean
+}
+
+export type WhatsAppConnectionState = 'off' | 'connecting' | 'qr' | 'open' | 'closed' | 'logged-out'
+
+/** State of the user's link to WhatsApp. `qr` is the text of the pairing code while `state` is `qr`. */
+export interface WhatsAppStatusInfo {
+  state: WhatsAppConnectionState
+  qr: string | null
+  linked: boolean
+  account: string | null
+  lastError: string | null
+  historyProgress: number | null
+  chats: number
+  messages: number
+}
+
+export type WhatsAppMessageKindInfo = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
+
+export interface WhatsAppChatInfo {
+  id: string
+  name: string
+  isGroup: boolean
+  /** Epoch seconds of the newest message. */
+  lastTs: number
+  count: number
+  /** Incoming messages that arrived since the chat was last opened in Slatebase. */
+  unread: number
+}
+
+export interface WhatsAppMessageInfo {
+  id: string
+  /** Epoch seconds. */
+  ts: number
+  fromMe: boolean
+  sender: string
+  senderName?: string
+  kind: WhatsAppMessageKindInfo
+  text: string
+  fileName?: string
+  /** The stored medium, when there is one. */
+  media?: { file: string; mime: string; size: number }
+  /** The medium was not kept when the message came in, but can be fetched on request. */
+  mediaLoadable?: boolean
+}
+
+export interface WhatsAppMessagePageInfo {
+  messages: WhatsAppMessageInfo[]
+  hasMore: boolean
+}
+
+export interface WhatsAppImportResultInfo {
+  chats: number
+  messages: number
+  files: number
+}
+
+/** OwnTracks settings of the signed-in user. The token itself never comes back. */
 export interface OwnTracksConfigInfo {
+  /** Own vault the places go to; `null` until one is chosen. */
+  vaultId: string | null
   folder: string
   dailyNote: boolean
   minStayMinutes: number
@@ -412,6 +478,8 @@ export interface OwnTracksConfigInfo {
   placeNames: boolean
   routes: boolean
   tokenSet: boolean
+  /** Id the phone's address ends with: `<origin>/api/v1/owntracks/<feedId>`. */
+  feedId: string
 }
 
 /** What the OwnTracks feed did lately. Times in epoch ms. */
@@ -464,8 +532,10 @@ export interface OwnTracksRecentInfo {
   truncated: boolean
 }
 
-/** Timeline settings of a vault. */
+/** Timeline settings of the signed-in user. */
 export interface TimelineConfigInfo {
+  /** Own vault the day files go to; `null` until one is chosen. */
+  vaultId: string | null
   targetFolder: string
   geocoder: 'none' | 'osm' | 'google'
   routes: boolean
@@ -565,9 +635,10 @@ export interface UpdateGitSyncRemoteInput {
   enabled?: boolean
 }
 
-/** A single IMAP mail-import account configured for a vault (password is write-only, never returned). */
+/** A single IMAP mail-import account of the user (password is write-only, never returned). */
 export interface MailImportConfigInfo {
   id: string
+  /** Target vault: the user's own vault the mails are written into. */
   vaultId: string
   name: string
   host: string
@@ -680,7 +751,7 @@ export interface OAuthAppsInfo<P extends string> {
 
 export type CalendarProviderId = 'google'
 
-/** A connected calendar account of a vault (tokens never leave the server). */
+/** A connected calendar account of a user (tokens never leave the server). */
 export interface CalendarAccountInfo {
   id: string
   provider: CalendarProviderId
@@ -722,6 +793,8 @@ export interface CalendarPartialErrorInfo {
 }
 
 export interface CreateMailImportConfigInput {
+  /** Target vault; must be owned by the user. */
+  vaultId: string
   name: string
   host: string
   port: number
@@ -735,6 +808,8 @@ export interface CreateMailImportConfigInput {
 }
 
 export interface UpdateMailImportConfigInput {
+  /** Moves the account to another own vault. */
+  vaultId?: string
   name?: string
   host?: string
   port?: number
@@ -1308,52 +1383,52 @@ export interface IApiClient {
   getGitSyncStatus(vaultId: string, remoteId: string): Promise<GitSyncRemoteStatusInfo>
 
   // --- Mail-Import methods ---
-  /** List a vault's mail-import configs (no passwords). */
-  listMailImportConfigs(vaultId: string): Promise<{ configs: MailImportConfigInfo[] }>
+  /** List the user's mail-import accounts (no passwords). Accounts are per user; each names a target vault. */
+  listMailImportConfigs(): Promise<{ configs: MailImportConfigInfo[] }>
   /** Create a new mail-import config. */
-  createMailImportConfig(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfigInfo>
+  createMailImportConfig(input: CreateMailImportConfigInput): Promise<MailImportConfigInfo>
   /** Update an existing mail-import config. */
-  updateMailImportConfig(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo>
+  updateMailImportConfig(configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo>
   /** Delete a mail-import config. */
-  deleteMailImportConfig(vaultId: string, configId: string): Promise<void>
+  deleteMailImportConfig(configId: string): Promise<void>
   /** List the account's real IMAP mailbox folder tree, to pick an exact path instead of guessing it. */
-  getMailImportMailboxTree(vaultId: string, configId: string): Promise<{ tree: MailboxTreeNode[] }>
+  getMailImportMailboxTree(configId: string): Promise<{ tree: MailboxTreeNode[] }>
   /** Manually trigger an import run for one config. */
-  triggerMailImportNow(vaultId: string, configId: string): Promise<MailImportRunOutcome>
+  triggerMailImportNow(configId: string): Promise<MailImportRunOutcome>
   /** Load the last-run status for one config. */
-  getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo>
+  getMailImportStatus(configId: string): Promise<MailImportRunStatusInfo>
   /** One page of a mail folder, newest first. Read-only: never marks a mail as read. */
-  listMailMessages(vaultId: string, configId: string, folder: string, options?: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined }): Promise<MailListPageInfo>
+  listMailMessages(configId: string, folder: string, options?: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined }): Promise<MailListPageInfo>
   /** One mail's content. Read-only. */
-  getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
+  getMailMessage(configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
   /** Downloads one attachment of a mail. */
-  downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob>
-  /** The vault's own mail OAuth apps (client id, secret set?) and the redirect URI to register. Owner only. */
-  getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
+  downloadMailAttachment(configId: string, folder: string, uid: number, index: number): Promise<Blob>
+  /** The user's own mail OAuth apps (client id, secret set?) and the redirect URI to register. */
+  getMailOAuthApps(): Promise<OAuthAppsInfo<MailOAuthProviderId>>
   /** Sets a provider's client id (and secret, when given) for the vault. An empty client id removes the app. Owner only. */
-  setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
+  setMailOAuthApp(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
   /** Starts a provider sign-in; the browser then goes to the returned URL. */
-  startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }>
+  startMailOAuth(provider: MailOAuthProviderId, vaultId: string, reauthConfigId?: string): Promise<{ authUrl: string }>
   /** Finishes a sign-in with the code the provider sent back. */
   completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }>
-  /** Connected calendar accounts of a vault (owner only). */
-  listCalendarAccounts(vaultId: string): Promise<{ accounts: CalendarAccountInfo[] }>
+  /** Connected calendar accounts of the signed-in user. */
+  listCalendarAccounts(): Promise<{ accounts: CalendarAccountInfo[] }>
   /** Disconnects a calendar account. */
-  deleteCalendarAccount(vaultId: string, accountId: string): Promise<void>
+  deleteCalendarAccount(accountId: string): Promise<void>
   /** Calendars of all accounts, plus the accounts that could not be read. */
-  listCalendars(vaultId: string, signal?: AbortSignal): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialErrorInfo[] }>
+  listCalendars(signal?: AbortSignal): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialErrorInfo[] }>
   /** Events of the given calendars in `[from, to)`. */
-  listCalendarEvents(vaultId: string, query: { from: string; to: string; calendars: { accountId: string; calendarId: string }[] }, signal?: AbortSignal): Promise<{ events: CalendarEventInfo[]; errors: CalendarPartialErrorInfo[] }>
-  /** The vault's own calendar OAuth app (client id, secret set?) and the redirect URI to register. Owner only. */
-  getCalendarOAuthApps(vaultId: string): Promise<OAuthAppsInfo<CalendarProviderId>>
+  listCalendarEvents(query: { from: string; to: string; calendars: { accountId: string; calendarId: string }[] }, signal?: AbortSignal): Promise<{ events: CalendarEventInfo[]; errors: CalendarPartialErrorInfo[] }>
+  /** The user's own calendar OAuth app (client id, secret set?) and the redirect URI to register. */
+  getCalendarOAuthApps(): Promise<OAuthAppsInfo<CalendarProviderId>>
   /** Sets the provider's client id (and secret, when given) for the vault. An empty client id removes the app. Owner only. */
-  setCalendarOAuthApp(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>>
+  setCalendarOAuthApp(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>>
   /** Starts a calendar sign-in; the browser then goes to the returned URL. */
-  startCalendarOAuth(vaultId: string, provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }>
+  startCalendarOAuth(provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }>
   /** Finishes a calendar sign-in with the code the provider sent back. */
   completeCalendarOAuth(state: string, code: string): Promise<{ account: CalendarAccountInfo }>
   /** Imports chosen mails of one folder as notes. */
-  importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
+  importMailMessages(configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
 
   // --- Plugin Store methods ---
   /** Get community plugin list from store. */
@@ -1448,61 +1523,91 @@ export interface IApiClient {
   /** Merge a partial change into the current user's settings for one vault. */
   saveVaultSettings(vaultId: string, patch: UserVaultSettingsPatch): Promise<{ settings: UserVaultSettings }>
 
+  // --- WhatsApp methods ---
+  /** WhatsApp settings of the signed-in user. */
+  getWhatsAppConfig(): Promise<WhatsAppConfigInfo>
+  /** Change WhatsApp settings (also the target vault, an own one); returns the new settings. */
+  saveWhatsAppConfig(patch: Partial<WhatsAppConfigInfo>): Promise<WhatsAppConfigInfo>
+  /** State of the link; carries the pairing code while the phone is being linked. */
+  getWhatsAppStatus(): Promise<WhatsAppStatusInfo>
+  /** Starts the link; a phone that is not linked yet gets a pairing code. */
+  connectWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Closes the connection and keeps the login. */
+  disconnectWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Unlinks the phone and removes the login and the stored chats. */
+  logoutWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** The stored chats, newest first. */
+  listWhatsAppChats(): Promise<WhatsAppChatInfo[]>
+  /** A page of one chat's messages, oldest first; `before` pages back (epoch seconds). */
+  getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo>
+  /** Writes new messages into notes of the target vault; with `chatId` only that chat. */
+  importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
+  /** The stored medium of a message (needs the session, so no plain link). */
+  fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
+  /** Marks a chat read in Slatebase (WhatsApp is not told). */
+  markWhatsAppChatRead(chatId: string): Promise<void>
+  /** Sends a text into a stored chat, as an answer to `replyTo` when given; needs an open connection. */
+  sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void>
+  /** Sends a file (with an optional caption) into a stored chat; needs an open connection. */
+  sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void>
+  /** Fetches the medium of an older message now; needs an open connection. */
+  loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }>
+
   // --- OwnTracks methods ---
-  /** OwnTracks settings of a vault (owner). */
-  getOwnTracksConfig(vaultId: string): Promise<OwnTracksConfigInfo>
-  /** Change OwnTracks settings (owner); returns the new settings. */
-  saveOwnTracksConfig(vaultId: string, patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet'>>): Promise<OwnTracksConfigInfo>
+  /** OwnTracks settings of the signed-in user. */
+  getOwnTracksConfig(): Promise<OwnTracksConfigInfo>
+  /** Change OwnTracks settings (also the target vault, an own one); returns the new settings. */
+  saveOwnTracksConfig(patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet' | 'feedId'>>): Promise<OwnTracksConfigInfo>
   /** Make a new token; the old one stops working. The token is readable only in this answer. */
-  createOwnTracksToken(vaultId: string): Promise<string>
+  createOwnTracksToken(): Promise<string>
   /** Remove the token; receiving stops. */
-  removeOwnTracksToken(vaultId: string): Promise<void>
+  removeOwnTracksToken(): Promise<void>
   /** Status of the OwnTracks feed. */
-  getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo>
+  getOwnTracksStatus(): Promise<OwnTracksStatusInfo>
   /** The latest requests of the OwnTracks feed with raw body and result, newest first (owner). */
-  getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]>
+  getOwnTracksRecent(): Promise<OwnTracksRecentInfo[]>
   /** The places OwnTracks knows by name (owner). */
-  getOwnTracksPlaces(vaultId: string): Promise<OwnTracksPlaceInfo[]>
+  getOwnTracksPlaces(): Promise<OwnTracksPlaceInfo[]>
   /** Add a place (owner). */
-  addOwnTracksPlace(vaultId: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
+  addOwnTracksPlace(place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
   /** Change a place (owner). */
-  updateOwnTracksPlace(vaultId: string, id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
+  updateOwnTracksPlace(id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo>
   /** Remove a place (owner). */
-  removeOwnTracksPlace(vaultId: string, id: string): Promise<void>
+  removeOwnTracksPlace(id: string): Promise<void>
   /** Spots of all days that no known place covers yet (owner). */
-  getOwnTracksSpots(vaultId: string): Promise<OwnTracksSpotInfo[]>
+  getOwnTracksSpots(): Promise<OwnTracksSpotInfo[]>
   /** Names the name service offers near a spot; `query` narrows them (owner). */
-  lookupOwnTracksPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]>
+  lookupOwnTracksPlaces(lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]>
   /** Start writing every day again from the raw points; returns how many days (owner). */
-  rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }>
+  rewriteOwnTracksDays(): Promise<{ total: number }>
 
   // --- Timeline methods ---
-  /** Timeline settings of a vault. */
-  getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo>
+  /** Timeline settings of the signed-in user. */
+  getTimelineConfig(): Promise<TimelineConfigInfo>
   /** Change timeline settings (owner); returns the new settings. */
-  saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo>
+  saveTimelineConfig(patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo>
   /** Check a Google Places key and store it encrypted (owner). */
-  saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo>
+  saveTimelineGoogleKey(key: string): Promise<TimelineConfigInfo>
   /** Remove the stored Google Places key (owner). */
-  removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo>
+  removeTimelineGoogleKey(): Promise<TimelineConfigInfo>
   /** Progress of naming places. */
-  getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
+  getTimelineNaming(): Promise<TimelineNamingStatus>
   /** Start naming the unnamed places in the background. */
-  startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus>
+  startTimelineNaming(): Promise<TimelineNamingStatus>
   /** Dates that have a timeline file, oldest first. */
-  listTimelineDays(vaultId: string): Promise<string[]>
+  listTimelineDays(): Promise<string[]>
   /** One day of the timeline as rows. */
-  getTimelineDay(vaultId: string, date: string): Promise<TimelineDayInfo>
+  getTimelineDay(date: string): Promise<TimelineDayInfo>
   /** Change one row. Refused with a conflict if the day changed since `etag`. */
-  patchTimelineEntry(vaultId: string, date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo>
+  patchTimelineEntry(date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo>
   /** Delete one row; an import does not bring it back. */
-  deleteTimelineEntry(vaultId: string, date: string, key: string, etag: string): Promise<TimelineDayInfo>
+  deleteTimelineEntry(date: string, key: string, etag: string): Promise<TimelineDayInfo>
   /** Add a row typed by hand. */
-  addTimelineEntry(vaultId: string, date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo>
+  addTimelineEntry(date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo>
   /** Places near a point (needs a place-name service). */
-  searchTimelinePlaces(vaultId: string, point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]>
+  searchTimelinePlaces(point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]>
   /** Upload a Google Maps `Timeline.json`; writes or merges one markdown file per day. */
-  importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo>
+  importTimeline(file: File): Promise<TimelineImportResultInfo>
 
   // --- Spellcheck dictionary methods ---
   /** Get the vault's personal spellcheck word list. */
@@ -1916,124 +2021,200 @@ export class ApiClient implements IApiClient {
     return this.request<BaseQueryResultWire>('POST', `/api/v1/vaults/${vaultId}/bases/query`, spec)
   }
 
+  // --- WhatsApp methods ---
+
+  async getWhatsAppConfig(): Promise<WhatsAppConfigInfo> {
+    return this.request<WhatsAppConfigInfo>('GET', '/api/v1/whatsapp/config')
+  }
+
+  async saveWhatsAppConfig(patch: Partial<WhatsAppConfigInfo>): Promise<WhatsAppConfigInfo> {
+    return this.request<WhatsAppConfigInfo>('PUT', '/api/v1/whatsapp/config', patch)
+  }
+
+  async getWhatsAppStatus(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('GET', '/api/v1/whatsapp/status')
+  }
+
+  async connectWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/connect')
+  }
+
+  async disconnectWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/disconnect')
+  }
+
+  async logoutWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/logout')
+  }
+
+  async listWhatsAppChats(): Promise<WhatsAppChatInfo[]> {
+    return this.request<WhatsAppChatInfo[]>('GET', '/api/v1/whatsapp/chats')
+  }
+
+  async getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo> {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (before !== undefined) query.set('before', String(before))
+    return this.request<WhatsAppMessagePageInfo>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages?${query.toString()}`)
+  }
+
+  async fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`
+    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    if (response.status === 401) {
+      await this.handleAuthFailure()
+    }
+    if (!response.ok) {
+      await handleErrorResponse(response)
+    }
+    return response.blob()
+  }
+
+  async markWhatsAppChatRead(chatId: string): Promise<void> {
+    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/read`)
+  }
+
+  async sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void> {
+    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send`, replyTo === undefined ? { text } : { text, replyTo })
+  }
+
+  async sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send-file`
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('caption', caption)
+    if (replyTo !== undefined) formData.append('replyTo', replyTo)
+    const headers: Record<string, string> = {}
+    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
+    const send = (): Promise<Response> => fetch(url, { method: 'POST', headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}, body: formData })
+    await this.handleResponse<void>(await fetch(url, { method: 'POST', headers, body: formData }), send)
+  }
+
+  async loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }> {
+    return this.request<{ mime: string; size: number }>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`)
+  }
+
+  async importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo> {
+    return this.request<WhatsAppImportResultInfo>('POST', '/api/v1/whatsapp/import', chatId === undefined ? undefined : { chatId })
+  }
+
   // --- OwnTracks methods ---
 
-  async getOwnTracksConfig(vaultId: string): Promise<OwnTracksConfigInfo> {
-    return this.request<OwnTracksConfigInfo>('GET', `/api/v1/vaults/${vaultId}/owntracks/config`)
+  async getOwnTracksConfig(): Promise<OwnTracksConfigInfo> {
+    return this.request<OwnTracksConfigInfo>('GET', `/api/v1/owntracks/config`)
   }
 
-  async saveOwnTracksConfig(vaultId: string, patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet'>>): Promise<OwnTracksConfigInfo> {
-    return this.request<OwnTracksConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/owntracks/config`, patch)
+  async saveOwnTracksConfig(patch: Partial<Omit<OwnTracksConfigInfo, 'tokenSet' | 'feedId'>>): Promise<OwnTracksConfigInfo> {
+    return this.request<OwnTracksConfigInfo>('PUT', `/api/v1/owntracks/config`, patch)
   }
 
-  async createOwnTracksToken(vaultId: string): Promise<string> {
-    const result = await this.request<{ token: string }>('POST', `/api/v1/vaults/${vaultId}/owntracks/token`)
+  async createOwnTracksToken(): Promise<string> {
+    const result = await this.request<{ token: string }>('POST', `/api/v1/owntracks/token`)
     return result.token
   }
 
-  async removeOwnTracksToken(vaultId: string): Promise<void> {
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/token`)
+  async removeOwnTracksToken(): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/owntracks/token`)
   }
 
-  async getOwnTracksRecent(vaultId: string): Promise<OwnTracksRecentInfo[]> {
-    return this.request<OwnTracksRecentInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/recent`)
+  async getOwnTracksRecent(): Promise<OwnTracksRecentInfo[]> {
+    return this.request<OwnTracksRecentInfo[]>('GET', `/api/v1/owntracks/recent`)
   }
 
-  async getOwnTracksPlaces(vaultId: string): Promise<OwnTracksPlaceInfo[]> {
-    return this.request<OwnTracksPlaceInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/places`)
+  async getOwnTracksPlaces(): Promise<OwnTracksPlaceInfo[]> {
+    return this.request<OwnTracksPlaceInfo[]>('GET', `/api/v1/owntracks/places`)
   }
 
-  async addOwnTracksPlace(vaultId: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
-    return this.request<OwnTracksPlaceInfo>('POST', `/api/v1/vaults/${vaultId}/owntracks/places`, place)
+  async addOwnTracksPlace(place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
+    return this.request<OwnTracksPlaceInfo>('POST', `/api/v1/owntracks/places`, place)
   }
 
-  async updateOwnTracksPlace(vaultId: string, id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
-    return this.request<OwnTracksPlaceInfo>('PUT', `/api/v1/vaults/${vaultId}/owntracks/places/${id}`, place)
+  async updateOwnTracksPlace(id: string, place: Omit<OwnTracksPlaceInfo, 'id'>): Promise<OwnTracksPlaceInfo> {
+    return this.request<OwnTracksPlaceInfo>('PUT', `/api/v1/owntracks/places/${id}`, place)
   }
 
-  async removeOwnTracksPlace(vaultId: string, id: string): Promise<void> {
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/owntracks/places/${id}`)
+  async removeOwnTracksPlace(id: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/owntracks/places/${id}`)
   }
 
-  async getOwnTracksSpots(vaultId: string): Promise<OwnTracksSpotInfo[]> {
-    return this.request<OwnTracksSpotInfo[]>('GET', `/api/v1/vaults/${vaultId}/owntracks/spots`)
+  async getOwnTracksSpots(): Promise<OwnTracksSpotInfo[]> {
+    return this.request<OwnTracksSpotInfo[]>('GET', `/api/v1/owntracks/spots`)
   }
 
-  async lookupOwnTracksPlaces(vaultId: string, lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]> {
-    return this.request<OwnTracksSuggestionInfo[]>('POST', `/api/v1/vaults/${vaultId}/owntracks/lookup`, query ? { lat, lon, query } : { lat, lon })
+  async lookupOwnTracksPlaces(lat: number, lon: number, query?: string): Promise<OwnTracksSuggestionInfo[]> {
+    return this.request<OwnTracksSuggestionInfo[]>('POST', `/api/v1/owntracks/lookup`, query ? { lat, lon, query } : { lat, lon })
   }
 
-  async rewriteOwnTracksDays(vaultId: string): Promise<{ total: number }> {
-    return this.request<{ total: number }>('POST', `/api/v1/vaults/${vaultId}/owntracks/rewrite`)
+  async rewriteOwnTracksDays(): Promise<{ total: number }> {
+    return this.request<{ total: number }>('POST', `/api/v1/owntracks/rewrite`)
   }
 
-  async getOwnTracksStatus(vaultId: string): Promise<OwnTracksStatusInfo> {
-    return this.request<OwnTracksStatusInfo>('GET', `/api/v1/vaults/${vaultId}/owntracks/status`)
+  async getOwnTracksStatus(): Promise<OwnTracksStatusInfo> {
+    return this.request<OwnTracksStatusInfo>('GET', `/api/v1/owntracks/status`)
   }
 
   // --- Timeline methods ---
 
-  async getTimelineConfig(vaultId: string): Promise<TimelineConfigInfo> {
-    return this.request<TimelineConfigInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/config`)
+  async getTimelineConfig(): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('GET', `/api/v1/timeline/config`)
   }
 
-  async saveTimelineConfig(vaultId: string, patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo> {
-    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/config`, patch)
+  async saveTimelineConfig(patch: Partial<Omit<TimelineConfigInfo, 'googleKeySet'>>): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/timeline/config`, patch)
   }
 
-  async saveTimelineGoogleKey(vaultId: string, key: string): Promise<TimelineConfigInfo> {
-    return this.request<TimelineConfigInfo>('PUT', `/api/v1/vaults/${vaultId}/timeline/google-key`, { key })
+  async saveTimelineGoogleKey(key: string): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('PUT', `/api/v1/timeline/google-key`, { key })
   }
 
-  async removeTimelineGoogleKey(vaultId: string): Promise<TimelineConfigInfo> {
-    return this.request<TimelineConfigInfo>('DELETE', `/api/v1/vaults/${vaultId}/timeline/google-key`)
+  async removeTimelineGoogleKey(): Promise<TimelineConfigInfo> {
+    return this.request<TimelineConfigInfo>('DELETE', `/api/v1/timeline/google-key`)
   }
 
-  async getTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
-    return this.request<TimelineNamingStatus>('GET', `/api/v1/vaults/${vaultId}/timeline/names`)
+  async getTimelineNaming(): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('GET', `/api/v1/timeline/names`)
   }
 
-  async startTimelineNaming(vaultId: string): Promise<TimelineNamingStatus> {
-    return this.request<TimelineNamingStatus>('POST', `/api/v1/vaults/${vaultId}/timeline/names`)
+  async startTimelineNaming(): Promise<TimelineNamingStatus> {
+    return this.request<TimelineNamingStatus>('POST', `/api/v1/timeline/names`)
   }
 
-  async listTimelineDays(vaultId: string): Promise<string[]> {
-    return (await this.request<{ days: string[] }>('GET', `/api/v1/vaults/${vaultId}/timeline/days`)).days
+  async listTimelineDays(): Promise<string[]> {
+    return (await this.request<{ days: string[] }>('GET', `/api/v1/timeline/days`)).days
   }
 
-  async getTimelineDay(vaultId: string, date: string): Promise<TimelineDayInfo> {
-    return this.request<TimelineDayInfo>('GET', `/api/v1/vaults/${vaultId}/timeline/days/${date}`)
+  async getTimelineDay(date: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('GET', `/api/v1/timeline/days/${date}`)
   }
 
-  async patchTimelineEntry(vaultId: string, date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo> {
-    return this.request<TimelineDayInfo>('PATCH', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries/${encodeURIComponent(key)}`, { ...patch, etag })
+  async patchTimelineEntry(date: string, key: string, patch: TimelineEntryPatchInfo, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('PATCH', `/api/v1/timeline/days/${date}/entries/${encodeURIComponent(key)}`, { ...patch, etag })
   }
 
-  async deleteTimelineEntry(vaultId: string, date: string, key: string, etag: string): Promise<TimelineDayInfo> {
-    return this.request<TimelineDayInfo>('DELETE', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries/${encodeURIComponent(key)}?etag=${encodeURIComponent(etag)}`)
+  async deleteTimelineEntry(date: string, key: string, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('DELETE', `/api/v1/timeline/days/${date}/entries/${encodeURIComponent(key)}?etag=${encodeURIComponent(etag)}`)
   }
 
-  async addTimelineEntry(vaultId: string, date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo> {
-    return this.request<TimelineDayInfo>('POST', `/api/v1/vaults/${vaultId}/timeline/days/${date}/entries`, { ...entry, etag })
+  async addTimelineEntry(date: string, entry: TimelineNewEntryInfo, etag: string): Promise<TimelineDayInfo> {
+    return this.request<TimelineDayInfo>('POST', `/api/v1/timeline/days/${date}/entries`, { ...entry, etag })
   }
 
-  async searchTimelinePlaces(vaultId: string, point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]> {
+  async searchTimelinePlaces(point: TimelinePointInfo, query?: string): Promise<TimelinePlaceChoiceInfo[]> {
     const q = new URLSearchParams({ lat: String(point.lat), lon: String(point.lon) })
     if (query && query.trim() !== '') q.set('q', query.trim())
-    return (await this.request<{ places: TimelinePlaceChoiceInfo[] }>('GET', `/api/v1/vaults/${vaultId}/timeline/nearby?${q}`)).places
+    return (await this.request<{ places: TimelinePlaceChoiceInfo[] }>('GET', `/api/v1/timeline/nearby?${q}`)).places
   }
 
-  async importTimeline(vaultId: string, file: File): Promise<TimelineImportResultInfo> {
+  async importTimeline(file: File): Promise<TimelineImportResultInfo> {
     const formData = new FormData()
     formData.append('file', file)
     const headers: Record<string, string> = {}
     if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
-    const send = (): Promise<Response> => fetch(`/api/v1/vaults/${vaultId}/timeline/import`, {
+    const send = (): Promise<Response> => fetch(`/api/v1/timeline/import`, {
       method: 'POST',
       headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {},
       body: formData,
     })
-    return this.handleResponse<TimelineImportResultInfo>(await fetch(`/api/v1/vaults/${vaultId}/timeline/import`, { method: 'POST', headers, body: formData }), send)
+    return this.handleResponse<TimelineImportResultInfo>(await fetch(`/api/v1/timeline/import`, { method: 'POST', headers, body: formData }), send)
   }
 
   // --- Spellcheck dictionary methods ---
@@ -2517,55 +2698,55 @@ export class ApiClient implements IApiClient {
   // --- Mail-Import methods ---
 
   /** List a vault's mail-import configs (no passwords). */
-  async listMailImportConfigs(vaultId: string): Promise<{ configs: MailImportConfigInfo[] }> {
-    return this.request<{ configs: MailImportConfigInfo[] }>('GET', `/api/v1/vaults/${vaultId}/mail-import`)
+  async listMailImportConfigs(): Promise<{ configs: MailImportConfigInfo[] }> {
+    return this.request<{ configs: MailImportConfigInfo[] }>('GET', '/api/v1/mail-import')
   }
 
   /** Create a new mail-import config. */
-  async createMailImportConfig(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfigInfo> {
-    return this.request<MailImportConfigInfo>('POST', `/api/v1/vaults/${vaultId}/mail-import`, input)
+  async createMailImportConfig(input: CreateMailImportConfigInput): Promise<MailImportConfigInfo> {
+    return this.request<MailImportConfigInfo>('POST', '/api/v1/mail-import', input)
   }
 
   /** Update an existing mail-import config. */
-  async updateMailImportConfig(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo> {
-    return this.request<MailImportConfigInfo>('PATCH', `/api/v1/vaults/${vaultId}/mail-import/${configId}`, input)
+  async updateMailImportConfig(configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo> {
+    return this.request<MailImportConfigInfo>('PATCH', `/api/v1/mail-import/${configId}`, input)
   }
 
   /** Delete a mail-import config. */
-  async deleteMailImportConfig(vaultId: string, configId: string): Promise<void> {
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/mail-import/${configId}`)
+  async deleteMailImportConfig(configId: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/mail-import/${configId}`)
   }
 
   /** List the account's real IMAP mailbox folder tree, to pick an exact path instead of guessing it. */
-  async getMailImportMailboxTree(vaultId: string, configId: string): Promise<{ tree: MailboxTreeNode[] }> {
-    return this.request<{ tree: MailboxTreeNode[] }>('GET', `/api/v1/vaults/${vaultId}/mail-import/${configId}/mailbox-tree`)
+  async getMailImportMailboxTree(configId: string): Promise<{ tree: MailboxTreeNode[] }> {
+    return this.request<{ tree: MailboxTreeNode[] }>('GET', `/api/v1/mail-import/${configId}/mailbox-tree`)
   }
 
   /** Manually trigger an import run for one config. */
-  async triggerMailImportNow(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
-    return this.request<MailImportRunOutcome>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import-now`)
+  async triggerMailImportNow(configId: string): Promise<MailImportRunOutcome> {
+    return this.request<MailImportRunOutcome>('POST', `/api/v1/mail-import/${configId}/import-now`)
   }
 
   /** Load the last-run status for one config. */
-  async getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo> {
-    return this.request<MailImportRunStatusInfo>('GET', `/api/v1/vaults/${vaultId}/mail-import/${configId}/status`)
+  async getMailImportStatus(configId: string): Promise<MailImportRunStatusInfo> {
+    return this.request<MailImportRunStatusInfo>('GET', `/api/v1/mail-import/${configId}/status`)
   }
 
-  async listMailMessages(vaultId: string, configId: string, folder: string, options: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailListPageInfo> {
+  async listMailMessages(configId: string, folder: string, options: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailListPageInfo> {
     const params = new URLSearchParams({ folder })
     if (options.before !== undefined) params.set('before', String(options.before))
     if (options.query) params.set('q', options.query)
-    return this.requestSignal<MailListPageInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/messages?${params.toString()}`, options.signal)
+    return this.requestSignal<MailListPageInfo>(`/api/v1/mail-import/${configId}/folders/messages?${params.toString()}`, options.signal)
   }
 
-  async getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo> {
+  async getMailMessage(configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo> {
     const params = new URLSearchParams({ folder, uid: String(uid) })
-    return this.requestSignal<MailDetailInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message?${params.toString()}`, signal)
+    return this.requestSignal<MailDetailInfo>(`/api/v1/mail-import/${configId}/folders/message?${params.toString()}`, signal)
   }
 
-  async downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob> {
+  async downloadMailAttachment(configId: string, folder: string, uid: number, index: number): Promise<Blob> {
     const params = new URLSearchParams({ folder, uid: String(uid), index: String(index) })
-    const url = `/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message/attachment?${params.toString()}`
+    const url = `/api/v1/mail-import/${configId}/folders/message/attachment?${params.toString()}`
     const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2576,54 +2757,54 @@ export class ApiClient implements IApiClient {
     return response.blob()
   }
 
-  async importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
-    return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import`, { folder, uids, ...options })
+  async importMailMessages(configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
+    return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/mail-import/${configId}/import`, { folder, uids, ...options })
   }
 
-  async getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
-    return this.request('GET', `/api/v1/vaults/${vaultId}/mail-oauth/providers`)
+  async getMailOAuthApps(): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('GET', '/api/v1/mail-oauth/providers')
   }
 
-  async setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
-    return this.request('PUT', `/api/v1/vaults/${vaultId}/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
+  async setMailOAuthApp(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('PUT', `/api/v1/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
-  async startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }> {
-    return this.request('POST', `/api/v1/vaults/${vaultId}/mail-oauth/start`, { provider, ...(reauthConfigId ? { reauthConfigId } : {}) })
+  async startMailOAuth(provider: MailOAuthProviderId, vaultId: string, reauthConfigId?: string): Promise<{ authUrl: string }> {
+    return this.request('POST', '/api/v1/mail-oauth/start', { provider, vaultId, ...(reauthConfigId ? { reauthConfigId } : {}) })
   }
 
   async completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }> {
     return this.request('POST', '/api/v1/mail-oauth/complete', { state, code })
   }
 
-  async listCalendarAccounts(vaultId: string): Promise<{ accounts: CalendarAccountInfo[] }> {
-    return this.request('GET', `/api/v1/vaults/${vaultId}/calendar/accounts`)
+  async listCalendarAccounts(): Promise<{ accounts: CalendarAccountInfo[] }> {
+    return this.request('GET', `/api/v1/calendar/accounts`)
   }
 
-  async deleteCalendarAccount(vaultId: string, accountId: string): Promise<void> {
-    await this.request('DELETE', `/api/v1/vaults/${vaultId}/calendar/accounts/${accountId}`)
+  async deleteCalendarAccount(accountId: string): Promise<void> {
+    await this.request('DELETE', `/api/v1/calendar/accounts/${accountId}`)
   }
 
-  async listCalendars(vaultId: string, signal?: AbortSignal): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialErrorInfo[] }> {
-    return this.requestSignal(`/api/v1/vaults/${vaultId}/calendar/calendars`, signal)
+  async listCalendars(signal?: AbortSignal): Promise<{ calendars: CalendarInfo[]; errors: CalendarPartialErrorInfo[] }> {
+    return this.requestSignal(`/api/v1/calendar/calendars`, signal)
   }
 
-  async listCalendarEvents(vaultId: string, query: { from: string; to: string; calendars: { accountId: string; calendarId: string }[] }, signal?: AbortSignal): Promise<{ events: CalendarEventInfo[]; errors: CalendarPartialErrorInfo[] }> {
+  async listCalendarEvents(query: { from: string; to: string; calendars: { accountId: string; calendarId: string }[] }, signal?: AbortSignal): Promise<{ events: CalendarEventInfo[]; errors: CalendarPartialErrorInfo[] }> {
     const params = new URLSearchParams({ from: query.from, to: query.to })
     for (const calendar of query.calendars) params.append('calendar', `${calendar.accountId}:${calendar.calendarId}`)
-    return this.requestSignal(`/api/v1/vaults/${vaultId}/calendar/events?${params.toString()}`, signal)
+    return this.requestSignal(`/api/v1/calendar/events?${params.toString()}`, signal)
   }
 
-  async getCalendarOAuthApps(vaultId: string): Promise<OAuthAppsInfo<CalendarProviderId>> {
-    return this.request('GET', `/api/v1/vaults/${vaultId}/calendar-oauth/providers`)
+  async getCalendarOAuthApps(): Promise<OAuthAppsInfo<CalendarProviderId>> {
+    return this.request('GET', `/api/v1/calendar-oauth/providers`)
   }
 
-  async setCalendarOAuthApp(vaultId: string, provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>> {
-    return this.request('PUT', `/api/v1/vaults/${vaultId}/calendar-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
+  async setCalendarOAuthApp(provider: CalendarProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<CalendarProviderId>> {
+    return this.request('PUT', `/api/v1/calendar-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
-  async startCalendarOAuth(vaultId: string, provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }> {
-    return this.request('POST', `/api/v1/vaults/${vaultId}/calendar-oauth/start`, { provider, ...(reauthAccountId ? { reauthAccountId } : {}) })
+  async startCalendarOAuth(provider: CalendarProviderId, reauthAccountId?: string): Promise<{ authUrl: string }> {
+    return this.request('POST', `/api/v1/calendar-oauth/start`, { provider, ...(reauthAccountId ? { reauthAccountId } : {}) })
   }
 
   async completeCalendarOAuth(state: string, code: string): Promise<{ account: CalendarAccountInfo }> {

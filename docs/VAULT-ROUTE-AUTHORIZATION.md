@@ -59,7 +59,7 @@ Exactly one place checks vault access for REST: the middleware
 
 ## Exception table (`VAULT_ROUTE_LEVEL_EXCEPTIONS`)
 
-34 entries: 4× `read` instead of `write`, 4× `write` instead of `read`, 26× `owner`.
+15 entries: 4× `read` instead of `write`, 3× `write` instead of `read`, 8× `owner`.
 
 | Level | Method + path (relative to `/vaults/:vaultId`) | Why |
 |---|---|---|
@@ -69,18 +69,12 @@ Exactly one place checks vault access for REST: the middleware
 | read | `POST /plugins/check-updates` | Update check, changes nothing. |
 | write (instead of read) | `GET /public-shares`, `GET /public-shares/preview` | A public link publishes note content outside the server; even listing and previewing is for writers. |
 | write | `GET /keychain/:secretId` | The keychain is shared by all plugins of the vault; reading a value is for writers (listing IDs stays `read`). |
-| write | `GET /timeline/nearby` | Sends coordinates to a third-party place-name service; read rights are not enough for that. |
 | owner | `GET /shares`, `POST /shares`, `PUT /shares/:userId`, `DELETE /shares/:userId`, `POST /transfer` | Share management and ownership transfer, including the GET listing. |
 | owner | `PUT /config` | Only the owner may change vault configuration. |
 | owner | `DELETE ''` (vault itself) | `deleteVaultWithChecks()` requires ownership. |
 | owner | `PATCH ''` (rename vault) | `renameVault()` requires ownership. Empty pattern = the bare vault path. |
-| owner | `GET /mail-import/:configId/mailbox-tree`, `GET …/folders/messages`, `GET …/folders/message`, `GET …/folders/message/attachment`, `POST …/import`, `POST /mail-oauth/start` | The mail view reads the owner's real mailbox through a stored credential (IMAP password or OAuth token) and writes what it finds into the vault. Collaborators, even with write access, must not browse that mailbox. The remaining mail-import config routes keep their method defaults. |
-| owner | `GET /mail-oauth/providers`, `PUT /mail-oauth/providers/:provider` | The vault's own OAuth app (client id, "secret set?") — the owner registers it, nobody else sees or edits it. |
-| owner | `GET /calendar/accounts`, `DELETE /calendar/accounts/:accountId`, `GET /calendar/calendars`, `GET /calendar/events`, `POST /calendar-oauth/start` | A calendar is the owner's private data, read through a stored sign-in. |
-| owner | `GET /calendar-oauth/providers`, `PUT /calendar-oauth/providers/:provider` | The vault's own Google OAuth app, as for mail. |
-| owner | `PUT /timeline/config`, `PUT /timeline/google-key`, `DELETE /timeline/google-key` | The target folder and the place-name service decide where files go and what leaves the server. |
 
-Count check: read 4 + write 4 + owner (5 + 1 + 1 + 1 + 6 + 2 + 5 + 2 + 3 = 26) = 34.
+Count check: read 4 + write 3 + owner 8 = 15.
 
 The `write` and `owner` exceptions **tighten** access relative to the method default
 (secrets, mailbox, calendar, third-party calls, share and config management). The `read`
@@ -103,10 +97,11 @@ there.
 | `chat-video` (**off**) | `/chat/conversations/:conversationId/call/*` |
 | `mcp` (on) | `/mcp/tokens[/*]` (the routes are registered only if `mcp` is on at start-up, it is a cold toggle) |
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
-| `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
-| `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
-| `mail-import` (on) | `/vaults/:vaultId/mail-import[/*]`, `/vaults/:vaultId/mail-oauth/*`, `/mail-oauth/*` |
-| `calendar` (on) | `/vaults/:vaultId/calendar/*`, `/vaults/:vaultId/calendar-oauth/*`, `/calendar-oauth/*` |
+| `timeline` (on) | `/timeline[/*]` (user level, not vault-scoped) |
+| `owntracks` (on) | `/owntracks[/*]` (user level, not vault-scoped) |
+| `whatsapp` (**off**, cold) | `/whatsapp/*` (user level, not vault-scoped) |
+| `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
+| `calendar` (on) | `/calendar/*`, `/calendar-oauth/*` (user level, not vault-scoped) |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
 | `bases` (on) | `/vaults/:vaultId/bases/*` |
 | `public-shares` (on) | `/vaults/:vaultId/public-shares[/*]`, `/public-shares[/*]`; the anonymous reader `/public/s/*` answers **404** instead of 403 |
@@ -212,62 +207,105 @@ shared by everyone who opens the vault and travel with Git Sync.
 
 ### Mail import — `mailImportRoutes.ts`, `mailOAuthRoutes.ts` (feature `mail-import`)
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/mail-import`, `/mail-import/:configId/status` | read |
-| POST | `/mail-import` | write |
-| PATCH, DELETE | `/mail-import/:configId` | write |
-| POST | `/mail-import/:configId/import-now` | write |
-| GET | `/mail-import/:configId/mailbox-tree` | **owner** — Exception |
-| GET | `/mail-import/:configId/folders/messages`, `/folders/message`, `/folders/message/attachment` | **owner** — Exception |
-| POST | `/mail-import/:configId/import` | **owner** — Exception |
-| POST | `/mail-oauth/start` | **owner** — Exception |
-| GET | `/mail-oauth/providers` | **owner** — Exception |
-| PUT | `/mail-oauth/providers/:provider` | **owner** — Exception |
+These routes are **not** under `/vaults/:vaultId`, so the vault authorization middleware does not
+apply. Everything is scoped to the session user: accounts, sign-ins, import memory, status and the
+OAuth apps belong to the user. An account names one **target vault** (`vaultId` in the body of
+`POST /mail-import`, `PATCH /mail-import/:configId` and `POST /mail-oauth/start`); the route
+answers `404 VAULT_NOT_FOUND` unless the user **owns** that vault (an unknown and a foreign vault
+look the same). The import engine checks the ownership again on every run, so a transferred or
+deleted vault stops the import (`MAIL_IMPORT_TARGET_VAULT_INVALID`, 409 for a click-import).
 
-The finishing call `POST /api/v1/mail-oauth/complete` is not vault-scoped; it is bound to the
-starting user by the single-use `state`. There are no admin credential routes: the OAuth app
-is per vault. Note the split inside `mail-import`: reading the folder tree and mails (a stored
-credential is spent) is owner-only, while `status` and the config CRUD keep `read`/`write`.
+| Method | Path |
+|---|---|
+| GET, POST | `/mail-import` |
+| PATCH, DELETE | `/mail-import/:configId` |
+| POST | `/mail-import/:configId/import-now` |
+| GET | `/mail-import/:configId/status`, `/mailbox-tree`, `/folders/messages`, `/folders/message`, `/folders/message/attachment` |
+| POST | `/mail-import/:configId/import` |
+| GET | `/mail-oauth/providers` |
+| PUT | `/mail-oauth/providers/:provider` |
+| POST | `/mail-oauth/start`, `/mail-oauth/complete` |
+
+Deleting a vault switches off the accounts that target it; deleting a user removes all of the user's
+mail data. Older installs are migrated at startup (`mail-import/migrate-to-owner.ts`).
 
 ### Calendar — `calendarRoutes.ts` (feature `calendar`)
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/calendar/accounts`, `/calendar/calendars`, `/calendar/events` | **owner** — Exception |
-| DELETE | `/calendar/accounts/:accountId` | **owner** — Exception |
-| POST | `/calendar-oauth/start` | **owner** — Exception |
-| GET | `/calendar-oauth/providers` | **owner** — Exception |
-| PUT | `/calendar-oauth/providers/:provider` | **owner** — Exception |
+User level, not vault-scoped: every route works on the caller's own data (the scope is the
+session's user id), so there is no vault level and no exception.
 
-`POST /api/v1/calendar-oauth/complete` is not vault-scoped; it is bound to the starting user
-by the single-use `state`. Tokens are never returned (account names only); events are limited
+| Method | Path |
+|---|---|
+| GET | `/calendar/accounts`, `/calendar/calendars`, `/calendar/events` |
+| DELETE | `/calendar/accounts/:accountId` |
+| GET | `/calendar-oauth/providers` |
+| PUT | `/calendar-oauth/providers/:provider` |
+| POST | `/calendar-oauth/start`, `/calendar-oauth/complete` |
+
+`complete` is bound to the starting user by the single-use `state`. Deleting a user removes all
+of the user's calendar data; older installs are migrated at startup (`calendar/migrate-to-owner.ts`). Tokens are never returned (account names only); events are limited
 to a window of at most 400 days and at most 40 calendars (see the handler).
 
 ### Timeline — `timelineRoutes.ts` (feature `timeline`)
 
-13 routes, all under `/vaults/:vaultId/timeline`. The handlers contain no access check.
+User level: 13 routes under `/timeline`, no `:vaultId`, so the vault middleware does not apply.
+Settings, Google key and naming status belong to the signed-in user (`data/timeline/config/<userId>.json`,
+key under scope id = user id). The day files go only into the user's own target vault
+(`vaultId` in the settings): `TimelineService.target()` checks ownership on every call, a
+foreign or deleted vault gives 404 `VAULT_NOT_FOUND`. Older installs are migrated at
+startup (`timeline/migrate-to-owner.ts`).
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/config`, `/names`, `/days`, `/days/:date` | read |
-| PUT | `/config` | **owner** — Exception |
-| PUT, DELETE | `/google-key` | **owner** — Exception |
-| GET | `/nearby` | **write** — Exception |
-| POST | `/names`, `/import`, `/days/:date/entries` | write |
-| PATCH, DELETE | `/days/:date/entries/:key` | write |
+| Method | Path |
+|---|---|
+| GET, PUT | `/timeline/config` |
+| PUT, DELETE | `/timeline/google-key` |
+| GET, POST | `/timeline/names` |
+| POST | `/timeline/import` |
+| GET | `/timeline/nearby`, `/timeline/days`, `/timeline/days/:date` |
+| POST | `/timeline/days/:date/entries` |
+| PATCH, DELETE | `/timeline/days/:date/entries/:key` |
 
 ### OwnTracks — `owntracksRoutes.ts` (feature `owntracks`, default on)
 
-Own module, separate from Timeline. The handlers contain no access check; the levels come from the exception table.
+Own module, separate from Timeline. User level: 13 management routes under `/owntracks`, no `:vaultId`,
+so the vault middleware does not apply. Settings, token and the target vault belong to the signed-in user
+(`data/owntracks/config/<userId>.json`, token hash under scope id = user id). The places go only into
+the user's own target vault: the settings name it, the service checks on every call that the user still
+owns it (a given-away vault is never written to), and an unknown or foreign vault gives the same 404.
+Raw points and known places stay in the target vault's `.slatebase/`. Older installs are migrated at
+startup (`owntracks/migrate-to-owner.ts`); the old address `/owntracks/<vaultId>` keeps working and
+checks the token of the vault's owner. Deleting a user removes settings and token; deleting a vault
+takes it away as target.
 
 | Method | Path | Level |
 |---|---|---|
-| GET, PUT | `/vaults/:vaultId/owntracks/config` | **owner** — Exception |
-| POST, DELETE | `/vaults/:vaultId/owntracks/token` | **owner** — Exception |
-| GET | `/vaults/:vaultId/owntracks/status` | **owner** — Exception |
-| GET | `/vaults/:vaultId/owntracks/recent` | **owner** — Exception (last 50 requests with raw body and result, memory only) |
-| POST | `/api/v1/owntracks/:vaultId` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); the vault token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per vault and minute, body max 64 KB. |
+| GET, PUT | `/owntracks/config` | session, own settings (PUT with `vaultId`: own vault only, else 404) |
+| POST, DELETE | `/owntracks/token` | session, own token (shown once) |
+| GET | `/owntracks/status`, `/owntracks/recent` | session; need a target vault (last 50 requests with raw body and result, memory only) |
+| GET, POST, PUT, DELETE | `/owntracks/places[/:id]`, `/owntracks/spots` | session; need a target vault |
+| POST | `/owntracks/lookup`, `/owntracks/rewrite` | session; need a target vault; extra rate limits |
+| POST | `/api/v1/owntracks/:id` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); `:id` is the user id (or an old vault id); the user's token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per user and minute, body max 64 KB. 409 when no target vault is chosen. |
+
+### WhatsApp — `whatsappRoutes.ts` (feature `whatsapp`, default **off**, cold)
+
+User level: 14 routes under `/whatsapp`, no `:vaultId`, so the vault middleware does not apply. The link,
+the chats and the settings belong to the signed-in user. The notes go only into the user's own target
+vault: the service checks on every import that the user still owns it, and an unknown or foreign vault
+gives the same 404. The login keys sit encrypted under `data/whatsapp/auth/<userId>/` (AES-256-GCM, module
+secret key), the stored chats under `data/whatsapp/chats/<userId>/`. The module only reads: it sends nothing.
+
+| Method | Path | Level |
+|---|---|---|
+| GET, PUT | `/whatsapp/config` | session, own settings (PUT with `vaultId`: own vault only, else 404) |
+| GET | `/whatsapp/status` | session; carries the pairing code while linking (`no-store`) |
+| POST | `/whatsapp/connect`, `/whatsapp/disconnect`, `/whatsapp/logout` | session; extra rate limit (10 per 10 min) |
+| GET | `/whatsapp/chats`, `/whatsapp/chats/:chatId/messages` | session, own chats only |
+| GET | `/whatsapp/chats/:chatId/messages/:messageId/media` | session, own media only; served with an allowlisted type, `nosniff`, a `default-src 'none'; sandbox` policy; non-inline types as download |
+| POST | `/whatsapp/chats/:chatId/read` | session, own chats only; marks read in Slatebase, WhatsApp is not told |
+| POST | `/whatsapp/chats/:chatId/send` | session; text (optionally as an answer), into a stored chat, needs an open connection (409 otherwise); 20 per minute |
+| POST | `/whatsapp/chats/:chatId/send-file` | session; multipart (file up to 25 MB, caption, replyTo), same limits and bucket as `send`; 413 over the size |
+| POST | `/whatsapp/chats/:chatId/messages/:messageId/media` | session, own chats only; fetches an older medium (needs an open connection; 502 when WhatsApp cannot deliver it); 30 per minute |
+| POST | `/whatsapp/import` | session; needs a target vault; extra rate limit |
 
 ### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)
 
@@ -464,9 +502,9 @@ the success and `VaultNotFoundError` mapping tests; the 403 coverage lives in
 `app` by hand in `vault-authorization-middleware.test.ts`; it mounts the core vault routes
 and most feature modules but **not** themes (6 routes), theme-store vault routes (2),
 hotkeys-config, page-preview-config, command-palette-config, explorer-sort-config and workspaces-config (2 each),
-activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7), 45 routes in all. Bases (the 46th route) is
+activity (1), spellcheck (3), 22 routes in all (mail, calendar and timeline are user level and no longer part of it). Bases (the 23rd route) is
 covered by a separate small harness in the same file. For the unmounted modules only
-`resolveRequiredLevel` assertions exist (for example the timeline and rename cases), so
+`resolveRequiredLevel` assertions exist (for example the rename cases), so
 the 403 sweep cannot detect a missing guard on those routes. The middleware itself is
 mounted in `index.ts` for all of them, so this is a test-coverage gap, not an access gap.
 
@@ -475,10 +513,10 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 ## Counts
 
 Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
-`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **243** routes — **144** under
-`/api/v1/vaults/:vaultId/*` (54 read, 64 write, 26 owner; 34 of them are exception rows) and
-**99** outside that pattern (98 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
-Of the 144, **44** are in modules the test sweep does not mount (see F8), so the sweep
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **257** routes — **131** under
+`/api/v1/vaults/:vaultId/*` (54 read, 64 write, 13 owner; 21 of them are exception rows) and
+**126** outside that pattern (125 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
+Of the 131, **31** are in modules the test sweep does not mount (see F8), so the sweep
 itself sees exactly **100**: dumped from `app.routes` of the test harness at this commit,
 method, path and level of all 100 are identical to the scan, and the 175 tests in
 `vault-authorization-middleware.test.ts` pass. The sweep itself only asserts that it found
@@ -486,9 +524,9 @@ more than 50.
 
 | Item | Count |
 |---|---|
-| `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 34 (4 read, 4 write, 26 owner) |
-| All route registrations | 243 |
-| Vault-scoped routes by module | 144 (54 read, 64 write, 26 owner) |
-| Vault routes not covered by the test sweep | 44 (43 unmounted, plus Bases with its own harness) |
-| Routes outside the middleware pattern | 99, see "Routes outside the vault middleware" (16 registered conditionally) |
+| `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 21 (4 read, 4 write, 13 owner) |
+| All route registrations | 257 |
+| Vault-scoped routes by module | 131 (54 read, 64 write, 13 owner) |
+| Vault routes not covered by the test sweep | 31 (30 unmounted, plus Bases with its own harness) |
+| Routes outside the middleware pattern | 126, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |

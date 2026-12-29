@@ -26,7 +26,7 @@ AuthProvider → I18nBridge → FeatureProvider → RealtimeBridge → AppProvid
 
 ## Realtime (SSE)
 
-- Events: `chat:message`, `chat:unread`, `presence:update/init`, `vault:change`, `sync:conflict`, `notification:toast`, `server:shutdown`, `preferences:change` (ui-settings/vault-settings writes, trägt `originId` aus `X-Client-Id`, damit der schreibende Tab sein Echo überspringt — siehe `userSettingsStore.ts`/`vaultSettingsStore.ts`), `plugin-settings:change`
+- Events: `chat:message`, `chat:unread`, `presence:update/init`, `vault:change`, `sync:conflict`, `notification:toast`, `server:shutdown`, `preferences:change` (ui-settings/vault-settings writes, trägt `originId` aus `X-Client-Id`, damit der schreibende Tab sein Echo überspringt — siehe `userSettingsStore.ts`/`vaultSettingsStore.ts`), `plugin-settings:change`, `whatsapp:update` (nur an den eigenen Nutzer: `target: { kind: 'users', userIds: [userId] }`)
 - SSE immer aktiv wenn authentifiziert (kein Feature-Toggle)
 - **SSE-/MCP-Endpoint als HTTP-Intercept**: `/api/v1/events` (und MCP) MUSS im `createHttpServer`-Callback abgefangen werden, BEVOR der Request an Hono gelangt — `@hono/node-server` finalisiert die Response nach Handler-Return und bricht offene Streams.
 - **SSE-Auth**: Einmal-Ticket via `POST /auth/sse-ticket` (30s TTL). Session-Token nie in URL.

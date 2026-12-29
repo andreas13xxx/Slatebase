@@ -10,8 +10,8 @@ describe('settingsRegistry', () => {
   })
 
   describe('SETTINGS_SECTIONS', () => {
-    it('contains exactly 29 section definitions', () => {
-      expect(SETTINGS_SECTIONS).toHaveLength(29)
+    it('contains exactly 30 section definitions', () => {
+      expect(SETTINGS_SECTIONS).toHaveLength(30)
     })
 
     it('has unique ids across all sections', () => {
@@ -54,15 +54,15 @@ describe('settingsRegistry', () => {
       ])
     })
 
-    it('returns 9 vault sections', () => {
+    it('returns 10 vault sections', () => {
       const sections = registry.getSections('vault', false)
-      expect(sections).toHaveLength(9)
-      expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets'])
+      expect(sections).toHaveLength(10)
+      expect(sections.map((s) => s.id)).toEqual(['vault-config', 'plugins', 'editor-files', 'keybindings', 'page-preview', 'keychain', 'vault-appearance', 'themes', 'css-snippets', 'git-sync'])
     })
 
     it('returns 6 integrations sections', () => {
       const sections = registry.getSections('integrations', false)
-      expect(sections.map((s) => s.id)).toEqual(['companion', 'git-sync', 'mail-import', 'calendar', 'timeline', 'owntracks'])
+      expect(sections.map((s) => s.id)).toEqual(['companion', 'mail-import', 'calendar', 'timeline', 'owntracks', 'whatsapp'])
     })
 
     it('returns 5 administration sections for admin', () => {
@@ -95,14 +95,14 @@ describe('settingsRegistry', () => {
   })
 
   describe('getAllSections', () => {
-    it('returns 24 sections for non-admin (account + vault + integrations)', () => {
+    it('returns 25 sections for non-admin (account + vault + integrations)', () => {
       const sections = registry.getAllSections(false)
-      expect(sections).toHaveLength(24)
+      expect(sections).toHaveLength(25)
     })
 
-    it('returns all 29 sections for admin', () => {
+    it('returns all 30 sections for admin', () => {
       const sections = registry.getAllSections(true)
-      expect(sections).toHaveLength(29)
+      expect(sections).toHaveLength(30)
     })
 
     it('does not include admin sections for non-admin', () => {
@@ -157,6 +157,7 @@ describe('settingsRegistry', () => {
       ['calendar', 'calendar'],
       ['timeline', 'timeline'],
       ['owntracks', 'owntracks'],
+      ['whatsapp', 'whatsapp'],
     ] as const)('gates %s behind the %s feature', (sectionId, featureName) => {
       expect(registry.findSection(sectionId)?.feature).toBe(featureName)
     })

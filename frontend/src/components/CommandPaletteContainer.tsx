@@ -161,6 +161,7 @@ export interface CommandPaletteContainerProps {
   onOpenMail: () => void
   onOpenCalendar: () => void
   onOpenOwnTracksPlaces: () => void
+  onOpenWhatsApp: () => void
   onOpenLocalGraph: (filePath: string) => void
   onDailyNote: () => void
   onDailyNoteOffset: (offsetDays: number) => void
@@ -199,6 +200,7 @@ export function CommandPaletteContainer({
   onOpenMail,
   onOpenCalendar,
   onOpenOwnTracksPlaces,
+  onOpenWhatsApp,
   onOpenLocalGraph,
   onDailyNote,
   onDailyNoteOffset,
@@ -439,6 +441,8 @@ export function CommandPaletteContainer({
   useEffect(() => { onOpenCalendarRef.current = onOpenCalendar }, [onOpenCalendar])
   const onOpenOwnTracksPlacesRef = useRef(onOpenOwnTracksPlaces)
   useEffect(() => { onOpenOwnTracksPlacesRef.current = onOpenOwnTracksPlaces }, [onOpenOwnTracksPlaces])
+  const onOpenWhatsAppRef = useRef(onOpenWhatsApp)
+  useEffect(() => { onOpenWhatsAppRef.current = onOpenWhatsApp }, [onOpenWhatsApp])
 
   // ─── Custom events for the toolbar buttons ─────────────────────────────────
   // The toolbar buttons and the palette commands must do the same thing, so the
@@ -452,6 +456,7 @@ export function CommandPaletteContainer({
     function handleOpenMail() { onOpenMailRef.current() }
     function handleOpenCalendar() { onOpenCalendarRef.current() }
     function handleOpenOwnTracksPlaces() { onOpenOwnTracksPlacesRef.current() }
+    function handleOpenWhatsApp() { onOpenWhatsAppRef.current() }
 
     window.addEventListener('slatebase:open-random-note', handleRandomNote)
     window.addEventListener('slatebase:insert-template', handleInsertTemplate)
@@ -461,6 +466,7 @@ export function CommandPaletteContainer({
     window.addEventListener('slatebase:open-mail', handleOpenMail)
     window.addEventListener('slatebase:open-calendar', handleOpenCalendar)
     window.addEventListener('slatebase:open-owntracks-places', handleOpenOwnTracksPlaces)
+    window.addEventListener('slatebase:open-whatsapp', handleOpenWhatsApp)
     return () => {
       window.removeEventListener('slatebase:open-random-note', handleRandomNote)
       window.removeEventListener('slatebase:insert-template', handleInsertTemplate)
@@ -470,6 +476,7 @@ export function CommandPaletteContainer({
       window.removeEventListener('slatebase:open-mail', handleOpenMail)
       window.removeEventListener('slatebase:open-calendar', handleOpenCalendar)
       window.removeEventListener('slatebase:open-owntracks-places', handleOpenOwnTracksPlaces)
+      window.removeEventListener('slatebase:open-whatsapp', handleOpenWhatsApp)
     }
   }, [openRandomNote, openTemplateInserter, toggleDictation, createUniqueNoteCmd, openActivitySidebar])
 
@@ -1134,6 +1141,15 @@ export function CommandPaletteContainer({
           id: 'slatebase:open-owntracks-places',
           name: t('ownTracksPlaces.cmdOpen'),
           callback: onOpenOwnTracksPlaces,
+          pluginId: 'slatebase',
+        })
+      }
+
+      if (isEnabled('whatsapp')) {
+        commands.push({
+          id: 'slatebase:open-whatsapp',
+          name: t('whatsapp.cmdOpen'),
+          callback: onOpenWhatsApp,
           pluginId: 'slatebase',
         })
       }

@@ -1,12 +1,13 @@
 /**
- * MailImportSection — Settings section for per-vault IMAP mail-import
- * configuration. Lets the vault owner manage one or more mailboxes that get
- * polled server-side and imported as Markdown notes with attachments.
+ * MailImportSection — Settings section for the user's IMAP mail-import
+ * accounts. Accounts belong to the user; each one writes into one of the
+ * user's own vaults (the target vault). Mailboxes are polled server-side and
+ * imported as Markdown notes with attachments.
  *
  * @module components/settings/MailImportSection
  */
 import { useTranslation, translateNow } from '../../i18n'
-import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react'
 import { RefreshCw, Pencil, Trash2, Plus, FolderTree, Folder } from 'lucide-react'
 import { useAppContext } from '../../state'
 import type { MailImportConfigInfo, MailImportRunStatusInfo, MailOAuthProviderId, MailboxTreeNode, OAuthAppsInfo } from '../../api'
@@ -43,6 +44,7 @@ function MailboxTreeList({ nodes, onSelect, depth = 0 }: { nodes: MailboxTreeNod
 }
 
 interface ConfigFormState {
+  vaultId: string
   name: string
   host: string
   port: string
@@ -56,6 +58,7 @@ interface ConfigFormState {
 }
 
 const EMPTY_FORM: ConfigFormState = {
+  vaultId: '',
   name: '',
   host: '',
   port: '993',
@@ -71,7 +74,10 @@ const EMPTY_FORM: ConfigFormState = {
 export function MailImportSection() {
   const { t } = useTranslation()
   const { state, apiClient } = useAppContext()
-  const vaultId = state.selectedVaultId
+  // Only vaults the user owns can receive mails.
+  const ownVaults = useMemo(() => state.vaults.filter((v) => v.permission === 'owner'), [state.vaults])
+  const defaultVaultId = ownVaults.find((v) => v.id === state.selectedVaultId)?.id ?? ownVaults[0]?.id ?? ''
+  const vaultName = useCallback((id: string) => state.vaults.find((v) => v.id === id)?.name ?? translateNow('settingsUi.mailVaultUnknown'), [state.vaults])
 
   const [configs, setConfigs] = useState<MailImportConfigInfo[]>([])
   const [statuses, setStatuses] = useState<Record<string, MailImportRunStatusInfo>>({})
@@ -88,7 +94,8 @@ export function MailImportSection() {
   const [mailboxTree, setMailboxTree] = useState<MailboxTreeNode[] | null>(null)
   const [mailboxTreeLoading, setMailboxTreeLoading] = useState(false)
   const [mailboxTreeError, setMailboxTreeError] = useState<string | null>(null)
-  const [oauthApps, setOauthApps] = useState<{ vaultId: string; apps: OAuthAppsInfo<MailOAuthProviderId> } | null>(null)
+  const [apps, setApps] = useState<OAuthAppsInfo<MailOAuthProviderId> | null>(null)
+  const [signInVaultChoice, setSignInVaultChoice] = useState('')
   const [signingIn, setSigningIn] = useState(false)
 
   // Pure fetch (no state writes) so it can be called both from the mount
@@ -96,13 +103,13 @@ export function MailImportSection() {
   // state directly and synchronously inside an effect body triggers
   // cascading renders) and from event handlers that want a fresh reload.
   const fetchData = useCallback(async () => {
-    if (!vaultId || !apiClient) throw new Error('No vault selected')
-    const { configs: loaded } = await apiClient.listMailImportConfigs(vaultId)
+    if (!apiClient) throw new Error('No API client')
+    const { configs: loaded } = await apiClient.listMailImportConfigs()
     const statusEntries = await Promise.all(
-      loaded.map((config) => apiClient.getMailImportStatus(vaultId, config.id)),
+      loaded.map((config) => apiClient.getMailImportStatus(config.id)),
     )
     return { configs: loaded, statuses: Object.fromEntries(statusEntries.map((s) => [s.configId, s])) }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const applyLoaded = useCallback((result: Awaited<ReturnType<typeof fetchData>>) => {
     setConfigs(result.configs)
@@ -122,67 +129,67 @@ export function MailImportSection() {
   }, [fetchData, applyLoaded])
 
   useEffect(() => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     let cancelled = false
     fetchData()
       .then((result) => { if (!cancelled) { applyLoaded(result); setError(null) } })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('settingsUi.mailLoadFailed'))) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [vaultId, apiClient, fetchData, applyLoaded])
+  }, [apiClient, fetchData, applyLoaded])
 
-  // The vault's own OAuth apps decide which "sign in with ..." buttons work. They are owner-only: for anyone
-  // else the lookup fails and the sign-in and app settings stay hidden (the password setup is unaffected).
+  // The user's own OAuth apps decide which "sign in with ..." buttons work. If the lookup fails the sign-in
+  // and app settings stay hidden (the password setup is unaffected).
   useEffect(() => {
-    if (!apiClient || !vaultId) return
+    if (!apiClient) return
     let cancelled = false
-    apiClient.getMailOAuthApps(vaultId)
-      .then((apps) => { if (!cancelled) setOauthApps({ vaultId, apps }) })
-      .catch(() => { if (!cancelled) setOauthApps(null) })
+    apiClient.getMailOAuthApps()
+      .then((loaded) => { if (!cancelled) setApps(loaded) })
+      .catch(() => { if (!cancelled) setApps(null) })
     return () => { cancelled = true }
-  }, [apiClient, vaultId])
+  }, [apiClient])
 
   const saveOAuthApp = useCallback(async (provider: MailOAuthProviderId, clientId: string, clientSecret: string | undefined) => {
-    if (!apiClient || !vaultId) return
-    const apps = await apiClient.setMailOAuthApp(vaultId, provider, clientId, clientSecret)
-    setOauthApps({ vaultId, apps })
-  }, [apiClient, vaultId])
+    if (!apiClient) return
+    setApps(await apiClient.setMailOAuthApp(provider, clientId, clientSecret))
+  }, [apiClient])
 
-  const apps = oauthApps?.vaultId === vaultId ? oauthApps.apps : null
+  // A new account signs in into the chosen own vault; a re-sign-in keeps the account's vault.
+  const signInVaultId = ownVaults.some((v) => v.id === signInVaultChoice) ? signInVaultChoice : defaultVaultId
 
-  const handleOAuthSignIn = useCallback(async (provider: MailOAuthProviderId, reauthConfigId?: string) => {
-    if (!vaultId || !apiClient) return
+  const handleOAuthSignIn = useCallback(async (provider: MailOAuthProviderId, targetVaultId: string, reauthConfigId?: string) => {
+    if (!targetVaultId || !apiClient) return
     setSigningIn(true)
     setError(null)
     try {
-      const { authUrl } = await apiClient.startMailOAuth(vaultId, provider, reauthConfigId)
+      const { authUrl } = await apiClient.startMailOAuth(provider, targetVaultId, reauthConfigId)
       if (!isHttpUrl(authUrl)) throw new Error('Invalid sign-in address')
       window.location.assign(authUrl)
     } catch (err) {
       setError(extractErrorMessage(err, translateNow('mailOAuth.startFailed')))
       setSigningIn(false)
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleToggleEnabled = useCallback(async (config: MailImportConfigInfo) => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     const nextEnabled = !config.enabled
     setConfigs((prev) => prev.map((c) => (c.id === config.id ? { ...c, enabled: nextEnabled } : c)))
     try {
-      await apiClient.updateMailImportConfig(vaultId, config.id, { enabled: nextEnabled })
+      await apiClient.updateMailImportConfig(config.id, { enabled: nextEnabled })
     } catch (err) {
       setConfigs((prev) => prev.map((c) => (c.id === config.id ? { ...c, enabled: config.enabled } : c)))
       setError(extractErrorMessage(err, translateNow('settingsUi.accountUpdateFailed')))
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleImportNow = useCallback(async (config: MailImportConfigInfo) => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setImportingId(config.id)
     setError(null)
     try {
-      const outcome = await apiClient.triggerMailImportNow(vaultId, config.id)
-      const status = await apiClient.getMailImportStatus(vaultId, config.id)
+      const outcome = await apiClient.triggerMailImportNow(config.id)
+      const status = await apiClient.getMailImportStatus(config.id)
       setStatuses((prev) => ({ ...prev, [config.id]: status }))
       if (outcome.result === 'error') {
         setError(outcome.error ?? translateNow('settingsUi.importFailedMail'))
@@ -192,32 +199,33 @@ export function MailImportSection() {
     } finally {
       setImportingId(null)
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleDeleteConfirm = useCallback(async () => {
-    if (!deleting || !vaultId || !apiClient) return
+    if (!deleting || !apiClient) return
     const target = deleting
     setDeleting(null)
     try {
-      await apiClient.deleteMailImportConfig(vaultId, target.id)
+      await apiClient.deleteMailImportConfig(target.id)
       await load()
     } catch (err) {
       setError(extractErrorMessage(err, translateNow('settingsUi.accountRemoveFailed')))
     }
-  }, [deleting, vaultId, apiClient, load])
+  }, [deleting, apiClient, load])
 
   const openCreateForm = useCallback(() => {
     setEditingId(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, vaultId: defaultVaultId })
     setFormError(null)
     setMailboxTreeOpen(false)
     setMailboxTree(null)
     setFormOpen(true)
-  }, [])
+  }, [defaultVaultId])
 
   const openEditForm = useCallback((config: MailImportConfigInfo) => {
     setEditingId(config.id)
     setForm({
+      vaultId: config.vaultId,
       name: config.name,
       host: config.host,
       port: String(config.port),
@@ -245,20 +253,20 @@ export function MailImportSection() {
   // folder tree needs a stored password, which a not-yet-created config
   // doesn't have yet.
   const handleBrowseMailboxes = useCallback(async () => {
-    if (!vaultId || !apiClient || editingId === null) return
+    if (!apiClient || editingId === null) return
     setMailboxTreeOpen((open) => !open)
     if (mailboxTree !== null) return // already loaded — just toggle visibility
     setMailboxTreeLoading(true)
     setMailboxTreeError(null)
     try {
-      const { tree } = await apiClient.getMailImportMailboxTree(vaultId, editingId)
+      const { tree } = await apiClient.getMailImportMailboxTree(editingId)
       setMailboxTree(tree)
     } catch (err) {
       setMailboxTreeError(extractErrorMessage(err, translateNow('settingsUi.foldersLoadFailed')))
     } finally {
       setMailboxTreeLoading(false)
     }
-  }, [vaultId, apiClient, editingId, mailboxTree])
+  }, [apiClient, editingId, mailboxTree])
 
   const handleSelectMailbox = useCallback((path: string) => {
     setForm((f) => ({ ...f, mailbox: path }))
@@ -267,7 +275,11 @@ export function MailImportSection() {
 
   const handleFormSubmit = useCallback(async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
+    if (!form.vaultId) {
+      setFormError(translateNow('settingsUi.mailNeedsOwnVault'))
+      return
+    }
 
     const port = Number.parseInt(form.port, 10)
     const intervalMinutes = Number.parseInt(form.intervalMinutes, 10)
@@ -300,7 +312,8 @@ export function MailImportSection() {
     setFormError(null)
     try {
       if (editingId === null) {
-        await apiClient.createMailImportConfig(vaultId, {
+        await apiClient.createMailImportConfig({
+          vaultId: form.vaultId,
           name: form.name.trim(),
           host: form.host.trim(),
           port,
@@ -314,7 +327,8 @@ export function MailImportSection() {
         })
       } else {
         const isOAuth = configs.find((c) => c.id === editingId)?.authKind === 'oauth'
-        await apiClient.updateMailImportConfig(vaultId, editingId, {
+        await apiClient.updateMailImportConfig(editingId, {
+          vaultId: form.vaultId,
           name: form.name.trim(),
           ...(!isOAuth && {
             host: form.host.trim(),
@@ -337,11 +351,9 @@ export function MailImportSection() {
     } finally {
       setFormSaving(false)
     }
-  }, [vaultId, apiClient, form, editingId, configs, load])
+  }, [apiClient, form, editingId, configs, load])
 
   const editingOAuth = editingId !== null && configs.find((c) => c.id === editingId)?.authKind === 'oauth'
-
-  if (!vaultId) return null
 
   return (
     <div className="appearance-section">
@@ -360,6 +372,17 @@ export function MailImportSection() {
           <p className="st-field__hint">{t('settingsUi.noMailboxes')}</p>
         )}
 
+        {ownVaults.length === 0 && <p className="st-field__hint">{t('settingsUi.mailNeedsOwnVault')}</p>}
+
+        {!formOpen && apps !== null && ownVaults.length > 0 && (
+          <div className="st-field">
+            <label htmlFor="mail-oauth-target-vault" className="st-field__label">{t('settingsUi.mailTargetVaultLabel')}</label>
+            <select id="mail-oauth-target-vault" className="st-input" value={signInVaultId} onChange={(e) => setSignInVaultChoice(e.target.value)} disabled={signingIn}>
+              {ownVaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </div>
+        )}
+
         {!formOpen && apps !== null && (
           <div className="st-actions" role="group" aria-label={t('mailOAuth.signInHint')}>
             <span className="st-field__hint">{t('mailOAuth.signInHint')}</span>
@@ -367,9 +390,9 @@ export function MailImportSection() {
               <Button
                 key={app.provider}
                 variant="secondary"
-                disabled={signingIn || !app.configured}
+                disabled={signingIn || !app.configured || !signInVaultId}
                 aria-describedby={app.configured ? undefined : 'mail-oauth-signin-hint'}
-                onClick={() => void handleOAuthSignIn(app.provider)}
+                onClick={() => void handleOAuthSignIn(app.provider, signInVaultId)}
               >
                 {signingIn ? t('mailOAuth.redirecting') : t(app.provider === 'google' ? 'mailOAuth.signInGoogle' : 'mailOAuth.signInMicrosoft')}
               </Button>
@@ -381,7 +404,7 @@ export function MailImportSection() {
         {!formOpen && (
           <div className="st-actions">
             {apps !== null && <span className="st-field__hint">{t('mailOAuth.orPassword')}</span>}
-            <Button variant="secondary" onClick={openCreateForm}>
+            <Button variant="secondary" onClick={openCreateForm} disabled={ownVaults.length === 0}>
               <Plus size={14} aria-hidden="true" /> {t('settingsUi.addMailbox')}
             </Button>
           </div>
@@ -414,7 +437,7 @@ export function MailImportSection() {
             {config.needsReauth && config.provider && (
               <p className="st-message st-message--error" role="alert">
                 {t('mailOAuth.reauthHint')}{' '}
-                <Button size="sm" onClick={() => void handleOAuthSignIn(config.provider!, config.id)} disabled={signingIn}>
+                <Button size="sm" onClick={() => void handleOAuthSignIn(config.provider!, config.vaultId, config.id)} disabled={signingIn}>
                   {t('mailOAuth.reauth')}
                 </Button>
               </p>
@@ -422,6 +445,7 @@ export function MailImportSection() {
 
             <div className="sync-section__meta">
               <span>{config.secure ? t('settingsUi.tls') : t('settingsUi.noTls')}</span>
+              <span>{t('settingsUi.mailTargetVault', { vault: vaultName(config.vaultId) })}</span>
               <span>{t('settingsUi.target', { folder: config.targetFolder || t('settingsUi.vaultRoot') })}</span>
               <span>{t('settingsUi.everyMin', { n: config.intervalMinutes })}</span>
             </div>
@@ -474,6 +498,23 @@ export function MailImportSection() {
                   placeholder={t('settingsUi.namePhMail')}
                   disabled={formSaving}
                 />
+              </div>
+
+              <div className="st-field">
+                <label htmlFor="mail-import-form-vault" className="st-field__label">{t('settingsUi.mailTargetVaultLabel')}</label>
+                <select
+                  id="mail-import-form-vault"
+                  className="st-input"
+                  value={form.vaultId}
+                  onChange={(e) => setForm((f) => ({ ...f, vaultId: e.target.value }))}
+                  disabled={formSaving}
+                >
+                  {!ownVaults.some((v) => v.id === form.vaultId) && form.vaultId !== '' && (
+                    <option value={form.vaultId}>{vaultName(form.vaultId)}</option>
+                  )}
+                  {ownVaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+                <p className="st-field__hint">{t('settingsUi.mailTargetVaultHint')}</p>
               </div>
 
               {editingOAuth ? (
@@ -647,7 +688,6 @@ export function MailImportSection() {
       {apps !== null && (
         <SettingSection title={t('oauthApp.sectionTitle')}>
           <OAuthAppSettings
-            key={vaultId}
             idPrefix="mail-oauth"
             providerLabels={{ google: t('mailOAuth.providerGoogle'), microsoft: t('mailOAuth.providerMicrosoft') }}
             apps={apps.providers}

@@ -1,12 +1,11 @@
 // Mail OAuth Routes — sign mail accounts in with Google / Microsoft.
 //
-//   GET  /vaults/:vaultId/mail-oauth/providers              the vault's OAuth apps: client id, secret set?, redirect URI
-//   PUT  /vaults/:vaultId/mail-oauth/providers/:provider    set the vault's client id / secret
-//   POST /vaults/:vaultId/mail-oauth/start                  -> provider authorization URL
-//   POST /mail-oauth/complete                               code + state from the callback page
+//   GET  /mail-oauth/providers              the user's OAuth apps: client id, secret set?, redirect URI
+//   PUT  /mail-oauth/providers/:provider    set the user's client id / secret
+//   POST /mail-oauth/start                  -> provider authorization URL (body names the target vault)
+//   POST /mail-oauth/complete               code + state from the callback page
 //
-// Every vault route here is owner-only (VAULT_ROUTE_LEVEL_EXCEPTIONS, enforced by the
-// vault-authorization middleware): each owner registers an OAuth app of their own.
+// The OAuth apps belong to the signed-in user: each user registers an app of their own.
 // `complete` is bound to the user who started the sign-in via the single-use `state`.
 
 import type { Context } from 'hono'
@@ -24,9 +23,9 @@ function createApiError(code: string, message: string) {
   return { code, message, timestamp: new Date().toISOString() }
 }
 
-const vaultIdSchema = z.string().min(1).max(64)
-
 const startSchema = z.object({
+  /** Vault the new account's notes go to; must belong to the caller. */
+  vaultId: z.string().min(1).max(64),
   provider: z.enum(['google', 'microsoft']),
   reauthConfigId: z.string().min(1).max(64).optional(),
 })
@@ -73,31 +72,22 @@ export function createMailOAuthRoutes(deps: MailOAuthRouteDependencies): Hono {
     return c.json(createApiError('INTERNAL_ERROR', `${what} failed`), 500)
   }
 
-  /** The vault's OAuth apps (never the secret) plus the redirect URI to register, or null without a public address. */
-  async function describeProviders(vaultId: string) {
-    const [available, redirectUri] = await Promise.all([service.availableProviders(vaultId), service.redirectUri()])
-    const views = await Promise.all(available.map(async ({ provider, configured }) => ({ ...(await providers.view(vaultId, provider)), configured })))
+  /** The user's OAuth apps (never the secret) plus the redirect URI to register, or null without a public address. */
+  async function describeProviders(ownerId: string) {
+    const [available, redirectUri] = await Promise.all([service.availableProviders(ownerId), service.redirectUri()])
+    const views = await Promise.all(available.map(async ({ provider, configured }) => ({ ...(await providers.view(ownerId, provider)), configured })))
     return { providers: views, redirectUri }
   }
 
-  function requireVault(c: Context): { session: SessionContext; vaultId: string } | Response {
+  app.get('/mail-oauth/providers', async (c) => {
     const session = requireSession(c)
     if (session instanceof Response) return session
-    const vaultId = c.req.param('vaultId') ?? ''
-    if (!vaultIdSchema.safeParse(vaultId).success) return c.json(createApiError('VALIDATION_ERROR', 'Invalid vault'), 400)
-    if (!vaultRegistry.findById(vaultId)) return c.json(createApiError('VAULT_NOT_FOUND', `Vault not found: ${vaultId}`), 404)
-    return { session, vaultId }
-  }
-
-  app.get('/vaults/:vaultId/mail-oauth/providers', async (c) => {
-    const ctx = requireVault(c)
-    if (ctx instanceof Response) return ctx
-    return c.json(await describeProviders(ctx.vaultId), 200)
+    return c.json(await describeProviders(session.userId), 200)
   })
 
-  app.put('/vaults/:vaultId/mail-oauth/providers/:provider', async (c) => {
-    const ctx = requireVault(c)
-    if (ctx instanceof Response) return ctx
+  app.put('/mail-oauth/providers/:provider', async (c) => {
+    const session = requireSession(c)
+    if (session instanceof Response) return session
     const provider = c.req.param('provider')
     if (!isMailOAuthProvider(provider)) {
       return c.json(createApiError('VALIDATION_ERROR', 'Unknown provider'), 400)
@@ -112,18 +102,14 @@ export function createMailOAuthRoutes(deps: MailOAuthRouteDependencies): Hono {
     if (!parsed.success) {
       return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
     }
-    await providers.set(ctx.vaultId, provider, parsed.data.clientId, parsed.data.clientSecret)
-    logger.info('Mail OAuth app changed', { vaultId: ctx.vaultId, provider, by: ctx.session.userId })
-    return c.json(await describeProviders(ctx.vaultId), 200)
+    await providers.set(session.userId, provider, parsed.data.clientId, parsed.data.clientSecret)
+    logger.info('Mail OAuth app changed', { provider, by: session.userId })
+    return c.json(await describeProviders(session.userId), 200)
   })
 
-  app.post('/vaults/:vaultId/mail-oauth/start', async (c) => {
+  app.post('/mail-oauth/start', async (c) => {
     const session = requireSession(c)
     if (session instanceof Response) return session
-    const vaultId = c.req.param('vaultId')
-    if (!vaultRegistry.findById(vaultId)) {
-      return c.json(createApiError('VAULT_NOT_FOUND', `Vault not found: ${vaultId}`), 404)
-    }
     let body: unknown
     try {
       body = await c.req.json()
@@ -134,7 +120,12 @@ export function createMailOAuthRoutes(deps: MailOAuthRouteDependencies): Hono {
     if (!parsed.success) {
       return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
     }
-    if (parsed.data.reauthConfigId !== undefined && !mailImportConfigIdParamSchema.safeParse({ vaultId, configId: parsed.data.reauthConfigId }).success) {
+    const { vaultId } = parsed.data
+    // Unknown and foreign vaults look the same.
+    if (vaultRegistry.findById(vaultId)?.ownerId !== session.userId) {
+      return c.json(createApiError('VAULT_NOT_FOUND', `Vault not found: ${vaultId}`), 404)
+    }
+    if (parsed.data.reauthConfigId !== undefined && !mailImportConfigIdParamSchema.safeParse({ configId: parsed.data.reauthConfigId }).success) {
       return c.json(createApiError('VALIDATION_ERROR', 'Invalid account'), 400)
     }
     try {

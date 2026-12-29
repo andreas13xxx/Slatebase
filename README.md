@@ -99,21 +99,21 @@ For detailed reverse proxy setup (Nginx Proxy Manager, Traefik, etc.), see [CONT
 
 ### Mail sign-in with Google or Microsoft
 
-Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **each vault owner** registers once for their own vault; Slatebase ships none and the administrator does not enter one. Client ID and secret are stored per vault, in the vault's settings (owner only).
+Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **each user** registers once for their own account; Slatebase ships none and the administrator does not enter one. Client ID and secret are stored per user (encrypted).
 
 1. Administrator: set the address Slatebase is reachable at: Admin → Server configuration → *Email* → link base (one of your `allowedOrigins`, HTTPS). The redirect address is `<that address>/mail-oauth/callback`; the owner's settings show it ready to copy (Settings → Integrations → Mail import → *OAuth apps for sign-in*). It is never taken from a request.
 2. **Google:** Google Cloud Console → create a project → enable the Gmail API → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address above. IMAP access needs the restricted scope `https://mail.google.com/`. An app in *Testing* mode works for up to 100 named test users, but Google expires its refresh tokens after 7 days (the account then shows "Sign in again"); for lasting use make the app *Internal* (Google Workspace) or go through Google's verification. A step-by-step guide ships in the Welcome vault (*Create your own Google OAuth app*).
 3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
-4. Vault owner: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set for that vault. Credentials that earlier versions kept server-wide are not read any more and have to be entered again per vault.
+4. User: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set. Apps that earlier versions kept per vault move to the vault's owner at startup; credentials that were once server-wide are not read any more and have to be entered again.
 
 A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
 
 ### Calendar (Google Calendar, read-only)
 
-The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the vault owner in day, week, month and year views. Accounts belong to the vault, like mail accounts, and only its owner connects and reads them. The sign-in is read-only (`calendar.readonly`).
+The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the signed-in user in day, week, month and year views. Accounts belong to the user, like mail accounts, and only that user connects and reads them. A calendar has no target vault: it is read-only. The sign-in is read-only (`calendar.readonly`).
 
-1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the owner's settings show the exact address).
-2. The vault owner enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per vault, owner only). The secret is stored encrypted and never shown again.
+1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the settings show the exact address).
+2. Each user enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per user). The secret is stored encrypted and never shown again.
 3. The vault owner then connects an account in the same section. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
 
 ### Passkeys, password reset by mail, and the reverse proxy
@@ -249,8 +249,8 @@ oversight — but it means:
 | 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas, `file.embeds` and `file.properties` as an object (no object literals). On by default (`bases` toggle) |
 | 🔖 **Bookmarks** | Bookmark files, headings, blocks, or saved searches — reorder by drag and drop, rename, and bookmark all open tabs at once |
 | 🐈 **Companion** | An optional animated creature (cat, ghost, dog, owl, axolotl) that lives over the app, reacts to your work and delivers reminders — breaks, stretching, a missing daily note, an optional daily word goal — with quiet hours and snooze. Per user and vault, stores only numbers and dates, no network access; off below 768 px. On by default (`companion` toggle), configurable under Settings → Integrationen |
-| 🗓️ **Calendar** | Read-only view of the vault owner's Google calendars in day, week, month and year views; per-vault OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
-| 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. On by default (`timeline` toggle), configured under Settings → Integrations |
+| 🗓️ **Calendar** | Read-only view of the user's own Google calendars in day, week, month and year views; per-user OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
+| 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. Per user, with an own vault as target. On by default (`timeline` toggle), configured under Settings → Integrations |
 | 🕒 **Activity Timeline** | Chronological activity of a vault (note created, edited, moved, deleted, restored, …) as a tab and sidebar; Git-Sync pulls and imports show up too. On by default (`activity-timeline` toggle) |
 | 📟 **Status Bar** | Clock, vault name, word/character count, and cursor position with click-to-"go to line" — each item toggleable |
 | 🖌️ **Obsidian Themes** | Obsidian themes read straight from the vault's `.obsidian/themes/` folder (the active one is Obsidian's `cssTheme` in `.obsidian/appearance.json`, so the choice applies to everyone using the vault and a vault brought over from Obsidian shows its themes without an import). Works for themes built on Obsidian CSS variables — colors, fonts, headings, line width, plus the editor's Obsidian classes (`mod-cm6`, `HyperMD-*`, `cm-inline-code`, `cm-strong`, `cm-formatting-*`, …) so rules such as Minimal's tables and editor width apply; error/success backgrounds, shadow color, code background, toolbar background, tab divider and the active search match follow the theme's variables too. Themes that restyle Obsidian's own layout (tabs, sidebars, title bars) are only partly applied, and Options a theme offers through the Style Settings plugin work in part: the plugin runs here (variable-based options take full effect, class toggles only where Slatebase has the element — about 11 of 64 for Minimal), and the theme list hints at themes that have such options. Besides "Slatebase (Standard)", the list has a built-in **Obsidian (Standard)** that reproduces the look of Obsidian's default theme (reference: Obsidian 1.14.5, light and dark): its colors, accent, system font, radii, heading scale and the chrome — tab bar, pane header, ribbon, file tree, floating status bar, command palette, dialogs and settings. It ships with Slatebase (no import, not deletable) and is selected per vault like any theme; it is stored as `cssTheme: "builtin:obsidian"`, which Obsidian itself does not know: it shows its own default there and may overwrite the value when it next saves its appearance settings (Slatebase then falls back to "Slatebase (Standard)"; select the theme again). A **community catalog** (Settings → Themes → Discover, about 900 themes from Obsidian's catalog) installs themes with one click and checks for updates on demand; the server fetches everything from `raw.githubusercontent.com`, the browser never contacts GitHub, and an admin can switch it off (feature `obsidian-theme-store`) |
@@ -521,25 +521,25 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | POST | `/vaults/:vaultId/git-sync/generate-ssh-key` | Generate an SSH deploy keypair |
 | GET | `/vaults/:vaultId/git-sync/remotes/:remoteId/status` | Last run, result, error |
 | POST | `/vaults/:vaultId/git-sync/remotes/:remoteId/sync-now` | Run a sync immediately |
-| GET | `/vaults/:vaultId/mail-import` | List IMAP configs |
-| POST | `/vaults/:vaultId/mail-import` | Create IMAP config |
-| PATCH/DELETE | `/vaults/:vaultId/mail-import/:configId` | Update / remove a config |
-| GET | `/vaults/:vaultId/mail-import/:configId/mailbox-tree` | Browse the account's mailboxes |
-| GET | `/vaults/:vaultId/mail-import/:configId/status` | Last run, counts, error |
-| POST | `/vaults/:vaultId/mail-import/:configId/import-now` | Run an import immediately |
-| GET | `/vaults/:vaultId/mail-import/:configId/folders/messages` · `/folders/message` · `/folders/message/attachment` | Mail view: list messages of a folder · read one message · fetch an attachment (read-only, nothing is marked read) |
-| POST | `/vaults/:vaultId/mail-import/:configId/import` | Import the selected mails of one folder from the mail view |
-| GET/PUT | `/vaults/:vaultId/mail-oauth/providers[/:provider]` | Per-vault OAuth app (client ID/secret) for Google/Microsoft sign-in (PUT: owner; the secret is never returned) |
-| POST | `/vaults/:vaultId/mail-oauth/start` · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
+| GET | `/mail-import` | List the user's IMAP accounts |
+| POST | `/mail-import` | Create an IMAP account (`vaultId` = target vault, must be one of the user's own) |
+| PATCH/DELETE | `/mail-import/:configId` | Update / remove a config |
+| GET | `/mail-import/:configId/mailbox-tree` | Browse the account's mailboxes |
+| GET | `/mail-import/:configId/status` | Last run, counts, error |
+| POST | `/mail-import/:configId/import-now` | Run an import immediately |
+| GET | `/mail-import/:configId/folders/messages` · `/folders/message` · `/folders/message/attachment` | Mail view: list messages of a folder · read one message · fetch an attachment (read-only, nothing is marked read) |
+| POST | `/mail-import/:configId/import` | Import the selected mails of one folder from the mail view |
+| GET/PUT | `/mail-oauth/providers[/:provider]` | Per-user OAuth app (client ID/secret) for Google/Microsoft sign-in (the secret is never returned) |
+| POST | `/mail-oauth/start` (with target `vaultId`) · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
 
-### Calendar (feature `calendar`; every route is owner-only)
+### Calendar (feature `calendar`; user level, every route works on the caller's own data)
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PUT | `/vaults/:vaultId/calendar-oauth/providers[/:provider]` | Per-vault Google OAuth app (PUT: owner; the secret is never returned) |
-| POST | `/vaults/:vaultId/calendar-oauth/start` · `/calendar-oauth/complete` | Start the Google sign-in · finish it from the callback page |
-| GET/DELETE | `/vaults/:vaultId/calendar/accounts[/:accountId]` | List connected accounts · disconnect one |
-| GET | `/vaults/:vaultId/calendar/calendars` · `/vaults/:vaultId/calendar/events` | Calendars of all connected accounts · events in a time window |
+| GET/PUT | `/calendar-oauth/providers[/:provider]` | The user's own Google OAuth app (the secret is never returned) |
+| POST | `/calendar-oauth/start` · `/calendar-oauth/complete` | Start the Google sign-in · finish it from the callback page |
+| GET/DELETE | `/calendar/accounts[/:accountId]` | List connected accounts · disconnect one |
+| GET | `/calendar/calendars` · `/calendar/events` | Calendars of all connected accounts · events in a time window |
 
 ### Activity, Dictation & Releases
 
@@ -553,14 +553,14 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PUT | `/vaults/:vaultId/timeline/config` | Settings: target folder, place-name service, route files (PUT: owner) |
-| PUT/DELETE | `/vaults/:vaultId/timeline/google-key` | Check and store / remove the Google Places key (owner; never returned) |
-| POST | `/vaults/:vaultId/timeline/import` | Upload `Timeline.json` (multipart `file`, max 50 MB); one markdown file per day, merged into existing ones |
-| GET/POST | `/vaults/:vaultId/timeline/names` | Progress of / start naming places in the background |
-| GET | `/vaults/:vaultId/timeline/days`, `/days/:date` | Days that exist / one day as rows with the version (`etag`) of its file |
-| POST | `/vaults/:vaultId/timeline/days/:date/entries` | Add an entry by hand |
-| PATCH/DELETE | `/vaults/:vaultId/timeline/days/:date/entries/:key` | Change the place or means of transport / delete an entry (409 if the file changed since `etag`) |
-| GET | `/vaults/:vaultId/timeline/nearby` | Places near a point (asks the chosen service; write access) |
+| GET/PUT | `/timeline/config` | Settings of the signed-in user: target vault (an own one), target folder, place-name service, route files |
+| PUT/DELETE | `/timeline/google-key` | Check and store / remove the Google Places key (never returned) |
+| POST | `/timeline/import` | Upload `Timeline.json` (multipart `file`, max 50 MB); one markdown file per day, merged into existing ones |
+| GET/POST | `/timeline/names` | Progress of / start naming places in the background |
+| GET | `/timeline/days`, `/days/:date` | Days that exist / one day as rows with the version (`etag`) of its file |
+| POST | `/timeline/days/:date/entries` | Add an entry by hand |
+| PATCH/DELETE | `/timeline/days/:date/entries/:key` | Change the place or means of transport / delete an entry (409 if the file changed since `etag`) |
+| GET | `/timeline/nearby` | Places near a point (asks the chosen service) |
 
 ### Preferences
 

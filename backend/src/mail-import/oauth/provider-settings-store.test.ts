@@ -48,12 +48,12 @@ describe('MailOAuthProviderStore (per vault)', () => {
     expect(await store.view('v1', 'google')).toEqual({ provider: 'google', clientId: '', secretSet: false })
   })
 
-  it('drops one vault on delete and leaves the others', async () => {
+  it('drops one owner on delete and leaves the others', async () => {
     const { store, secrets } = await setup()
     await store.set('v1', 'google', 'id-1', 'secret-1')
     await store.set('v1', 'microsoft', 'id-m', 'secret-m')
     await store.set('v2', 'google', 'id-2', 'secret-2')
-    await store.deleteAllForVault('v1')
+    await store.deleteAllForOwner('v1')
     expect(await store.view('v1', 'google')).toEqual({ provider: 'google', clientId: '', secretSet: false })
     expect(secrets.data.has(`v1|${MAIL_OAUTH_APP_SECRET_MODULE_ID}|microsoft`)).toBe(false)
     expect(await store.getCredentials('v2', 'google')).not.toBeNull()

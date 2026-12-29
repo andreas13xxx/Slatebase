@@ -3,8 +3,8 @@
 export class CalendarAccountNotFoundError extends Error {
   public readonly code = 'CALENDAR_ACCOUNT_NOT_FOUND'
 
-  constructor(vaultId: string, accountId: string) {
-    super(`Calendar account "${accountId}" not found for vault "${vaultId}"`)
+  constructor(accountId: string) {
+    super(`Calendar account "${accountId}" not found`)
     this.name = 'CalendarAccountNotFoundError'
   }
 }
@@ -12,8 +12,8 @@ export class CalendarAccountNotFoundError extends Error {
 export class CalendarAccountLimitError extends Error {
   public readonly code = 'CALENDAR_ACCOUNT_LIMIT_EXCEEDED'
 
-  constructor(vaultId: string, max: number) {
-    super(`Vault "${vaultId}" has reached the maximum of ${max} calendar accounts`)
+  constructor(ownerId: string, max: number) {
+    super(`Calendar accounts of "${ownerId}" have reached the maximum of ${max} calendar accounts`)
     this.name = 'CalendarAccountLimitError'
   }
 }

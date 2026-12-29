@@ -75,12 +75,11 @@ describe('CalendarView', () => {
     expect(await screen.findByText('Zahnarzt')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Dezember 2026')
     expect(screen.getAllByText('Betriebsferien').length).toBeGreaterThan(0)
-    const call = api.listCalendarEvents.mock.calls[0] as unknown as [string, { from: string; to: string; calendars: unknown[] }]
-    expect(call[0]).toBe('v1')
-    expect(call[1].calendars).toEqual([{ accountId: ACCOUNT.id, calendarId: 'primary' }, { accountId: ACCOUNT.id, calendarId: 'work' }])
+    const call = api.listCalendarEvents.mock.calls[0] as unknown as [{ from: string; to: string; calendars: unknown[] }]
+    expect(call[0].calendars).toEqual([{ accountId: ACCOUNT.id, calendarId: 'primary' }, { accountId: ACCOUNT.id, calendarId: 'work' }])
     // The month window covers six full weeks around December 2026.
-    expect(new Date(call[1].from).getTime()).toBe(new Date(2026, 10, 30).getTime())
-    expect(new Date(call[1].to).getTime()).toBe(new Date(2027, 0, 11).getTime())
+    expect(new Date(call[0].from).getTime()).toBe(new Date(2026, 10, 30).getTime())
+    expect(new Date(call[0].to).getTime()).toBe(new Date(2027, 0, 11).getTime())
   })
 
   it('steps through months with the buttons and the arrow keys, and returns with Today', async () => {
@@ -178,8 +177,8 @@ describe('CalendarView', () => {
     await screen.findByText('Zahnarzt')
     fireEvent.click(screen.getByRole('checkbox', { name: 'Kalender Arbeit anzeigen' }))
     await waitFor(() => expect(api.listCalendarEvents).toHaveBeenCalledTimes(2))
-    const last = api.listCalendarEvents.mock.calls[1] as unknown as [string, { calendars: unknown[] }]
-    expect(last[1].calendars).toEqual([{ accountId: ACCOUNT.id, calendarId: 'primary' }])
+    const last = api.listCalendarEvents.mock.calls[1] as unknown as [{ calendars: unknown[] }]
+    expect(last[0].calendars).toEqual([{ accountId: ACCOUNT.id, calendarId: 'primary' }])
     fireEvent.click(screen.getByRole('checkbox', { name: 'Kalender Privat anzeigen' }))
     expect(await screen.findByText('Kein Kalender ausgewählt.')).toBeInTheDocument()
   })

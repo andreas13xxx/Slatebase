@@ -1,6 +1,6 @@
 /**
  * OwnTracksPlaces — the settings block for the known places: a button that opens the places tab, and the
- * action that writes every day again. Part of the OwnTracks settings; the vault owner's alone.
+ * action that writes every day again. Part of the OwnTracks settings.
  *
  * @module components/settings/OwnTracksPlaces
  */
@@ -12,26 +12,25 @@ import { showToast } from '../ToastNotification'
 import { SettingSection, Button } from './ui'
 
 interface Props {
-  vaultId: string
   apiClient: IApiClient
   status: OwnTracksStatusInfo | null
   onRewriteStarted: () => void
 }
 
-export function OwnTracksPlaces({ vaultId, apiClient, status, onRewriteStarted }: Props) {
+export function OwnTracksPlaces({ apiClient, status, onRewriteStarted }: Props) {
   const { t } = useTranslation()
   const [rewriteError, setRewriteError] = useState<string | null>(null)
 
   const handleRewrite = useCallback(async () => {
     setRewriteError(null)
     try {
-      const { total } = await apiClient.rewriteOwnTracksDays(vaultId)
+      const { total } = await apiClient.rewriteOwnTracksDays()
       showToast('success', translateNow('owntracks.rewriteStarted', { n: total }))
       onRewriteStarted()
     } catch (err: unknown) {
       setRewriteError(extractErrorMessage(err, translateNow('owntracks.rewriteFailed')))
     }
-  }, [apiClient, vaultId, onRewriteStarted])
+  }, [apiClient, onRewriteStarted])
 
   const rewrite = status?.rewrite ?? null
 

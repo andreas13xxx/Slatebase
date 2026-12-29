@@ -16,7 +16,7 @@ import { createLogger, ServerLogStore } from './logger/index.js'
 import { VaultReader, VaultManager } from './vault/index.js'
 import type { DirectoryTree } from './vault/index.js'
 import { VaultRegistry, VaultShareRegistry } from './vault/registry.js'
-import { VaultService, VaultAccessControlService } from './business/index.js'
+import { VaultService, VaultAccessControlService, FileConflictError } from './business/index.js'
 import { ImportService } from './import/index.js'
 import { VaultController, VaultRouteModule, createRouter } from './api/index.js'
 import { AuthRouteModule, AuthController } from './api/authRoutes.js'
@@ -123,11 +123,13 @@ import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
 import { KeychainService } from './keychain/index.js'
-import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
+import { TimelineService, TimelineEditor, TimelineConfigStore, TimelineOwnerData, migrateTimelineToOwners, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
-import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
+import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
+import { WhatsAppService, WhatsAppConfigStore, WhatsAppOwnerData, WHATSAPP_LIMITS } from './whatsapp/index.js'
+import { createWhatsAppRoutes } from './api/whatsappRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
 import { createAppConfigRoutes } from './api/appConfigRoutes.js'
@@ -149,9 +151,9 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
-import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CALENDAR_SECRET_MODULE_ID } from './calendar/index.js'
+import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CalendarOwnerData, migrateCalendarToOwners } from './calendar/index.js'
 import { createCalendarRoutes } from './api/calendarRoutes.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
@@ -194,6 +196,7 @@ featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, ed
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'owntracks', description: 'OwnTracks — Standortdaten vom Handy empfangen und als Orte pro Tag in Markdown-Dateien und die Daily Note schreiben', defaultEnabled: true, type: 'hot' })
+featureRegistry.register({ name: 'whatsapp', description: 'WhatsApp — das Telefon verbinden (QR-Code), Chats ansehen und Nachrichten in einen eigenen Vault importieren (inoffiziell, kann zur Sperre der Nummer führen)', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })
@@ -291,7 +294,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData, getOwnTracksOwnerData: () => ownTracksOwnerData, getWhatsAppOwnerData: () => whatsAppOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -864,16 +867,14 @@ app.use('/api/v1/mcp/tokens', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/mcp/tokens/*', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/timeline/*', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/timeline', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
+app.use('/api/v1/timeline/*', createFeatureGuard('timeline', featureToggleService))
+app.use('/api/v1/timeline', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/whatsapp/*', createFeatureGuard('whatsapp', featureToggleService))
+app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/calendar/*', createFeatureGuard('calendar', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
+app.use('/api/v1/calendar/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/transcribe', createFeatureGuard('voice-transcription', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/bases/*', createFeatureGuard('bases', featureToggleService))
@@ -1232,7 +1233,12 @@ const mailOAuthService = new MailOAuthService({
   logger,
 })
 const mailCredentialResolver = new MailCredentialResolver(moduleSecretStore, mailOAuthService)
-const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, mailCredentialResolver, imapClient, mailNoteWriter, logger, mailImportedStore)
+const mailImportEngine = new MailImportEngine(
+  mailImportConfigStore, mailImportStatusStore, mailCredentialResolver, imapClient, mailNoteWriter, logger, mailImportedStore,
+  // An account only writes into a vault that still belongs to its owner.
+  (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
+)
+const mailImportOwnerData = new MailImportOwnerData(mailImportConfigStore, mailImportStatusStore, mailImportedStore, mailOAuthProviders, moduleSecretStore, logger)
 const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
@@ -1242,8 +1248,7 @@ const mailImportRoutes = createMailImportRoutes({
   imapClient,
   credentialResolver: mailCredentialResolver,
   importedStore: mailImportedStore,
-  onAccountRemoved: (vaultId, configId) => mailOAuthService.forget(vaultId, configId),
-  accessControl: vaultAccessControl,
+  onAccountRemoved: (ownerId, configId) => mailOAuthService.forget(ownerId, configId),
   vaultRegistry,
   logger,
 })
@@ -1267,9 +1272,10 @@ const calendarService = new CalendarService({
   providers: { google: new GoogleCalendarProvider() },
   tokens: calendarOAuthService,
   cache: new CalendarCache(),
-  onAccountRemoved: (vaultId, accountId) => calendarOAuthService.forget(vaultId, accountId),
+  onAccountRemoved: (ownerId, accountId) => calendarOAuthService.forget(ownerId, accountId),
 })
-app.route('/api/v1', createCalendarRoutes({ service: calendarService, oauth: calendarOAuthService, providers: calendarOAuthProviders, vaultRegistry, logger }))
+app.route('/api/v1', createCalendarRoutes({ service: calendarService, oauth: calendarOAuthService, providers: calendarOAuthProviders, logger }))
+const calendarOwnerData = new CalendarOwnerData(calendarAccountStore, calendarOAuthProviders, moduleSecretStore)
 
 // Voice-Transcription route registration (auth middleware applies via /api/v1/* pattern; feature-gated above).
 // The Whisper backend URL is env-only (SLATEBASE_TRANSCRIPTION_BACKEND_URL); without it the
@@ -1335,7 +1341,10 @@ app.route('/api/v1', createSpellcheckDictionaryRoutes({
 
 // Timeline: Google Maps export → one markdown file per day (feature-gated on `timeline`).
 // Closures for the hooks: `linkIndexHook` is a `const` declared further down, only read at import time.
-const timelineConfigStore = new TimelineConfigStore((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger)
+const timelineConfigStore = new TimelineConfigStore(serverConfig.dataDir, logger)
+// The timeline belongs to a user and writes only into a vault that user owns.
+const timelineOwnsVault = (ownerId: string, vaultId: string): boolean => vaultRegistry.findById(vaultId)?.ownerId === ownerId
+const timelineOwnerData = new TimelineOwnerData(timelineConfigStore, moduleSecretStore, logger)
 const timelineVault = createTimelineVaultAccess({
   vaultService,
   getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
@@ -1389,15 +1398,16 @@ const timelineService = new TimelineService(
     cache: timelinePlaceCache,
     secrets: createTimelineSecrets(moduleSecretStore),
     createGeocoder: (kind, apiKey) => createGeocoder(kind, apiKey, `Slatebase/${getVersion()}`),
-    onError: (vaultId, error) => { logger.error('Timeline place naming failed', { vaultId, error: String(error) }) },
+    onError: (ownerId, error) => { logger.error('Timeline place naming failed', { ownerId, error: String(error) }) },
   },
+  timelineOwnsVault,
 )
 const timelineEditor = new TimelineEditor({
-  config: timelineConfigStore,
+  target: (ownerId) => timelineService.target(ownerId),
   vault: timelineVault,
   withLock: (vaultId, fn) => timelineService.withLock(vaultId, fn),
   rebuildOverview: (vaultId, folder) => timelineService.rebuildOverview(vaultId, folder),
-  getGeocoder: (vaultId) => timelineService.getGeocoder(vaultId),
+  getGeocoder: (ownerId) => timelineService.getGeocoder(ownerId),
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     // The editing tab has the answer already; every other client of the vault hears about the file.
@@ -1421,8 +1431,13 @@ app.route('/api/v1', createTimelineRoutes({ service: timelineService, editor: ti
 // Separate from the Timeline module on purpose: own store, own files, own token.
 const ownTracksRoot = (vaultId: string): string | null => vaultRegistry.findById(vaultId)?.storagePath ?? null
 const ownTracksVault = createOwnTracksVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger })
+const ownTracksOwnerOfVault = (vaultId: string): string | null => vaultRegistry.findById(vaultId)?.ownerId ?? null
+const ownTracksConfigStore = new OwnTracksConfigStore(serverConfig.dataDir, ownTracksOwnerOfVault, logger)
+const ownTracksOwnerData = new OwnTracksOwnerData(ownTracksConfigStore, moduleSecretStore, logger)
 const ownTracksService = new OwnTracksService({
-  config: new OwnTracksConfigStore(ownTracksRoot, logger),
+  config: ownTracksConfigStore,
+  ownerOfVault: ownTracksOwnerOfVault,
+  ownsVault: (ownerId, vaultId) => ownTracksOwnerOfVault(vaultId) === ownerId,
   points: new OwnTracksPointStore(ownTracksRoot, logger),
   places: new OwnTracksPlaceStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
@@ -1434,7 +1449,14 @@ const ownTracksService = new OwnTracksService({
     if (next !== null) await pluginService.saveSettings(vaultId, LEAFLET_PLUGIN_ID, next)
   },
   vault: ownTracksVault,
-  placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },
+  // The place-name service is the one the user chose in their timeline settings.
+  placeNames: {
+    getGeocoder: async (vaultId) => {
+      const ownerId = vaultRegistry.findById(vaultId)?.ownerId
+      return ownerId ? timelineService.getChosenGeocoder(ownerId) : null
+    },
+    cache: timelinePlaceCache,
+  },
   dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
@@ -1463,6 +1485,60 @@ const ownTracksService = new OwnTracksService({
   onError: (vaultId, error) => { logger.error('OwnTracks day write failed', { vaultId, error: String(error) }) },
 })
 app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }))
+
+// WhatsApp (unofficial link through Baileys): one link per user, notes only into the user's own vault.
+// Feature-gated on `whatsapp` (cold, default off).
+const WHATSAPP_MAX_MEDIA_BYTES = WHATSAPP_LIMITS.maxMediaBytes
+const whatsAppConfigStore = new WhatsAppConfigStore(serverConfig.dataDir, logger)
+const whatsAppService = new WhatsAppService({
+  config: whatsAppConfigStore,
+  ownsVault: (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
+  vault: {
+    ...createTimelineVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger }),
+    // A medium keeps its name: an existing file is the same medium, not a conflict.
+    writeBinaryIfAbsent: async (vaultId, filePath, data) => {
+      try {
+        await vaultService.saveFile(vaultId, filePath, data, undefined, WHATSAPP_MAX_MEDIA_BYTES, true)
+        return true
+      } catch (error) {
+        if (error instanceof FileConflictError) return false
+        throw error
+      }
+    },
+  },
+  keyManager: moduleSecretKeyManager,
+  dataDir: serverConfig.dataDir,
+  logger,
+  publish: (userId, update) => {
+    eventBus.publish({ type: 'whatsapp:update', payload: { ...update }, target: { kind: 'users', userIds: [userId] } })
+  },
+  hooks: {
+    fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+    changed: (vaultId, filePaths) => {
+      if (activityEnabled) {
+        // Only notes are activity; the copied media shows up through the vault change below.
+        for (const filePath of filePaths.filter((p) => p.endsWith('.md'))) {
+          void activityStore.record(vaultId, { type: 'note.edited', path: filePath, user: 'WhatsApp', origin: 'whatsapp' }).catch((error: unknown) => {
+            logger.warn('Could not record the WhatsApp import in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
+          })
+        }
+      }
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        for (const filePath of filePaths) {
+          eventBus.publish({
+            type: 'vault:change',
+            payload: { vaultId, action: 'saved', path: filePath, userId: 'whatsapp', username: 'WhatsApp' },
+            target: { kind: 'users', userIds },
+          })
+        }
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish WhatsApp vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+})
+const whatsAppOwnerData = new WhatsAppOwnerData(whatsAppConfigStore, (userId) => whatsAppService.removeUser(userId), logger)
+app.route('/api/v1', createWhatsAppRoutes({ service: whatsAppService, logger }))
 
 // Property metadata route registration (auth middleware applies via /api/v1/* pattern)
 const propertyRoutes = createPropertyRoutes({
@@ -1593,6 +1669,52 @@ await vaultService.initializeVaults()
 await vaultRegistry.load()
 vaultRegistryReady = true
 
+// Mail-import accounts used to belong to a vault; move them to the vault's owner (idempotent).
+await migrateMailImportToOwners({
+  dataDir: serverConfig.dataDir,
+  vaultRegistry,
+  configStore: mailImportConfigStore,
+  statusStore: mailImportStatusStore,
+  importedStore: mailImportedStore,
+  oauthProviders: mailOAuthProviders,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Mail-import migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
+// Timeline settings and the Google key used to belong to a vault too; same move (idempotent).
+await migrateTimelineToOwners({
+  vaultRegistry,
+  config: timelineConfigStore,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Timeline migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
+// OwnTracks settings and token used to belong to a vault too; same move (idempotent).
+await migrateOwnTracksToOwners({
+  vaultRegistry,
+  config: ownTracksConfigStore,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('OwnTracks migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
+// Calendar accounts used to belong to a vault too; same move (idempotent).
+await migrateCalendarToOwners({
+  dataDir: serverConfig.dataDir,
+  vaultRegistry,
+  accounts: calendarAccountStore,
+  oauthProviders: calendarOAuthProviders,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Calendar migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
 // Set up link index hook on VaultController for incremental updates.
 // Held in a named const because the MCP tool handlers (4c above) reuse it via
 // closure — an MCP write/delete has to keep the index in sync just like a REST
@@ -1688,15 +1810,13 @@ vaultController.setLinkIndexHook(linkIndexHook)
 // Set up vault deletion hook for resource cleanup (plugin data, secrets, public links, link index).
 vaultController.setVaultDeletionHook(createVaultDeletionHook({
   pluginStore,
-  moduleSecretStore,
   keychainService,
-  calendarAccountStore,
-  calendarOAuthProviders,
-  mailOAuthProviders,
+  mailImportOwnerData,
   publicShareService,
   linkIndexCache,
-  timelineSecretModuleId: TIMELINE_SECRET_MODULE_ID,
-  calendarSecretModuleId: CALENDAR_SECRET_MODULE_ID,
+  timelineOwnerData,
+  ownTracksOwnerData,
+  whatsAppOwnerData,
   logger,
 }))
 
@@ -1854,6 +1974,15 @@ server.listen(serverConfig.port, serverConfig.host, () => {
   // Start git-sync and mail-import schedulers (no-op for vaults with no configured remotes/accounts)
   gitSyncScheduler.start()
   mailImportScheduler.start()
+
+  // Bring back the WhatsApp links of users who linked their phone (cold toggle: read at start only)
+  if (featureToggleService.isEnabled('whatsapp')) {
+    whatsAppService.startLinked().then((started) => {
+      if (started > 0) logger.info('WhatsApp links restored', { users: started })
+    }).catch((error: unknown) => {
+      logger.error('Could not restore the WhatsApp links', { error: error instanceof Error ? error.message : String(error) })
+    })
+  }
 })
 
 // --- Graceful Shutdown ---
@@ -1867,6 +1996,11 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
   // Write the OwnTracks days that are still waiting for their timer
   await ownTracksService.flush().catch((error: unknown) => {
     logger.warn('Could not write the pending OwnTracks days at shutdown', { error: error instanceof Error ? error.message : String(error) })
+  })
+
+  // Close the WhatsApp links (the login keys stay) and save their chat lists
+  await whatsAppService.stopAll().catch((error: unknown) => {
+    logger.warn('Could not stop the WhatsApp links at shutdown', { error: error instanceof Error ? error.message : String(error) })
   })
 
   // Write pending error-report summaries

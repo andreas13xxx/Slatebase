@@ -37,10 +37,9 @@ function isAbort(error: unknown): boolean {
 
 export function MailView({ onOpenNote }: MailViewProps) {
   const { t } = useTranslation()
-  const { apiClient, state: appState } = useAppContext()
-  const vaultId = appState.selectedVaultId
+  const { apiClient } = useAppContext()
 
-  const [accountsState, setAccountsState] = useState<{ vaultId: string; configs: MailImportConfigInfo[] } | null>(null)
+  const [accounts, setAccounts] = useState<MailImportConfigInfo[] | null>(null)
   const [accountChoice, setAccountChoice] = useState<string | null>(null)
   const [treeTick, setTreeTick] = useState(0)
   const [treeState, setTreeState] = useState<{ key: string; nodes: MailboxTreeNode[] | null; error: string | null } | null>(null)
@@ -65,16 +64,16 @@ export function MailView({ onOpenNote }: MailViewProps) {
 
   // Everything shown is derived from the current account/folder/search key, so a
   // switch drops the old data without any state being reset inside an effect.
-  // Accounts belong to one vault: after a vault switch nothing of the old one is shown or requested.
-  const accounts = accountsState?.vaultId === vaultId ? accountsState.configs : null
+  // Accounts belong to the user, each one writes into its own target vault.
   const accountId = accountChoice && accounts?.some((a) => a.id === accountChoice) ? accountChoice : accounts?.[0]?.id ?? null
-  const treeKey = vaultId && accountId ? `${vaultId}\n${accountId}\n${treeTick}` : null
+  const account = accounts?.find((a) => a.id === accountId) ?? null
+  const treeKey = accountId ? `${accountId}\n${treeTick}` : null
   const tree = treeState?.key === treeKey ? treeState.nodes : null
   const treeError = treeState?.key === treeKey ? treeState.error : null
   const folder = folderChoice && folderChoice.accountId === accountId
     ? folderChoice.path
     : tree ? pickDefaultFolder(tree) : null
-  const listKey = vaultId && accountId && folder ? `${vaultId}\n${accountId}\n${folder}\n${query}\n${listTick}` : null
+  const listKey = accountId && folder ? `${accountId}\n${folder}\n${query}\n${listTick}` : null
   const currentList = listState?.key === listKey ? listState : null
   const listLoading = listKey !== null && (currentList === null || loadingMore) && !(currentList?.error)
   const rawMessages = currentList?.messages ?? []
@@ -93,40 +92,40 @@ export function MailView({ onOpenNote }: MailViewProps) {
   const detailAbort = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    if (!apiClient || !vaultId) return
+    if (!apiClient) return
     let cancelled = false
     void (async () => {
       try {
-        const { configs } = await apiClient.listMailImportConfigs(vaultId)
-        if (!cancelled) setAccountsState({ vaultId, configs })
+        const { configs } = await apiClient.listMailImportConfigs()
+        if (!cancelled) setAccounts(configs)
       } catch {
-        if (!cancelled) setAccountsState({ vaultId, configs: [] })
+        if (!cancelled) setAccounts([])
       }
     })()
     return () => { cancelled = true }
-  }, [apiClient, vaultId])
+  }, [apiClient])
 
   useEffect(() => {
-    if (!apiClient || !vaultId || !accountId || !treeKey) return
+    if (!apiClient || !accountId || !treeKey) return
     let cancelled = false
     void (async () => {
       try {
-        const result = await apiClient.getMailImportMailboxTree(vaultId, accountId)
+        const result = await apiClient.getMailImportMailboxTree(accountId)
         if (!cancelled) setTreeState({ key: treeKey, nodes: result.tree, error: null })
       } catch (error) {
         if (!cancelled) setTreeState({ key: treeKey, nodes: null, error: extractErrorMessage(error, t('mailView.foldersError')) })
       }
     })()
     return () => { cancelled = true }
-  }, [apiClient, vaultId, accountId, treeKey, t])
+  }, [apiClient, accountId, treeKey, t])
 
   // First page of the current folder/search. Aborted when the key changes.
   useEffect(() => {
-    if (!apiClient || !vaultId || !accountId || !folder || !listKey) return
+    if (!apiClient || !accountId || !folder || !listKey) return
     const controller = new AbortController()
     void (async () => {
       try {
-        const page = await apiClient.listMailMessages(vaultId, accountId, folder, { query: query || undefined, signal: controller.signal })
+        const page = await apiClient.listMailMessages(accountId, folder, { query: query || undefined, signal: controller.signal })
         if (!controller.signal.aborted) setListState({ key: listKey, messages: page.messages, nextBefore: page.nextBefore, error: null })
       } catch (error) {
         if (controller.signal.aborted || isAbort(error)) return
@@ -134,42 +133,42 @@ export function MailView({ onOpenNote }: MailViewProps) {
       }
     })()
     return () => { controller.abort() }
-  }, [apiClient, vaultId, accountId, folder, query, listKey, t])
+  }, [apiClient, accountId, folder, query, listKey, t])
 
   const loadMore = useCallback(async (): Promise<void> => {
-    if (!apiClient || !vaultId || !accountId || !folder || !listKey || nextBefore === null) return
+    if (!apiClient || !accountId || !folder || !listKey || nextBefore === null) return
     setLoadingMore(true)
     try {
-      const page = await apiClient.listMailMessages(vaultId, accountId, folder, { before: nextBefore, query: query || undefined })
+      const page = await apiClient.listMailMessages(accountId, folder, { before: nextBefore, query: query || undefined })
       setListState((prev) => (prev?.key === listKey ? { key: listKey, messages: [...prev.messages, ...page.messages], nextBefore: page.nextBefore, error: null } : prev))
     } catch (error) {
       setListState((prev) => (prev?.key === listKey ? { ...prev, error: extractErrorMessage(error, t('mailView.listError')) } : prev))
     } finally {
       setLoadingMore(false)
     }
-  }, [apiClient, vaultId, accountId, folder, listKey, nextBefore, query, t])
+  }, [apiClient, accountId, folder, listKey, nextBefore, query, t])
 
   const openMessage = useCallback(async (uid: number): Promise<void> => {
-    if (!apiClient || !vaultId || !accountId || !folder || !listKey) return
+    if (!apiClient || !accountId || !folder || !listKey) return
     detailAbort.current?.abort()
     const controller = new AbortController()
     detailAbort.current = controller
     setSelection({ key: listKey, uid })
     setPane('reader')
     try {
-      const result = await apiClient.getMailMessage(vaultId, accountId, folder, uid, controller.signal)
+      const result = await apiClient.getMailMessage(accountId, folder, uid, controller.signal)
       if (!controller.signal.aborted) setDetailState({ key: listKey, uid, detail: result, error: null })
     } catch (error) {
       if (controller.signal.aborted || isAbort(error)) return
       setDetailState({ key: listKey, uid, detail: null, error: extractErrorMessage(error, t('mailView.messageError')) })
     }
-  }, [apiClient, vaultId, accountId, folder, listKey, t])
+  }, [apiClient, accountId, folder, listKey, t])
 
   const doImport = useCallback(async (uids: number[], force: boolean): Promise<void> => {
-    if (!apiClient || !vaultId || !accountId || !folder || uids.length === 0) return
+    if (!apiClient || !accountId || !folder || uids.length === 0) return
     setImporting(true)
     try {
-      const { results } = await apiClient.importMailMessages(vaultId, accountId, folder, uids, { markSeen, force })
+      const { results } = await apiClient.importMailMessages(accountId, folder, uids, { markSeen, force })
       const imported = results.filter((r) => r.status === 'imported')
       const duplicates = results.filter((r) => r.status === 'duplicate')
       const failed = results.filter((r) => r.status === 'error')
@@ -196,7 +195,7 @@ export function MailView({ onOpenNote }: MailViewProps) {
     } finally {
       setImporting(false)
     }
-  }, [apiClient, vaultId, accountId, folder, listKey, markSeen, t])
+  }, [apiClient, accountId, folder, listKey, markSeen, t])
 
   /** Imports straight away, or asks first when part of the selection was imported before. */
   const requestImport = useCallback((uids: number[]): void => {
@@ -206,9 +205,9 @@ export function MailView({ onOpenNote }: MailViewProps) {
   }, [messages, doImport])
 
   const handleDownload = useCallback(async (index: number): Promise<void> => {
-    if (!apiClient || !vaultId || !accountId || !folder || selectedUid === null) return
+    if (!apiClient || !accountId || !folder || selectedUid === null) return
     try {
-      const blob = await apiClient.downloadMailAttachment(vaultId, accountId, folder, selectedUid, index)
+      const blob = await apiClient.downloadMailAttachment(accountId, folder, selectedUid, index)
       const name = detail?.attachments.find((a) => a.index === index)?.filename ?? 'attachment'
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -219,7 +218,7 @@ export function MailView({ onOpenNote }: MailViewProps) {
     } catch (error) {
       showToast('error', extractErrorMessage(error, t('mailView.downloadFailed')))
     }
-  }, [apiClient, vaultId, accountId, folder, selectedUid, detail, t])
+  }, [apiClient, accountId, folder, selectedUid, detail, t])
 
   const toggleChecked = useCallback((uid: number): void => {
     if (!listKey) return
@@ -316,7 +315,7 @@ export function MailView({ onOpenNote }: MailViewProps) {
             importedNotePath={notePaths[selectedUid] ?? null}
             onMarkSeenChange={setMarkSeen}
             onImport={() => requestImport([selectedUid])}
-            onOpenNote={(path) => { if (vaultId) onOpenNote(vaultId, path) }}
+            onOpenNote={(path) => { if (account) onOpenNote(account.vaultId, path) }}
             onDownload={(index) => { void handleDownload(index) }}
             onBack={() => setPane('list')}
           />

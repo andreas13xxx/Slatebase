@@ -5,7 +5,7 @@ import { Hono } from 'hono'
 import { TimelineFormatError } from '@slatebase/shared-contracts'
 import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
-import { DEFAULT_TIMELINE_CONFIG as BASE_CONFIG, TimelineConfigError, TimelineTooManyDaysError } from '../timeline/index.js'
+import { DEFAULT_TIMELINE_CONFIG as BASE_CONFIG, TimelineConfigError, TimelineTooManyDaysError, TimelineVaultNotFoundError } from '../timeline/index.js'
 import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, TimelineConflictError, TimelineNotFoundError } from '../timeline/index.js'
 import type { ITimelineEditor, ITimelineService, TimelineDayView, TimelineImportResult } from '../timeline/index.js'
 import { createTimelineRoutes } from './timelineRoutes.js'
@@ -58,15 +58,15 @@ function createTestApp(service: ITimelineService, session: SessionContext | null
   return app
 }
 
-const upload = (app: Hono, content: string, vaultId = VAULT, field = 'file') => {
+const upload = (app: Hono, content: string, _unused = '', field = 'file') => {
   const form = new FormData()
   form.append(field, new File([content], 'Timeline.json', { type: 'application/json' }))
-  return app.request(`/api/v1/vaults/${vaultId}/timeline/import`, { method: 'POST', body: form })
+  return app.request(`/api/v1/timeline/import`, { method: 'POST', body: form })
 }
 
 describe('timelineRoutes — config', () => {
   it('GET returns the settings', async () => {
-    const res = await createTestApp(createMockService()).request(`/api/v1/vaults/${VAULT}/timeline/config`)
+    const res = await createTestApp(createMockService()).request(`/api/v1/timeline/config`)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual(DEFAULT_TIMELINE_CONFIG)
   })
@@ -74,7 +74,7 @@ describe('timelineRoutes — config', () => {
   it('PUT passes only the fields that were sent', async () => {
     let seen: unknown
     const app = createTestApp(createMockService({ setConfig: async (_v, patch) => { seen = patch; return { ...DEFAULT_TIMELINE_CONFIG, ...patch } } }))
-    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/config`, {
+    const res = await app.request(`/api/v1/timeline/config`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ routes: true }),
     })
     expect(res.status).toBe(200)
@@ -87,7 +87,7 @@ describe('timelineRoutes — config', () => {
     ['bad routes', { routes: 'yes' }],
     ['folder too long', { targetFolder: 'x'.repeat(500) }],
   ])('PUT rejects %s with 400', async (_name, body) => {
-    const res = await createTestApp(createMockService()).request(`/api/v1/vaults/${VAULT}/timeline/config`, {
+    const res = await createTestApp(createMockService()).request(`/api/v1/timeline/config`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     })
     expect(res.status).toBe(400)
@@ -95,22 +95,45 @@ describe('timelineRoutes — config', () => {
   })
 
   it('PUT rejects a body that is not JSON', async () => {
-    const res = await createTestApp(createMockService()).request(`/api/v1/vaults/${VAULT}/timeline/config`, { method: 'PUT', body: 'nope' })
+    const res = await createTestApp(createMockService()).request(`/api/v1/timeline/config`, { method: 'PUT', body: 'nope' })
     expect(res.status).toBe(400)
   })
 
   it('PUT maps a refused folder to 400 with the reason', async () => {
     const app = createTestApp(createMockService({ setConfig: async () => { throw new TimelineConfigError('Der Zielordner darf nicht leer sein') } }))
-    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/config`, {
+    const res = await app.request(`/api/v1/timeline/config`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetFolder: '..' }),
     })
     expect(res.status).toBe(400)
     expect(((await res.json()) as { message: string }).message).toBe('Der Zielordner darf nicht leer sein')
   })
 
-  it('rejects a vault id that is not valid', async () => {
-    const res = await createTestApp(createMockService()).request('/api/v1/vaults/..%2Fx/timeline/config')
-    expect(res.status).toBe(400)
+  it('answers 401 without a session', async () => {
+    const res = await createTestApp(createMockService(), null).request('/api/v1/timeline/config')
+    expect(res.status).toBe(401)
+  })
+
+  it('scopes every call to the session user, never to an id from the path', async () => {
+    let seen: string | undefined
+    const app = createTestApp(createMockService({ getConfig: async (ownerId) => { seen = ownerId; return DEFAULT_TIMELINE_CONFIG } }))
+    await app.request('/api/v1/timeline/config')
+    expect(seen).toBe('u1')
+  })
+
+  it('PUT passes the target vault and rejects a malformed vault id', async () => {
+    let seen: unknown
+    const app = createTestApp(createMockService({ setConfig: async (_o, patch) => { seen = patch; return { ...DEFAULT_TIMELINE_CONFIG, ...patch } } }))
+    const put = (body: unknown) => app.request('/api/v1/timeline/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    expect((await put({ vaultId: '../x' })).status).toBe(400)
+    expect((await put({ vaultId: VAULT })).status).toBe(200)
+    expect(seen).toEqual({ vaultId: VAULT })
+  })
+
+  it('PUT answers 404 for a vault that is not the user\'s own', async () => {
+    const app = createTestApp(createMockService({ setConfig: async () => { throw new TimelineVaultNotFoundError() } }))
+    const res = await app.request('/api/v1/timeline/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vaultId: VAULT }) })
+    expect(res.status).toBe(404)
+    expect((await res.json()) as { code: string }).toMatchObject({ code: 'VAULT_NOT_FOUND' })
   })
 })
 
@@ -130,7 +153,7 @@ describe('timelineRoutes — import', () => {
   })
 
   it('refuses a body that is not multipart', async () => {
-    const res = await createTestApp(createMockService()).request(`/api/v1/vaults/${VAULT}/timeline/import`, { method: 'POST', body: '[]' })
+    const res = await createTestApp(createMockService()).request(`/api/v1/timeline/import`, { method: 'POST', body: '[]' })
     expect(res.status).toBe(400)
   })
 
@@ -156,7 +179,7 @@ describe('timelineRoutes — import', () => {
 
   it('refuses a body above the limit', async () => {
     const app = createTestApp(createMockService())
-    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/import`, {
+    const res = await app.request(`/api/v1/timeline/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'multipart/form-data; boundary=x', 'Content-Length': String(60 * 1024 * 1024) },
       body: 'x',
@@ -179,7 +202,7 @@ describe('timelineRoutes — import', () => {
 })
 
 describe('timelineRoutes — place names', () => {
-  const put = (app: Hono, body: unknown) => app.request(`/api/v1/vaults/${VAULT}/timeline/google-key`, {
+  const put = (app: Hono, body: unknown) => app.request(`/api/v1/timeline/google-key`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
 
@@ -215,30 +238,30 @@ describe('timelineRoutes — place names', () => {
   it('removes the key', async () => {
     let removed = false
     const app = createTestApp(createMockService({ removeGoogleKey: async () => { removed = true } }))
-    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/google-key`, { method: 'DELETE' })
+    const res = await app.request(`/api/v1/timeline/google-key`, { method: 'DELETE' })
     expect(res.status).toBe(200)
     expect(removed).toBe(true)
   })
 
   it('reads the naming status and starts a run with 202', async () => {
     const app = createTestApp(createMockService())
-    const status = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`)
+    const status = await app.request(`/api/v1/timeline/names`)
     expect(await status.json()).toMatchObject({ state: 'idle' })
-    const start = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`, { method: 'POST' })
+    const start = await app.request(`/api/v1/timeline/names`, { method: 'POST' })
     expect(start.status).toBe(202)
     expect(await start.json()).toMatchObject({ state: 'running' })
   })
 
   it('says why a run cannot start', async () => {
     const app = createTestApp(createMockService({ startNaming: async () => { throw new TimelineConfigError('Ortsnamen sind ausgeschaltet') } }))
-    const res = await app.request(`/api/v1/vaults/${VAULT}/timeline/names`, { method: 'POST' })
+    const res = await app.request(`/api/v1/timeline/names`, { method: 'POST' })
     expect(res.status).toBe(400)
     expect(((await res.json()) as { message: string }).message).toBe('Ortsnamen sind ausgeschaltet')
   })
 })
 
 describe('timelineRoutes — editing a day', () => {
-  const base = `/api/v1/vaults/${VAULT}/timeline`
+  const base = `/api/v1/timeline`
   const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const app = (editor: Partial<ITimelineEditor> = {}) => createTestApp(createMockService(), undefined, createMockEditor(editor))
 
@@ -259,7 +282,7 @@ describe('timelineRoutes — editing a day', () => {
     const a = app({ patch: async (...args) => { seen = args; return DAY } })
     const res = await a.request(`${base}/days/2026-09-01/entries/v,2026-09-01T18:55`, json('PATCH', { etag: 'abc', name: 'Bei Oma', point: { lat: 1, lon: 2 } }))
     expect(res.status).toBe(200)
-    expect(seen).toEqual([VAULT, '2026-09-01', 'v,2026-09-01T18:55', { name: 'Bei Oma', point: { lat: 1, lon: 2 } }, 'abc', { userId: 'u1', username: 'andreas' }])
+    expect(seen).toEqual(['u1', '2026-09-01', 'v,2026-09-01T18:55', { name: 'Bei Oma', point: { lat: 1, lon: 2 } }, 'abc', { userId: 'u1', username: 'andreas' }])
   })
 
   it.each([
@@ -282,7 +305,7 @@ describe('timelineRoutes — editing a day', () => {
     const a = app({ remove: async (...args) => { seen = args; return DAY } })
     expect((await a.request(`${base}/days/2026-09-01/entries/t,2026-09-01T18:35`, { method: 'DELETE' })).status).toBe(400)
     expect((await a.request(`${base}/days/2026-09-01/entries/t,2026-09-01T18:35?etag=abc`, { method: 'DELETE' })).status).toBe(200)
-    expect(seen.slice(0, 4)).toEqual([VAULT, '2026-09-01', 't,2026-09-01T18:35', 'abc'])
+    expect(seen.slice(0, 4)).toEqual(['u1', '2026-09-01', 't,2026-09-01T18:35', 'abc'])
   })
 
   it('adds an entry', async () => {
@@ -308,7 +331,7 @@ describe('timelineRoutes — editing a day', () => {
     let seen: unknown[] = []
     const a = app({ nearby: async (...args) => { seen = args; return [] } })
     expect((await a.request(`${base}/nearby?lat=50.1&lon=8.6&q=Caf%C3%A9`)).status).toBe(200)
-    expect(seen).toEqual([VAULT, { lat: 50.1, lon: 8.6 }, 'Café'])
+    expect(seen).toEqual(['u1', { lat: 50.1, lon: 8.6 }, 'Café'])
     expect((await a.request(`${base}/nearby?lat=95&lon=8.6`)).status).toBe(400)
     expect((await a.request(`${base}/nearby?lat=x&lon=8.6`)).status).toBe(400)
     expect((await a.request(`${base}/nearby`)).status).toBe(400)

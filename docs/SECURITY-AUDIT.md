@@ -453,15 +453,15 @@ Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeichert
 - **Nur lesen.** Postfächer werden für die Ansicht schreibgeschützt geöffnet (kein `\Seen`, kein Flag-Befehl); nur der Import markiert auf ausdrücklichen Wunsch als gelesen.
 - **Mail-HTML ist nicht vertrauenswürdig.** Drei unabhängige Schichten: DOMPurify mit Allowlist (kein `style`, kein Skript, keine Formulare, nur `http(s)`/`mailto`-Links mit `noopener noreferrer`), ein `sandbox`-iframe ohne `allow-scripts`, und eine CSP im iframe-Dokument (`default-src 'none'`). Fremdbilder (Tracking) sind aus, bis die Leserin sie für diese eine Mail zulässt.
 - **Anhänge** laufen nur als Download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), Dateiname bereinigt. Ordnerpfade und UIDs sind IMAP-Daten, nie Dateipfade; UIDs sind ganze Zahlen, die Auswahl ist auf 50 begrenzt.
-- **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Die OAuth-App (Client-ID und Client-Secret) legt jede Vault-Besitzerin bzw. jeder Vault-Besitzer selbst an und trägt sie vault-spezifisch ein; die Routen sind `owner`-Routen, das Secret wird nie zurückgegeben (nur `secretSet`) und beim Löschen des Vaults entfernt. Client-Secret (Modul `mail-oauth` je Vault) und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
+- **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Ziel-Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Die OAuth-App (Client-ID und Client-Secret) legt jede Nutzerin bzw. jeder Nutzer selbst an; die Routen liegen auf Nutzerebene (Session-Nutzer = Besitzer), das Secret wird nie zurückgegeben (nur `secretSet`) und beim Löschen des Nutzers entfernt. Ziel-Vault eines Kontos muss dem Nutzer gehören (404 sonst, wie für unbekannte Vaults; zusätzlich bei jedem Lauf geprüft). Client-Secret (Modul `mail-oauth` je Nutzer) und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `mail-read` 120/min, `mail-click-import` 20/min, `mail-oauth` 10 pro 15 min.
 - **Bekannte Grenze:** Das ID-Token wird nur gelesen (Adresse), nicht kryptografisch geprüft; es kommt direkt vom Token-Endpunkt über TLS. Der IMAP-Zugang nutzt eine neue Verbindung pro Aufruf.
 
 ### Kalender (Google Calendar, nur lesen)
 
-- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos sind nur für die Besitzerin des Vaults erreichbar (`VAULT_ROUTE_LEVEL_EXCEPTIONS`); Mitnutzende sehen nichts davon, auch mit Schreibrecht.
+- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos gehören dem Konto und sind nur für dieses erreichbar (Routen auf Nutzerebene, Schlüssel ist die Nutzer-ID, nie ein Vault); andere Nutzer und Vault-Mitnutzende sehen nichts davon. Alte Daten je Vault zieht `calendar/migrate-to-owner.ts` beim Start auf den Besitzer um.
 - **Nur lesen:** Der Scope ist `calendar.readonly`; es gibt keine Schreibroute zum Anbieter.
-- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an Nutzerin und Vault gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header; die OAuth-App legt der Vault-Besitzer selbst an, Modul `calendar-oauth` je Vault, nur `owner`-Routen, Secret nie in Antworten). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
+- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an die Nutzerin gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header; die OAuth-App legt jede Nutzerin selbst an, Modul `calendar-oauth` je Nutzer-ID, Secret nie in Antworten). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
 - **Anbieter-Antworten sind Daten:** Titel, Ort und Beschreibung werden als Text angezeigt, nie als HTML; der Link zum Termin wird nur bei `https://` übernommen und mit `noopener noreferrer` geöffnet. Die Kalender-ID wird in den Pfad kodiert (`encodeURIComponent`), nie als URL benutzt; der Host ist fest.
 - **Grenzen:** Zeitfenster höchstens 400 Tage, höchstens 40 Kalender je Anfrage, 4 Seiten je Kalender; Antworten 2 Minuten im Speicher gepuffert.
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `calendar-read` 120/min, `calendar-oauth` 10 pro 15 min.
@@ -564,11 +564,11 @@ Remaining gap: none specific to the proxy — it has its own per-user limit (600
 Die Timeline (Feature `timeline`, an als Standard) kann Ortsnamen bei OpenStreetMap oder Google Places abfragen. Dabei verlassen Koordinaten den Server. Schutzmaßnahmen:
 
 - **Feste Ziele.** Nur `nominatim.openstreetmap.org` und `places.googleapis.com`, über `shared/guarded-fetch.ts` (Host-Liste auf jedem Sprung, Größenlimit 256 KB, Timeout). Es gibt keine einstellbare URL.
-- **Google-Schlüssel.** Geht als Header, nie in der URL, und die Anfrage folgt **keiner Weiterleitung** (`guardedFetch` erzwingt das bei eigenen Headern). Er liegt verschlüsselt im `ModuleSecretStore` (`timeline`), **nicht** im Vault-Schlüsselbund, den jedes Plugin lesen kann. Er erscheint in keiner Antwort, keinem Log und keiner Fehlermeldung; die Einstellung zeigt nur `googleKeySet`. Setzen und Entfernen sind `owner`-Routen.
+- **Google-Schlüssel.** Geht als Header, nie in der URL, und die Anfrage folgt **keiner Weiterleitung** (`guardedFetch` erzwingt das bei eigenen Headern). Er liegt verschlüsselt im `ModuleSecretStore` (`timeline`), **nicht** im Vault-Schlüsselbund, den jedes Plugin lesen kann. Er erscheint in keiner Antwort, keinem Log und keiner Fehlermeldung; die Einstellung zeigt nur `googleKeySet`. Er gehört dem Nutzer (Scope-ID = Nutzer-ID), nicht dem Vault; Setzen und Entfernen sind Nutzer-Routen unter `/timeline/google-key`.
 - **Einwilligung.** Standard ist „keine“. Die Einstellungen warnen vor dem Einschalten. Zuhause und Arbeit (von Google markiert) werden nie abgefragt; ein Ort wird je Vault und Dienst nur einmal abgefragt (Cache `.slatebase/timeline-places.json`).
 - **Antworten sind nicht vertrauenswürdig.** Namen werden gekürzt (120 Zeichen) und von `|`, Backticks, `<`, `>` und eckigen Klammern bereinigt, bevor sie in eine Markdown-Datei kommen; ein Name kann den Zeilenkommentar nicht schließen (Test).
 - **Dateien.** Der Zielordner läuft durch eine eigene Prüfung (kein `..`, kein Punkt-Segment, keine Sonderzeichen) und das Schreiben durch `VaultService.saveFile` (`validateFilePath`, Symlink-Prüfung, Version, atomar). Eine nicht lesbare Tagesdatei wird nie überschrieben; ein Lesefehler gilt nie als „Datei fehlt“.
-- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `timeline-import` 5 pro 10 min, `timeline-naming` 10 pro 10 min, `timeline-nearby` 60/min. Der Upload ist auf 50 MB begrenzt (Body-Limit vor dem Lesen), ein Import auf 1000 Tage.
+- **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `timeline-import` 5 pro 10 min, `timeline-naming` 10 pro 10 min, `timeline-nearby` 60/min. Die Routen liegen auf Nutzerebene (`/api/v1/timeline/…`); Tagesdateien entstehen nur in einem eigenen Ziel-Vault, dessen Besitz bei jedem Aufruf geprüft wird. Der Upload ist auf 50 MB begrenzt (Body-Limit vor dem Lesen), ein Import auf 1000 Tage.
 
 ### Nachtrag: Theme-Store — Status: **Implemented**
 
@@ -634,13 +634,13 @@ The numbers are estimates "to be validated with log-only data" (source comment).
 |------|--------|----------------|
 | `sync-now` | git-sync `sync-now`, mail-import `import-now` | 6 / min |
 | `mail-read` | mailbox tree, folder listings | 120 / min |
-| `mail-click-import` | `POST …/mail-import/:id/import` | 20 / min |
+| `mail-click-import` | `POST /mail-import/:id/import` | 20 / min |
 | `mail-oauth` | start/provider routes, `mail-oauth/complete` | 10 / 15 min |
 | `calendar-read` | calendars, events | 120 / min |
 | `calendar-oauth` | start/provider routes, accounts, `calendar-oauth/complete` | 10 / 15 min |
-| `timeline-import` | `POST …/timeline/import` | 5 / 10 min |
-| `timeline-naming` | `timeline/google-key`, `timeline/names` | 10 / 10 min |
-| `timeline-nearby` | `GET …/timeline/nearby` | 60 / min |
+| `timeline-import` | `POST /timeline/import` | 5 / 10 min |
+| `timeline-naming` | `/timeline/google-key`, `/timeline/names` | 10 / 10 min |
+| `timeline-nearby` | `GET /timeline/nearby` | 60 / min |
 | `plugin-theme-install` | plugin install/update, plugin-store and theme-store install | 10 / 10 min |
 | `check-updates` | plugin update checks | 6 / 10 min |
 | `vault-destructive` | `DELETE/PUT/POST` on `/vaults/:id`, `transfer`, `shares` (incl. `POST /shares`); not the `PATCH` rename | 10 / 15 min |

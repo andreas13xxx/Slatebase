@@ -1,12 +1,13 @@
 import { Hono } from 'hono'
 import { describe, expect, it, vi } from 'vitest'
 import type { ILogger } from '../logger/index.js'
-import { OwnTracksConfigError } from '../owntracks/index.js'
+import { OwnTracksConfigError, OwnTracksVaultNotFoundError } from '../owntracks/index.js'
 import type { IOwnTracksService } from '../owntracks/index.js'
 import { createOwnTracksRoutes, parseCredentials } from './owntracksRoutes.js'
 
 const logger: ILogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 const V = '0123456789ab'
+const U = '3f2b1c4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b'
 const basic = (user: string, token: string): string => `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`
 
 function setup(overrides: Partial<IOwnTracksService> = {}, limits: { failuresPerWindow?: number; requestsPerMinute?: number } = {}) {
@@ -15,14 +16,19 @@ function setup(overrides: Partial<IOwnTracksService> = {}, limits: { failuresPer
     setConfig: vi.fn(async () => ({ tokenSet: true })),
     createToken: vi.fn(async () => 'tok'),
     removeToken: vi.fn(async () => {}),
-    verifyToken: vi.fn(async (_v: string, t: string) => t === 'good'),
+    verifyToken: vi.fn(async (_o: string, t: string) => t === 'good'),
+    ownerOfFeedId: vi.fn((id: string) => (id === V || id === U ? U : null)),
+    targetOf: vi.fn(async () => V),
     ingest: vi.fn(async () => 'stored' as const),
     getStatus: vi.fn(async () => ({})),
     getRecent: vi.fn(() => []),
+    listPlaces: vi.fn(async () => []),
+    startRewriteAll: vi.fn(async () => ({ total: 0 })),
     ...overrides,
   } as unknown as IOwnTracksService
-  const app = new Hono<{ Variables: { clientIp: string } }>()
+  const app = new Hono<{ Variables: { clientIp: string; session: unknown } }>()
   app.use('*', async (c, next) => {
+    if (c.req.header('x-user') !== 'none') (c as unknown as { set: (k: string, v: unknown) => void }).set('session', { userId: U })
     c.set('clientIp', c.req.header('x-ip') ?? '10.0.0.1')
     await next()
   })
@@ -49,12 +55,13 @@ describe('parseCredentials', () => {
   })
 })
 
-describe('POST /owntracks/:vaultId', () => {
+describe('POST /owntracks/:id', () => {
   it('answers [] and passes the device name', async () => {
     const { post, service } = setup()
     const res = await post(basic('phone', 'good'))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual([])
+    expect(service.verifyToken).toHaveBeenCalledWith(U, 'good')
     expect(service.ingest).toHaveBeenCalledWith(V, { _type: 'location' }, 'phone')
   })
 
@@ -64,7 +71,7 @@ describe('POST /owntracks/:vaultId', () => {
     expect(service.ingest).toHaveBeenCalledWith(V, expect.anything(), 'tab')
   })
 
-  it('answers 401 for no credentials, a wrong token and a bad vault id alike', async () => {
+  it('answers 401 for no credentials, a wrong token and a bad id alike', async () => {
     const { post, app, service } = setup()
     const a = await post(undefined)
     const b = await post(basic('p', 'bad'))
@@ -81,7 +88,7 @@ describe('POST /owntracks/:vaultId', () => {
     expect((await post(basic('p', 'good'), undefined, { 'x-ip': '10.0.0.9' })).status).toBe(200)
   })
 
-  it('limits requests per vault', async () => {
+  it('limits requests per user', async () => {
     const { post } = setup({}, { requestsPerMinute: 2 })
     await post(basic('p', 'good'))
     await post(basic('p', 'good'))
@@ -96,39 +103,71 @@ describe('POST /owntracks/:vaultId', () => {
     expect((await post(basic('p', 'good'), 'x'.repeat(70 * 1024))).status).toBe(413)
   })
 
+  it('accepts the user id as address and still the id of an old vault address', async () => {
+    const { app, service } = setup()
+    const res = await app.request(`/api/v1/owntracks/${U}`, { method: 'POST', headers: { authorization: basic('p', 'good') }, body: '{}' })
+    expect(res.status).toBe(200)
+    expect(service.ownerOfFeedId).toHaveBeenCalledWith(U)
+  })
+
+  it('answers 409 when the token is right but no target vault is chosen', async () => {
+    const { post, service } = setup({ targetOf: vi.fn(async () => { throw new OwnTracksConfigError('kein Ziel') }) })
+    const res = await post(basic('p', 'good'))
+    expect(res.status).toBe(409)
+    expect(service.ingest).not.toHaveBeenCalled()
+  })
+
   it('answers 500 when storing fails, so the phone retries', async () => {
     const { post } = setup({ ingest: vi.fn(async () => { throw new Error('disk') }) })
     expect((await post(basic('p', 'good'))).status).toBe(500)
   })
 })
 
-describe('management routes', () => {
+describe('user routes', () => {
   it('reads and saves settings, makes and removes the token', async () => {
     const { app, service } = setup()
-    expect((await app.request(`/api/v1/vaults/${V}/owntracks/config`)).status).toBe(200)
-    const put = await app.request(`/api/v1/vaults/${V}/owntracks/config`, { method: 'PUT', body: JSON.stringify({ minStayMinutes: 20 }) })
+    expect((await app.request('/api/v1/owntracks/config')).status).toBe(200)
+    expect(service.getConfig).toHaveBeenCalledWith(U)
+    const put = await app.request('/api/v1/owntracks/config', { method: 'PUT', body: JSON.stringify({ minStayMinutes: 20, vaultId: V }) })
     expect(put.status).toBe(200)
-    expect(service.setConfig).toHaveBeenCalledWith(V, { minStayMinutes: 20 })
-    const tok = await app.request(`/api/v1/vaults/${V}/owntracks/token`, { method: 'POST' })
+    expect(service.setConfig).toHaveBeenCalledWith(U, { minStayMinutes: 20, vaultId: V })
+    const tok = await app.request('/api/v1/owntracks/token', { method: 'POST' })
     expect(await tok.json()).toEqual({ token: 'tok' })
     expect(tok.headers.get('cache-control')).toBe('no-store')
-    expect((await app.request(`/api/v1/vaults/${V}/owntracks/token`, { method: 'DELETE' })).status).toBe(204)
-    expect((await app.request(`/api/v1/vaults/${V}/owntracks/status`)).status).toBe(200)
-    expect((await app.request(`/api/v1/vaults/${V}/owntracks/recent`)).status).toBe(200)
+    expect((await app.request('/api/v1/owntracks/token', { method: 'DELETE' })).status).toBe(204)
+    expect((await app.request('/api/v1/owntracks/status')).status).toBe(200)
+    expect(service.getStatus).toHaveBeenCalledWith(V)
+    expect((await app.request('/api/v1/owntracks/recent')).status).toBe(200)
+    expect((await app.request('/api/v1/owntracks/places')).status).toBe(200)
+    expect((await app.request('/api/v1/owntracks/rewrite', { method: 'POST' })).status).toBe(202)
   })
 
-  it('refuses unknown keys, bad JSON and bad ids', async () => {
+  it('answers 401 without a session', async () => {
     const { app } = setup()
-    const put = (body: string) => app.request(`/api/v1/vaults/${V}/owntracks/config`, { method: 'PUT', body })
+    for (const path of ['config', 'status', 'places']) {
+      expect((await app.request(`/api/v1/owntracks/${path}`, { headers: { 'x-user': 'none' } })).status).toBe(401)
+    }
+  })
+
+  it('refuses unknown keys, bad JSON and a bad vault id', async () => {
+    const { app } = setup()
+    const put = (body: string) => app.request('/api/v1/owntracks/config', { method: 'PUT', body })
     expect((await put('{"evil":1}')).status).toBe(400)
     expect((await put('{{')).status).toBe(400)
-    expect((await app.request('/api/v1/vaults/nope/owntracks/config')).status).toBe(400)
+    expect((await put('{"vaultId":"nope"}')).status).toBe(400)
   })
 
-  it('turns a settings error into 400', async () => {
-    const { app } = setup({ setConfig: vi.fn(async () => { throw new OwnTracksConfigError('nein') }) })
-    const res = await app.request(`/api/v1/vaults/${V}/owntracks/config`, { method: 'PUT', body: '{"dailyNote":true}' })
+  it('answers 404 for a foreign target vault and 400 for a setting error', async () => {
+    const foreign = setup({ setConfig: vi.fn(async () => { throw new OwnTracksVaultNotFoundError() }) })
+    expect((await foreign.app.request('/api/v1/owntracks/config', { method: 'PUT', body: `{"vaultId":"${V}"}` })).status).toBe(404)
+    const bad = setup({ setConfig: vi.fn(async () => { throw new OwnTracksConfigError('nein') }) })
+    const res = await bad.app.request('/api/v1/owntracks/config', { method: 'PUT', body: '{"dailyNote":true}' })
     expect(res.status).toBe(400)
     expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR')
+  })
+
+  it('answers 400 on vault routes while no target vault is chosen', async () => {
+    const { app } = setup({ targetOf: vi.fn(async () => { throw new OwnTracksConfigError('Wähle zuerst') }) })
+    expect((await app.request('/api/v1/owntracks/status')).status).toBe(400)
   })
 })

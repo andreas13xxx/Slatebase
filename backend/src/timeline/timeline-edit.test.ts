@@ -12,8 +12,8 @@ const ACTOR = { userId: 'u1', username: 'andreas' }
 const DATE = '2026-09-01'
 
 function configStore(initial: Partial<TimelineConfig> = {}): ITimelineConfigStore {
-  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, ...initial }
-  return { get: async () => current, patch: async (_v, p) => { current = { ...current, ...p }; return current } }
+  let current: TimelineConfig = { ...DEFAULT_TIMELINE_CONFIG, vaultId: VAULT, ...initial }
+  return { listOwnerIds: async () => [], clearVault: async () => 0, removeOwner: async () => {}, importIfAbsent: async () => false, get: async () => current, patch: async (_v, p) => { current = { ...current, ...p }; return current } }
 }
 
 function exportRows(): unknown[] {
@@ -46,7 +46,7 @@ describe('TimelineEditor', () => {
     const config = configStore()
     service = new TimelineService(config, vault)
     editor = new TimelineEditor({
-      config,
+      target: (o) => service.target(o),
       vault,
       withLock: (v, fn) => service.withLock(v, fn),
       rebuildOverview: (v, folder) => service.rebuildOverview(v, folder),
@@ -130,7 +130,7 @@ describe('TimelineEditor', () => {
     const config = configStore({ routes: true })
     const svc = new TimelineService(config, vault)
     const ed = new TimelineEditor({
-      config, vault, withLock: (v, fn) => svc.withLock(v, fn),
+      target: (o) => svc.target(o), vault, withLock: (v, fn) => svc.withLock(v, fn),
       rebuildOverview: (v, folder) => svc.rebuildOverview(v, folder), getGeocoder: async () => null, hooks: {},
     })
     await svc.importExport(VAULT, exportRows(), ACTOR)

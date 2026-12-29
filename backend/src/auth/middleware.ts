@@ -46,11 +46,11 @@ export function isPublicSharePath(method: string, path: string): boolean {
 }
 
 /**
- * The OwnTracks phone endpoint: `POST /api/v1/owntracks/<12 hex vault id>`. The phone app has no
- * session; the route checks the vault's token itself (Basic or Bearer), locks out an IP after
- * repeated failures and limits each vault. Matched strictly, so the bypass cannot be widened.
+ * The OwnTracks phone endpoint: `POST /api/v1/owntracks/<user id>` (old addresses: `<12 hex vault id>`). The phone app has no
+ * session; the route checks the user's token itself (Basic or Bearer), locks out an IP after
+ * repeated failures and limits each user. Matched strictly, so the bypass cannot be widened.
  */
-const PUBLIC_OWNTRACKS_PATH = /^\/api\/v1\/owntracks\/[0-9a-f]{12}$/
+const PUBLIC_OWNTRACKS_PATH = /^\/api\/v1\/owntracks\/(?:[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
 
 export function isPublicOwnTracksPath(method: string, path: string): boolean {
   return method === 'POST' && PUBLIC_OWNTRACKS_PATH.test(path)

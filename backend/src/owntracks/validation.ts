@@ -24,12 +24,18 @@ export function checkFolder(input: string): { ok: true; folder: string } | { ok:
   return { ok: true, folder }
 }
 
+/** Address of the phone feed: a user id, or (old addresses) the id of one of the user's vaults. */
+export const feedIdParamSchema = z.object({
+  id: z.string().regex(/^(?:[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/, 'Ungültige Adresse'),
+})
+
 export const vaultIdParamSchema = z.object({
   vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID'),
 })
 
 /** Partial settings update. Unknown keys are refused. */
 export const updateOwnTracksConfigSchema = z.strictObject({
+  vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID').nullable().optional(),
   folder: z.string().max(MAX_FOLDER_LENGTH + 20).optional(),
   dailyNote: z.boolean().optional(),
   minStayMinutes: z.number().int().min(MIN_STAY_RANGE.min).max(MIN_STAY_RANGE.max).optional(),

@@ -1,7 +1,7 @@
 /**
- * OwnTracksSection — Settings section for the OwnTracks feed: where the day files go, the daily-note
- * block, the limits, the token the phone uses, and what the feed did lately. All of it is the vault
- * owner's.
+ * OwnTracksSection — Settings section for the OwnTracks feed: which own vault and folder the day files
+ * go to, the daily-note block, the limits, the token the phone uses, and what the feed did lately. The
+ * feed belongs to the signed-in user; only vaults the user owns can be the target.
  *
  * @module components/settings/OwnTracksSection
  */
@@ -16,15 +16,14 @@ import { OwnTracksPlaces } from './OwnTracksPlaces'
 import './OwnTracksSection.css'
 
 /** Address the phone app posts to. */
-function receiveUrl(vaultId: string): string {
-  return `${window.location.origin}/api/v1/owntracks/${vaultId}`
+function receiveUrl(feedId: string): string {
+  return `${window.location.origin}/api/v1/owntracks/${feedId}`
 }
 
 export function OwnTracksSection() {
   const { t } = useTranslation()
   const { state, apiClient } = useAppContext()
-  const vaultId = state.selectedVaultId
-  const isOwner = state.vaults.find((vault) => vault.id === vaultId)?.permission === 'owner'
+  const ownVaults = state.vaults.filter((vault) => vault.permission === 'owner')
 
   const [config, setConfig] = useState<OwnTracksConfigInfo | null>(null)
   const [folder, setFolder] = useState('')
@@ -56,33 +55,35 @@ export function OwnTracksSection() {
   }, [])
 
   useEffect(() => {
-    if (!vaultId || !apiClient || !isOwner) return
+    if (!apiClient) return
     let cancelled = false
-    apiClient.getOwnTracksConfig(vaultId)
+    apiClient.getOwnTracksConfig()
       .then((loaded) => { if (!cancelled) { apply(loaded); setError(null) } })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('owntracks.loadFailed'))) })
     return () => { cancelled = true }
-  }, [vaultId, apiClient, isOwner, apply])
+  }, [apiClient, apply])
 
+  /** Vault the places go to; status, places and recent messages exist only once one is chosen. */
+  const targetVaultId = config?.vaultId ?? null
   const loadStatus = useCallback(() => {
-    if (!vaultId || !apiClient || !isOwner) return () => {}
+    if (!apiClient || targetVaultId === null) return () => {}
     let cancelled = false
-    apiClient.getOwnTracksStatus(vaultId)
+    apiClient.getOwnTracksStatus()
       .then((loaded) => { if (!cancelled) { setStatus(loaded); setStatusError(null) } })
       .catch((err: unknown) => { if (!cancelled) setStatusError(extractErrorMessage(err, translateNow('owntracks.statusFailed'))) })
-    apiClient.getOwnTracksRecent(vaultId)
+    apiClient.getOwnTracksRecent()
       .then((loaded) => { if (!cancelled) { setRecent(loaded); setRecentError(null) } })
       .catch((err: unknown) => { if (!cancelled) setRecentError(extractErrorMessage(err, translateNow('owntracks.recentFailed'))) })
     return () => { cancelled = true }
-  }, [vaultId, apiClient, isOwner])
+  }, [apiClient, targetVaultId])
 
   useEffect(() => loadStatus(), [loadStatus])
 
   /** After a rewrite started, the status is read every few seconds until it is over. */
   const pollRewrite = useCallback(() => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     const tick = () => {
-      apiClient.getOwnTracksStatus(vaultId)
+      apiClient.getOwnTracksStatus()
         .then((loaded) => {
           setStatus(loaded)
           if (loaded.rewrite?.running) window.setTimeout(tick, 2000)
@@ -90,7 +91,7 @@ export function OwnTracksSection() {
         .catch((err: unknown) => setStatusError(extractErrorMessage(err, translateNow('owntracks.statusFailed'))))
     }
     tick()
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const minStayNumber = Number(minStay)
   const accuracyNumber = Number(accuracy)
@@ -106,11 +107,11 @@ export function OwnTracksSection() {
   )
 
   const handleSave = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setSaving(true)
     setError(null)
     try {
-      apply(await apiClient.saveOwnTracksConfig(vaultId, {
+      apply(await apiClient.saveOwnTracksConfig({
         folder: folder.trim(),
         dailyNote,
         minStayMinutes: minStayNumber,
@@ -125,28 +126,28 @@ export function OwnTracksSection() {
     } finally {
       setSaving(false)
     }
-  }, [vaultId, apiClient, apply, folder, dailyNote, minStayNumber, accuracyNumber, timezone, placeNames, routes])
+  }, [apiClient, apply, folder, dailyNote, minStayNumber, accuracyNumber, timezone, placeNames, routes])
 
   const handleCreateToken = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setTokenBusy(true)
     setTokenError(null)
     try {
-      setToken(await apiClient.createOwnTracksToken(vaultId))
+      setToken(await apiClient.createOwnTracksToken())
       setConfig((current) => (current ? { ...current, tokenSet: true } : current))
     } catch (err: unknown) {
       setTokenError(extractErrorMessage(err, translateNow('owntracks.tokenFailed')))
     } finally {
       setTokenBusy(false)
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleRemoveToken = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setTokenBusy(true)
     setTokenError(null)
     try {
-      await apiClient.removeOwnTracksToken(vaultId)
+      await apiClient.removeOwnTracksToken()
       setToken(null)
       setConfig((current) => (current ? { ...current, tokenSet: false } : current))
     } catch (err: unknown) {
@@ -154,7 +155,7 @@ export function OwnTracksSection() {
     } finally {
       setTokenBusy(false)
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleCopy = useCallback(async () => {
     if (token === null) return
@@ -166,17 +167,21 @@ export function OwnTracksSection() {
     }
   }, [token])
 
-  if (!vaultId) return null
+  const handleVault = useCallback(async (choice: string) => {
+    if (!apiClient) return
+    setError(null)
+    try {
+      const saved = await apiClient.saveOwnTracksConfig({ vaultId: choice === '' ? null : choice })
+      setConfig(saved)
+      setStatus(null)
+      setRecent(null)
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('owntracks.saveFailed')))
+    }
+  }, [apiClient])
 
-  if (!isOwner) {
-    return (
-      <div className="appearance-section">
-        <SettingSection title={t('owntracks.title')} description={t('owntracks.desc')}>
-          <p className="setting-row__hint">{t('owntracks.ownerOnly')}</p>
-        </SettingSection>
-      </div>
-    )
-  }
+  const vaultKnown = targetVaultId === null || ownVaults.some((v) => v.id === targetVaultId)
+  const ready = config !== null && targetVaultId !== null
 
   const rejectedTotal = status ? Object.values(status.rejected).reduce((sum, n) => sum + n, 0) : 0
 
@@ -184,6 +189,21 @@ export function OwnTracksSection() {
     <div className="appearance-section">
       <SettingSection title={t('owntracks.title')} description={t('owntracks.desc')}>
         {error && <p className="st-message st-message--error" role="alert">{error}</p>}
+        <SettingRow label={t('owntracks.targetVaultLabel')} htmlFor="owntracks-vault" hint={t('owntracks.targetVaultHint')}>
+          <select
+            id="owntracks-vault"
+            className="st-select"
+            value={targetVaultId ?? ''}
+            onChange={(e) => void handleVault(e.target.value)}
+            disabled={config === null || ownVaults.length === 0}
+          >
+            <option value="">{t('owntracks.targetVaultNone')}</option>
+            {!vaultKnown && targetVaultId !== null && <option value={targetVaultId}>{t('owntracks.targetVaultUnknown')}</option>}
+            {ownVaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </SettingRow>
+        {ownVaults.length === 0 && <p className="setting-row__hint">{t('owntracks.needsOwnVault')}</p>}
+        {!vaultKnown && <p className="st-message st-message--error" role="alert">{t('owntracks.targetVaultGone')}</p>}
         <SettingRow label={t('owntracks.folderLabel')} htmlFor="owntracks-folder">
           <input
             id="owntracks-folder"
@@ -192,7 +212,7 @@ export function OwnTracksSection() {
             value={folder}
             maxLength={200}
             onChange={(e) => setFolder(e.target.value)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.dailyNoteLabel')} htmlFor="owntracks-daily" hint={t('owntracks.dailyNoteHint')}>
@@ -201,7 +221,7 @@ export function OwnTracksSection() {
             type="checkbox"
             checked={dailyNote}
             onChange={(e) => setDailyNote(e.target.checked)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.routesLabel')} htmlFor="owntracks-routes" hint={t('owntracks.routesHint')}>
@@ -210,7 +230,7 @@ export function OwnTracksSection() {
             type="checkbox"
             checked={routes}
             onChange={(e) => setRoutes(e.target.checked)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.placeNamesLabel')} htmlFor="owntracks-place-names" hint={t('owntracks.placeNamesHint')}>
@@ -219,7 +239,7 @@ export function OwnTracksSection() {
             type="checkbox"
             checked={placeNames}
             onChange={(e) => setPlaceNames(e.target.checked)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.minStayLabel')} htmlFor="owntracks-min-stay">
@@ -231,7 +251,7 @@ export function OwnTracksSection() {
             max={120}
             value={minStay}
             onChange={(e) => setMinStay(e.target.value)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.accuracyLabel')} htmlFor="owntracks-accuracy">
@@ -243,7 +263,7 @@ export function OwnTracksSection() {
             max={1000}
             value={accuracy}
             onChange={(e) => setAccuracy(e.target.value)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('owntracks.timezoneLabel')} htmlFor="owntracks-timezone" hint={t('owntracks.timezoneHint')}>
@@ -254,11 +274,11 @@ export function OwnTracksSection() {
             value={timezone}
             maxLength={64}
             onChange={(e) => setTimezone(e.target.value)}
-            disabled={config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <div className="st-actions">
-          <Button variant="primary" onClick={() => void handleSave()} disabled={!dirty || !valid || saving}>
+          <Button variant="primary" onClick={() => void handleSave()} disabled={!ready || !dirty || !valid || saving}>
             {saving ? t('owntracks.saving') : t('owntracks.save')}
           </Button>
         </div>
@@ -267,7 +287,7 @@ export function OwnTracksSection() {
       <SettingSection title={t('owntracks.tokenTitle')} description={t('owntracks.tokenDesc')}>
         <div className="setting-row">
           <label className="setting-row__label" htmlFor="owntracks-url">{t('owntracks.urlLabel')}</label>
-          <input id="owntracks-url" type="text" className="st-input st-input--full" readOnly value={receiveUrl(vaultId)} onFocus={(e) => e.currentTarget.select()} />
+          <input id="owntracks-url" type="text" className="st-input st-input--full" readOnly value={config ? receiveUrl(config.feedId) : ''} onFocus={(e) => e.currentTarget.select()} />
         </div>
         {tokenError && <p className="st-message st-message--error" role="alert">{tokenError}</p>}
         {token !== null && (
@@ -295,7 +315,7 @@ export function OwnTracksSection() {
         </div>
       </SettingSection>
 
-      <SettingSection title={t('owntracks.statusTitle')}>
+      {ready && <SettingSection title={t('owntracks.statusTitle')}>
         {statusError && <p className="st-message st-message--error" role="alert">{statusError}</p>}
         <div role="status" aria-live="polite">
           {status !== null && status.lastPointAt === null && <p>{t('owntracks.statusNone')}</p>}
@@ -309,11 +329,11 @@ export function OwnTracksSection() {
         <div className="st-actions">
           <Button variant="secondary" onClick={() => { loadStatus() }}>{t('owntracks.statusRefresh')}</Button>
         </div>
-      </SettingSection>
+      </SettingSection>}
 
-      {apiClient && <OwnTracksPlaces vaultId={vaultId} apiClient={apiClient} status={status} onRewriteStarted={pollRewrite} />}
+      {apiClient && ready && <OwnTracksPlaces apiClient={apiClient} status={status} onRewriteStarted={pollRewrite} />}
 
-      <SettingSection title={t('owntracks.recentTitle')} description={t('owntracks.recentDesc')}>
+      {ready && <SettingSection title={t('owntracks.recentTitle')} description={t('owntracks.recentDesc')}>
         {recentError && <p className="st-message st-message--error" role="alert">{recentError}</p>}
         {recent !== null && recent.length === 0 && <p className="setting-row__hint">{t('owntracks.recentNone')}</p>}
         {recent !== null && recent.map((message, index) => (
@@ -329,7 +349,7 @@ export function OwnTracksSection() {
             <pre className="owntracks-recent__raw">{message.raw}{message.truncated ? ` ${t('owntracks.recentTruncated')}` : ''}</pre>
           </details>
         ))}
-      </SettingSection>
+      </SettingSection>}
     </div>
   )
 }

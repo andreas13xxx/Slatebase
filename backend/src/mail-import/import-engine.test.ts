@@ -7,7 +7,7 @@ import type { IImapClient, IImapConnection } from './imap-client.js'
 import type { IMailNoteWriter } from './note-writer.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 import type { MailImportConfig, MailImportRunStatus } from './types.js'
-import { MailImportConfigNotFoundError } from './errors.js'
+import { MailImportConfigNotFoundError, MailImportTargetVaultError } from './errors.js'
 
 const createMockLogger = () => ({
   info: () => {},
@@ -177,5 +177,41 @@ describe('MailImportEngine', () => {
 
     const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
     await expect(engine.runOne('vault-1', 'missing')).rejects.toThrow(MailImportConfigNotFoundError)
+  })
+
+  it('writes into the account target vault, not into the owner key', async () => {
+    const { connection } = makeFakeConnection({ 11: makeRawMail('First') })
+    const configStore = { get: async () => makeConfig({ vaultId: 'vault-1' }) } as unknown as IMailImportConfigStore
+    const statusStore = { setStatus: async () => {} } as unknown as IMailImportStatusStore
+    const secretStore = { getSecret: async () => 'imap-password' } as unknown as IModuleSecretStore
+    const imapClient = { connect: vi.fn(async () => connection) } as unknown as IImapClient
+    const writeMail = vi.fn(async () => 'Mail/note.md')
+    const noteWriter = { writeMail } as unknown as IMailNoteWriter
+
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger(), undefined, () => true)
+    await engine.runOne('user-1', 'config-1')
+
+    expect((writeMail.mock.calls[0] as unknown[])[0]).toBe('vault-1')
+    expect((writeMail.mock.calls[0] as unknown[])[1]).toBe('Mail')
+  })
+
+  it('refuses to import into a vault the owner no longer owns, without connecting or writing', async () => {
+    const configStore = { get: async () => makeConfig() } as unknown as IMailImportConfigStore
+    const setStatus = vi.fn(async () => {})
+    const statusStore = { setStatus } as unknown as IMailImportStatusStore
+    const secretStore = { getSecret: async () => 'imap-password' } as unknown as IModuleSecretStore
+    const connect = vi.fn()
+    const imapClient = { connect } as unknown as IImapClient
+    const writeMail = vi.fn()
+    const noteWriter = { writeMail } as unknown as IMailNoteWriter
+
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger(), undefined, () => false)
+    const outcome = await engine.runOne('user-1', 'config-1')
+
+    expect(outcome.result).toBe('error')
+    expect(connect).not.toHaveBeenCalled()
+    expect(writeMail).not.toHaveBeenCalled()
+    expect(setStatus).toHaveBeenCalled()
+    await expect(engine.importMessages('user-1', 'config-1', 'INBOX', [1], { markSeen: false, force: false })).rejects.toThrow(MailImportTargetVaultError)
   })
 })

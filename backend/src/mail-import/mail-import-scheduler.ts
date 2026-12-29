@@ -47,22 +47,22 @@ export class MailImportScheduler {
 
     this.isRunning = true
     try {
-      const vaultIds = await this.configStore.listVaultIdsWithConfigs()
+      const ownerIds = await this.configStore.listOwnerIdsWithConfigs()
 
-      for (const vaultId of vaultIds) {
-        const configs = await this.configStore.listByVault(vaultId)
+      for (const ownerId of ownerIds) {
+        const configs = await this.configStore.listByOwner(ownerId)
 
         for (const config of configs) {
           if (!config.enabled) continue
 
           try {
-            const isDue = await this.isDue(vaultId, config.id, config.intervalMinutes)
+            const isDue = await this.isDue(ownerId, config.id, config.intervalMinutes)
             if (!isDue) continue
 
-            await this.importEngine.runOne(vaultId, config.id)
+            await this.importEngine.runOne(ownerId, config.id)
           } catch (err) {
             this.logger.error('Mail-import run failed for config', {
-              vaultId, configId: config.id, error: String(err),
+              ownerId, configId: config.id, error: String(err),
             })
           }
         }
@@ -72,8 +72,8 @@ export class MailImportScheduler {
     }
   }
 
-  private async isDue(vaultId: string, configId: string, intervalMinutes: number): Promise<boolean> {
-    const status = await this.statusStore.getStatus(vaultId, configId)
+  private async isDue(ownerId: string, configId: string, intervalMinutes: number): Promise<boolean> {
+    const status = await this.statusStore.getStatus(ownerId, configId)
     if (!status || !status.lastRunAt) return true
 
     const elapsedMs = Date.now() - new Date(status.lastRunAt).getTime()

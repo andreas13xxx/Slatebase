@@ -49,8 +49,7 @@ function hours(ms: number): string {
 
 export function OwnTracksPlacesView() {
   const { t } = useTranslation()
-  const { state, apiClient } = useAppContext()
-  const vaultId = state.selectedVaultId
+  const { apiClient } = useAppContext()
   const [places, setPlaces] = useState<OwnTracksPlaceInfo[] | null>(null)
   const [spots, setSpots] = useState<OwnTracksSpotInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,24 +66,24 @@ export function OwnTracksPlacesView() {
   const [status, setStatus] = useState<OwnTracksStatusInfo | null>(null)
 
   const load = useCallback(() => {
-    if (!vaultId || !apiClient) return () => {}
+    if (!apiClient) return () => {}
     let cancelled = false
-    apiClient.getOwnTracksPlaces(vaultId)
+    apiClient.getOwnTracksPlaces()
       .then((list) => { if (!cancelled) { setPlaces(list); setError(null) } })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('ownTracksPlaces.loadFailed'))) })
-    apiClient.getOwnTracksSpots(vaultId)
+    apiClient.getOwnTracksSpots()
       .then((list) => { if (!cancelled) setSpots(list) })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('ownTracksPlaces.spotsFailed'))) })
     return () => { cancelled = true }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   useEffect(() => load(), [load])
 
   /** While the server writes the days again, its progress is read every two seconds. */
   const pollStatus = useCallback(() => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     const tick = () => {
-      apiClient.getOwnTracksStatus(vaultId)
+      apiClient.getOwnTracksStatus()
         .then((loaded) => {
           setStatus(loaded)
           if (loaded.rewrite?.running) window.setTimeout(tick, 2000)
@@ -92,7 +91,7 @@ export function OwnTracksPlacesView() {
         .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('owntracks.statusFailed'))))
     }
     tick()
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   /** Every row in list order, unfiltered: the number of a row stays the same while the filter changes. */
   const ordered = useMemo<Row[]>(() => {
@@ -148,31 +147,31 @@ export function OwnTracksPlacesView() {
   })()
 
   const handleLookup = useCallback(async () => {
-    if (!vaultId || !apiClient || !draftSpot) return
+    if (!apiClient || !draftSpot) return
     setLookupBusy(true)
     setLookupError(null)
     try {
       const text = query.trim()
       setSuggestions(text === ''
-        ? await apiClient.lookupOwnTracksPlaces(vaultId, draftSpot.lat, draftSpot.lon)
-        : await apiClient.lookupOwnTracksPlaces(vaultId, draftSpot.lat, draftSpot.lon, text))
+        ? await apiClient.lookupOwnTracksPlaces(draftSpot.lat, draftSpot.lon)
+        : await apiClient.lookupOwnTracksPlaces(draftSpot.lat, draftSpot.lon, text))
     } catch (err: unknown) {
       setSuggestions(null)
       setLookupError(extractErrorMessage(err, translateNow('ownTracksPlaces.lookupFailed')))
     } finally {
       setLookupBusy(false)
     }
-  }, [vaultId, apiClient, draftSpot, query])
+  }, [apiClient, draftSpot, query])
 
   const handleSave = useCallback(async () => {
     const values = parseDraft(draft)
-    if (!values || !vaultId || !apiClient || editing === null) return
+    if (!values || !apiClient || editing === null) return
     setBusy(true)
     setError(null)
     try {
       const row = rows.find((r) => r.key === editing)
-      if (row?.place) await apiClient.updateOwnTracksPlace(vaultId, row.place.id, values)
-      else await apiClient.addOwnTracksPlace(vaultId, values)
+      if (row?.place) await apiClient.updateOwnTracksPlace(row.place.id, values)
+      else await apiClient.addOwnTracksPlace(values)
       showToast('success', translateNow('ownTracksPlaces.saved'))
       setEditing(null)
       setSelected(null)
@@ -183,14 +182,14 @@ export function OwnTracksPlacesView() {
     } finally {
       setBusy(false)
     }
-  }, [draft, vaultId, apiClient, editing, rows, load, pollStatus])
+  }, [draft, apiClient, editing, rows, load, pollStatus])
 
   const handleRemove = useCallback(async (place: OwnTracksPlaceInfo) => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setBusy(true)
     setError(null)
     try {
-      await apiClient.removeOwnTracksPlace(vaultId, place.id)
+      await apiClient.removeOwnTracksPlace(place.id)
       setEditing(null)
       setSelected(null)
       load()
@@ -200,9 +199,8 @@ export function OwnTracksPlacesView() {
     } finally {
       setBusy(false)
     }
-  }, [vaultId, apiClient, load, pollStatus])
+  }, [apiClient, load, pollStatus])
 
-  if (!vaultId) return null
   const rewrite = status?.rewrite ?? null
   const editingRow = rows.find((r) => r.key === editing) ?? null
 

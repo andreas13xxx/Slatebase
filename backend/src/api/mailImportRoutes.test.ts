@@ -19,7 +19,7 @@ const RAW = Buffer.from([
   '--X--', '',
 ].join('\r\n'))
 
-function build() {
+function build(findVault: (id: string) => unknown = () => ({ id: 'v1', ownerId: 'u1' })) {
   const imapClient = {
     listMailboxTree: vi.fn().mockResolvedValue([]),
     listMessages: vi.fn().mockResolvedValue({ messages: [], nextBefore: null }),
@@ -45,8 +45,7 @@ function build() {
     imapClient: imapClient as unknown as IImapClient,
     credentialResolver: credentialResolver as unknown as IMailCredentialResolver,
     importedStore: importedStore as never,
-    accessControl: {} as never,
-    vaultRegistry: { findById: () => ({ id: 'v1' }) } as never,
+    vaultRegistry: { findById: findVault } as never,
     logger,
   })
   const app = new Hono<{ Variables: { session: unknown } }>()
@@ -55,7 +54,7 @@ function build() {
   return { app, imapClient, credentialResolver, configStore, importedStore, importEngine, onAccountRemoved, secretStore }
 }
 
-const BASE = '/api/v1/vaults/v1/mail-import/c1/folders'
+const BASE = '/api/v1/mail-import/c1/folders'
 
 describe('mail read routes', () => {
   let ctx: ReturnType<typeof build>
@@ -120,14 +119,14 @@ describe('click-import route', () => {
   let ctx: ReturnType<typeof build>
   beforeEach(() => { ctx = build() })
 
-  const post = (body: unknown) => ctx.app.request('/api/v1/vaults/v1/mail-import/c1/import', {
+  const post = (body: unknown) => ctx.app.request('/api/v1/mail-import/c1/import', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
 
   it('imports the selection, de-duplicating uids and defaulting the flags', async () => {
     const res = await post({ folder: 'INBOX', uids: [1, 1, 2] })
     expect(res.status).toBe(200)
-    expect(ctx.importEngine.importMessages).toHaveBeenCalledWith('v1', 'c1', 'INBOX', [1, 2], { markSeen: false, force: false })
+    expect(ctx.importEngine.importMessages).toHaveBeenCalledWith('u1', 'c1', 'INBOX', [1, 2], { markSeen: false, force: false })
   })
 
   it('rejects an empty or oversized selection and a bad uid with 400', async () => {
@@ -150,11 +149,11 @@ describe('click-import route', () => {
 describe('account removal', () => {
   it('drops the secret, the remembered mails and cached tokens', async () => {
     const t = build()
-    const res = await t.app.request('/api/v1/vaults/v1/mail-import/c1', { method: 'DELETE' })
+    const res = await t.app.request('/api/v1/mail-import/c1', { method: 'DELETE' })
     expect(res.status).toBe(204)
-    expect(t.secretStore.deleteSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1')
-    expect(t.importedStore.clear).toHaveBeenCalledWith('v1', 'c1')
-    expect(t.onAccountRemoved).toHaveBeenCalledWith('v1', 'c1')
+    expect(t.secretStore.deleteSecret).toHaveBeenCalledWith('u1', 'mail-import', 'c1')
+    expect(t.importedStore.clear).toHaveBeenCalledWith('u1', 'c1')
+    expect(t.onAccountRemoved).toHaveBeenCalledWith('u1', 'c1')
   })
 })
 
@@ -162,7 +161,7 @@ describe('account update', () => {
   let ctx: ReturnType<typeof build>
   beforeEach(() => { ctx = build() })
 
-  const patch = (body: unknown) => ctx.app.request('/api/v1/vaults/v1/mail-import/c1', {
+  const patch = (body: unknown) => ctx.app.request('/api/v1/mail-import/c1', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
 
@@ -182,8 +181,8 @@ describe('account update', () => {
   it('accepts a server change together with a new password', async () => {
     const res = await patch({ host: 'imap.other.invalid', password: 'new-secret' })
     expect(res.status).toBe(200)
-    expect(ctx.configStore.update).toHaveBeenCalledWith('v1', 'c1', { host: 'imap.other.invalid' })
-    expect(ctx.secretStore.setSecret).toHaveBeenCalledWith('v1', 'mail-import', 'c1', 'new-secret')
+    expect(ctx.configStore.update).toHaveBeenCalledWith('u1', 'c1', { host: 'imap.other.invalid' })
+    expect(ctx.secretStore.setSecret).toHaveBeenCalledWith('u1', 'mail-import', 'c1', 'new-secret')
   })
 
   it('stores the new password before the new server, so the old password never pairs with it', async () => {
@@ -198,6 +197,21 @@ describe('account update', () => {
     const res = await patch({ host: 'imap.other.invalid', password: 'new-secret' })
     expect(res.status).toBe(500)
     expect(ctx.configStore.update).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 when the new target vault belongs to someone else', async () => {
+    const t = build((id) => ({ id, ownerId: 'someone-else' }))
+    const res = await t.app.request('/api/v1/mail-import/c1', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vaultId: 'v9' }),
+    })
+    expect(res.status).toBe(404)
+    expect(t.configStore.update).not.toHaveBeenCalled()
+  })
+
+  it('moves an account to another own vault', async () => {
+    const res = await patch({ vaultId: 'v2' })
+    expect(res.status).toBe(200)
+    expect(ctx.configStore.update).toHaveBeenCalledWith('u1', 'c1', { vaultId: 'v2' })
   })
 
   it('answers 404 for an unknown account without storing a password', async () => {
@@ -217,5 +231,22 @@ describe('account update', () => {
     ctx.configStore.get.mockResolvedValue({ ...CONFIG, authKind: 'oauth' })
     expect((await patch({ host: 'imap.other.invalid', password: 'x' })).status).toBe(400)
     expect(ctx.configStore.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('account creation', () => {
+  const create = (t: ReturnType<typeof build>) => t.app.request('/api/v1/mail-import', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vaultId: 'v9', name: 'Inbox', host: 'imap.example.invalid', port: 993, secure: true,
+      username: 'u', password: 'p', mailbox: 'INBOX', targetFolder: '', intervalMinutes: 15, enabled: true,
+    }),
+  })
+
+  it('answers 404 for a target vault the user does not own, and for an unknown one', async () => {
+    for (const find of [(id: string) => ({ id, ownerId: 'someone-else' }), () => undefined]) {
+      const t = build(find)
+      expect((await create(t)).status).toBe(404)
+    }
   })
 })

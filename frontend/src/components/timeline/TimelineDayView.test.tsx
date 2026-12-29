@@ -1,23 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect } from 'react'
 import { axe } from 'vitest-axe'
-import { AppProvider, useAppContext } from '../../state'
+import { AppProvider } from '../../state'
 import { TimelineDayView } from './TimelineDayView'
 import { dateOfDayNote, dateOfTimelineTab, dayNotePath, timelineTabPath, todayLocal } from './timelineTab'
 import type { IApiClient, TimelineDayInfo } from '../../api'
 
 const DATE = '2026-09-01'
-
-function Seeder({ permission }: { permission: 'owner' | 'write' | 'read' }) {
-  const { dispatch } = useAppContext()
-  useEffect(() => {
-    dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'My Vault', permission }] })
-    dispatch({ type: 'VAULT_SELECTED', payload: 'v1' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  return null
-}
 
 const DAY: TimelineDayInfo = {
   date: DATE, exists: true, etag: 'e1',
@@ -36,14 +25,13 @@ function createApi() {
     deleteTimelineEntry: vi.fn(async () => ({ ...DAY, etag: 'e3', entries: DAY.entries.slice(1) })),
     addTimelineEntry: vi.fn(async () => ({ ...DAY, etag: 'e4' })),
     searchTimelinePlaces: vi.fn(async () => [{ label: 'Café Luise (Hauptstr. 1)', name: 'Café Luise (Hauptstr. 1)', point: { lat: 50.21, lon: 8.61 } }]),
-    getTimelineConfig: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'osm', routes: false, googleKeySet: false })),
+    getTimelineConfig: vi.fn(async () => ({ vaultId: 'v1', targetFolder: 'Timeline', geocoder: 'osm', routes: false, googleKeySet: false })),
   }
 }
 
-function renderView(api: ReturnType<typeof createApi>, permission: 'owner' | 'write' | 'read' = 'write', extra: { onNavigate?: (d: string) => void; onOpenNote?: (v: string, p: string) => void } = {}) {
+function renderView(api: ReturnType<typeof createApi>, extra: { onNavigate?: (d: string) => void; onOpenNote?: (v: string, p: string) => void } = {}) {
   return render(
     <AppProvider apiClient={api as unknown as IApiClient}>
-      <Seeder permission={permission} />
       <TimelineDayView date={DATE} onNavigate={extra.onNavigate ?? (() => {})} onOpenNote={extra.onOpenNote ?? (() => {})} />
     </AppProvider>,
   )
@@ -80,21 +68,13 @@ describe('TimelineDayView', () => {
     renderView(api)
     const select = await screen.findByLabelText(/Verkehrsmittel: 🚗 Auto/)
     fireEvent.change(select, { target: { value: 'train' } })
-    await waitFor(() => expect(api.patchTimelineEntry).toHaveBeenCalledWith('v1', DATE, 't,2026-09-01T08:00', { mode: 'train' }, 'e1'))
+    await waitFor(() => expect(api.patchTimelineEntry).toHaveBeenCalledWith(DATE, 't,2026-09-01T08:00', { mode: 'train' }, 'e1'))
   })
 
-  it('offers no place change for home and none of the actions to a reader', async () => {
+  it('offers no place change for home', async () => {
     renderView(createApi())
     await screen.findByText('08:00–08:30')
     expect(screen.getAllByRole('button', { name: /Ort ändern/ })).toHaveLength(1)
-  })
-
-  it('shows a reader the rows without any way to change them', async () => {
-    renderView(createApi(), 'read')
-    await screen.findByText('08:00–08:30')
-    expect(screen.queryByRole('button', { name: /Löschen|Ort ändern|hinzufügen/ })).toBeNull()
-    expect(screen.queryByRole('columnheader', { name: 'Aktionen' })).toBeNull()
-    expect(screen.getByText(/nur Leserecht/)).toBeInTheDocument()
   })
 
   it('asks before deleting, and deletes on the version it read', async () => {
@@ -104,7 +84,7 @@ describe('TimelineDayView', () => {
     expect(await screen.findByText('Eintrag löschen?')).toBeInTheDocument()
     expect(api.deleteTimelineEntry).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
-    await waitFor(() => expect(api.deleteTimelineEntry).toHaveBeenCalledWith('v1', DATE, 't,2026-09-01T08:00', 'e1'))
+    await waitFor(() => expect(api.deleteTimelineEntry).toHaveBeenCalledWith(DATE, 't,2026-09-01T08:00', 'e1'))
     await waitFor(() => expect(screen.queryByRole('cell', { name: '🚗 Auto' })).toBeNull())
   })
 
@@ -132,12 +112,12 @@ describe('TimelineDayView', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Suche in der Nähe'), { target: { value: 'Café' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Suchen' }))
-    await waitFor(() => expect(api.searchTimelinePlaces).toHaveBeenCalledWith('v1', { lat: 50.2, lon: 8.6 }, 'Café'))
+    await waitFor(() => expect(api.searchTimelinePlaces).toHaveBeenCalledWith({ lat: 50.2, lon: 8.6 }, 'Café'))
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Café Luise (Hauptstr. 1)' }))
     expect((within(dialog).getByLabelText('Breitengrad') as HTMLInputElement).value).toBe('50.21')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(api.patchTimelineEntry).toHaveBeenCalledWith(
-      'v1', DATE, 'v,2026-09-01T08:30', { name: 'Café Luise (Hauptstr. 1)', point: { lat: 50.21, lon: 8.61 } }, 'e1',
+      DATE, 'v,2026-09-01T08:30', { name: 'Café Luise (Hauptstr. 1)', point: { lat: 50.21, lon: 8.61 } }, 'e1',
     ))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
@@ -174,7 +154,7 @@ describe('TimelineDayView', () => {
     fireEvent.change(within(dialog).getByLabelText('Längengrad'), { target: { value: '8.5' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(api.addTimelineEntry).toHaveBeenCalledWith(
-      'v1', DATE, { kind: 'visit', startTime: '07:00', endTime: '07:45', endNextDay: false, name: 'Bäcker', point: { lat: 50.1, lon: 8.5 } }, 'e1',
+      DATE, { kind: 'visit', startTime: '07:00', endTime: '07:45', endNextDay: false, name: 'Bäcker', point: { lat: 50.1, lon: 8.5 } }, 'e1',
     ))
   })
 
@@ -193,7 +173,7 @@ describe('TimelineDayView', () => {
     fireEvent.change(within(dialog).getByLabelText('Strecke in km'), { target: { value: '12,5' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(api.addTimelineEntry).toHaveBeenCalledWith(
-      'v1', DATE, { kind: 'trip', startTime: '11:00', endTime: '11:30', endNextDay: false, mode: 'car', from: { lat: 1, lon: 2 }, to: { lat: 3, lon: 4 }, distanceM: 12500 }, 'e1',
+      DATE, { kind: 'trip', startTime: '11:00', endTime: '11:30', endNextDay: false, mode: 'car', from: { lat: 1, lon: 2 }, to: { lat: 3, lon: 4 }, distanceM: 12500 }, 'e1',
     ))
   })
 
@@ -210,7 +190,7 @@ describe('TimelineDayView', () => {
   it('steps to the neighbouring days and opens the day note', async () => {
     const onNavigate = vi.fn()
     const onOpenNote = vi.fn()
-    renderView(createApi(), 'write', { onNavigate, onOpenNote })
+    renderView(createApi(), { onNavigate, onOpenNote })
     fireEvent.click(await screen.findByRole('button', { name: 'Vorheriger Tag' }))
     expect(onNavigate).toHaveBeenCalledWith('2026-08-31')
     fireEvent.click(screen.getByRole('button', { name: 'Nächster Tag' }))

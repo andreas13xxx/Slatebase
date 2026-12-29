@@ -4,10 +4,10 @@
 export const CALENDAR_PROVIDERS = ['google'] as const
 export type CalendarProviderId = (typeof CALENDAR_PROVIDERS)[number]
 
-/** A connected calendar account of one vault. Tokens live in the secret store, never here. */
+/** A connected calendar account of one user. Tokens live in the secret store, never here. */
 export interface CalendarAccount {
   id: string
-  vaultId: string
+  ownerId: string
   provider: CalendarProviderId
   /** Display name, the account's address. */
   name: string

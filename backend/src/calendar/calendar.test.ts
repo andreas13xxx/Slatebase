@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   CalendarAccountStore,
-  MAX_CALENDAR_ACCOUNTS_PER_VAULT,
+  MAX_CALENDAR_ACCOUNTS_PER_OWNER,
   CalendarAccountLimitError,
   CalendarAccountNotFoundError,
   CalendarAuthExpiredError,
@@ -124,8 +124,8 @@ describe('CalendarAccountStore', () => {
   it('creates, lists, flags and removes', async () => {
     const created = await store.create('v1', { provider: 'google', name: 'me@example.invalid' })
     expect(created.needsReauth).toBe(false)
-    expect(await store.listByVault('v1')).toHaveLength(1)
-    expect(await store.listByVault('v2')).toHaveLength(0)
+    expect(await store.listByOwner('v1')).toHaveLength(1)
+    expect(await store.listByOwner('v2')).toHaveLength(0)
     expect((await store.setNeedsReauth('v1', created.id, true)).needsReauth).toBe(true)
     await store.remove('v1', created.id)
     expect(await store.get('v1', created.id)).toBeNull()
@@ -134,10 +134,10 @@ describe('CalendarAccountStore', () => {
   it('throws for unknown accounts and enforces the limit', async () => {
     await expect(store.remove('v1', 'nope')).rejects.toBeInstanceOf(CalendarAccountNotFoundError)
     await expect(store.setNeedsReauth('v1', 'nope', true)).rejects.toBeInstanceOf(CalendarAccountNotFoundError)
-    for (let i = 0; i < MAX_CALENDAR_ACCOUNTS_PER_VAULT; i += 1) await store.create('v1', { provider: 'google', name: `a${i}` })
+    for (let i = 0; i < MAX_CALENDAR_ACCOUNTS_PER_OWNER; i += 1) await store.create('v1', { provider: 'google', name: `a${i}` })
     await expect(store.create('v1', { provider: 'google', name: 'one too many' })).rejects.toBeInstanceOf(CalendarAccountLimitError)
-    await store.deleteAllForVault('v1')
-    expect(await store.listByVault('v1')).toHaveLength(0)
+    await store.deleteAllForOwner('v1')
+    expect(await store.listByOwner('v1')).toHaveLength(0)
   })
 })
 
@@ -235,5 +235,19 @@ describe('CalendarService', () => {
     await service.removeAccount('v1', fine.id)
     expect(removed).toEqual([fine.id])
     expect(await service.listAccounts('v1')).toHaveLength(1)
+  })
+})
+
+describe('CalendarAccountStore.importAccounts', () => {
+  it('stamps the owner and skips ids that already exist', async () => {
+    const { mkdtemp } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { CalendarAccountStore } = await import('./account-store.js')
+    const store = new CalendarAccountStore(await mkdtemp(join(tmpdir(), 'calendar-import-')))
+    const account = { id: 'aaaaaaaaaaaa', ownerId: 'old', provider: 'google' as const, name: 'a@example.invalid', needsReauth: false, createdAt: '2026-01-01T00:00:00.000Z' }
+    expect(await store.importAccounts('u1', [account])).toHaveLength(1)
+    expect(await store.importAccounts('u1', [account])).toHaveLength(0)
+    expect((await store.listByOwner('u1'))[0]?.ownerId).toBe('u1')
   })
 })

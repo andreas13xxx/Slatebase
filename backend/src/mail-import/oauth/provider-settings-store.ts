@@ -1,7 +1,7 @@
-// MailOAuthProviderStore — a vault's own OAuth app credentials per mail provider. Every vault owner
+// MailOAuthProviderStore — a user's own OAuth app credentials per mail provider. Every user
 // registers an app of their own, so nothing here is server-wide. The client id is plain config
-// (`data/mail-import/oauth-apps/<vaultId>.json`); the client secret lives in the encrypted
-// ModuleSecretStore under (vaultId, 'mail-oauth', provider) and is never returned.
+// (`data/mail-import/oauth-apps/<ownerId>.json`); the client secret lives in the encrypted
+// ModuleSecretStore under (ownerId, 'mail-oauth', provider) and is never returned.
 
 import { join } from 'node:path'
 import { KeyedJsonFileStore } from '../../shared/json-file-store.js'
@@ -35,14 +35,14 @@ export interface MailOAuthProviderView {
 }
 
 export interface IMailOAuthProviderStore {
-  /** Full credentials of the vault, or null when its owner has not set the provider up. */
-  getCredentials(vaultId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderCredentials | null>
-  /** Non-secret view of one provider of the vault. */
-  view(vaultId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderView>
+  /** Full credentials of the user, or null when they have not set the provider up. */
+  getCredentials(ownerId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderCredentials | null>
+  /** Non-secret view of one provider of the user. */
+  view(ownerId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderView>
   /** Sets the client id; `clientSecret` undefined keeps the stored one. An empty clientId removes the provider. */
-  set(vaultId: string, provider: MailOAuthProvider, clientId: string, clientSecret?: string): Promise<void>
-  /** Drops every credential of a deleted vault. */
-  deleteAllForVault(vaultId: string): Promise<void>
+  set(ownerId: string, provider: MailOAuthProvider, clientId: string, clientSecret?: string): Promise<void>
+  /** Drops every credential of a deleted user. */
+  deleteAllForOwner(ownerId: string): Promise<void>
 }
 
 export class MailOAuthProviderStore implements IMailOAuthProviderStore {
@@ -50,43 +50,43 @@ export class MailOAuthProviderStore implements IMailOAuthProviderStore {
 
   constructor(dataDir: string, private readonly secretStore: IModuleSecretStore) {
     const baseDir = join(dataDir, 'mail-import', 'oauth-apps')
-    this.store = new KeyedJsonFileStore<ProviderFile>((vaultId) => join(baseDir, `${vaultId}.json`), {}, parseProviderFile)
+    this.store = new KeyedJsonFileStore<ProviderFile>((ownerId) => join(baseDir, `${ownerId}.json`), {}, parseProviderFile)
   }
 
-  async getCredentials(vaultId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderCredentials | null> {
-    const file = await this.store.read(vaultId)
+  async getCredentials(ownerId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderCredentials | null> {
+    const file = await this.store.read(ownerId)
     const clientId = file[provider]?.clientId
     if (!clientId) return null
-    const clientSecret = await this.secretStore.getSecret(vaultId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
+    const clientSecret = await this.secretStore.getSecret(ownerId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
     return clientSecret ? { clientId, clientSecret } : null
   }
 
-  async view(vaultId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderView> {
-    const file = await this.store.read(vaultId)
-    const secret = await this.secretStore.getSecret(vaultId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
+  async view(ownerId: string, provider: MailOAuthProvider): Promise<MailOAuthProviderView> {
+    const file = await this.store.read(ownerId)
+    const secret = await this.secretStore.getSecret(ownerId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
     return { provider, clientId: file[provider]?.clientId ?? '', secretSet: secret !== null && secret !== '' }
   }
 
-  async set(vaultId: string, provider: MailOAuthProvider, clientId: string, clientSecret?: string): Promise<void> {
+  async set(ownerId: string, provider: MailOAuthProvider, clientId: string, clientSecret?: string): Promise<void> {
     if (clientId === '') {
-      await this.store.mutate(vaultId, (current) => {
+      await this.store.mutate(ownerId, (current) => {
         const next = { ...current }
         delete next[provider]
         return next
       })
-      await this.secretStore.deleteSecret(vaultId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
+      await this.secretStore.deleteSecret(ownerId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
       return
     }
     if (clientSecret !== undefined && clientSecret !== '') {
-      await this.secretStore.setSecret(vaultId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider, clientSecret)
+      await this.secretStore.setSecret(ownerId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider, clientSecret)
     }
-    await this.store.mutate(vaultId, (current) => ({ ...current, [provider]: { clientId } }))
+    await this.store.mutate(ownerId, (current) => ({ ...current, [provider]: { clientId } }))
   }
 
-  async deleteAllForVault(vaultId: string): Promise<void> {
-    await this.store.write(vaultId, {})
+  async deleteAllForOwner(ownerId: string): Promise<void> {
+    await this.store.write(ownerId, {})
     for (const provider of MAIL_OAUTH_PROVIDERS) {
-      await this.secretStore.deleteSecret(vaultId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
+      await this.secretStore.deleteSecret(ownerId, MAIL_OAUTH_APP_SECRET_MODULE_ID, provider)
     }
   }
 }
