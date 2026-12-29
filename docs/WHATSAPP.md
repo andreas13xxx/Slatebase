@@ -11,8 +11,9 @@ Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
   gegen die Regeln von WhatsApp. **WhatsApp kann die Nummer sperren.** Die Einstellungen sagen das vor dem
   Verbinden.
 - **Senden nur auf deinen Klick.** Das Modul schickt nie von selbst etwas. Eine Nachricht geht nur ab, wenn du im
-  Chat-Tab auf „Senden“ drückst, nur als Text und nur in einen Chat, der schon gespeichert ist (nicht an
-  beliebige Nummern). Höchstens 20 pro Minute. Es markiert keinen Chat als gelesen und schaltet dich nicht
+  Chat-Tab auf „Senden“ drückst: Text oder eine Datei (Bild, Video, Audio, Dokument, bis 25 MB), auch als
+  Antwort auf eine Nachricht, und nur in einen Chat, der schon gespeichert ist (nicht an beliebige Nummern).
+  Höchstens 20 pro Minute. Es markiert keinen Chat als gelesen und schaltet dich nicht
   „online“ (`markOnlineOnConnect: false`). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
   verschickt, bleiben. Wer viel oder automatisch sendet, riskiert die Sperre am meisten.
 - **Der Login-Schlüssel ist ein Zugang zu deinem WhatsApp.** Er liegt verschlüsselt auf dem Server
@@ -30,6 +31,21 @@ Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
 Die Verbindung bleibt nach einem Neustart des Servers bestehen. **Trennen** schließt die Verbindung und behält
 den Login. **Abmelden und alles löschen** meldet das Gerät bei WhatsApp ab und löscht Schlüssel, gespeicherte
 Chats und den Import-Merker; Notizen im Vault bleiben.
+
+## Dateien senden, antworten, alte Medien laden
+
+- **Datei senden:** im Chat auf die Dateiauswahl klicken, der Text im Feld wird zur Bildunterschrift. Bilder, Videos
+  und Audio gehen als solche, alles andere als Dokument. Der Typ kommt aus derselben Liste wie beim Empfang
+  (`image/svg+xml` wird also ein Dokument, kein Bild); der Dateiname wird von Pfaden und Steuerzeichen befreit.
+  Vorschaubilder erzeugt Baileys nur, wenn die optionalen Pakete `sharp` oder `jimp` da sind; ohne sie geht die Datei
+  ohne Vorschau raus.
+- **Antworten:** „Antworten“ an einer Nachricht zitiert sie. Zitiert wird der gespeicherte Text (oder `[image]`
+  usw.), höchstens 200 Zeichen.
+- **Alte Medien laden:** Medien, die beim Eintreffen nicht geladen wurden (Verlauf beim Verbinden, fehlgeschlagener
+  Download, voller Speicher), haben im Chat eine Schaltfläche „Medium laden“. Der Server hält dafür nur den
+  Verweis bereit (Medienschlüssel und Pfad, nie im Client sichtbar). WhatsApp-Links laufen ab; dann bittet der
+  Server das Telefon, die Datei neu hochzuladen, das klappt nur, wenn es online ist. Sonst kommt „nicht mehr
+  abrufbar“.
 
 ## Medien und ihre Sicherheit
 
@@ -66,8 +82,8 @@ Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/htm
 Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
 und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz
 voll, wird die Nachricht gespeichert, das Medium nicht (der Status sagt es). Medien des Verlaufs, den WhatsApp
-beim Verbinden nachliefert, und zu große Dateien bleiben Platzhalter wie `[Bild]`, denn ihre Links sind meist
-abgelaufen. Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
+beim Verbinden nachliefert, und zu große Dateien bleiben zunächst Platzhalter wie `[Bild]` und lassen sich bei Bedarf
+einzeln nachladen (siehe oben). Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
 Git-Sync; nur die importierten Notizen liegen im Vault (und erscheinen im Activity-Log mit dem Ursprung „WhatsApp“).
 
 ## Notizen im Vault
@@ -105,7 +121,7 @@ seltenen Fall, dass die Datei schon geschrieben, der Merker aber nicht, kann ein
 
 ## Grenzen
 
-- Senden nur als Text (keine Bilder, Antworten, Reaktionen). Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
+- Kein Weiterleiten, keine Reaktionen, kein Bearbeiten oder Löschen, keine Sprachnachrichten-Aufnahme. Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
   zählt der Anzeigename, den jemand selbst gesetzt hat, sonst die Nummer).
 - Eine Nachricht, die WhatsApp erst später entschlüsseln lässt, kann fehlen, bis der Absender sie erneut sendet.
 - Ein Schlüsselspeicher mit Tausenden Dateien (viele Chats/Gruppen) ist langsamer beim Start; ein

@@ -3,9 +3,9 @@
  * and the import need is kept: who, when, what kind, and the text. Media bodies are never downloaded.
  */
 
-import { extractMessageContent, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
+import { BufferJSON, extractMessageContent, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
 import type { WAMessage } from '@whiskeysockets/baileys'
-import type { WhatsAppMessage, WhatsAppMessageKind } from './types.js'
+import type { WhatsAppMediaRef, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
 
 const KIND_BY_CONTENT: Record<string, WhatsAppMessageKind> = {
   conversation: 'text',
@@ -43,7 +43,7 @@ export function timestampOf(value: unknown): number {
  * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
  * as a key distribution or a deletion notice, a reaction, the status feed).
  */
-export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null } } | null {
+export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } | null {
   const chatId = message.key.remoteJid
   const id = message.key.id
   if (!isConversationJid(chatId) || !id) return null
@@ -68,12 +68,25 @@ export function normalizeMessage(message: WAMessage): { chatId: string; message:
   const record: WhatsAppMessage = { id, ts, fromMe, sender, kind, text }
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
-  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null } } = { chatId: jidNormalizedUser(chatId), message: record }
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId: jidNormalizedUser(chatId), message: record }
   if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
     const size = timestampOf(body.fileLength)
     result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
+    result.ref = { type: contentType, data: JSON.stringify(pickMediaFields(body), BufferJSON.replacer) }
   }
   return result
+}
+
+/** The fields of a media descriptor that fetching needs; thumbnails and sidecars are left out (they are big). */
+const MEDIA_FIELDS = ['url', 'directPath', 'mediaKey', 'mediaKeyTimestamp', 'fileEncSha256', 'fileSha256', 'fileLength', 'mimetype', 'fileName'] as const
+
+function pickMediaFields(body: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const source = body as Record<string, unknown>
+  for (const field of MEDIA_FIELDS) {
+    if (source[field] !== undefined && source[field] !== null) out[field] = source[field]
+  }
+  return out
 }
 
 /** A readable fallback name for a chat or sender without a known name: the number part of the id. */

@@ -23,6 +23,7 @@ export const messageIdParamSchema = z.object({
 /** Body of a send: the text only. */
 export const sendBodySchema = z.strictObject({
   text: z.string().min(1).max(4096),
+  replyTo: z.string().min(1).max(80).regex(/^[0-9A-Za-z_-]+$/).optional(),
 })
 
 /** Paging of a chat's messages: `before` is the epoch-seconds timestamp to page back from. */

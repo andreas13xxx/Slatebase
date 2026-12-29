@@ -54,6 +54,7 @@ describe('WhatsAppSession', () => {
   let dir: string
   let chats: InstanceType<typeof ChatStore>
   let media: InstanceType<typeof MediaStore>
+  const mediaStore = (): InstanceType<typeof MediaStore> => media
   let session: InstanceType<typeof WhatsAppSession>
   const onLoggedOut = vi.fn()
   const onUpdate = vi.fn()
@@ -229,6 +230,76 @@ describe('WhatsAppSession', () => {
     expect((await chats.findMessage(CHAT, 'P1'))?.media).toBeUndefined()
     expect((await small.getStatus()).lastError).toContain('voll')
     await small.stop()
+  })
+
+  it('keeps a reference for media that was not downloaded, and none for what was', async () => {
+    const baileys = await import('@whiskeysockets/baileys')
+    await session.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [photo('H1')] })
+    await settle()
+    vi.mocked(baileys.downloadMediaMessage).mockRejectedValueOnce(new Error('expired'))
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [photo('GONE')] })
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [photo('OK')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'H1'))?.mediaRef).toMatchObject({ type: 'imageMessage' })
+    expect((await chats.findMessage(CHAT, 'GONE'))?.mediaRef).toMatchObject({ type: 'imageMessage' })
+    const ok = await chats.findMessage(CHAT, 'OK')
+    expect(ok?.media).toBeDefined()
+    expect(ok?.mediaRef).toBeUndefined()
+  })
+
+  describe('fetching a stored medium and sending', () => {
+    const stored = (extra: Record<string, unknown> = {}) => ({
+      id: 'H1', ts: 1_700_000_000, fromMe: false, sender: CHAT, kind: 'image' as const, text: '',
+      mediaRef: { type: 'imageMessage', data: JSON.stringify({ mimetype: 'image/png', directPath: '/v/x' }) },
+      ...extra,
+    })
+
+    it('needs an open connection and a reference', async () => {
+      await expect(session.fetchStoredMedia(CHAT, stored())).rejects.toBeInstanceOf(WhatsAppNotConnectedError)
+      await session.start()
+      last().ev.emit('connection.update', { connection: 'open' })
+      await expect(session.fetchStoredMedia(CHAT, stored({ mediaRef: undefined }))).rejects.toThrow('nicht mehr abrufbar')
+    })
+
+    it('downloads with the phone as fallback and keeps the file under an allowlisted type', async () => {
+      const baileys = await import('@whiskeysockets/baileys')
+      await session.start()
+      last().ev.emit('connection.update', { connection: 'open' })
+      const media = await session.fetchStoredMedia(CHAT, stored())
+      expect(media).toMatchObject({ file: 'H1.png', mime: 'image/png', size: 8 })
+      expect((await mediaStore().read(CHAT, 'H1.png'))?.toString()).toBe('JPEGDATA')
+      const [raw, kind, , context] = vi.mocked(baileys.downloadMediaMessage).mock.calls.at(-1)!
+      expect(kind).toBe('buffer')
+      expect(raw.key).toMatchObject({ remoteJid: CHAT, id: 'H1', participant: CHAT })
+      expect((raw.message as Record<string, unknown>).imageMessage).toMatchObject({ directPath: '/v/x' })
+      expect(context).toHaveProperty('reuploadRequest')
+    })
+
+    it('says the medium is gone when WhatsApp cannot deliver it, and when the quota is full', async () => {
+      const baileys = await import('@whiskeysockets/baileys')
+      await session.start()
+      last().ev.emit('connection.update', { connection: 'open' })
+      vi.mocked(baileys.downloadMediaMessage).mockRejectedValueOnce(new Error('410 gone'))
+      await expect(session.fetchStoredMedia(CHAT, stored())).rejects.toThrow('nicht mehr abrufbar')
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('could not be fetched'), expect.anything())
+      const full = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth3'), keyManager, chats, media: new MediaStore(join(dir, 'media-full'), 2), logger })
+      await full.start()
+      last().ev.emit('connection.update', { connection: 'open' })
+      await expect(full.fetchStoredMedia(CHAT, stored())).rejects.toThrow('voll')
+      await full.stop()
+    })
+
+    it('rebuilds the quoted message from the record when it answers', async () => {
+      await session.start()
+      const sendMessage = vi.fn(async () => ({}))
+      ;(last() as unknown as { sendMessage: unknown }).sendMessage = sendMessage
+      last().ev.emit('connection.update', { connection: 'open' })
+      await session.sendText('123-1@g.us', 'Antwort', { id: 'Q1', fromMe: false, sender: '4915@s.whatsapp.net', preview: 'Frage' })
+      expect(sendMessage).toHaveBeenCalledWith('123-1@g.us', { text: 'Antwort' }, { quoted: { key: { remoteJid: '123-1@g.us', id: 'Q1', fromMe: false, participant: '4915@s.whatsapp.net' }, message: { conversation: 'Frage' } } })
+      await session.send(CHAT, { image: Buffer.from('x') }, { id: 'Q2', fromMe: true, sender: 'me', preview: '[image]' })
+      expect(sendMessage).toHaveBeenLastCalledWith(CHAT, { image: expect.any(Buffer) }, { quoted: { key: { remoteJid: CHAT, id: 'Q2', fromMe: true }, message: { conversation: '[image]' } } })
+    })
   })
 
   it('sends only while the connection is open', async () => {

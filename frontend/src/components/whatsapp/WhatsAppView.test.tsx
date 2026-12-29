@@ -20,6 +20,8 @@ function createApi() {
     getWhatsAppStatus: vi.fn(async () => STATUS),
     markWhatsAppChatRead: vi.fn(async () => {}),
     sendWhatsAppMessage: vi.fn(async () => {}),
+    sendWhatsAppFile: vi.fn(async () => {}),
+    loadWhatsAppMedia: vi.fn(async () => ({ mime: 'image/jpeg', size: 4 })),
     fetchWhatsAppMedia: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
     listWhatsAppChats: vi.fn(async () => CHATS),
     getWhatsAppMessages: vi.fn(async (chatId: string, _limit: number, before?: number) => {
@@ -72,7 +74,7 @@ describe('WhatsAppView', () => {
     await waitFor(() => expect(box.disabled).toBe(false))
     fireEvent.change(box, { target: { value: ' Hallo Anna ' } })
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => expect(api.sendWhatsAppMessage).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'Hallo Anna'))
+    await waitFor(() => expect(api.sendWhatsAppMessage).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'Hallo Anna', undefined))
     await waitFor(() => expect(box.value).toBe(''))
     await waitFor(() => expect(api.getWhatsAppMessages.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3000 })
   })
@@ -166,6 +168,91 @@ describe('WhatsAppView', () => {
     const before = api.getWhatsAppStatus.mock.calls.length
     act(() => dispatchWhatsAppUpdate({ kind: 'status' }))
     await waitFor(() => expect(api.getWhatsAppStatus.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  it('answers a message: shows what is answered, sends its id, then forgets it', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const reply = (await screen.findAllByRole('button', { name: /^(Antworten|Reply)$/ }))[0]!
+    await waitFor(() => expect((reply as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(reply)
+    expect(screen.getByText(/Antwort auf: m1|Replying to: m1/)).toBeTruthy()
+    const box = screen.getByLabelText(/Nachricht schreiben|Write a message/) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'Ja' } })
+    fireEvent.click(screen.getByRole('button', { name: /^(Senden|Send)$/ }))
+    await waitFor(() => expect(api.sendWhatsAppMessage).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'Ja', 'm1'))
+    await waitFor(() => expect(screen.queryByText(/Antwort auf|Replying to/)).toBeNull())
+  })
+
+  it('can drop a reply before sending', async () => {
+    renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const reply = (await screen.findAllByRole('button', { name: /^(Antworten|Reply)$/ }))[0]!
+    await waitFor(() => expect((reply as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(reply)
+    fireEvent.click(screen.getByRole('button', { name: /Antwort abbrechen|Cancel reply/ }))
+    expect(screen.queryByText(/Antwort auf|Replying to/)).toBeNull()
+  })
+
+  it('sends a file with the text as caption and clears the attachment', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const input = (await screen.findByLabelText(/Datei anhängen|Attach a file/)) as HTMLInputElement
+    await waitFor(() => expect(input.disabled).toBe(false))
+    const file = new File(['abc'], 'Foto.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+    expect(screen.getByText(/Anhang: Foto.png|Attachment: Foto.png/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/Nachricht schreiben|Write a message/), { target: { value: 'Urlaub' } })
+    fireEvent.click(screen.getByRole('button', { name: /^(Senden|Send)$/ }))
+    await waitFor(() => expect(api.sendWhatsAppFile).toHaveBeenCalledWith('4915111@s.whatsapp.net', file, 'Urlaub', undefined))
+    await waitFor(() => expect(screen.queryByText(/Anhang: Foto.png|Attachment: Foto.png/)).toBeNull())
+    expect(api.sendWhatsAppMessage).not.toHaveBeenCalled()
+  })
+
+  it('refuses a file over the limit before anything is sent', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const input = (await screen.findByLabelText(/Datei anhängen|Attach a file/)) as HTMLInputElement
+    await waitFor(() => expect(input.disabled).toBe(false))
+    const big = new File(['x'], 'gross.bin')
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 })
+    fireEvent.change(input, { target: { files: [big] } })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/25 MB/)
+    expect(screen.queryByText(/Anhang:|Attachment:/)).toBeNull()
+  })
+
+  it('fetches the medium of an old message on request and shows it', async () => {
+    const api = createApi()
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true })], hasMore: false })
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const button = await screen.findByRole('button', { name: /Medium laden|Load medium/ })
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(button)
+    await waitFor(() => expect(api.loadWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'old'))
+    expect(await screen.findByRole('img', { name: 'old' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Medium laden|Load medium/ })).toBeNull()
+  })
+
+  it('says why an old medium could not be fetched', async () => {
+    const api = createApi()
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true })], hasMore: false })
+    api.loadWhatsAppMedia.mockRejectedValueOnce(new Error('Das Medium ist nicht mehr abrufbar'))
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const button = await screen.findByRole('button', { name: /Medium laden|Load medium/ })
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(button)
+    expect((await screen.findByRole('alert')).textContent).toContain('nicht mehr abrufbar')
+    expect(screen.getByRole('button', { name: /Medium laden|Load medium/ })).toBeTruthy()
   })
 
   it('names the sender in a group', async () => {

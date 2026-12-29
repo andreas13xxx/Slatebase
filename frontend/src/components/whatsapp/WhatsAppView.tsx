@@ -16,6 +16,8 @@ import { WhatsAppMedia } from './WhatsAppMedia'
 import './WhatsAppView.css'
 
 const PAGE = 50
+/** Largest file that can be sent (the server refuses more). */
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
 const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   text: '',
@@ -32,6 +34,14 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
 /** Name to show for a chat without one: the number part of its id. */
 function chatTitle(chat: WhatsAppChatInfo): string {
   return chat.name !== '' ? chat.name : (chat.id.split('@')[0] ?? chat.id)
+}
+
+/** Adds the newest page to what is shown: what is new is added, what was paged in before stays. */
+function mergeNewest(current: WhatsAppMessageInfo[], newest: WhatsAppMessageInfo[]): WhatsAppMessageInfo[] {
+  const fresh = new Map(newest.map((m) => [m.id, m]))
+  const merged = current.map((m) => fresh.get(m.id) ?? m)
+  const known = new Set(current.map((m) => m.id))
+  return [...merged, ...newest.filter((m) => !known.has(m.id))].sort((a, b) => a.ts - b.ts)
 }
 
 function dayKey(ts: number): string {
@@ -59,6 +69,11 @@ export function WhatsAppView() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  /** The message the next send answers. */
+  const [replyTo, setReplyTo] = useState<WhatsAppMessageInfo | null>(null)
+  const [attachment, setAttachment] = useState<File | null>(null)
+  const [loadingMedia, setLoadingMedia] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (!apiClient) return
@@ -88,14 +103,7 @@ export function WhatsAppView() {
         .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))))
       if (inOpenChat) {
         apiClient.getWhatsAppMessages(open, PAGE)
-          .then((page) => {
-            if (selectedNow.current !== open) return
-            // Keep what was paged in before; add what is new.
-            setMessages((current) => {
-              const known = new Set(current.map((m) => m.id))
-              return [...current, ...page.messages.filter((m) => !known.has(m.id))].sort((a, b) => a.ts - b.ts)
-            })
-          })
+          .then((page) => { if (selectedNow.current === open) setMessages((current) => mergeNewest(current, page.messages)) })
           .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed'))))
       }
     })
@@ -139,6 +147,9 @@ export function WhatsAppView() {
     setSelected(chatId)
     setMessages([])
     setHasMore(false)
+    setReplyTo(null)
+    setAttachment(null)
+    setDraft('')
     setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
     apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
   }
@@ -160,25 +171,51 @@ export function WhatsAppView() {
 
   const handleSend = useCallback(async () => {
     const text = draft.trim()
-    if (!apiClient || selected === null || text === '' || sending) return
+    if (!apiClient || selected === null || (text === '' && attachment === null) || sending) return
     setSending(true)
     setSendError(null)
     try {
-      await apiClient.sendWhatsAppMessage(selected, text)
+      if (attachment) await apiClient.sendWhatsAppFile(selected, attachment, text, replyTo?.id)
+      else await apiClient.sendWhatsAppMessage(selected, text, replyTo?.id)
       setDraft('')
+      setAttachment(null)
+      setReplyTo(null)
+      if (fileInput.current) fileInput.current.value = ''
       // The sent message arrives through the connection a moment later; ask for the newest page again.
       await new Promise((resolve) => setTimeout(resolve, 600))
       const page = await apiClient.getWhatsAppMessages(selected, PAGE)
-      if (selectedNow.current === selected) {
-        setMessages(page.messages)
-        setHasMore(page.hasMore)
-      }
+      if (selectedNow.current === selected) setMessages((current) => mergeNewest(current, page.messages))
     } catch (err: unknown) {
       setSendError(extractErrorMessage(err, translateNow('whatsapp.sendFailed')))
     } finally {
       setSending(false)
     }
-  }, [apiClient, selected, draft, sending])
+  }, [apiClient, selected, draft, sending, attachment, replyTo])
+
+  const handleLoadMedia = async (message: WhatsAppMessageInfo) => {
+    if (!apiClient || selected === null) return
+    const chatAtStart = selected
+    setLoadingMedia(message.id)
+    try {
+      const media = await apiClient.loadWhatsAppMedia(chatAtStart, message.id)
+      if (selectedNow.current !== chatAtStart) return
+      setMessages((current) => current.map((m) => (m.id === message.id ? { ...m, media: { file: m.id, mime: media.mime, size: media.size }, mediaLoadable: false } : m)))
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('whatsapp.loadMediaFailed')))
+    } finally {
+      setLoadingMedia(null)
+    }
+  }
+
+  const handleAttach = (file: File | null) => {
+    if (file && file.size > MAX_ATTACHMENT_BYTES) {
+      setSendError(translateNow('whatsapp.attachTooBig'))
+      if (fileInput.current) fileInput.current.value = ''
+      return
+    }
+    setSendError(null)
+    setAttachment(file)
+  }
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
@@ -249,8 +286,16 @@ export function WhatsAppView() {
                       {m.media && selected !== null
                         ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} />
                         : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
+                      {m.mediaLoadable && !m.media && (
+                        <button type="button" className="whatsapp-message__action" onClick={() => void handleLoadMedia(m)} disabled={loadingMedia === m.id || status?.state !== 'open'}>
+                          {loadingMedia === m.id ? t('whatsapp.loadingMedia') : t('whatsapp.loadMedia')}
+                        </button>
+                      )}
                       {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
-                      <div className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                      <div className="whatsapp-message__foot">
+                        <button type="button" className="whatsapp-message__action" onClick={() => setReplyTo(m)} aria-label={t('whatsapp.reply')} disabled={status?.state !== 'open'}>{t('whatsapp.reply')}</button>
+                        <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
                     </div>
                   </div>
                 )
@@ -263,7 +308,20 @@ export function WhatsAppView() {
             >
               {status !== null && status.state !== 'open' && <p className="whatsapp-compose__hint" role="status">{t('whatsapp.notConnected')}</p>}
               {sendError && <p className="whatsapp-compose__hint" role="alert">{sendError}</p>}
+              {replyTo && (
+                <div className="whatsapp-compose__quote">
+                  <span>{t('whatsapp.replyingTo', { text: (replyTo.text !== '' ? replyTo.text : `[${replyTo.kind}]`).slice(0, 80) })}</span>
+                  <button type="button" className="whatsapp-message__action" onClick={() => setReplyTo(null)}>{t('whatsapp.cancelReply')}</button>
+                </div>
+              )}
+              {attachment && (
+                <div className="whatsapp-compose__quote">
+                  <span>{t('whatsapp.attached', { name: attachment.name })}</span>
+                  <button type="button" className="whatsapp-message__action" onClick={() => { setAttachment(null); if (fileInput.current) fileInput.current.value = '' }}>{t('whatsapp.removeAttachment')}</button>
+                </div>
+              )}
               <div className="whatsapp-compose__row">
+                <input ref={fileInput} type="file" className="whatsapp-compose__file" aria-label={t('whatsapp.attach')} onChange={(e) => handleAttach(e.target.files?.[0] ?? null)} disabled={status?.state !== 'open' || sending} />
                 <textarea
                   className="whatsapp-compose__input"
                   aria-label={t('whatsapp.composeLabel')}
@@ -276,7 +334,7 @@ export function WhatsAppView() {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void handleSend() }
                   }}
                 />
-                <button type="submit" className="whatsapp-compose__send" disabled={status?.state !== 'open' || sending || draft.trim() === ''}>
+                <button type="submit" className="whatsapp-compose__send" disabled={status?.state !== 'open' || sending || (draft.trim() === '' && attachment === null)}>
                   {sending ? t('whatsapp.sending') : t('whatsapp.send')}
                 </button>
               </div>

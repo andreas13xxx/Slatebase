@@ -15,7 +15,7 @@ import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { WhatsAppChat, WhatsAppMessage, WhatsAppMessagePage } from './types.js'
+import type { WhatsAppChat, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
 
 /** How long chat-list changes are collected before `chats.json` is written. */
 const FLUSH_DELAY_MS = 2_000
@@ -26,6 +26,19 @@ type ChatMap = Record<string, WhatsAppChat>
 
 const fileKey = (chatId: string): string => createHash('sha256').update(chatId).digest('hex').slice(0, 32)
 
+/** A later change to a stored message: its medium was fetched afterwards. Lines are only ever appended. */
+interface MessagePatch { p: string; media: WhatsAppMedia }
+
+function parsePatchLine(line: string): MessagePatch | null {
+  try {
+    const value = JSON.parse(line) as Partial<MessagePatch>
+    if (typeof value.p !== 'string' || !value.media || typeof value.media.file !== 'string') return null
+    return value as MessagePatch
+  } catch {
+    return null
+  }
+}
+
 function parseMessageLine(line: string): WhatsAppMessage | null {
   try {
     const value = JSON.parse(line) as Partial<WhatsAppMessage>
@@ -34,6 +47,12 @@ function parseMessageLine(line: string): WhatsAppMessage | null {
   } catch {
     return null
   }
+}
+
+/** A message as a client sees it: the media reference stays on the server and shows as "can be fetched". */
+export function toView(message: WhatsAppMessage): WhatsAppMessageView {
+  const { mediaRef, ...rest } = message
+  return mediaRef && !message.media ? { ...rest, mediaLoadable: true } : rest
 }
 
 export class ChatStore {
@@ -196,12 +215,19 @@ export class ChatStore {
       throw error
     }
     const out: WhatsAppMessage[] = []
+    const patches = new Map<string, WhatsAppMedia>()
     let unreadable = 0
     for (const line of text.split('\n')) {
       if (line === '') continue
       const message = parseMessageLine(line)
-      if (message) out.push(message)
+      if (message) { out.push(message); continue }
+      const patch = parsePatchLine(line)
+      if (patch) patches.set(patch.p, patch.media)
       else unreadable++
+    }
+    for (const message of out) {
+      const media = patches.get(message.id)
+      if (media) { message.media = media; delete message.mediaRef }
     }
     if (unreadable > 0) this.logger.warn('Unreadable lines in a WhatsApp chat file were skipped', { unreadable })
     return out
@@ -230,8 +256,18 @@ export class ChatStore {
   async getMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {
     const all = (await this.readAll(chatId)).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
     const older = before === undefined ? all : all.filter((m) => m.ts < before)
-    const page = older.slice(-limit)
+    const page = older.slice(-limit).map(toView)
     return { messages: page, hasMore: older.length > page.length }
+  }
+
+  /** Attaches a fetched medium to a stored message. Returns false when the message is not stored. */
+  async attachMedia(chatId: string, messageId: string, media: WhatsAppMedia): Promise<boolean> {
+    return this.locks.runExclusive(chatId, async () => {
+      if (!(await this.idsOf(chatId)).has(messageId)) return false
+      const patch: MessagePatch = { p: messageId, media }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      return true
+    })
   }
 
   /** One stored message of a chat, or `null`. */

@@ -28,6 +28,15 @@ describe('normalizeMessage', () => {
     expect(normalizeMessage(base({ conversation: 'x' }))?.claim).toBeUndefined()
   })
 
+  it('keeps what fetching a medium later needs, without thumbnails', () => {
+    const result = normalizeMessage(base({ imageMessage: { mimetype: 'image/jpeg', url: 'https://mmg/x', directPath: '/v/x', mediaKey: new Uint8Array([1, 2, 3]), fileLength: 9, jpegThumbnail: new Uint8Array(5000), scansSidecar: new Uint8Array(100) } }))
+    expect(result?.ref?.type).toBe('imageMessage')
+    const data = JSON.parse(result?.ref?.data ?? '{}') as Record<string, unknown>
+    expect(Object.keys(data).sort()).toEqual(['directPath', 'fileLength', 'mediaKey', 'mimetype', 'url'])
+    expect(JSON.stringify(data.mediaKey)).toContain('"type":"Buffer"')
+    expect(normalizeMessage(base({ conversation: 'x' }))?.ref).toBeUndefined()
+  })
+
   it('marks own messages and names group senders by their participant', () => {
     const own = normalizeMessage(base({ conversation: 'x' }, { fromMe: true }))
     expect(own?.message).toMatchObject({ fromMe: true, sender: 'me' })

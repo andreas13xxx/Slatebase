@@ -146,8 +146,16 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each send is a message in the user's name; a burst looks like spam to WhatsApp and risks the number.
     name: 'whatsapp-send',
     methods: ['POST'],
-    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/send$/,
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/send(?:-file)?$/,
     limit: 20,
+    windowMs: MINUTE,
+  },
+  {
+    // Asks WhatsApp (and maybe the phone) to hand over an old file; a burst is a pattern WhatsApp may not like.
+    name: 'whatsapp-media-load',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/messages\/[^/]+\/media$/,
+    limit: 30,
     windowMs: MINUTE,
   },
   {

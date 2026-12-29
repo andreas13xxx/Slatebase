@@ -72,9 +72,24 @@ export interface WhatsAppMessage {
   text: string
   /** File name of a document, when known. */
   fileName?: string | undefined
-  /** The downloaded medium, when there is one. Media of the history sync and oversized files are not downloaded. */
+  /** The downloaded medium, when there is one. */
   media?: WhatsAppMedia | undefined
+  /**
+   * What it takes to fetch the medium later (WhatsApp's media key and path, never shown to a client). Kept
+   * for media that was not downloaded when the message arrived: the history sync, or a failed download.
+   */
+  mediaRef?: WhatsAppMediaRef | undefined
 }
+
+/** The media descriptor of a message as JSON text (binary fields in Baileys' `BufferJSON` form). */
+export interface WhatsAppMediaRef {
+  /** The message content type, e.g. `imageMessage`. */
+  type: string
+  data: string
+}
+
+/** A message as a client sees it: the media reference is replaced by whether it can be fetched. */
+export type WhatsAppMessageView = Omit<WhatsAppMessage, 'mediaRef'> & { mediaLoadable?: boolean }
 
 /** A medium stored on the server for a message. */
 export interface WhatsAppMedia {
@@ -108,7 +123,7 @@ export interface WhatsAppUpdate {
 
 /** A page of messages, newest last. */
 export interface WhatsAppMessagePage {
-  messages: WhatsAppMessage[]
+  messages: WhatsAppMessageView[]
   /** True when older messages exist. */
   hasMore: boolean
 }

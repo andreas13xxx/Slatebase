@@ -8,18 +8,18 @@
  * for a user's explicit click; it never sends on its own.
  */
 
-import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, jidNormalizedUser, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys'
-import type { Chat, Contact, WAMessage, WASocket } from '@whiskeysockets/baileys'
+import makeWASocket, { Browsers, BufferJSON, DisconnectReason, downloadMediaMessage, jidNormalizedUser, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys'
+import type { AnyMessageContent, Chat, Contact, WAMessage, WASocket } from '@whiskeysockets/baileys'
 import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
 import type { ChatStore } from './chat-store.js'
-import { WhatsAppNotConnectedError } from './errors.js'
+import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './errors.js'
 import { isMediaKind, mediaTypeFor, safeIdPart } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
+import type { WhatsAppConnectionState, WhatsAppMedia, WhatsAppMessage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 /** The logger type Baileys expects (pino-like). */
 type BaileysLogger = NonNullable<NonNullable<Parameters<typeof makeWASocket>[0]['logger']>>
@@ -322,8 +322,10 @@ export class WhatsAppSession {
     for (const raw of messages ?? []) {
       const normalized = normalizeMessage(raw)
       if (!normalized) continue
-      if (mediaSocket && normalized.claim && isMediaKind(normalized.message.kind)) {
-        await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim)
+      if (normalized.claim && isMediaKind(normalized.message.kind)) {
+        const stored = mediaSocket ? await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim) : false
+        // What was not fetched now can be fetched later, on request: keep what that takes.
+        if (!stored && normalized.ref) normalized.message.mediaRef = normalized.ref
       }
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
@@ -347,16 +349,16 @@ export class WhatsAppSession {
    * quota or cannot be fetched is left out; the message is kept either way and the reason is logged
    * (without content).
    */
-  private async downloadMedia(socket: WASocket, raw: WAMessage, chatId: string, message: WhatsAppMessage, claim: { mime: string | undefined; size: number | null }): Promise<void> {
+  private async downloadMedia(socket: WASocket, raw: WAMessage, chatId: string, message: WhatsAppMessage, claim: { mime: string | undefined; size: number | null }): Promise<boolean> {
     if (claim.size !== null && claim.size > WHATSAPP_LIMITS.maxMediaBytes) {
       this.deps.logger.warn('A WhatsApp medium is over the size limit and was not downloaded', { userId: this.deps.userId, size: claim.size })
-      return
+      return false
     }
     try {
       const data = await downloadMediaMessage(raw, 'buffer', {}, { logger: this.baileysLogger, reuploadRequest: socket.updateMediaMessage })
       if (data.length > WHATSAPP_LIMITS.maxMediaBytes) {
         this.deps.logger.warn('A WhatsApp medium is over the size limit and was not stored', { userId: this.deps.userId, size: data.length })
-        return
+        return false
       }
       const type = mediaTypeFor(message.kind, claim.mime, message.fileName)
       const file = `${safeIdPart(message.id)}.${type.ext}`
@@ -366,11 +368,44 @@ export class WhatsAppSession {
           this.deps.logger.warn('The WhatsApp media quota of a user is full; new media is not stored', { userId: this.deps.userId })
         }
         this.lastError = 'Der Speicher für WhatsApp-Medien ist voll. Neue Medien werden nicht gespeichert.'
-        return
+        return false
       }
       message.media = { file, mime: type.mime, size: data.length }
+      return true
     } catch (error) {
       this.deps.logger.warn('A WhatsApp medium could not be downloaded', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+      return false
+    }
+  }
+
+  /**
+   * Fetches the medium of an older message on request, from the reference kept with it. WhatsApp's link
+   * may have expired; then the phone is asked to upload it again, which only works while it is online.
+   */
+  async fetchStoredMedia(chatId: string, message: WhatsAppMessage): Promise<WhatsAppMedia> {
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    const ref = message.mediaRef
+    if (!ref) throw new WhatsAppMediaUnavailableError()
+    try {
+      const body = JSON.parse(ref.data, BufferJSON.reviver) as { mimetype?: string; fileLength?: unknown }
+      const raw = {
+        key: { remoteJid: chatId, id: message.id, fromMe: message.fromMe, ...(message.fromMe ? {} : { participant: message.sender }) },
+        message: { [ref.type]: body },
+      } as unknown as WAMessage
+      const data = await downloadMediaMessage(raw, 'buffer', {}, { logger: this.baileysLogger, reuploadRequest: socket.updateMediaMessage })
+      if (data.length > WHATSAPP_LIMITS.maxMediaBytes) throw new Error('over the size limit')
+      const type = mediaTypeFor(message.kind, body.mimetype, message.fileName)
+      const file = `${safeIdPart(message.id)}.${type.ext}`
+      if (!(await this.deps.media.save(chatId, file, data))) {
+        this.lastError = 'Der Speicher für WhatsApp-Medien ist voll. Neue Medien werden nicht gespeichert.'
+        throw new WhatsAppMediaUnavailableError('Der Speicher für WhatsApp-Medien ist voll.')
+      }
+      return { file, mime: type.mime, size: data.length }
+    } catch (error) {
+      if (error instanceof WhatsAppMediaUnavailableError) throw error
+      this.deps.logger.warn('A stored WhatsApp medium could not be fetched', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+      throw new WhatsAppMediaUnavailableError()
     }
   }
 
@@ -379,10 +414,26 @@ export class WhatsAppSession {
     this.lastError = message
   }
 
-  /** Sends a text to a chat. Needs an open connection. */
-  async sendText(chatId: string, text: string): Promise<void> {
+  /**
+   * Sends a message (text, or a medium) to a chat, as an answer to `quoted` when given. Needs an open
+   * connection. `quoted` is rebuilt from the stored record: WhatsApp needs its key and a text to show.
+   */
+  async send(chatId: string, content: AnyMessageContent, quoted?: { id: string; fromMe: boolean; sender: string; preview: string }): Promise<void> {
     const socket = this.socket
     if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
-    await socket.sendMessage(chatId, { text })
+    if (!quoted) {
+      await socket.sendMessage(chatId, content)
+      return
+    }
+    const original = {
+      key: { remoteJid: chatId, id: quoted.id, fromMe: quoted.fromMe, ...(quoted.fromMe || !chatId.endsWith('@g.us') ? {} : { participant: quoted.sender }) },
+      message: { conversation: quoted.preview },
+    } as unknown as WAMessage
+    await socket.sendMessage(chatId, content, { quoted: original })
+  }
+
+  /** Sends a text to a chat. Needs an open connection. */
+  async sendText(chatId: string, text: string, quoted?: { id: string; fromMe: boolean; sender: string; preview: string }): Promise<void> {
+    await this.send(chatId, { text }, quoted)
   }
 }

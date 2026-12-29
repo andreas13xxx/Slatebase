@@ -49,6 +49,24 @@ describe('ChatStore', () => {
     expect((await new ChatStore(dir, logger).getChat(CHAT))?.unread).toBe(0)
   })
 
+  it('attaches a medium fetched later, hides the reference from clients and keeps it after a restart', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [{ ...msg('a', 10), kind: 'image', mediaRef: { type: 'imageMessage', data: '{"url":"x"}' } }, msg('b', 20)])
+    expect((await store.getMessages(CHAT, 10)).messages[0]).toMatchObject({ id: 'a', mediaLoadable: true })
+    expect((await store.getMessages(CHAT, 10)).messages[0]).not.toHaveProperty('mediaRef')
+    expect((await store.getMessages(CHAT, 10)).messages[1]).not.toHaveProperty('mediaLoadable')
+    expect(await store.attachMedia(CHAT, 'a', { file: 'a.jpg', mime: 'image/jpeg', size: 3 })).toBe(true)
+    expect(await store.attachMedia(CHAT, 'nope', { file: 'n.jpg', mime: 'image/jpeg', size: 3 })).toBe(false)
+    await store.flush()
+    const again = new ChatStore(dir, logger)
+    const first = (await again.getMessages(CHAT, 10)).messages[0]
+    expect(first).toMatchObject({ id: 'a', media: { file: 'a.jpg' } })
+    expect(first).not.toHaveProperty('mediaLoadable')
+    expect((await again.findMessage(CHAT, 'a'))?.mediaRef).toBeUndefined()
+    expect(await again.addMessages(CHAT, [msg('a', 10)])).toBe(0)
+    expect((await again.getChat(CHAT))?.count).toBe(2)
+  })
+
   it('keeps the list after a restart and knows what it already holds', async () => {
     const first = new ChatStore(dir, logger)
     await first.upsertChat(CHAT, { name: 'Anna' })

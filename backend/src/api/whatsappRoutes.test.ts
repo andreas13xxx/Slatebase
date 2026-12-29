@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it, vi } from 'vitest'
 import type { ILogger } from '../logger/index.js'
-import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from '../whatsapp/index.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppMediaUnavailableError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from '../whatsapp/index.js'
 import type { WhatsAppService } from '../whatsapp/index.js'
 import { createWhatsAppRoutes } from './whatsappRoutes.js'
 
@@ -24,6 +24,8 @@ function setup(overrides: Partial<Record<keyof WhatsAppService, unknown>> = {}) 
     getMedia: vi.fn(async () => ({ data: Buffer.from('img'), mime: 'image/png', inline: true, name: 'M1.png' })),
     sendText: vi.fn(async () => {}),
     markRead: vi.fn(async () => {}),
+    sendFile: vi.fn(async () => {}),
+    loadMedia: vi.fn(async () => ({ file: 'M1.jpg', mime: 'image/jpeg', size: 4 })),
     ...overrides,
   } as unknown as WhatsAppService
   const app = new Hono<{ Variables: { session: unknown } }>()
@@ -100,6 +102,55 @@ describe('whatsapp routes', () => {
     expect(res.headers.get('content-disposition')).toBe('attachment; filename="M2.bin"')
   })
 
+  it('sends a text as an answer to a message', async () => {
+    const { app, service } = setup()
+    const res = await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/send`, { method: 'POST', body: '{"text":"Ja","replyTo":"Q1"}' })
+    expect(res.status).toBe(204)
+    expect(service.sendText).toHaveBeenCalledWith(U, CHAT, 'Ja', 'Q1')
+    expect((await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/send`, { method: 'POST', body: '{"text":"Ja","replyTo":"../x"}' })).status).toBe(400)
+  })
+
+  it('sends a file from a form with caption and reply, and refuses a form without a file', async () => {
+    const { app, service } = setup()
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/send-file`
+    const form = new FormData()
+    form.set('file', new File([new Uint8Array([1, 2, 3])], 'Foto.png', { type: 'image/png' }))
+    form.set('caption', 'Urlaub')
+    form.set('replyTo', 'Q1')
+    expect((await app.request(url, { method: 'POST', body: form })).status).toBe(204)
+    expect(service.sendFile).toHaveBeenCalledWith(U, CHAT, { data: Buffer.from([1, 2, 3]), name: 'Foto.png', mime: 'image/png' }, 'Urlaub', 'Q1')
+    const noFile = new FormData()
+    noFile.set('caption', 'x')
+    expect((await app.request(url, { method: 'POST', body: noFile })).status).toBe(400)
+    const badReply = new FormData()
+    badReply.set('file', new File(['x'], 'a.txt'))
+    badReply.set('replyTo', '../x')
+    expect((await app.request(url, { method: 'POST', body: badReply })).status).toBe(400)
+    expect((await app.request('/api/v1/whatsapp/chats/..%2Fx/send-file', { method: 'POST', body: form })).status).toBe(400)
+  })
+
+  it('refuses a file that is far over the limit before it is read', async () => {
+    const { app, service } = setup()
+    const form = new FormData()
+    form.set('file', new File([new Uint8Array(26 * 1024 * 1024 + 200_000)], 'gross.bin'))
+    const res = await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/send-file`, { method: 'POST', body: form })
+    expect(res.status).toBe(413)
+    expect(service.sendFile).not.toHaveBeenCalled()
+  })
+
+  it('fetches an old medium and answers 502 when WhatsApp cannot deliver it, 409 when not connected', async () => {
+    const { app, service } = setup()
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/messages/M1/media`
+    const res = await app.request(url, { method: 'POST' })
+    expect(await res.json()).toEqual({ mime: 'image/jpeg', size: 4 })
+    expect(service.loadMedia).toHaveBeenCalledWith(U, CHAT, 'M1')
+    expect((await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/messages/..%2Fx/media`, { method: 'POST' })).status).toBe(400)
+    const gone = setup({ loadMedia: vi.fn(async () => { throw new WhatsAppMediaUnavailableError() }) })
+    expect((await gone.app.request(url, { method: 'POST' })).status).toBe(502)
+    const off = setup({ loadMedia: vi.fn(async () => { throw new WhatsAppNotConnectedError() }) })
+    expect((await off.app.request(url, { method: 'POST' })).status).toBe(409)
+  })
+
   it('marks a chat read and answers 404 for an unknown chat', async () => {
     const { app, service } = setup()
     expect((await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/read`, { method: 'POST' })).status).toBe(204)
@@ -121,7 +172,7 @@ describe('whatsapp routes', () => {
     const { app, service } = setup()
     const post = (body: string) => app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/send`, { method: 'POST', body })
     expect((await post('{"text":"Hallo"}')).status).toBe(204)
-    expect(service.sendText).toHaveBeenCalledWith(U, CHAT, 'Hallo')
+    expect(service.sendText).toHaveBeenCalledWith(U, CHAT, 'Hallo', undefined)
     expect((await post('{"text":""}')).status).toBe(400)
     expect((await post('{"text":"x","evil":1}')).status).toBe(400)
     expect((await post('{{')).status).toBe(400)

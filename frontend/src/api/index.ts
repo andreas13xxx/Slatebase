@@ -451,6 +451,8 @@ export interface WhatsAppMessageInfo {
   fileName?: string
   /** The stored medium, when there is one. */
   media?: { file: string; mime: string; size: number }
+  /** The medium was not kept when the message came in, but can be fetched on request. */
+  mediaLoadable?: boolean
 }
 
 export interface WhatsAppMessagePageInfo {
@@ -1544,8 +1546,12 @@ export interface IApiClient {
   fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
   /** Marks a chat read in Slatebase (WhatsApp is not told). */
   markWhatsAppChatRead(chatId: string): Promise<void>
-  /** Sends a text into a stored chat; needs an open connection. */
-  sendWhatsAppMessage(chatId: string, text: string): Promise<void>
+  /** Sends a text into a stored chat, as an answer to `replyTo` when given; needs an open connection. */
+  sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void>
+  /** Sends a file (with an optional caption) into a stored chat; needs an open connection. */
+  sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void>
+  /** Fetches the medium of an older message now; needs an open connection. */
+  loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }>
 
   // --- OwnTracks methods ---
   /** OwnTracks settings of the signed-in user. */
@@ -2067,8 +2073,24 @@ export class ApiClient implements IApiClient {
     await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/read`)
   }
 
-  async sendWhatsAppMessage(chatId: string, text: string): Promise<void> {
-    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send`, { text })
+  async sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void> {
+    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send`, replyTo === undefined ? { text } : { text, replyTo })
+  }
+
+  async sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send-file`
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('caption', caption)
+    if (replyTo !== undefined) formData.append('replyTo', replyTo)
+    const headers: Record<string, string> = {}
+    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
+    const send = (): Promise<Response> => fetch(url, { method: 'POST', headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}, body: formData })
+    await this.handleResponse<void>(await fetch(url, { method: 'POST', headers, body: formData }), send)
+  }
+
+  async loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }> {
+    return this.request<{ mime: string; size: number }>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`)
   }
 
   async importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo> {

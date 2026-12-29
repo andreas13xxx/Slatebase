@@ -8,7 +8,7 @@ import { ChatStore } from './chat-store.js'
 import { WhatsAppConfigStore } from './config-store.js'
 import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { MediaStore } from './media-store.js'
-import { WhatsAppService } from './service.js'
+import { WhatsAppService, cleanFileName } from './service.js'
 import type { WhatsAppMessage } from './types.js'
 
 const logger: ILogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
@@ -181,6 +181,78 @@ describe('WhatsAppService', () => {
       expect((await service.getStatus(U)).lastError).toContain('automatische Import')
       await service.stopAll()
     })
+  })
+
+  describe('sending files and replies, fetching old media', () => {
+    /** A service whose session answers like an open connection; nothing reaches the network. */
+    async function open() {
+      const ctx = setup()
+      await ctx.seed()
+      const session = (ctx.service as unknown as { entry: (u: string) => { session: Record<string, unknown> } }).entry(U).session
+      const send = vi.fn(async (..._args: unknown[]) => {})
+      session.send = send
+      session.sendText = vi.fn(async (chat: string, text: string, quoted?: unknown) => send(chat, { text }, quoted))
+      return { ...ctx, send, session }
+    }
+
+    it('sends an image, a video, audio and anything else as the matching kind', async () => {
+      const { service, send } = await open()
+      const file = (name: string, mime: string) => ({ data: Buffer.from('x'), name, mime })
+      await service.sendFile(U, CHAT, file('a.png', 'image/png'), ' Urlaub ')
+      await service.sendFile(U, CHAT, file('a.mp4', 'video/mp4'), '')
+      await service.sendFile(U, CHAT, file('a.ogg', 'audio/ogg'), '')
+      await service.sendFile(U, CHAT, file('Bericht.pdf', 'application/pdf'), 'Zahlen')
+      await service.sendFile(U, CHAT, file('x.svg', 'image/svg+xml'), '')
+      expect(send.mock.calls.map(([, content]) => Object.keys(content as object))).toEqual([['image', 'caption'], ['video'], ['audio', 'mimetype'], ['document', 'mimetype', 'fileName', 'caption'], ['document', 'mimetype', 'fileName']])
+      expect(send.mock.calls[0]![1]).toMatchObject({ caption: 'Urlaub' })
+      expect(send.mock.calls[3]![1]).toMatchObject({ mimetype: 'application/pdf', fileName: 'Bericht.pdf' })
+    })
+
+    it('refuses an empty or oversized file, a long caption and an unknown chat', async () => {
+      const { service } = await open()
+      const ok = { data: Buffer.from('x'), name: 'a.png', mime: 'image/png' }
+      await expect(service.sendFile(U, CHAT, { ...ok, data: Buffer.alloc(0) }, '')).rejects.toBeInstanceOf(WhatsAppConfigError)
+      await expect(service.sendFile(U, CHAT, { ...ok, data: Buffer.alloc(26 * 1024 * 1024) }, '')).rejects.toBeInstanceOf(WhatsAppConfigError)
+      await expect(service.sendFile(U, CHAT, ok, 'x'.repeat(5000))).rejects.toBeInstanceOf(WhatsAppConfigError)
+      await expect(service.sendFile(U, 'nobody@s.whatsapp.net', ok, '')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+    })
+
+    it('quotes the stored message when it answers, and refuses an unknown one', async () => {
+      const { service, send } = await open()
+      await service.sendText(U, CHAT, 'Antwort', 'a')
+      expect(send).toHaveBeenCalledWith(CHAT, { text: 'Antwort' }, { id: 'a', fromMe: false, sender: CHAT, preview: 'a' })
+      await expect(service.sendText(U, CHAT, 'x', 'unknown')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+    })
+
+    it('fetches the medium of an older message once, then answers from the stored record', async () => {
+      const { service, session } = await open()
+      const store = new ChatStore(join(dir, 'whatsapp', 'chats', U), logger)
+      await store.addMessages(CHAT, [{ ...msg('OLD', T - 100), kind: 'image', mediaRef: { type: 'imageMessage', data: '{}' } }])
+      await store.flush()
+      const fetch = vi.fn(async () => ({ file: 'OLD.jpg', mime: 'image/jpeg', size: 4 }))
+      session.fetchStoredMedia = fetch
+      expect(await service.loadMedia(U, CHAT, 'OLD')).toMatchObject({ file: 'OLD.jpg' })
+      expect(await service.loadMedia(U, CHAT, 'OLD')).toMatchObject({ file: 'OLD.jpg' })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      await expect(service.loadMedia(U, CHAT, 'nope')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+    })
+
+    it('needs a session to fetch an old medium', async () => {
+      const { service, seed } = setup()
+      await seed()
+      const store = new ChatStore(join(dir, 'whatsapp', 'chats', U), logger)
+      await store.addMessages(CHAT, [{ ...msg('OLD', T - 100), kind: 'image', mediaRef: { type: 'imageMessage', data: '{}' } }])
+      await expect(service.loadMedia(U, CHAT, 'OLD')).rejects.toBeInstanceOf(WhatsAppNotConnectedError)
+    })
+  })
+
+  it('cleans file names for WhatsApp', () => {
+    expect(cleanFileName('../../etc/passwd')).toBe('passwd')
+    expect(cleanFileName('C:\\Users\\a\\Bild.png')).toBe('Bild.png')
+    expect(cleanFileName('..')).toBe('datei')
+    expect(cleanFileName('   ')).toBe('datei')
+    expect(cleanFileName('a\u0000b.txt')).toBe('a b.txt')
+    expect(cleanFileName('x'.repeat(300))).toHaveLength(120)
   })
 
   it('starts nothing when nobody linked a phone', async () => {

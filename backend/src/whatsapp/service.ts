@@ -15,13 +15,13 @@ import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, wipeAuthState } from './auth-store.js'
 import { ChatStore } from './chat-store.js'
 import { MediaStore } from './media-store.js'
-import { DOWNLOAD_TYPE } from './media.js'
+import { DOWNLOAD_TYPE, mediaTypeFor } from './media.js'
 import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
 import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMessagePage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
+import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMedia, WhatsAppMessagePage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 const MAX_PAGE = 200
 /** How long new messages are collected before an automatic import writes them. */
@@ -44,6 +44,13 @@ export interface WhatsAppServiceDeps {
     fileWritten?: (vaultId: string, filePath: string, content: string) => void
     changed?: (vaultId: string, filePaths: string[]) => void
   }
+}
+
+/** A file name for WhatsApp: no path, no control characters, not empty. */
+export function cleanFileName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const base = (name.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120)
+  return base === '' || base === '.' || base === '..' ? 'datei' : base
 }
 
 interface Entry { session: WhatsAppSession; chats: ChatStore; media: MediaStore }
@@ -245,15 +252,63 @@ export class WhatsAppService {
     return { data, mime: message.media.mime, inline, name: message.media.file }
   }
 
-  /** Sends a text into a chat that is already stored (never to a number nobody wrote with). */
-  async sendText(ownerId: string, chatId: string, text: string): Promise<void> {
-    const trimmed = text.trim()
-    if (trimmed === '') throw new WhatsAppConfigError('Der Text darf nicht leer sein')
-    if (trimmed.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
+  /** The open session of a user, or a "not connected" error. A chat must be stored: nothing goes to a number nobody wrote with. */
+  private async sessionForSend(ownerId: string, chatId: string): Promise<WhatsAppSession> {
     if (!(await this.chatsOf(ownerId).getChat(chatId))) throw new WhatsAppChatNotFoundError()
     const existing = this.entries.get(ownerId)
     if (!existing) throw new WhatsAppNotConnectedError()
-    await existing.session.sendText(chatId, trimmed)
+    return existing.session
+  }
+
+  /** What an answer quotes: the stored message it answers, as a short text. Unknown message: error. */
+  private async quoteOf(ownerId: string, chatId: string, replyTo: string | undefined): Promise<{ id: string; fromMe: boolean; sender: string; preview: string } | undefined> {
+    if (replyTo === undefined) return undefined
+    const original = await this.chatsOf(ownerId).findMessage(chatId, replyTo)
+    if (!original) throw new WhatsAppChatNotFoundError()
+    const label = original.text !== '' ? original.text : `[${original.kind}]`
+    return { id: original.id, fromMe: original.fromMe, sender: original.sender, preview: label.slice(0, 200) }
+  }
+
+  /** Sends a text into a stored chat, as an answer to `replyTo` when given. */
+  async sendText(ownerId: string, chatId: string, text: string, replyTo?: string): Promise<void> {
+    const trimmed = text.trim()
+    if (trimmed === '') throw new WhatsAppConfigError('Der Text darf nicht leer sein')
+    if (trimmed.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
+    const session = await this.sessionForSend(ownerId, chatId)
+    await session.sendText(chatId, trimmed, await this.quoteOf(ownerId, chatId, replyTo))
+  }
+
+  /**
+   * Sends a file into a stored chat: an image, a video or audio when its type is one Slatebase shows, a
+   * document otherwise. The name is cleaned and the type comes from the allowlist, never from the claim
+   * of the browser alone.
+   */
+  async sendFile(ownerId: string, chatId: string, file: { data: Buffer; name: string; mime: string }, caption: string, replyTo?: string): Promise<void> {
+    if (file.data.length === 0) throw new WhatsAppConfigError('Die Datei ist leer')
+    if (file.data.length > WHATSAPP_LIMITS.maxMediaBytes) throw new WhatsAppConfigError(`Die Datei ist größer als ${Math.round(WHATSAPP_LIMITS.maxMediaBytes / 1024 / 1024)} MB`)
+    const text = caption.trim()
+    if (text.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
+    const session = await this.sessionForSend(ownerId, chatId)
+    const quoted = await this.quoteOf(ownerId, chatId, replyTo)
+    const type = mediaTypeFor('document', file.mime, file.name)
+    const captionPart = text === '' ? {} : { caption: text }
+    if (type.inline && type.mime.startsWith('image/')) await session.send(chatId, { image: file.data, ...captionPart }, quoted)
+    else if (type.inline && type.mime.startsWith('video/')) await session.send(chatId, { video: file.data, ...captionPart }, quoted)
+    else if (type.inline && type.mime.startsWith('audio/')) await session.send(chatId, { audio: file.data, mimetype: type.mime }, quoted)
+    else await session.send(chatId, { document: file.data, mimetype: file.mime.split(';')[0]?.trim() || DOWNLOAD_TYPE, fileName: cleanFileName(file.name), ...captionPart }, quoted)
+  }
+
+  /** Fetches the medium of an older message now (its reference was kept when the message came in). */
+  async loadMedia(ownerId: string, chatId: string, messageId: string): Promise<WhatsAppMedia> {
+    const store = this.chatsOf(ownerId)
+    const message = await store.findMessage(chatId, messageId)
+    if (!message) throw new WhatsAppChatNotFoundError()
+    if (message.media) return message.media
+    const existing = this.entries.get(ownerId)
+    if (!existing) throw new WhatsAppNotConnectedError()
+    const media = await existing.session.fetchStoredMedia(chatId, message)
+    await store.attachMedia(chatId, messageId, media)
+    return media
   }
 
   /** Marks a chat read in Slatebase. WhatsApp is not told, so the phone's own unread marks stay. */
@@ -270,6 +325,7 @@ export class WhatsAppService {
     if (!(await chats.getChat(chatId))) throw new WhatsAppChatNotFoundError()
     return chats.getMessages(chatId, Math.min(Math.max(limit, 1), MAX_PAGE), before)
   }
+
 
   // ─── Import ────────────────────────────────────────────────────────────────
 
