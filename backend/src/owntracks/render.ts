@@ -210,17 +210,31 @@ const ROUTE_OPACITY = 0.9
 export const MAP_MAX_ZOOM = 17
 
 /**
- * Further base layers of every map, switched in the plugin's layer control: aerial photos, the plain
- * street map and terrain (OpenTopoMap). The place names of the aerial view are an overlay that is off by default.
+ * The base layers of every map, switched in the plugin's layer control: the plain street map, aerial
+ * photos and terrain (OpenTopoMap). The place names of the aerial view are an overlay that is off by default.
  */
 export const MAP_LAYER_LINES: readonly string[] = [
+  // The plugin's own default tiles are off: they depend on a setting of the vault and, in some versions,
+  // on an API key. The first tile server is what the map opens with.
+  'osmLayer: false',
   'tileServer:',
-  '- https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}|Satellit',
   '- https://tile.openstreetmap.org/{z}/{x}/{y}.png|Straßenkarte',
+  '- https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}|Satellit',
   '- https://tile.opentopomap.org/{z}/{x}/{y}.png|Gelände',
   'tileOverlay:',
   '- https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}|Ortsnamen',
 ]
+
+/**
+ * The `marker` entries of a map as one YAML list. Repeated `marker:` lines are the plugin's own syntax,
+ * but they are a duplicate key for a YAML parser: the plugin then falls back to splitting lines at every
+ * colon, which loses the tile servers (no layer control) and cuts every URL. A list is valid YAML and the
+ * plugin reads it the same way. Each entry is quoted, because a ` #` inside it would start a YAML comment
+ * and drop the rest of the description.
+ */
+export function markerLines(entries: readonly string[]): string[] {
+  return entries.length === 0 ? [] : ['marker:', ...entries.map((e) => `- ${JSON.stringify(e)}`)]
+}
 
 /** The opening view of a map: its centre and the zoom that shows all points. */
 export interface MapView {
@@ -314,7 +328,7 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
     ...MAP_LAYER_LINES,
-    ...stays.map((s, i) => `marker: ${pinType(numbers[i] ?? 0)}, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(numbers[i] ?? 0)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`),
+    ...markerLines(stays.map((s, i) => `${pinType(numbers[i] ?? 0)}, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}, , ${stayMark(numbers[i] ?? 0)} ${zoneParts(s.start, zone).time} ${(cleanText(s.name ?? '') || 'Ort').replace(/,/g, ' ')}`)),
     ...(routes ? [`geojson: [[${geojsonPath}]]`] : []),
     '```',
   ]

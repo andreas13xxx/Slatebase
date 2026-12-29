@@ -9,7 +9,7 @@
 import type { DayAnalysis } from './analyze.js'
 import { pinType } from './marker-icons.js'
 import { cleanText } from './parse.js'
-import { DAY_END, DAY_START, MAP_LAYER_LINES, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, stayMark, zoneParts } from './render.js'
+import { DAY_END, DAY_START, MAP_LAYER_LINES, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, markerLines, stayMark, zoneParts } from './render.js'
 
 /** Folder, inside the day-file folder, that holds the overviews. */
 export const OVERVIEW_DIR = 'Übersicht'
@@ -219,9 +219,9 @@ function mapBlock(period: Period, places: Place[], routes: string[]): string[] {
     `defaultZoom: ${view.zoom}`,
     `maxZoom: ${MAP_MAX_ZOOM}`,
     ...MAP_LAYER_LINES,
-    ...shown.map((p, i) => `marker: ${pinType(i + 1)}, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${stayMark(i + 1)} ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`),
-    // One `geojson:` line per file, like the repeated `marker:` lines; the plugin collects them all.
-    ...routes.map((file) => `geojson: [[${file}]]`),
+    ...markerLines(shown.map((p, i) => `${pinType(i + 1)}, ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}, , ${stayMark(i + 1)} ${(p.name ?? `${p.lat.toFixed(3)} ${p.lon.toFixed(3)}`).replace(/,/g, ' ')} (${formatDuration(p.ms)})`)),
+    // Several files go in a YAML list: a repeated `geojson:` key would make the plugin's YAML parse fail.
+    ...(routes.length === 1 ? [`geojson: [[${routes[0]}]]`] : routes.length > 1 ? ['geojson:', ...routes.map((file) => `- [[${file}]]`)] : []),
     '```',
   ]
 }
