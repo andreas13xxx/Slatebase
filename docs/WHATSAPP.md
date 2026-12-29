@@ -30,7 +30,8 @@ Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
 
 Die Verbindung bleibt nach einem Neustart des Servers bestehen. **Trennen** schließt die Verbindung und behält
 den Login. **Abmelden und alles löschen** meldet das Gerät bei WhatsApp ab und löscht Schlüssel, gespeicherte
-Chats und den Import-Merker; Notizen im Vault bleiben.
+Chats, Medien und den Import-Merker; Notizen im Vault bleiben. Geht das nur bei offener Verbindung: war sie zu, kann
+WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das Gerät auf dem Telefon selbst entfernen musst.
 
 ## Dateien senden, antworten, alte Medien laden
 
@@ -77,7 +78,7 @@ Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/htm
 | Login-Schlüssel | `data/whatsapp/auth/<userId>/` | je Schlüssel eine verschlüsselte Datei, Modus 0600 |
 | Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats |
 | Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
-| Was schon importiert ist | `data/whatsapp/imported/<userId>/` | eine ID je Zeile |
+| Was schon importiert ist | `data/whatsapp/imported/<userId>/<vaultId>/` | eine ID je Zeile; je Ziel-Vault getrennt, ein neuer Ziel-Vault bekommt also alles von Anfang an |
 
 Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
 und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz

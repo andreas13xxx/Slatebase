@@ -68,6 +68,20 @@ describe('migrateOwnTracksToOwners', () => {
     expect(logger.warn).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps what it did not copy: the settings of the second vault stay on disk, its token hash is set aside', async () => {
+    const a = await seedVault('aaaaaaaaaaaa', 'u1', { folder: 'A' })
+    const b = await seedVault('bbbbbbbbbbbb', 'u1', { folder: 'B' })
+    const t = build([a, b])
+    await t.secrets.setSecret('aaaaaaaaaaaa', 'owntracks', 'token-hash', 'HA')
+    await t.secrets.setSecret('bbbbbbbbbbbb', 'owntracks', 'token-hash', 'HB')
+    await t.run()
+    expect(await exists(join(b.storagePath, '.slatebase', 'owntracks.json'))).toBe(false)
+    expect(await exists(join(b.storagePath, '.slatebase', 'owntracks.json.not-migrated'))).toBe(true)
+    expect(await t.secrets.getSecret('bbbbbbbbbbbb', 'owntracks-not-migrated', 'token-hash')).toBe('HB')
+    expect(await t.secrets.getSecret('u1', 'owntracks', 'token-hash')).toBe('HA')
+    expect(await t.run()).toBe(0)
+  })
+
   it('moves a token that has no settings file', async () => {
     const v = await seedVault('aaaaaaaaaaaa', 'u1', undefined)
     const t = build([v])

@@ -255,6 +255,37 @@ describe('WhatsAppService', () => {
     expect(cleanFileName('x'.repeat(300))).toHaveLength(120)
   })
 
+  it('imports into a second vault from the start, because what was imported is remembered per vault', async () => {
+    const files = new Map<string, string>()
+    const service = new WhatsAppService({
+      config: new WhatsAppConfigStore(dir, logger),
+      ownsVault: (o, v) => o === U && (v === V || v === 'bbbbbbbbbbbb'),
+      vault: { readText: async (_v, p) => files.get(`${_v}:${p}`) ?? null, writeText: async (v, p, c) => { files.set(`${v}:${p}`, c) }, writeBinaryIfAbsent: async () => true },
+      keyManager, dataDir: dir, logger,
+    })
+    const store = new ChatStore(join(dir, 'whatsapp', 'chats', U), logger)
+    await store.upsertChat(CHAT, { name: 'Anna' })
+    await store.addMessages(CHAT, [msg('a', T)])
+    await store.flush()
+    await service.setConfig(U, { vaultId: V })
+    expect((await service.importNow(U)).messages).toBe(1)
+    await service.setConfig(U, { vaultId: 'bbbbbbbbbbbb' })
+    expect((await service.importNow(U)).messages).toBe(1)
+    expect([...files.keys()].sort()).toEqual([`${V}:WhatsApp/Anna/2026-03-10.md`, 'bbbbbbbbbbbb:WhatsApp/Anna/2026-03-10.md'])
+    expect((await service.importNow(U)).messages).toBe(0)
+  })
+
+  it('tells the user to remove the device on the phone when logout could not reach WhatsApp, until the next connect', async () => {
+    const { service } = setup()
+    const key = (await import('./auth-store.js'))
+    const authState = await key.openEncryptedAuthState(join(dir, 'whatsapp', 'auth', U), keyManager, logger)
+    authState.state.creds.me = { id: '4915@s.whatsapp.net' }
+    await authState.saveCreds()
+    const status = await service.logout(U)
+    expect(status.linked).toBe(false)
+    expect(status.lastError).toContain('Verknüpfte Geräte')
+  })
+
   it('starts nothing when nobody linked a phone', async () => {
     const { service } = setup()
     expect(await service.startLinked()).toBe(0)

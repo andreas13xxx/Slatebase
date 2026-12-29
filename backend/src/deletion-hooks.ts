@@ -89,15 +89,27 @@ export interface UserDeletionCleanupDeps {
 /**
  * Cleanup after a user account was deleted: the public share links it created. They are already
  * dead (a link is only served while its creator exists), this removes the stored records.
- * Errors propagate to `UserService.deleteUser`, which logs them.
+ * Every step runs even when an earlier one failed (a failing mail cleanup must not leave the WhatsApp keys
+ * of a deleted user on disk); the failures are then thrown together to `UserService.deleteUser`, which logs them.
  */
 export function createUserDeletionHook(deps: UserDeletionCleanupDeps): OnUserDeletedFn {
   return async (userId) => {
-    await deps.getPublicShareService().onUserDeleted(userId)
-    await deps.getMailImportOwnerData().onUserDeleted(userId)
-    await deps.getCalendarOwnerData().onUserDeleted(userId)
-    await deps.getTimelineOwnerData().onUserDeleted(userId)
-    await deps.getOwnTracksOwnerData().onUserDeleted(userId)
-    await deps.getWhatsAppOwnerData().onUserDeleted(userId)
+    const steps: Array<[string, () => Promise<void>]> = [
+      ['public shares', () => deps.getPublicShareService().onUserDeleted(userId)],
+      ['mail import', () => deps.getMailImportOwnerData().onUserDeleted(userId)],
+      ['calendar', () => deps.getCalendarOwnerData().onUserDeleted(userId)],
+      ['timeline', () => deps.getTimelineOwnerData().onUserDeleted(userId)],
+      ['OwnTracks', () => deps.getOwnTracksOwnerData().onUserDeleted(userId)],
+      ['WhatsApp', () => deps.getWhatsAppOwnerData().onUserDeleted(userId)],
+    ]
+    const failures: string[] = []
+    for (const [name, run] of steps) {
+      try {
+        await run()
+      } catch (error) {
+        failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (failures.length > 0) throw new Error(`Cleanup after user deletion failed in ${failures.length} step(s): ${failures.join('; ')}`)
   }
 }

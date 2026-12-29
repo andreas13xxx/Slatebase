@@ -42,6 +42,19 @@ describe('ChatStore', () => {
     expect(await store.markRead('nobody@s.whatsapp.net')).toBe(false)
   })
 
+  it('does not lose a chat when two first calls race after a restart', async () => {
+    const first = new ChatStore(dir, logger)
+    await first.upsertChat(CHAT, { name: 'Anna' })
+    await first.flush()
+    const second = new ChatStore(dir, logger)
+    await Promise.all([
+      second.upsertChat('111@s.whatsapp.net', { name: 'Eins' }),
+      second.upsertChat('222@s.whatsapp.net', { name: 'Zwei' }),
+      second.addMessages(CHAT, [msg('a', 10)]),
+    ])
+    expect((await second.listChats()).map((c) => c.id).sort()).toEqual([CHAT, '111@s.whatsapp.net', '222@s.whatsapp.net'].sort())
+  })
+
   it('reads a chat list from before the unread counter as zero unread', async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(dir, { recursive: true })

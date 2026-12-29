@@ -62,6 +62,27 @@ describe('migrateCalendarToOwners', () => {
     expect(await exists(join(dir, 'calendar', 'accounts', 'aaaaaaaaaaaa.json'))).toBe(false)
   })
 
+  it('finishes a run that stopped after the accounts but before the tokens', async () => {
+    const t = build({ aaaaaaaaaaaa: { ownerId: 'u1' } })
+    const account = await t.accounts.create('aaaaaaaaaaaa', { provider: 'google', name: 'me@example.invalid' })
+    await t.secrets.setSecret('aaaaaaaaaaaa', CALENDAR_SECRET_MODULE_ID, account.id, 'refresh')
+    // the first run got as far as the accounts, then failed
+    await t.accounts.importAccounts('u1', [account])
+    await t.run()
+    expect(await t.secrets.getSecret('u1', CALENDAR_SECRET_MODULE_ID, account.id)).toBe('refresh')
+    expect(await t.accounts.listByOwner('u1')).toHaveLength(1)
+  })
+
+  it('does not overwrite a token the owner already has', async () => {
+    const t = build({ aaaaaaaaaaaa: { ownerId: 'u1' } })
+    const account = await t.accounts.create('aaaaaaaaaaaa', { provider: 'google', name: 'me@example.invalid' })
+    await t.secrets.setSecret('aaaaaaaaaaaa', CALENDAR_SECRET_MODULE_ID, account.id, 'old')
+    await t.accounts.importAccounts('u1', [account])
+    await t.secrets.setSecret('u1', CALENDAR_SECRET_MODULE_ID, account.id, 'newer')
+    await t.run()
+    expect(await t.secrets.getSecret('u1', CALENDAR_SECRET_MODULE_ID, account.id)).toBe('newer')
+  })
+
   it('merges the same address connected in two vaults of one owner and says so', async () => {
     const t = build({ aaaaaaaaaaaa: { ownerId: 'u1' }, bbbbbbbbbbbb: { ownerId: 'u1' } })
     await t.accounts.create('aaaaaaaaaaaa', { provider: 'google', name: 'me@example.invalid' })

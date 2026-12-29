@@ -5,7 +5,7 @@
 // vault the day files go to. Runs at startup; a vault's old data is only removed after it was copied,
 // so a failure leaves it in place and the next start tries again.
 
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type { IListableModuleSecretStore } from '../shared-secrets/index.js'
@@ -64,19 +64,27 @@ export async function migrateTimelineToOwners(deps: TimelineMigrationDeps): Prom
       }
       const cfg = { ...DEFAULT_TIMELINE_CONFIG, ...sanitizeTimelineConfig(raw), vaultId: entry.id }
       const stored = await config.importIfAbsent(ownerId, cfg)
+      let setAside = false
       if (!stored && text !== null) {
-        logger.warn('A user had timeline settings in several vaults; kept the first, dropped these', {
-          ownerId, vaultId: entry.id, targetFolder: cfg.targetFolder, geocoder: cfg.geocoder, routes: cfg.routes,
+        // Not copied, so not deleted: the file is kept aside (not read by anything) and can be recovered by hand.
+        await rename(file, `${file}.not-migrated`)
+        setAside = true
+        logger.warn('A user had timeline settings in several vaults; kept the first, set these aside', {
+          ownerId, vaultId: entry.id, targetFolder: cfg.targetFolder, geocoder: cfg.geocoder, routes: cfg.routes, keptAs: `${file}.not-migrated`,
         })
       }
       if (oldKey !== null) {
-        if ((await secrets.getGoogleKey(ownerId)) === null) await secrets.setGoogleKey(ownerId, oldKey)
-        else logger.warn('A user had a Google Places key in several vaults; kept the first', { ownerId, vaultId: entry.id })
+        if ((await secrets.getGoogleKey(ownerId)) === null) {
+          await secrets.setGoogleKey(ownerId, oldKey)
+        } else {
+          await secretStore.setSecret(entry.id, `${TIMELINE_SECRET_MODULE_ID}-not-migrated`, 'google-places-key', oldKey)
+          logger.warn('A user had a Google Places key in several vaults; kept the first, the other is set aside', { ownerId, vaultId: entry.id })
+        }
       }
 
-      // Everything is copied: drop the old data.
+      // What was copied or set aside is gone from its old place.
       await secretStore.deleteAll(entry.id, TIMELINE_SECRET_MODULE_ID)
-      await rm(file, { force: true })
+      if (!setAside) await rm(file, { force: true })
       moved++
       logger.info('Timeline settings moved to their owner', { vaultId: entry.id, ownerId })
     } catch (error) {

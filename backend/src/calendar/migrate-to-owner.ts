@@ -62,9 +62,15 @@ export async function migrateCalendarToOwners(deps: CalendarMigrationDeps): Prom
       const fresh = old.filter((a) => !present.some((p) => p.provider === a.provider && p.name === a.name))
       const skipped = old.length - fresh.length
       const added = await accounts.importAccounts(ownerId, fresh)
-      for (const account of added) {
+      // Every old account that now exists for the owner under the same id gets its token, not only the ones
+      // added in this run: a run that failed after the accounts but before the tokens must be finished by the next.
+      const ownerIds = new Set((await accounts.listByOwner(ownerId)).map((a) => a.id))
+      for (const account of old) {
+        if (!ownerIds.has(account.id)) continue
         const secret = await secretStore.getSecret(key, CALENDAR_SECRET_MODULE_ID, account.id)
-        if (secret !== null) await secretStore.setSecret(ownerId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
+        if (secret !== null && (await secretStore.getSecret(ownerId, CALENDAR_SECRET_MODULE_ID, account.id)) === null) {
+          await secretStore.setSecret(ownerId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
+        }
       }
       if (skipped > 0) {
         logger.warn('Calendar accounts that were connected twice for one owner were merged', { ownerId, vaultId: key, merged: skipped })

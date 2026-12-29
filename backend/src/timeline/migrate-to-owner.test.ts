@@ -65,6 +65,20 @@ describe('migrateTimelineToOwners', () => {
     expect(logger.warn).toHaveBeenCalled()
   })
 
+  it('keeps what it did not copy: the second vault\'s settings stay on disk, its Google key is set aside', async () => {
+    const a = await seedVault('aaaaaaaaaaaa', 'u1', { targetFolder: 'A' })
+    const b = await seedVault('bbbbbbbbbbbb', 'u1', { targetFolder: 'B' })
+    const t = build([a, b])
+    await t.secrets.setSecret('aaaaaaaaaaaa', 'timeline', 'google-places-key', 'KA')
+    await t.secrets.setSecret('bbbbbbbbbbbb', 'timeline', 'google-places-key', 'KB')
+    await t.run()
+    expect(await exists(join(b.storagePath, '.slatebase', 'timeline.json'))).toBe(false)
+    expect(await exists(join(b.storagePath, '.slatebase', 'timeline.json.not-migrated'))).toBe(true)
+    expect(await t.secrets.getSecret('bbbbbbbbbbbb', 'timeline-not-migrated', 'google-places-key')).toBe('KB')
+    expect(await t.secrets.getSecret('u1', 'timeline', 'google-places-key')).toBe('KA')
+    expect(await t.run()).toBe(0)
+  })
+
   it('leaves a vault without owner or with broken JSON alone', async () => {
     const orphan = await seedVault('aaaaaaaaaaaa', undefined, { targetFolder: 'A' })
     const broken = await seedVault('bbbbbbbbbbbb', 'u1', '{kaputt')

@@ -6,7 +6,7 @@
 // (`/owntracks/<vaultId>`) keeps working: it resolves to the vault's owner, whose token it checks.
 // Runs at startup; old data is only removed after it was copied, so a failure leaves it in place.
 
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type { IListableModuleSecretStore } from '../shared-secrets/index.js'
@@ -65,17 +65,26 @@ export async function migrateOwnTracksToOwners(deps: OwnTracksMigrationDeps): Pr
       }
       const cfg = { ...DEFAULT_OWNTRACKS_CONFIG, ...sanitizeOwnTracksConfig(raw), vaultId: entry.id }
       const stored = await config.importIfAbsent(ownerId, cfg)
-      if (!stored) {
-        logger.warn('A user had OwnTracks settings in several vaults; kept the first, dropped these', { ownerId, vaultId: entry.id, folder: cfg.folder })
+      let setAside = false
+      if (!stored && text !== null) {
+        // Not copied, so not deleted: the file is kept aside (not read by anything) and can be recovered by hand.
+        await rename(file, `${file}.not-migrated`)
+        setAside = true
+        logger.warn('A user had OwnTracks settings in several vaults; kept the first, set these aside', { ownerId, vaultId: entry.id, folder: cfg.folder, keptAs: `${file}.not-migrated` })
       }
       if (oldHash !== null) {
-        if ((await secrets.getTokenHash(ownerId)) === null) await secrets.setTokenHash(ownerId, oldHash)
-        else logger.warn('A user had an OwnTracks token in several vaults; kept the first, the token of this vault no longer works', { ownerId, vaultId: entry.id })
+        if ((await secrets.getTokenHash(ownerId)) === null) {
+          await secrets.setTokenHash(ownerId, oldHash)
+        } else {
+          // The hash cannot be used any more, but it is kept under a name nothing reads.
+          await secretStore.setSecret(entry.id, `${OWNTRACKS_SECRET_MODULE_ID}-not-migrated`, 'token-hash', oldHash)
+          logger.warn('A user had an OwnTracks token in several vaults; kept the first, the token of this vault no longer works', { ownerId, vaultId: entry.id })
+        }
       }
 
-      // Everything is copied: drop the old data.
+      // What was copied or set aside is gone from its old place.
       await secretStore.deleteAll(entry.id, OWNTRACKS_SECRET_MODULE_ID)
-      await rm(file, { force: true })
+      if (!setAside) await rm(file, { force: true })
       moved++
       logger.info('OwnTracks settings moved to their owner', { vaultId: entry.id, ownerId })
     } catch (error) {

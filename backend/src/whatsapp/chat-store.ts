@@ -57,6 +57,8 @@ export function toView(message: WhatsAppMessage): WhatsAppMessageView {
 
 export class ChatStore {
   private chats: ChatMap | null = null
+  /** The first load, shared by everyone who asks while it runs: two loads would each build their own map. */
+  private loading: Promise<ChatMap> | null = null
   private dirty = false
   private timer: ReturnType<typeof setTimeout> | null = null
   /** Ids already stored per chat, built on first use. */
@@ -69,8 +71,13 @@ export class ChatStore {
   private get chatsFile(): string { return path.join(this.dir, 'chats.json') }
   private messagesFile(chatId: string): string { return path.join(this.dir, 'messages', `${fileKey(chatId)}.jsonl`) }
 
-  private async load(): Promise<ChatMap> {
-    if (this.chats) return this.chats
+  private load(): Promise<ChatMap> {
+    if (this.chats) return Promise.resolve(this.chats)
+    this.loading ??= this.readChats().finally(() => { this.loading = null })
+    return this.loading
+  }
+
+  private async readChats(): Promise<ChatMap> {
     let text: string | null = null
     try {
       text = await readFile(this.chatsFile, 'utf-8')
@@ -285,6 +292,7 @@ export class ChatStore {
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
     this.dirty = false
     this.chats = null
+    this.loading = null
     this.ids.clear()
     this.lines.clear()
     await rm(this.dir, { recursive: true, force: true })

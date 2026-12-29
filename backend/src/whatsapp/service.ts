@@ -7,7 +7,7 @@
  */
 
 import { readdir } from 'node:fs/promises'
-import path from 'node:path'
+import path, { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
@@ -59,6 +59,8 @@ export class WhatsAppService {
   private readonly entries = new Map<string, Entry>()
   private readonly importLocks = new KeyedMutex()
   private readonly autoImportTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** What the user must still do after a logout (remove the device on the phone); shown until the next connect. */
+  private readonly notices = new Map<string, string>()
 
   constructor(private readonly deps: WhatsAppServiceDeps) {}
 
@@ -155,17 +157,16 @@ export class WhatsAppService {
   // ─── Link ──────────────────────────────────────────────────────────────────
 
   async getStatus(ownerId: string): Promise<WhatsAppStatus> {
-    const existing = this.entries.get(ownerId)
-    if (existing) return existing.session.getStatus()
-    // No session yet: the status of a stored link, without starting anything.
-    const chats = new ChatStore(this.chatsDir(ownerId), this.deps.logger)
-    const counts = await chats.counts()
-    return { state: 'off', qr: null, linked: await isAccountLinked(this.authDir(ownerId), this.deps.keyManager, this.deps.logger), account: null, lastError: null, historyProgress: null, chats: counts.chats, messages: counts.messages }
+    // The session object exists without a connection; its status is that of a stored link, nothing is started.
+    const status = await this.entry(ownerId).session.getStatus()
+    const notice = this.notices.get(ownerId)
+    return notice !== undefined && status.lastError === null ? { ...status, lastError: notice } : status
   }
 
   /** Starts the link; a phone that is not linked yet gets a QR code in the status. */
   async connect(ownerId: string): Promise<WhatsAppStatus> {
     const { session } = this.entry(ownerId)
+    this.notices.delete(ownerId)
     await session.start()
     return session.getStatus()
   }
@@ -180,7 +181,12 @@ export class WhatsAppService {
   /** Unlinks the phone and removes keys, chats and import memory. Notes already in the vault stay. */
   async logout(ownerId: string): Promise<WhatsAppStatus> {
     const { session } = this.entry(ownerId)
-    await session.logout()
+    const wasLinked = await session.isLinked()
+    const told = await session.logout()
+    if (wasLinked && !told) {
+      // No open connection, so WhatsApp could not be told: the phone still lists this device.
+      this.notices.set(ownerId, 'Das Gerät steht vielleicht noch in der Liste der verknüpften Geräte auf dem Telefon. Entferne es dort: WhatsApp, Einstellungen, Verknüpfte Geräte.')
+    }
     await wipeImportMemory(this.importedDir(ownerId))
     await new MediaStore(this.mediaDir(ownerId)).destroy()
     this.entries.delete(ownerId)
@@ -221,7 +227,12 @@ export class WhatsAppService {
   /** Removes everything of a deleted user: the link (WhatsApp is told), keys, chats, settings. */
   async removeUser(userId: string): Promise<void> {
     const { session } = this.entry(userId)
-    await session.logout().catch((error: unknown) => this.deps.logger.error('WhatsApp logout of a deleted user failed', { userId, error: String(error) }))
+    const wasLinked = await session.isLinked().catch(() => false)
+    const told = await session.logout().catch((error: unknown) => {
+      this.deps.logger.error('WhatsApp logout of a deleted user failed', { userId, error: String(error) })
+      return false
+    })
+    if (wasLinked && !told) this.deps.logger.warn('A deleted user was not logged out of WhatsApp: the device may still be listed on their phone', { userId })
     await wipeAuthState(this.authDir(userId))
     await new ChatStore(this.chatsDir(userId), this.deps.logger).destroy()
     await wipeImportMemory(this.importedDir(userId))
@@ -231,12 +242,13 @@ export class WhatsAppService {
 
   // ─── Reading ───────────────────────────────────────────────────────────────
 
+  /** The user's chat store: one per user, also before a connection exists, so two writers never hold two copies. */
   private chatsOf(ownerId: string): ChatStore {
-    return this.entries.get(ownerId)?.chats ?? new ChatStore(this.chatsDir(ownerId), this.deps.logger)
+    return this.entry(ownerId).chats
   }
 
   private mediaOf(ownerId: string): MediaStore {
-    return this.entries.get(ownerId)?.media ?? new MediaStore(this.mediaDir(ownerId))
+    return this.entry(ownerId).media
   }
 
   /**
@@ -346,7 +358,7 @@ export class WhatsAppService {
           if (!chat) throw new WhatsAppChatNotFoundError()
           if (chat.count === 0) continue
           const done = await importChat(
-            { vault: this.deps.vault, memoryDir: this.importedDir(ownerId), media: { read: (chatId, file) => this.mediaOf(ownerId).read(chatId, file) } },
+            { vault: this.deps.vault, memoryDir: join(this.importedDir(ownerId), vaultId), media: { read: (chatId, file) => this.mediaOf(ownerId).read(chatId, file) } },
             vaultId, config.folder, config.timezone, chat, await store.getAllMessages(chat.id),
           )
           written.push(...done.files)

@@ -119,6 +119,22 @@ describe('createUserDeletionHook', () => {
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
 
+  it('runs every cleanup even when one fails, then reports all failures', async () => {
+    const ran: string[] = []
+    const ok = (name: string) => () => ({ onUserDeleted: async () => { ran.push(name) } })
+    const failing = (name: string) => () => ({ onUserDeleted: async () => { ran.push(name); throw new Error(`${name} kaputt`) } })
+    const hook = createUserDeletionHook({
+      getPublicShareService: ok('shares'),
+      getMailImportOwnerData: failing('mail'),
+      getCalendarOwnerData: ok('calendar'),
+      getTimelineOwnerData: failing('timeline'),
+      getOwnTracksOwnerData: ok('owntracks'),
+      getWhatsAppOwnerData: ok('whatsapp'),
+    })
+    await expect(hook('u1')).rejects.toThrow(/2 step\(s\): mail import: mail kaputt; timeline: timeline kaputt/)
+    expect(ran).toEqual(['shares', 'mail', 'calendar', 'timeline', 'owntracks', 'whatsapp'])
+  })
+
   it('removes the WhatsApp data of the deleted user', async () => {
     const onUserDeleted = vi.fn(async () => {})
     await createUserDeletionHook({

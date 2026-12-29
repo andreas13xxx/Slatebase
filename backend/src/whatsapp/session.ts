@@ -40,6 +40,8 @@ export interface WhatsAppSessionDeps {
   onLoggedOut?: () => void
   /** Called when something changed that an open client should show: a stored message, or the link state. */
   onUpdate?: (update: WhatsAppUpdate) => void
+  /** First reconnect delay in ms (it doubles up to a minute). Tests shorten it. */
+  reconnectBaseMs?: number
 }
 
 /**
@@ -127,14 +129,19 @@ export class WhatsAppSession {
     await this.deps.chats.flush().catch((error: unknown) => this.deps.logger.error('Could not save the WhatsApp chat list on stop', { userId: this.deps.userId, error: String(error) }))
   }
 
-  /** Unlinks the phone (WhatsApp is told) and removes the keys and everything stored. */
-  async logout(): Promise<void> {
+  /**
+   * Unlinks the phone (WhatsApp is told) and removes the keys and everything stored. Returns whether
+   * WhatsApp was told: it is not when there was no connection, and then the phone still lists the device.
+   */
+  async logout(): Promise<boolean> {
     const socket = this.socket
+    let told = false
     this.wanted = false
     this.clearReconnect()
     if (socket) {
       try {
         await socket.logout()
+        told = true
       } catch (error) {
         // The phone may be unreachable; the keys are removed anyway, the phone's list may still show the device.
         this.deps.logger.warn('WhatsApp did not confirm the logout; the linked device may still show on the phone', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
@@ -148,6 +155,7 @@ export class WhatsAppSession {
     this.account = null
     this.historyProgress = null
     this.lastError = null
+    return told
   }
 
   // ─── Connection ────────────────────────────────────────────────────────────
@@ -232,7 +240,13 @@ export class WhatsAppSession {
     if (!this.wanted) { this.state = 'off'; return }
     if (code === DisconnectReason.restartRequired) {
       // Normal right after the QR code was scanned: WhatsApp asks for a fresh socket.
-      await this.connect()
+      try {
+        await this.connect()
+      } catch (error) {
+        this.fail('Verbindung zu WhatsApp', error)
+        this.state = 'closed'
+        this.scheduleReconnect()
+      }
       return
     }
     if (!(await this.isLinked())) {
@@ -244,12 +258,23 @@ export class WhatsAppSession {
     }
     this.state = 'closed'
     this.lastError = `Verbindung unterbrochen${code !== undefined ? ` (Code ${code})` : ''}, neuer Versuch folgt`
-    const delay = Math.min(BASE_RECONNECT_MS * 2 ** this.attempt, MAX_RECONNECT_MS)
+    this.scheduleReconnect()
+  }
+
+  /** Tries to connect again after a growing delay. A failed attempt schedules the next one, so the link never stalls. */
+  private scheduleReconnect(): void {
+    this.clearReconnect()
+    const delay = Math.min((this.deps.reconnectBaseMs ?? BASE_RECONNECT_MS) * 2 ** this.attempt, MAX_RECONNECT_MS)
     this.attempt++
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
       if (!this.wanted) return
-      void this.connect().catch((error: unknown) => this.fail('Verbindung zu WhatsApp', error))
+      this.connect().catch((error: unknown) => {
+        this.fail('Verbindung zu WhatsApp', error)
+        if (!this.wanted) return
+        this.state = 'closed'
+        this.scheduleReconnect()
+      })
     }, delay)
     this.reconnectTimer.unref?.()
   }

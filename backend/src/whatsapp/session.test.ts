@@ -46,6 +46,14 @@ const keyManager: IModuleSecretKeyManager = {
 const logger: ILogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 const CHAT = '4915111@s.whatsapp.net'
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+/** Waits (real time) until a condition holds: the reconnect reads real files, so its duration is not fixed. */
+async function until(condition: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
+  const start = Date.now()
+  while (!(await condition())) {
+    if (Date.now() - start > timeoutMs) throw new Error('condition not reached in time')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
 const closeWith = (socket: FakeSocket, statusCode: number): void => {
   socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode } } } })
 }
@@ -311,6 +319,40 @@ describe('WhatsAppSession', () => {
     last().ev.emit('connection.update', { connection: 'open' })
     await session.sendText(CHAT, 'hi')
     expect(sendMessage).toHaveBeenCalledWith(CHAT, { text: 'hi' })
+  })
+
+  /** A session that retries within milliseconds, so the tests need no fake clock (the reconnect reads real files). */
+  const quick = (): InstanceType<typeof WhatsAppSession> => new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth'), keyManager, chats, media, logger, reconnectBaseMs: 5 })
+
+  it('keeps trying when a reconnect itself fails, instead of stalling', async () => {
+    const baileys = await import('@whiskeysockets/baileys')
+    const fast = quick()
+    await fast.start()
+    await pair(last())
+    vi.mocked(baileys.default).mockImplementationOnce(() => { throw new Error('EPERM') })
+    closeWith(last(), DisconnectReason.connectionLost)
+    await until(async () => ((await fast.getStatus()).lastError ?? '').includes('EPERM'))
+    // the failed attempt scheduled the next one, which made a socket
+    await until(() => sockets.length === 2)
+    await fast.stop()
+  })
+
+  it('also keeps trying when the fresh socket after a scan cannot be made', async () => {
+    const baileys = await import('@whiskeysockets/baileys')
+    const fast = quick()
+    await fast.start()
+    await pair(last())
+    vi.mocked(baileys.default).mockImplementationOnce(() => { throw new Error('EPERM') })
+    closeWith(last(), DisconnectReason.restartRequired)
+    await until(async () => ((await fast.getStatus()).lastError ?? '').includes('EPERM'))
+    await until(() => sockets.length === 2)
+    await fast.stop()
+  })
+
+  it('says whether WhatsApp was told about the logout', async () => {
+    await session.start()
+    expect(await session.logout()).toBe(true)
+    expect(await session.logout()).toBe(false)
   })
 
   it('stops without reconnecting and keeps the keys', async () => {
