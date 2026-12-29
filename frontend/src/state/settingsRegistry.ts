@@ -62,6 +62,7 @@ export const SETTINGS_SECTIONS: ISettingsSectionDef[] = [
   { id: 'calendar', labelKey: 'settings.sections.calendar', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'calendar' },
   { id: 'timeline', labelKey: 'settings.sections.timeline', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'timeline' },
   { id: 'owntracks', labelKey: 'settings.sections.owntracks', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'owntracks' },
+  { id: 'whatsapp', labelKey: 'settings.sections.whatsapp', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'whatsapp' },
   // Administration
   { id: 'server-config', labelKey: 'settings.sections.serverConfig', category: 'administration', requiresAdmin: true, requiresVault: false },
   { id: 'user-management', labelKey: 'settings.sections.userManagement', category: 'administration', requiresAdmin: true, requiresVault: false },

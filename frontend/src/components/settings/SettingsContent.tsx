@@ -34,6 +34,7 @@ import { TimelineSection } from './TimelineSection'
 import { OwnTracksSection } from './OwnTracksSection'
 import { MailImportSection } from './MailImportSection'
 import { CalendarSection } from './CalendarSection'
+import { WhatsAppSection } from './WhatsAppSection'
 import { KeychainSection } from './KeychainSection'
 import { EditorFilesSection } from './EditorFilesSection'
 import { PagePreviewSection } from './PagePreviewSection'
@@ -191,25 +192,15 @@ function renderSection(
       }
       return <GitSyncSection />
     case 'mail-import':
-      if (selectedVaultId === null) {
-        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
-      }
       return <MailImportSection />
     case 'calendar':
-      if (selectedVaultId === null) {
-        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
-      }
       return <CalendarSection />
     case 'timeline':
-      if (selectedVaultId === null) {
-        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
-      }
       return <TimelineSection />
     case 'owntracks':
-      if (selectedVaultId === null) {
-        return <p className="settings-content-no-vault">{translateNow('settingsUi.noVault')}</p>
-      }
       return <OwnTracksSection />
+    case 'whatsapp':
+      return <WhatsAppSection />
     case 'server-config':
       return <ServerConfigSection apiClient={apiClient} />
     case 'user-management':

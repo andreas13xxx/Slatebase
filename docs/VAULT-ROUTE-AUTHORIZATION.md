@@ -99,6 +99,7 @@ there.
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
 | `timeline` (on) | `/timeline[/*]` (user level, not vault-scoped) |
 | `owntracks` (on) | `/owntracks[/*]` (user level, not vault-scoped) |
+| `whatsapp` (**off**, cold) | `/whatsapp/*` (user level, not vault-scoped) |
 | `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
 | `calendar` (on) | `/calendar/*`, `/calendar-oauth/*` (user level, not vault-scoped) |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
@@ -284,6 +285,22 @@ takes it away as target.
 | GET, POST, PUT, DELETE | `/owntracks/places[/:id]`, `/owntracks/spots` | session; need a target vault |
 | POST | `/owntracks/lookup`, `/owntracks/rewrite` | session; need a target vault; extra rate limits |
 | POST | `/api/v1/owntracks/:id` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); `:id` is the user id (or an old vault id); the user's token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per user and minute, body max 64 KB. 409 when no target vault is chosen. |
+
+### WhatsApp — `whatsappRoutes.ts` (feature `whatsapp`, default **off**, cold)
+
+User level: 9 routes under `/whatsapp`, no `:vaultId`, so the vault middleware does not apply. The link,
+the chats and the settings belong to the signed-in user. The notes go only into the user's own target
+vault: the service checks on every import that the user still owns it, and an unknown or foreign vault
+gives the same 404. The login keys sit encrypted under `data/whatsapp/auth/<userId>/` (AES-256-GCM, module
+secret key), the stored chats under `data/whatsapp/chats/<userId>/`. The module only reads: it sends nothing.
+
+| Method | Path | Level |
+|---|---|---|
+| GET, PUT | `/whatsapp/config` | session, own settings (PUT with `vaultId`: own vault only, else 404) |
+| GET | `/whatsapp/status` | session; carries the pairing code while linking (`no-store`) |
+| POST | `/whatsapp/connect`, `/whatsapp/disconnect`, `/whatsapp/logout` | session; extra rate limit (10 per 10 min) |
+| GET | `/whatsapp/chats`, `/whatsapp/chats/:chatId/messages` | session, own chats only |
+| POST | `/whatsapp/import` | session; needs a target vault; extra rate limit |
 
 ### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)
 
@@ -491,9 +508,9 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 ## Counts
 
 Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
-`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **243** routes — **131** under
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **252** routes — **131** under
 `/api/v1/vaults/:vaultId/*` (54 read, 64 write, 13 owner; 21 of them are exception rows) and
-**112** outside that pattern (111 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
+**121** outside that pattern (120 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
 Of the 131, **31** are in modules the test sweep does not mount (see F8), so the sweep
 itself sees exactly **100**: dumped from `app.routes` of the test harness at this commit,
 method, path and level of all 100 are identical to the scan, and the 175 tests in
@@ -503,8 +520,8 @@ more than 50.
 | Item | Count |
 |---|---|
 | `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 21 (4 read, 4 write, 13 owner) |
-| All route registrations | 243 |
+| All route registrations | 252 |
 | Vault-scoped routes by module | 131 (54 read, 64 write, 13 owner) |
 | Vault routes not covered by the test sweep | 31 (30 unmounted, plus Bases with its own harness) |
-| Routes outside the middleware pattern | 112, see "Routes outside the vault middleware" (16 registered conditionally) |
+| Routes outside the middleware pattern | 121, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |

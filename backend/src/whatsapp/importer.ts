@@ -1,0 +1,130 @@
+/**
+ * Writes stored chat messages into the user's own vault as notes: one folder per chat, one note per
+ * day (`<folder>/<chat>/YYYY-MM-DD.md`). Notes are only ever extended at the end, so text the user
+ * added by hand stays. Which messages were written is remembered per chat (one id per line in
+ * `data/whatsapp/imported/<userId>/<hash>.ids`), so a second import adds only what is new.
+ */
+
+import { createHash } from 'node:crypto'
+import { appendFile, mkdir, readFile, rm } from 'node:fs/promises'
+import path from 'node:path'
+import { isNodeError } from '../shared/fs-utils.js'
+import { nameFromJid } from './normalize.js'
+import type { IWhatsAppVaultAccess, WhatsAppChat, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
+
+const MEDIA_LABEL: Record<WhatsAppMessageKind, string> = {
+  text: '',
+  image: 'Bild',
+  video: 'Video',
+  audio: 'Audio',
+  document: 'Dokument',
+  sticker: 'Sticker',
+  location: 'Standort',
+  contact: 'Kontakt',
+  other: 'Nachricht',
+}
+
+const MAX_NAME_LENGTH = 80
+
+/** A folder name for a chat: no path characters, no leading dot, never empty. */
+export function chatFolderName(chat: Pick<WhatsAppChat, 'id' | 'name'>): string {
+  const cleaned = chat.name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+/, '')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH)
+    .trim()
+  return cleaned === '' ? nameFromJid(chat.id) : cleaned
+}
+
+interface ZoneParts { date: string; time: string }
+
+/** Date (`YYYY-MM-DD`) and time (`HH:mm`) of an epoch-seconds timestamp in a zone. */
+export function zoneParts(ts: number, timeZone: string): ZoneParts {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(ts * 1000))
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '00'
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+}
+
+/** One message as list item; further lines of the text are indented so they stay inside the item. */
+export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, timeZone: string): string {
+  const { time } = zoneParts(message.ts, timeZone)
+  const who = message.fromMe ? 'Ich' : (message.senderName ?? (chat.isGroup ? nameFromJid(message.sender) : (chat.name || nameFromJid(message.sender))))
+  const label = MEDIA_LABEL[message.kind]
+  const detail = message.kind === 'document' && message.fileName ? `${label}: ${message.fileName}` : label
+  const body = [detail !== '' ? `[${detail}]` : '', message.text].filter((part) => part !== '').join(' ')
+  const lines = body.split(/\r?\n/)
+  const first = `- **${time}** ${who}: ${lines[0] ?? ''}`.trimEnd()
+  return [first, ...lines.slice(1).map((l) => `  ${l}`.trimEnd())].join('\n')
+}
+
+export interface ImportDeps {
+  vault: IWhatsAppVaultAccess
+  /** Directory holding the imported-id files of this user. */
+  memoryDir: string
+}
+
+const memoryFile = (dir: string, chatId: string): string => path.join(dir, `${createHash('sha256').update(chatId).digest('hex').slice(0, 32)}.ids`)
+
+async function readImportedIds(dir: string, chatId: string): Promise<Set<string>> {
+  try {
+    const text = await readFile(memoryFile(dir, chatId), 'utf-8')
+    return new Set(text.split('\n').filter((l) => l !== ''))
+  } catch (error) {
+    if (isNodeError(error) && error.code === 'ENOENT') return new Set()
+    throw error
+  }
+}
+
+/** Forgets what was imported (user deleted). */
+export async function wipeImportMemory(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true })
+}
+
+/**
+ * Writes the messages of one chat that are not in a note yet. Returns the number of messages and the
+ * day notes written. A note that cannot be read is an error, never "empty": it would be overwritten.
+ */
+export async function importChat(
+  deps: ImportDeps,
+  vaultId: string,
+  baseFolder: string,
+  timeZone: string,
+  chat: WhatsAppChat,
+  messages: WhatsAppMessage[],
+): Promise<{ messages: number; files: Array<{ path: string; content: string }> }> {
+  const done = await readImportedIds(deps.memoryDir, chat.id)
+  const fresh = messages.filter((m) => !done.has(m.id))
+  if (fresh.length === 0) return { messages: 0, files: [] }
+
+  const folder = `${baseFolder}/${chatFolderName(chat)}`
+  const byDay = new Map<string, WhatsAppMessage[]>()
+  for (const message of fresh) {
+    const { date } = zoneParts(message.ts, timeZone)
+    const list = byDay.get(date) ?? []
+    list.push(message)
+    byDay.set(date, list)
+  }
+
+  const written: string[] = []
+  const files: Array<{ path: string; content: string }> = []
+  for (const [date, dayMessages] of [...byDay].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const file = `${folder}/${date}.md`
+    const existing = await deps.vault.readText(vaultId, file)
+    const block = dayMessages.map((m) => renderMessage(m, chat, timeZone)).join('\n')
+    const head = existing === null ? `# ${chat.name || nameFromJid(chat.id)} – ${date}\n\n` : existing.endsWith('\n') ? existing : `${existing}\n`
+    const content = `${head}${block}\n`
+    await deps.vault.writeText(vaultId, file, content)
+    files.push({ path: file, content })
+    // Remembered per day, right after it was written: a failure later leaves the earlier days done.
+    written.push(...dayMessages.map((m) => m.id))
+    await mkdir(deps.memoryDir, { recursive: true, mode: 0o700 })
+    await appendFile(memoryFile(deps.memoryDir, chat.id), dayMessages.map((m) => m.id).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+  }
+  return { messages: written.length, files }
+}

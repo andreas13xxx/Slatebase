@@ -1,0 +1,179 @@
+/**
+ * WhatsAppView — the stored WhatsApp chats of the signed-in user, read-only: a chat list and the
+ * messages of the chosen chat, like WhatsApp Web without the compose box. Sending is not offered:
+ * the link is unofficial and the module only reads. Below 768 px one pane shows at a time.
+ *
+ * @module components/whatsapp/WhatsAppView
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { translateNow, useTranslation } from '../../i18n'
+import { useAppContext } from '../../state'
+import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo } from '../../api'
+import { extractErrorMessage } from '../../utils/error'
+import './WhatsAppView.css'
+
+const PAGE = 50
+
+const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
+  text: '',
+  image: 'whatsapp.media.image',
+  video: 'whatsapp.media.video',
+  audio: 'whatsapp.media.audio',
+  document: 'whatsapp.media.document',
+  sticker: 'whatsapp.media.sticker',
+  location: 'whatsapp.media.location',
+  contact: 'whatsapp.media.contact',
+  other: 'whatsapp.media.other',
+}
+
+/** Name to show for a chat without one: the number part of its id. */
+function chatTitle(chat: WhatsAppChatInfo): string {
+  return chat.name !== '' ? chat.name : (chat.id.split('@')[0] ?? chat.id)
+}
+
+function dayKey(ts: number): string {
+  return new Date(ts * 1000).toLocaleDateString()
+}
+
+export function WhatsAppView() {
+  const { t } = useTranslation()
+  const { apiClient } = useAppContext()
+  const [chats, setChats] = useState<WhatsAppChatInfo[] | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [messages, setMessages] = useState<WhatsAppMessageInfo[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  /** Chat whose first page has arrived (or failed); the pane is loading until it is the selected one. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [olderBusy, setOlderBusy] = useState(false)
+  const loading = (selected !== null && loadedFor !== selected) || olderBusy
+  const listEnd = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!apiClient) return
+    let cancelled = false
+    apiClient.listWhatsAppChats()
+      .then((list) => { if (!cancelled) { setChats(list); setError(null) } })
+      .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))) })
+    return () => { cancelled = true }
+  }, [apiClient])
+
+  useEffect(() => {
+    if (!apiClient || selected === null) return
+    let cancelled = false
+    apiClient.getWhatsAppMessages(selected, PAGE)
+      .then((page) => {
+        if (cancelled) return
+        setMessages(page.messages)
+        setHasMore(page.hasMore)
+        setError(null)
+        setLoadedFor(selected)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
+        setLoadedFor(selected)
+      })
+    return () => { cancelled = true }
+  }, [apiClient, selected])
+
+  // A chat opens at its newest message.
+  useEffect(() => {
+    if (selected !== null && !loading) listEnd.current?.scrollIntoView?.({ block: 'end' })
+  }, [selected, loading])
+
+  const handleOlder = useCallback(async () => {
+    const oldest = messages[0]
+    if (!apiClient || selected === null || !oldest) return
+    setOlderBusy(true)
+    try {
+      const page = await apiClient.getWhatsAppMessages(selected, PAGE, oldest.ts)
+      setMessages((current) => [...page.messages, ...current])
+      setHasMore(page.hasMore)
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
+    } finally {
+      setOlderBusy(false)
+    }
+  }, [apiClient, selected, messages])
+
+  const visible = useMemo(() => {
+    const needle = filter.trim().toLowerCase()
+    return (chats ?? []).filter((c) => needle === '' || chatTitle(c).toLowerCase().includes(needle))
+  }, [chats, filter])
+
+  const chat = chats?.find((c) => c.id === selected) ?? null
+
+  return (
+    <div className={`whatsapp-view${selected !== null ? ' whatsapp-view--chat' : ''}`}>
+      <section className="whatsapp-pane whatsapp-pane--list" aria-label={t('whatsapp.chatList')}>
+        <input
+          type="search"
+          className="whatsapp-search"
+          value={filter}
+          placeholder={t('whatsapp.search')}
+          aria-label={t('whatsapp.search')}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        {error && <p className="whatsapp-pane__status" role="alert">{error}</p>}
+        {chats === null && !error && <p className="whatsapp-pane__status" role="status">{t('common.loading')}</p>}
+        {chats !== null && chats.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.noChats')}</p>}
+        <ul className="whatsapp-chats">
+          {visible.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className={`whatsapp-chat${c.id === selected ? ' whatsapp-chat--active' : ''}`}
+                aria-current={c.id === selected ? 'true' : undefined}
+                onClick={() => { setSelected(c.id); setMessages([]); setHasMore(false) }}
+              >
+                <span className="whatsapp-chat__name">{chatTitle(c)}</span>
+                <span className="whatsapp-chat__meta">{c.lastTs > 0 ? dayKey(c.lastTs) : ''} · {c.count}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="whatsapp-pane whatsapp-pane--messages" aria-label={chat ? chatTitle(chat) : t('whatsapp.messages')}>
+        {chat === null && <p className="whatsapp-pane__status whatsapp-pane__status--center">{t('whatsapp.pickChat')}</p>}
+        {chat !== null && (
+          <>
+            <header className="whatsapp-header">
+              <button type="button" className="whatsapp-back" onClick={() => setSelected(null)} aria-label={t('whatsapp.back')}>
+                <ArrowLeft size={16} aria-hidden="true" />
+              </button>
+              <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
+            </header>
+            <div className="whatsapp-messages">
+              {hasMore && (
+                <button type="button" className="whatsapp-older" onClick={() => void handleOlder()} disabled={loading}>
+                  {t('whatsapp.older')}
+                </button>
+              )}
+              {messages.map((m, index) => {
+                const previous = messages[index - 1]
+                const newDay = !previous || dayKey(previous.ts) !== dayKey(m.ts)
+                const media = MEDIA_KEY[m.kind]
+                return (
+                  <div key={m.id}>
+                    {newDay && <div className="whatsapp-day">{dayKey(m.ts)}</div>}
+                    <div className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
+                      {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{m.senderName ?? m.sender.split('@')[0]}</div>}
+                      {media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
+                      {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
+                      <div className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                    </div>
+                  </div>
+                )
+              })}
+              <div ref={listEnd} />
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}

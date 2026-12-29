@@ -135,6 +135,22 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Opens a connection to WhatsApp (a QR code, or the stored login); too many tries look like abuse to WhatsApp.
+    name: 'whatsapp-link',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/(?:connect|disconnect|logout)$/,
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
+  {
+    // Reads every stored message of the chats and writes notes into the vault.
+    name: 'whatsapp-import',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/import$/,
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
+  {
     // Each call may reach a third-party geocoder (a key check, or a run of lookups).
     name: 'timeline-naming',
     methods: ['POST', 'PUT', 'DELETE'],

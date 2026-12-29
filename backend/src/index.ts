@@ -128,6 +128,8 @@ import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
+import { WhatsAppService, WhatsAppConfigStore, WhatsAppOwnerData } from './whatsapp/index.js'
+import { createWhatsAppRoutes } from './api/whatsappRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
 import { createAppConfigRoutes } from './api/appConfigRoutes.js'
@@ -194,6 +196,7 @@ featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, ed
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'owntracks', description: 'OwnTracks — Standortdaten vom Handy empfangen und als Orte pro Tag in Markdown-Dateien und die Daily Note schreiben', defaultEnabled: true, type: 'hot' })
+featureRegistry.register({ name: 'whatsapp', description: 'WhatsApp — das Telefon verbinden (QR-Code), Chats ansehen und Nachrichten in einen eigenen Vault importieren (inoffiziell, kann zur Sperre der Nummer führen)', defaultEnabled: false, type: 'cold' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })
@@ -291,7 +294,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData, getOwnTracksOwnerData: () => ownTracksOwnerData })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData, getOwnTracksOwnerData: () => ownTracksOwnerData, getWhatsAppOwnerData: () => whatsAppOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -867,6 +870,7 @@ app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', fea
 app.use('/api/v1/timeline/*', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/timeline', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
+app.use('/api/v1/whatsapp/*', createFeatureGuard('whatsapp', featureToggleService))
 app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
@@ -1482,6 +1486,43 @@ const ownTracksService = new OwnTracksService({
 })
 app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }))
 
+// WhatsApp (unofficial link through Baileys): one link per user, notes only into the user's own vault.
+// Feature-gated on `whatsapp` (cold, default off).
+const whatsAppConfigStore = new WhatsAppConfigStore(serverConfig.dataDir, logger)
+const whatsAppService = new WhatsAppService({
+  config: whatsAppConfigStore,
+  ownsVault: (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
+  vault: createTimelineVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger }),
+  keyManager: moduleSecretKeyManager,
+  dataDir: serverConfig.dataDir,
+  logger,
+  hooks: {
+    fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
+    changed: (vaultId, filePaths) => {
+      if (activityEnabled) {
+        for (const filePath of filePaths) {
+          void activityStore.record(vaultId, { type: 'note.edited', path: filePath, user: 'WhatsApp', origin: 'whatsapp' }).catch((error: unknown) => {
+            logger.warn('Could not record the WhatsApp import in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
+          })
+        }
+      }
+      void vaultAccessControl.getUsersWithAccess(vaultId).then((userIds) => {
+        for (const filePath of filePaths) {
+          eventBus.publish({
+            type: 'vault:change',
+            payload: { vaultId, action: 'saved', path: filePath, userId: 'whatsapp', username: 'WhatsApp' },
+            target: { kind: 'users', userIds },
+          })
+        }
+      }).catch((error: unknown) => {
+        logger.warn('Failed to publish WhatsApp vault change', { vaultId, error: String(error) })
+      })
+    },
+  },
+})
+const whatsAppOwnerData = new WhatsAppOwnerData(whatsAppConfigStore, (userId) => whatsAppService.removeUser(userId), logger)
+app.route('/api/v1', createWhatsAppRoutes({ service: whatsAppService, logger }))
+
 // Property metadata route registration (auth middleware applies via /api/v1/* pattern)
 const propertyRoutes = createPropertyRoutes({
   linkIndexResolver: (vaultId: string) => linkIndexCache.getAsync(vaultId),
@@ -1758,6 +1799,7 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   linkIndexCache,
   timelineOwnerData,
   ownTracksOwnerData,
+  whatsAppOwnerData,
   logger,
 }))
 
@@ -1915,6 +1957,15 @@ server.listen(serverConfig.port, serverConfig.host, () => {
   // Start git-sync and mail-import schedulers (no-op for vaults with no configured remotes/accounts)
   gitSyncScheduler.start()
   mailImportScheduler.start()
+
+  // Bring back the WhatsApp links of users who linked their phone (cold toggle: read at start only)
+  if (featureToggleService.isEnabled('whatsapp')) {
+    whatsAppService.startLinked().then((started) => {
+      if (started > 0) logger.info('WhatsApp links restored', { users: started })
+    }).catch((error: unknown) => {
+      logger.error('Could not restore the WhatsApp links', { error: error instanceof Error ? error.message : String(error) })
+    })
+  }
 })
 
 // --- Graceful Shutdown ---
@@ -1928,6 +1979,11 @@ const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => 
   // Write the OwnTracks days that are still waiting for their timer
   await ownTracksService.flush().catch((error: unknown) => {
     logger.warn('Could not write the pending OwnTracks days at shutdown', { error: error instanceof Error ? error.message : String(error) })
+  })
+
+  // Close the WhatsApp links (the login keys stay) and save their chat lists
+  await whatsAppService.stopAll().catch((error: unknown) => {
+    logger.warn('Could not stop the WhatsApp links at shutdown', { error: error instanceof Error ? error.message : String(error) })
   })
 
   // Write pending error-report summaries

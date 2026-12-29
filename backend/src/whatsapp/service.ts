@@ -1,0 +1,227 @@
+/**
+ * WhatsAppService — the per-user WhatsApp links of the server: settings, connect/disconnect, the stored
+ * chats, and the import into the user's own vault.
+ *
+ * Everything belongs to the signed-in user (id = scope of the stored keys). The notes go only into a
+ * vault the user owns; ownership is checked when the vault is chosen and again on every import.
+ */
+
+import { readdir } from 'node:fs/promises'
+import path from 'node:path'
+import type { ILogger } from '../logger/index.js'
+import { KeyedMutex } from '../shared/async-mutex.js'
+import { isNodeError } from '../shared/fs-utils.js'
+import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
+import { hasStoredCreds, wipeAuthState } from './auth-store.js'
+import { ChatStore } from './chat-store.js'
+import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppVaultNotFoundError } from './errors.js'
+import { importChat, wipeImportMemory } from './importer.js'
+import { WhatsAppSession } from './session.js'
+import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMessagePage, WhatsAppStatus } from './types.js'
+
+const MAX_PAGE = 200
+
+export interface WhatsAppServiceDeps {
+  config: IWhatsAppConfigStore
+  /** True when the vault exists and belongs to the user. */
+  ownsVault: (ownerId: string, vaultId: string) => boolean
+  vault: IWhatsAppVaultAccess
+  keyManager: IModuleSecretKeyManager
+  dataDir: string
+  logger: ILogger
+  /** Called after notes were written (link index, activity, `vault:change`). */
+  hooks?: {
+    fileWritten?: (vaultId: string, filePath: string, content: string) => void
+    changed?: (vaultId: string, filePaths: string[]) => void
+  }
+}
+
+interface Entry { session: WhatsAppSession; chats: ChatStore }
+
+export class WhatsAppService {
+  private readonly entries = new Map<string, Entry>()
+  private readonly importLocks = new KeyedMutex()
+
+  constructor(private readonly deps: WhatsAppServiceDeps) {}
+
+  private authDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'auth', userId) }
+  private chatsDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'chats', userId) }
+  private importedDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'imported', userId) }
+
+  private entry(userId: string): Entry {
+    const existing = this.entries.get(userId)
+    if (existing) return existing
+    const chats = new ChatStore(this.chatsDir(userId), this.deps.logger)
+    const session = new WhatsAppSession({
+      userId,
+      authDir: this.authDir(userId),
+      keyManager: this.deps.keyManager,
+      chats,
+      logger: this.deps.logger,
+    })
+    const created = { session, chats }
+    this.entries.set(userId, created)
+    return created
+  }
+
+  // ─── Settings ──────────────────────────────────────────────────────────────
+
+  getConfig(ownerId: string): Promise<WhatsAppConfig> {
+    return this.deps.config.get(ownerId)
+  }
+
+  async setConfig(ownerId: string, patch: Partial<WhatsAppConfig>): Promise<WhatsAppConfig> {
+    const next: Partial<WhatsAppConfig> = {}
+    if (patch.vaultId !== undefined) {
+      if (patch.vaultId !== null && !this.deps.ownsVault(ownerId, patch.vaultId)) throw new WhatsAppVaultNotFoundError()
+      next.vaultId = patch.vaultId
+    }
+    if (patch.folder !== undefined) {
+      const checked = checkWhatsAppFolder(patch.folder)
+      if (!checked.ok) throw new WhatsAppConfigError(checked.reason)
+      next.folder = checked.folder
+    }
+    if (patch.timezone !== undefined) {
+      if (!isKnownTimeZone(patch.timezone)) throw new WhatsAppConfigError(`Die Zeitzone "${patch.timezone}" ist nicht bekannt`)
+      next.timezone = patch.timezone
+    }
+    return this.deps.config.patch(ownerId, next)
+  }
+
+  /** The own vault the notes go to. Throws when none is chosen or it is no longer the user's. */
+  private async targetOf(ownerId: string): Promise<{ vaultId: string; config: WhatsAppConfig }> {
+    const config = await this.deps.config.get(ownerId)
+    if (config.vaultId === null) throw new WhatsAppConfigError('Wähle zuerst einen eigenen Vault als Ziel.')
+    if (!this.deps.ownsVault(ownerId, config.vaultId)) throw new WhatsAppVaultNotFoundError()
+    return { vaultId: config.vaultId, config }
+  }
+
+  // ─── Link ──────────────────────────────────────────────────────────────────
+
+  async getStatus(ownerId: string): Promise<WhatsAppStatus> {
+    const existing = this.entries.get(ownerId)
+    if (existing) return existing.session.getStatus()
+    // No session yet: the status of a stored link, without starting anything.
+    const chats = new ChatStore(this.chatsDir(ownerId), this.deps.logger)
+    const counts = await chats.counts()
+    return { state: 'off', qr: null, linked: await hasStoredCreds(this.authDir(ownerId)), account: null, lastError: null, historyProgress: null, chats: counts.chats, messages: counts.messages }
+  }
+
+  /** Starts the link; a phone that is not linked yet gets a QR code in the status. */
+  async connect(ownerId: string): Promise<WhatsAppStatus> {
+    const { session } = this.entry(ownerId)
+    await session.start()
+    return session.getStatus()
+  }
+
+  /** Closes the connection and keeps the keys. */
+  async disconnect(ownerId: string): Promise<WhatsAppStatus> {
+    const existing = this.entries.get(ownerId)
+    if (existing) await existing.session.stop()
+    return this.getStatus(ownerId)
+  }
+
+  /** Unlinks the phone and removes keys, chats and import memory. Notes already in the vault stay. */
+  async logout(ownerId: string): Promise<WhatsAppStatus> {
+    const { session } = this.entry(ownerId)
+    await session.logout()
+    await wipeImportMemory(this.importedDir(ownerId))
+    this.entries.delete(ownerId)
+    return this.getStatus(ownerId)
+  }
+
+  /** Starts the link of every user who has stored keys (server start). Returns how many. */
+  async startLinked(): Promise<number> {
+    let names: string[]
+    try {
+      names = await readdir(path.join(this.deps.dataDir, 'whatsapp', 'auth'))
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') return 0
+      throw error
+    }
+    let started = 0
+    for (const userId of names) {
+      try {
+        if (!(await hasStoredCreds(this.authDir(userId)))) continue
+        await this.entry(userId).session.start()
+        started++
+      } catch (error) {
+        this.deps.logger.error('Could not start the WhatsApp link of a user', { userId, error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return started
+  }
+
+  /** Stops every link, keeping the keys (server shutdown). */
+  async stopAll(): Promise<void> {
+    for (const [userId, { session }] of this.entries) {
+      await session.stop().catch((error: unknown) => this.deps.logger.error('Could not stop the WhatsApp link of a user', { userId, error: String(error) }))
+    }
+  }
+
+  /** Removes everything of a deleted user: the link (WhatsApp is told), keys, chats, settings. */
+  async removeUser(userId: string): Promise<void> {
+    const { session } = this.entry(userId)
+    await session.logout().catch((error: unknown) => this.deps.logger.error('WhatsApp logout of a deleted user failed', { userId, error: String(error) }))
+    await wipeAuthState(this.authDir(userId))
+    await new ChatStore(this.chatsDir(userId), this.deps.logger).destroy()
+    await wipeImportMemory(this.importedDir(userId))
+    this.entries.delete(userId)
+  }
+
+  // ─── Reading ───────────────────────────────────────────────────────────────
+
+  private chatsOf(ownerId: string): ChatStore {
+    return this.entries.get(ownerId)?.chats ?? new ChatStore(this.chatsDir(ownerId), this.deps.logger)
+  }
+
+  listChats(ownerId: string): Promise<WhatsAppChat[]> {
+    return this.chatsOf(ownerId).listChats()
+  }
+
+  async getMessages(ownerId: string, chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {
+    const chats = this.chatsOf(ownerId)
+    if (!(await chats.getChat(chatId))) throw new WhatsAppChatNotFoundError()
+    return chats.getMessages(chatId, Math.min(Math.max(limit, 1), MAX_PAGE), before)
+  }
+
+  // ─── Import ────────────────────────────────────────────────────────────────
+
+  /**
+   * Writes the messages that are not in a note yet into the user's own vault. With `chatId` only that
+   * chat is imported. Runs one at a time per user.
+   */
+  async importNow(ownerId: string, chatId?: string): Promise<WhatsAppImportResult> {
+    return this.importLocks.runExclusive(ownerId, async () => {
+      const { vaultId, config } = await this.targetOf(ownerId)
+      const store = this.chatsOf(ownerId)
+      const chats = chatId === undefined ? await store.listChats() : [await store.getChat(chatId)]
+      const result: WhatsAppImportResult = { chats: 0, messages: 0, files: 0 }
+      const written: Array<{ path: string; content: string }> = []
+      try {
+        for (const chat of chats) {
+          if (!chat) throw new WhatsAppChatNotFoundError()
+          if (chat.count === 0) continue
+          const done = await importChat(
+            { vault: this.deps.vault, memoryDir: this.importedDir(ownerId) },
+            vaultId, config.folder, config.timezone, chat, await store.getAllMessages(chat.id),
+          )
+          written.push(...done.files)
+          if (done.messages === 0) continue
+          result.chats++
+          result.messages += done.messages
+          result.files += done.files.length
+        }
+      } finally {
+        // Notes written before a failure still need the index, the activity log and the live refresh.
+        if (written.length > 0) {
+          for (const file of written) this.deps.hooks?.fileWritten?.(vaultId, file.path, file.content)
+          this.deps.hooks?.changed?.(vaultId, written.map((f) => f.path))
+        }
+      }
+      if (written.length > 0) this.deps.logger.info('WhatsApp messages imported into a vault', { userId: ownerId, vaultId, ...result })
+      return result
+    })
+  }
+}

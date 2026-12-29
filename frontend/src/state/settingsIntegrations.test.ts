@@ -6,8 +6,8 @@ import { SETTINGS_NAV_KEY, createSettingsReducer, initialSettingsState } from '.
 describe('Integrationen category', () => {
   const registry = createSettingsRegistry()
 
-  it('groups companion, mail-import, calendar, timeline and owntracks and nothing else', () => {
-    expect(registry.getSections('integrations', false).map((s) => s.id)).toEqual(['companion', 'mail-import', 'calendar', 'timeline', 'owntracks'])
+  it('groups companion, mail-import, calendar, timeline, owntracks and whatsapp and nothing else', () => {
+    expect(registry.getSections('integrations', false).map((s) => s.id)).toEqual(['companion', 'mail-import', 'calendar', 'timeline', 'owntracks', 'whatsapp'])
   })
 
   it('is visible to everyone, between vault and administration', () => {

@@ -1,0 +1,318 @@
+/**
+ * WhatsAppSession — one user's live link to WhatsApp (a Baileys socket), its reconnects, and the
+ * hand-over of chats and messages to the {@link ChatStore}.
+ *
+ * Linking works like WhatsApp Web: the phone scans a QR code, afterwards the keys stay encrypted on
+ * disk and the link comes back after a restart. Baileys is an unofficial client: WhatsApp can ban the
+ * number. The module only reads and stores; it never sends a message.
+ */
+
+import makeWASocket, { Browsers, DisconnectReason, jidNormalizedUser, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys'
+import type { Chat, Contact, WAMessage, WASocket } from '@whiskeysockets/baileys'
+import type { ILogger } from '../logger/index.js'
+import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
+import { hasStoredCreds, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
+import type { ChatStore } from './chat-store.js'
+import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
+import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus } from './types.js'
+
+/** The logger type Baileys expects (pino-like). */
+type BaileysLogger = NonNullable<NonNullable<Parameters<typeof makeWASocket>[0]['logger']>>
+
+/** First reconnect delay; it doubles up to {@link MAX_RECONNECT_MS}. */
+const BASE_RECONNECT_MS = 2_000
+const MAX_RECONNECT_MS = 60_000
+
+export interface WhatsAppSessionDeps {
+  userId: string
+  /** `data/whatsapp/auth/<userId>` */
+  authDir: string
+  keyManager: IModuleSecretKeyManager
+  chats: ChatStore
+  logger: ILogger
+  /** Called once WhatsApp ended the link and the keys were wiped. */
+  onLoggedOut?: () => void
+}
+
+/**
+ * Baileys logs through a pino-like logger; at `trace`/`debug` that includes private data. Only the
+ * message text of warnings and errors is passed on (never the data object), so a problem inside the
+ * library is not silent and nothing private lands in the log.
+ */
+function createBaileysLogger(logger: ILogger): BaileysLogger {
+  const text = (obj: unknown, msg?: string): string => msg ?? (typeof obj === 'string' ? obj : obj instanceof Error ? obj.message : 'no message')
+  const adapter: BaileysLogger = {
+    level: 'warn',
+    child: () => adapter,
+    trace: () => {},
+    debug: () => {},
+    info: () => {},
+    warn: (obj: unknown, msg?: string) => logger.warn(`WhatsApp (Baileys): ${text(obj, msg)}`),
+    error: (obj: unknown, msg?: string) => logger.warn(`WhatsApp (Baileys) error: ${text(obj, msg)}`),
+  }
+  return adapter
+}
+
+export class WhatsAppSession {
+  private socket: WASocket | null = null
+  private state: WhatsAppConnectionState = 'off'
+  private qr: string | null = null
+  private account: string | null = null
+  private lastError: string | null = null
+  private historyProgress: number | null = null
+  private attempt = 0
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  /** Set while the session is meant to run; cleared by `stop()` so a late close does not reconnect. */
+  private wanted = false
+  /** Names from the contact list, by id, for chats that arrive without one. */
+  private readonly contactNames = new Map<string, string>()
+  private readonly baileysLogger: BaileysLogger
+
+  constructor(private readonly deps: WhatsAppSessionDeps) {
+    this.baileysLogger = createBaileysLogger(deps.logger)
+  }
+
+  /** True when login keys are stored for the user. */
+  isLinked(): Promise<boolean> {
+    return hasStoredCreds(this.deps.authDir)
+  }
+
+  async getStatus(): Promise<WhatsAppStatus> {
+    const counts = await this.deps.chats.counts()
+    return {
+      state: this.state,
+      qr: this.state === 'qr' ? this.qr : null,
+      linked: await this.isLinked(),
+      account: this.account,
+      lastError: this.lastError,
+      historyProgress: this.historyProgress,
+      chats: counts.chats,
+      messages: counts.messages,
+    }
+  }
+
+  /** Starts the link (shows a QR code when the phone is not linked yet). Does nothing when it runs. */
+  async start(): Promise<void> {
+    if (this.wanted) return
+    this.wanted = true
+    this.attempt = 0
+    this.lastError = null
+    await this.connect()
+  }
+
+  /** Stops the socket and keeps the keys: the link comes back at the next start. */
+  async stop(): Promise<void> {
+    this.wanted = false
+    this.clearReconnect()
+    this.closeSocket()
+    this.state = 'off'
+    this.qr = null
+    await this.deps.chats.flush().catch((error: unknown) => this.deps.logger.error('Could not save the WhatsApp chat list on stop', { userId: this.deps.userId, error: String(error) }))
+  }
+
+  /** Unlinks the phone (WhatsApp is told) and removes the keys and everything stored. */
+  async logout(): Promise<void> {
+    const socket = this.socket
+    this.wanted = false
+    this.clearReconnect()
+    if (socket) {
+      try {
+        await socket.logout()
+      } catch (error) {
+        // The phone may be unreachable; the keys are removed anyway, the phone's list may still show the device.
+        this.deps.logger.warn('WhatsApp did not confirm the logout; the linked device may still show on the phone', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    this.closeSocket()
+    await wipeAuthState(this.deps.authDir)
+    await this.deps.chats.destroy()
+    this.state = 'off'
+    this.qr = null
+    this.account = null
+    this.historyProgress = null
+    this.lastError = null
+  }
+
+  // ─── Connection ────────────────────────────────────────────────────────────
+
+  private clearReconnect(): void {
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null }
+  }
+
+  private closeSocket(): void {
+    const socket = this.socket
+    this.socket = null
+    if (!socket) return
+    try {
+      socket.ev.removeAllListeners('connection.update')
+      socket.end(undefined)
+    } catch (error) {
+      this.deps.logger.warn('Closing the WhatsApp socket failed', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  private async connect(): Promise<void> {
+    this.closeSocket()
+    this.state = 'connecting'
+    const auth = await openEncryptedAuthState(this.deps.authDir, this.deps.keyManager, this.deps.logger)
+    const socket = makeWASocket({
+      auth: { creds: auth.state.creds, keys: makeCacheableSignalKeyStore(auth.state.keys, this.baileysLogger) },
+      logger: this.baileysLogger,
+      browser: Browsers.macOS('Desktop'),
+      markOnlineOnConnect: false,
+      syncFullHistory: true,
+    })
+    this.socket = socket
+
+    socket.ev.on('creds.update', () => {
+      auth.saveCreds().catch((error: unknown) => {
+        this.fail('Die WhatsApp-Zugangsdaten konnten nicht gespeichert werden', error)
+      })
+    })
+    socket.ev.on('connection.update', (update) => { void this.onConnection(socket, update).catch((error: unknown) => this.fail('WhatsApp-Verbindung', error)) })
+    socket.ev.on('messaging-history.set', (set) => {
+      this.historyProgress = set.progress ?? this.historyProgress
+      void this.safe('history', async () => {
+        this.rememberContacts(set.contacts)
+        await this.storeChats(set.chats)
+        await this.storeMessages(set.messages)
+      })
+    })
+    socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
+    socket.ev.on('chats.update', (updates) => { void this.safe('chat updates', () => this.storeChats(updates as Chat[])) })
+    socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
+    socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
+    socket.ev.on('messages.upsert', ({ messages }) => { void this.safe('messages', () => this.storeMessages(messages)) })
+  }
+
+  private async onConnection(socket: WASocket, update: Partial<{ connection: string; qr: string; lastDisconnect: { error?: unknown } }>): Promise<void> {
+    if (socket !== this.socket) return // an old socket's late event
+    if (update.qr) {
+      this.qr = update.qr
+      this.state = 'qr'
+    }
+    if (update.connection === 'open') {
+      this.state = 'open'
+      this.qr = null
+      this.attempt = 0
+      this.lastError = null
+      this.account = socket.user?.id ? nameFromJid(jidNormalizedUser(socket.user.id)) : null
+      return
+    }
+    if (update.connection !== 'close') return
+
+    const code = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode
+    this.socket = null
+    this.qr = null
+    if (code === DisconnectReason.loggedOut) {
+      await this.handleLoggedOut()
+      return
+    }
+    if (!this.wanted) { this.state = 'off'; return }
+    if (code === DisconnectReason.restartRequired) {
+      // Normal right after the QR code was scanned: WhatsApp asks for a fresh socket.
+      await this.connect()
+      return
+    }
+    if (!(await this.isLinked())) {
+      // Nobody scanned the code in time.
+      this.wanted = false
+      this.state = 'off'
+      this.lastError = 'Der QR-Code ist abgelaufen. Verbinde erneut.'
+      return
+    }
+    this.state = 'closed'
+    this.lastError = `Verbindung unterbrochen${code !== undefined ? ` (Code ${code})` : ''}, neuer Versuch folgt`
+    const delay = Math.min(BASE_RECONNECT_MS * 2 ** this.attempt, MAX_RECONNECT_MS)
+    this.attempt++
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      if (!this.wanted) return
+      void this.connect().catch((error: unknown) => this.fail('Verbindung zu WhatsApp', error))
+    }, delay)
+    this.reconnectTimer.unref?.()
+  }
+
+  /** WhatsApp ended the link (phone: "log out of all devices", or the number was banned). */
+  private async handleLoggedOut(): Promise<void> {
+    this.wanted = false
+    this.closeSocket()
+    try {
+      await wipeAuthState(this.deps.authDir)
+    } catch (error) {
+      this.fail('Die gespeicherten WhatsApp-Schlüssel konnten nicht entfernt werden', error)
+    }
+    this.state = 'logged-out'
+    this.account = null
+    this.lastError = 'WhatsApp hat die Verbindung beendet. Verbinde das Telefon neu.'
+    this.deps.logger.warn('WhatsApp ended the link of a user', { userId: this.deps.userId })
+    this.deps.onLoggedOut?.()
+  }
+
+  private fail(what: string, error: unknown): void {
+    const reason = error instanceof Error ? error.message : String(error)
+    this.lastError = `${what}: ${reason}`
+    this.deps.logger.error(`${what} failed`, { userId: this.deps.userId, error: reason })
+  }
+
+  /** Runs a handler that must never throw into Baileys: a failure is logged and shown in the status. */
+  private async safe(what: string, fn: () => Promise<void>): Promise<void> {
+    try {
+      await fn()
+    } catch (error) {
+      this.fail(`WhatsApp (${what})`, error)
+    }
+  }
+
+  // ─── Incoming data ─────────────────────────────────────────────────────────
+
+  private rememberContacts(contacts: Contact[] | undefined): void {
+    for (const contact of contacts ?? []) {
+      const name = contact.name ?? contact.notify ?? contact.verifiedName
+      if (!name) continue
+      for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
+        if (id) this.contactNames.set(jidNormalizedUser(id), name)
+      }
+    }
+  }
+
+  private async applyContacts(contacts: Contact[]): Promise<void> {
+    this.rememberContacts(contacts)
+    for (const contact of contacts) {
+      const name = contact.name ?? contact.notify
+      if (!name) continue
+      for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
+        if (id && isConversationJid(id)) await this.deps.chats.renameExisting(jidNormalizedUser(id), name)
+      }
+    }
+  }
+
+  private async storeChats(chats: Chat[] | undefined): Promise<void> {
+    for (const chat of chats ?? []) {
+      if (!isConversationJid(chat.id)) continue
+      const id = jidNormalizedUser(chat.id)
+      const name = chat.name ?? chat.displayName ?? this.contactNames.get(id)
+      await this.deps.chats.upsertChat(id, { name: name ?? undefined })
+    }
+  }
+
+  private async storeMessages(messages: WAMessage[] | undefined): Promise<void> {
+    const byChat = new Map<string, WhatsAppMessage[]>()
+    for (const raw of messages ?? []) {
+      const normalized = normalizeMessage(raw)
+      if (!normalized) continue
+      const list = byChat.get(normalized.chatId) ?? []
+      list.push(normalized.message)
+      byChat.set(normalized.chatId, list)
+      // A person's push name names a 1:1 chat that has no other name yet.
+      if (!normalized.message.fromMe && !normalized.chatId.endsWith('@g.us') && raw.pushName) {
+        await this.deps.chats.upsertChat(normalized.chatId, { name: this.contactNames.get(normalized.chatId) ?? raw.pushName, onlyIfUnnamed: true })
+      }
+    }
+    for (const [chatId, list] of byChat) {
+      const contactName = this.contactNames.get(chatId)
+      if (contactName) await this.deps.chats.upsertChat(chatId, { name: contactName })
+      await this.deps.chats.addMessages(chatId, list)
+    }
+  }
+}

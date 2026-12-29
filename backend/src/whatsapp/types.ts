@@ -1,0 +1,119 @@
+// ─── WhatsApp — types ────────────────────────────────────────────────────────
+
+/** Settings of one user. The imported notes go to the user's own vault named in `vaultId`. */
+export interface WhatsAppConfig {
+  /** Own vault the notes are written to; `null` until one is chosen. */
+  vaultId: string | null
+  /** Vault folder the chat notes go to (no leading or trailing slash, no hidden segment). */
+  folder: string
+  /** IANA zone that decides which day and time a message gets in the notes. */
+  timezone: string
+}
+
+export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
+  vaultId: null,
+  folder: 'WhatsApp',
+  timezone: 'Europe/Berlin',
+}
+
+/** Persistence of the settings (one file per user). */
+export interface IWhatsAppConfigStore {
+  get(ownerId: string): Promise<WhatsAppConfig>
+  patch(ownerId: string, patch: Partial<WhatsAppConfig>): Promise<WhatsAppConfig>
+  /** Takes the target vault away from the user who chose `vaultId`. Returns how many users had it. */
+  clearVault(vaultId: string): Promise<number>
+  removeOwner(ownerId: string): Promise<void>
+}
+
+/** State of a user's link to WhatsApp. */
+export type WhatsAppConnectionState =
+  | 'off' // no session running and none linked
+  | 'connecting'
+  | 'qr' // waiting for the phone to scan `qr`
+  | 'open'
+  | 'closed' // linked, but the connection is down and being retried
+  | 'logged-out' // WhatsApp ended the link; pair again
+
+export interface WhatsAppStatus {
+  state: WhatsAppConnectionState
+  /** Text of the current QR code while `state` is `qr`; the client draws it. */
+  qr: string | null
+  /** True when login keys are stored (the phone stays linked across restarts). */
+  linked: boolean
+  /** Number or id of the linked account, once known. */
+  account: string | null
+  /** Last problem, in words. */
+  lastError: string | null
+  /** Progress of the first history download (0-100) while it runs. */
+  historyProgress: number | null
+  /** Stored chats and messages. */
+  chats: number
+  messages: number
+}
+
+export type WhatsAppMessageKind = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
+
+/** One stored message. Media bodies are not stored, only that there was one. */
+export interface WhatsAppMessage {
+  /** WhatsApp message id; unique within a chat. */
+  id: string
+  /** Epoch seconds. */
+  ts: number
+  fromMe: boolean
+  /** Who wrote it: a number or id (`jid`), for groups the member. */
+  sender: string
+  /** Name the sender shows (their push name), when known. */
+  senderName?: string | undefined
+  kind: WhatsAppMessageKind
+  /** The text, or the caption of a medium. Empty when there is none. */
+  text: string
+  /** File name of a document, when known. */
+  fileName?: string | undefined
+}
+
+/** One stored chat. */
+export interface WhatsAppChat {
+  /** WhatsApp id (`jid`): `...@s.whatsapp.net` / `...@lid` for a person, `...@g.us` for a group. */
+  id: string
+  name: string
+  isGroup: boolean
+  /** Epoch seconds of the newest stored message, 0 when none. */
+  lastTs: number
+  /** Stored messages of the chat. */
+  count: number
+}
+
+/** A page of messages, newest last. */
+export interface WhatsAppMessagePage {
+  messages: WhatsAppMessage[]
+  /** True when older messages exist. */
+  hasMore: boolean
+}
+
+/** What an import did. */
+export interface WhatsAppImportResult {
+  /** Chats that got new messages. */
+  chats: number
+  /** Messages written to notes. */
+  messages: number
+  /** Day notes created or extended. */
+  files: number
+}
+
+/** The files the importer writes and reads. Failures other than "does not exist" throw. */
+export interface IWhatsAppVaultAccess {
+  /** Text of a file, or `null` when it does not exist. */
+  readText(vaultId: string, filePath: string): Promise<string | null>
+  /** Writes a file (versions, atomic write). */
+  writeText(vaultId: string, filePath: string, content: string): Promise<void>
+}
+
+/** Limits that keep a chat and an account from filling the disk. */
+export const WHATSAPP_LIMITS = {
+  /** Most messages kept per chat; the oldest drop out first. */
+  maxMessagesPerChat: 20_000,
+  /** Most chats kept. */
+  maxChats: 2_000,
+  /** Longest message text kept, in characters. */
+  maxTextChars: 8_000,
+} as const

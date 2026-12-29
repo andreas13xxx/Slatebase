@@ -19,6 +19,8 @@ export interface VaultDeletionCleanupDeps {
   timelineOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   /** A user who chose the deleted vault as OwnTracks target loses that choice. */
   ownTracksOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
+  /** A user who chose the deleted vault as WhatsApp target loses that choice. */
+  whatsAppOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   logger: ILogger
 }
 
@@ -43,6 +45,10 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
 
       deps.ownTracksOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
         logger.error('OwnTracks cleanup failed after vault deletion', { vaultId, error: message(error) })
+      })
+
+      deps.whatsAppOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
+        logger.error('WhatsApp cleanup failed after vault deletion', { vaultId, error: message(error) })
       })
 
       deps.keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
@@ -76,6 +82,8 @@ export interface UserDeletionCleanupDeps {
   getTimelineOwnerData(): { onUserDeleted(userId: string): Promise<void> }
   /** Lazy as well: the OwnTracks settings and token belong to the user. */
   getOwnTracksOwnerData(): { onUserDeleted(userId: string): Promise<void> }
+  /** Lazy as well: the WhatsApp link, keys and chats belong to the user. */
+  getWhatsAppOwnerData(): { onUserDeleted(userId: string): Promise<void> }
 }
 
 /**
@@ -90,5 +98,6 @@ export function createUserDeletionHook(deps: UserDeletionCleanupDeps): OnUserDel
     await deps.getCalendarOwnerData().onUserDeleted(userId)
     await deps.getTimelineOwnerData().onUserDeleted(userId)
     await deps.getOwnTracksOwnerData().onUserDeleted(userId)
+    await deps.getWhatsAppOwnerData().onUserDeleted(userId)
   }
 }

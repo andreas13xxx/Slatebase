@@ -402,6 +402,62 @@ export interface TimelineEntryPatchInfo {
   mode?: TimelineModeId
 }
 
+/** WhatsApp settings of the signed-in user. */
+export interface WhatsAppConfigInfo {
+  /** Own vault the notes go to; `null` until one is chosen. */
+  vaultId: string | null
+  folder: string
+  timezone: string
+}
+
+export type WhatsAppConnectionState = 'off' | 'connecting' | 'qr' | 'open' | 'closed' | 'logged-out'
+
+/** State of the user's link to WhatsApp. `qr` is the text of the pairing code while `state` is `qr`. */
+export interface WhatsAppStatusInfo {
+  state: WhatsAppConnectionState
+  qr: string | null
+  linked: boolean
+  account: string | null
+  lastError: string | null
+  historyProgress: number | null
+  chats: number
+  messages: number
+}
+
+export type WhatsAppMessageKindInfo = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
+
+export interface WhatsAppChatInfo {
+  id: string
+  name: string
+  isGroup: boolean
+  /** Epoch seconds of the newest message. */
+  lastTs: number
+  count: number
+}
+
+export interface WhatsAppMessageInfo {
+  id: string
+  /** Epoch seconds. */
+  ts: number
+  fromMe: boolean
+  sender: string
+  senderName?: string
+  kind: WhatsAppMessageKindInfo
+  text: string
+  fileName?: string
+}
+
+export interface WhatsAppMessagePageInfo {
+  messages: WhatsAppMessageInfo[]
+  hasMore: boolean
+}
+
+export interface WhatsAppImportResultInfo {
+  chats: number
+  messages: number
+  files: number
+}
+
 /** OwnTracks settings of the signed-in user. The token itself never comes back. */
 export interface OwnTracksConfigInfo {
   /** Own vault the places go to; `null` until one is chosen. */
@@ -1459,6 +1515,26 @@ export interface IApiClient {
   /** Merge a partial change into the current user's settings for one vault. */
   saveVaultSettings(vaultId: string, patch: UserVaultSettingsPatch): Promise<{ settings: UserVaultSettings }>
 
+  // --- WhatsApp methods ---
+  /** WhatsApp settings of the signed-in user. */
+  getWhatsAppConfig(): Promise<WhatsAppConfigInfo>
+  /** Change WhatsApp settings (also the target vault, an own one); returns the new settings. */
+  saveWhatsAppConfig(patch: Partial<WhatsAppConfigInfo>): Promise<WhatsAppConfigInfo>
+  /** State of the link; carries the pairing code while the phone is being linked. */
+  getWhatsAppStatus(): Promise<WhatsAppStatusInfo>
+  /** Starts the link; a phone that is not linked yet gets a pairing code. */
+  connectWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Closes the connection and keeps the login. */
+  disconnectWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Unlinks the phone and removes the login and the stored chats. */
+  logoutWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** The stored chats, newest first. */
+  listWhatsAppChats(): Promise<WhatsAppChatInfo[]>
+  /** A page of one chat's messages, oldest first; `before` pages back (epoch seconds). */
+  getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo>
+  /** Writes new messages into notes of the target vault; with `chatId` only that chat. */
+  importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
+
   // --- OwnTracks methods ---
   /** OwnTracks settings of the signed-in user. */
   getOwnTracksConfig(): Promise<OwnTracksConfigInfo>
@@ -1925,6 +2001,46 @@ export class ApiClient implements IApiClient {
   /** Run a Bases query (filter/sort/columns) against a vault's metadata index. */
   async queryBase(vaultId: string, spec: BaseQuerySpecWire): Promise<BaseQueryResultWire> {
     return this.request<BaseQueryResultWire>('POST', `/api/v1/vaults/${vaultId}/bases/query`, spec)
+  }
+
+  // --- WhatsApp methods ---
+
+  async getWhatsAppConfig(): Promise<WhatsAppConfigInfo> {
+    return this.request<WhatsAppConfigInfo>('GET', '/api/v1/whatsapp/config')
+  }
+
+  async saveWhatsAppConfig(patch: Partial<WhatsAppConfigInfo>): Promise<WhatsAppConfigInfo> {
+    return this.request<WhatsAppConfigInfo>('PUT', '/api/v1/whatsapp/config', patch)
+  }
+
+  async getWhatsAppStatus(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('GET', '/api/v1/whatsapp/status')
+  }
+
+  async connectWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/connect')
+  }
+
+  async disconnectWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/disconnect')
+  }
+
+  async logoutWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/logout')
+  }
+
+  async listWhatsAppChats(): Promise<WhatsAppChatInfo[]> {
+    return this.request<WhatsAppChatInfo[]>('GET', '/api/v1/whatsapp/chats')
+  }
+
+  async getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo> {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (before !== undefined) query.set('before', String(before))
+    return this.request<WhatsAppMessagePageInfo>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages?${query.toString()}`)
+  }
+
+  async importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo> {
+    return this.request<WhatsAppImportResultInfo>('POST', '/api/v1/whatsapp/import', chatId === undefined ? undefined : { chatId })
   }
 
   // --- OwnTracks methods ---

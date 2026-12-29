@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ILogger } from '../logger/index.js'
+import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
+
+/** A stand-in for the Baileys socket: the session only needs `ev`, `end`, `logout` and `user`. */
+class FakeSocket {
+  readonly ev = new EventEmitter()
+  user: { id: string } | undefined = { id: '4915112345678:7@s.whatsapp.net' }
+  end = vi.fn()
+  logout = vi.fn(async () => {})
+}
+
+const sockets: FakeSocket[] = []
+
+vi.mock('@whiskeysockets/baileys', async () => {
+  const actual = await vi.importActual<typeof import('@whiskeysockets/baileys')>('@whiskeysockets/baileys')
+  return {
+    ...actual,
+    default: vi.fn(() => {
+      const socket = new FakeSocket()
+      sockets.push(socket)
+      return socket
+    }),
+    makeCacheableSignalKeyStore: (keys: unknown) => keys,
+  }
+})
+
+const { WhatsAppSession } = await import('./session.js')
+const { ChatStore } = await import('./chat-store.js')
+const { hasStoredCreds } = await import('./auth-store.js')
+const { DisconnectReason } = await import('@whiskeysockets/baileys')
+
+const keyManager: IModuleSecretKeyManager = {
+  loadOrCreate: async () => {},
+  encrypt: (p) => ({ iv: 'iv', ciphertext: Buffer.from(p).toString('hex') }),
+  decrypt: (_i, c) => Buffer.from(c, 'hex').toString(),
+}
+const logger: ILogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+const CHAT = '4915111@s.whatsapp.net'
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+const closeWith = (socket: FakeSocket, statusCode: number): void => {
+  socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode } } } })
+}
+
+describe('WhatsAppSession', () => {
+  let dir: string
+  let chats: InstanceType<typeof ChatStore>
+  let session: InstanceType<typeof WhatsAppSession>
+  const onLoggedOut = vi.fn()
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'wa-session-'))
+    sockets.length = 0
+    vi.clearAllMocks()
+    chats = new ChatStore(join(dir, 'chats'), logger)
+    session = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth'), keyManager, chats, logger, onLoggedOut })
+  })
+  afterEach(async () => {
+    await session.stop()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const last = (): FakeSocket => sockets[sockets.length - 1]!
+
+  it('shows the pairing code while it waits and hides it once connected', async () => {
+    await session.start()
+    expect((await session.getStatus()).state).toBe('connecting')
+    last().ev.emit('connection.update', { qr: '2@pairing' })
+    expect(await session.getStatus()).toMatchObject({ state: 'qr', qr: '2@pairing' })
+    last().ev.emit('connection.update', { connection: 'open' })
+    expect(await session.getStatus()).toMatchObject({ state: 'open', qr: null, account: '4915112345678' })
+  })
+
+  it('stores chats, contacts and messages from the history and from live messages', async () => {
+    await session.start()
+    last().ev.emit('messaging-history.set', {
+      chats: [{ id: CHAT, name: 'Anna' }, { id: 'status@broadcast', name: 'Status' }],
+      contacts: [{ id: CHAT, name: 'Anna Kontakt' }],
+      messages: [{ key: { remoteJid: CHAT, id: 'M1', fromMe: false }, messageTimestamp: 1_700_000_000, message: { conversation: 'Hallo' } }],
+      progress: 40,
+    })
+    await settle()
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'M2', fromMe: true }, messageTimestamp: 1_700_000_050, message: { conversation: 'Hi' } }] })
+    await settle()
+    const list = await chats.listChats()
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ id: CHAT, count: 2 })
+    expect((await chats.getMessages(CHAT, 10)).messages.map((m) => m.text)).toEqual(['Hallo', 'Hi'])
+    expect((await session.getStatus()).historyProgress).toBe(40)
+  })
+
+  it('names a chat by contact updates, and by the sender when nothing else names it', async () => {
+    await session.start()
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'M1', fromMe: false }, pushName: 'Push', messageTimestamp: 1_700_000_000, message: { conversation: 'x' } }] })
+    await settle()
+    expect((await chats.getChat(CHAT))?.name).toBe('Push')
+    last().ev.emit('contacts.update', [{ id: CHAT, name: 'Anna' }])
+    await settle()
+    expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+  })
+
+  it('wipes the keys, tells the owner and shows the state when WhatsApp ends the link', async () => {
+    await session.start()
+    last().ev.emit('creds.update', {})
+    await settle()
+    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(true)
+    closeWith(last(), DisconnectReason.loggedOut)
+    await settle()
+    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(false)
+    expect(onLoggedOut).toHaveBeenCalledTimes(1)
+    expect(await session.getStatus()).toMatchObject({ state: 'logged-out', linked: false })
+  })
+
+  it('starts a fresh socket when WhatsApp asks for a restart after the scan', async () => {
+    await session.start()
+    closeWith(last(), DisconnectReason.restartRequired)
+    await settle()
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('gives up with a clear message when nobody scanned the code', async () => {
+    await session.start()
+    closeWith(last(), DisconnectReason.timedOut)
+    await settle()
+    expect(sockets).toHaveLength(1)
+    expect(await session.getStatus()).toMatchObject({ state: 'off', lastError: expect.stringContaining('QR-Code') })
+  })
+
+  it('reconnects a linked phone after a lost connection', async () => {
+    await session.start()
+    last().ev.emit('creds.update', {})
+    await settle()
+    vi.useFakeTimers()
+    try {
+      closeWith(last(), DisconnectReason.connectionLost)
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await session.getStatus()).state).toBe('closed')
+      await vi.advanceTimersByTimeAsync(2_100)
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('stops without reconnecting and keeps the keys', async () => {
+    await session.start()
+    last().ev.emit('creds.update', {})
+    await settle()
+    await session.stop()
+    expect(last().end).toHaveBeenCalled()
+    expect((await session.getStatus()).state).toBe('off')
+    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(true)
+  })
+
+  it('logs out: asks WhatsApp, removes keys and stored chats', async () => {
+    await session.start()
+    last().ev.emit('creds.update', {})
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'M1', fromMe: false }, messageTimestamp: 1_700_000_000, message: { conversation: 'x' } }] })
+    await settle()
+    const socket = last()
+    await session.logout()
+    expect(socket.logout).toHaveBeenCalled()
+    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(false)
+    expect(await chats.counts()).toEqual({ chats: 0, messages: 0 })
+    expect(await session.getStatus()).toMatchObject({ state: 'off', linked: false })
+  })
+
+  it('logs the problem and still removes the keys when WhatsApp cannot confirm the logout', async () => {
+    await session.start()
+    last().logout.mockRejectedValueOnce(new Error('offline'))
+    await session.logout()
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('did not confirm the logout'), expect.anything())
+  })
+})

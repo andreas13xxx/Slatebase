@@ -13,7 +13,7 @@ import {
   ChevronDown, ChevronRight, UserCircle, Archive, ShieldCheck, User, KeyRound, Shield,
   MonitorSmartphone, Bot, Share2, Keyboard, Palette, UserX, Puzzle, FolderCog,
   FileText, Lock, Paintbrush, Code, GitBranch, Mail, Server, Users, Database,
-  ToggleRight, Power, Eye, PawPrint, Plug, CalendarDays, MapPin, Navigation,
+  ToggleRight, Power, Eye, PawPrint, Plug, CalendarDays, MapPin, Navigation, MessageCircle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { SettingsAction, SettingsCategory, SettingsSection } from '../../state/settingsState'
@@ -69,6 +69,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   'calendar': CalendarDays,
   timeline: MapPin,
   owntracks: Navigation,
+  whatsapp: MessageCircle,
   'server-config': Server,
   'user-management': Users,
   'vault-management': Database,

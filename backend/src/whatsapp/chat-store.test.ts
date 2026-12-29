@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ILogger } from '../logger/index.js'
+import { ChatStore } from './chat-store.js'
+import type { WhatsAppMessage } from './types.js'
+
+const logger: ILogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
+const CHAT = '4915112345678@s.whatsapp.net'
+const msg = (id: string, ts: number, text = id): WhatsAppMessage => ({ id, ts, fromMe: false, sender: CHAT, kind: 'text', text })
+
+describe('ChatStore', () => {
+  let dir: string
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'wa-chats-')) })
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+
+  it('stores messages once, counts them and pages from the newest', async () => {
+    const store = new ChatStore(dir, logger)
+    expect(await store.addMessages(CHAT, [msg('a', 10), msg('b', 20), msg('c', 30)])).toBe(3)
+    expect(await store.addMessages(CHAT, [msg('b', 20), msg('d', 40)])).toBe(1)
+    const chat = await store.getChat(CHAT)
+    expect(chat).toMatchObject({ count: 4, lastTs: 40, isGroup: false })
+    const newest = await store.getMessages(CHAT, 2)
+    expect(newest.messages.map((m) => m.id)).toEqual(['c', 'd'])
+    expect(newest.hasMore).toBe(true)
+    const older = await store.getMessages(CHAT, 2, 30)
+    expect(older.messages.map((m) => m.id)).toEqual(['a', 'b'])
+    expect(older.hasMore).toBe(false)
+  })
+
+  it('keeps the list after a restart and knows what it already holds', async () => {
+    const first = new ChatStore(dir, logger)
+    await first.upsertChat(CHAT, { name: 'Anna' })
+    await first.addMessages(CHAT, [msg('a', 10)])
+    await first.flush()
+    const second = new ChatStore(dir, logger)
+    expect(await second.listChats()).toMatchObject([{ id: CHAT, name: 'Anna', count: 1 }])
+    expect(await second.addMessages(CHAT, [msg('a', 10), msg('b', 20)])).toBe(1)
+  })
+
+  it('names chats without ever replacing a name by an empty one, and marks groups', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.upsertChat('123-456@g.us', { name: 'Familie' })
+    await store.upsertChat('123-456@g.us', { name: '  ' })
+    await store.upsertChat(CHAT, {})
+    await store.upsertChat(CHAT, { name: 'Pushname', onlyIfUnnamed: true })
+    await store.upsertChat(CHAT, { name: 'Zweiter', onlyIfUnnamed: true })
+    await store.renameExisting('unknown@s.whatsapp.net', 'x')
+    const chats = Object.fromEntries((await store.listChats()).map((c) => [c.id, c]))
+    expect(chats['123-456@g.us']).toMatchObject({ name: 'Familie', isGroup: true })
+    expect(chats[CHAT]?.name).toBe('Pushname')
+    expect(chats['unknown@s.whatsapp.net']).toBeUndefined()
+  })
+
+  it('skips unreadable lines and says nothing is lost', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [msg('a', 10)])
+    const { writeFile, readdir: ls } = await import('node:fs/promises')
+    const folder = join(dir, 'messages')
+    const [file] = await ls(folder)
+    await writeFile(join(folder, file!), `{"id":"a","ts":10,"fromMe":false,"sender":"x","kind":"text","text":"a"}\nkaputt\n`)
+    expect((await new ChatStore(dir, logger).getMessages(CHAT, 10)).messages.map((m) => m.id)).toEqual(['a'])
+  })
+
+  it('removes everything with destroy', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [msg('a', 10)])
+    await store.flush()
+    await store.destroy()
+    await expect(readdir(dir)).rejects.toThrow()
+    expect(await store.counts()).toEqual({ chats: 0, messages: 0 })
+  })
+})

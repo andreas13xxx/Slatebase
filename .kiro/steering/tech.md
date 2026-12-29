@@ -101,6 +101,7 @@ Threshold rules live in `quality.md`.
 | @simplewebauthn/server · @simplewebauthn/browser | WebAuthn passkeys (backend ceremonies · frontend prompts) |
 | postal-mime | MIME parsing of fetched mails (mail-import) |
 | turndown | HTML → Markdown conversion for HTML mail bodies (mail-import) |
+| @whiskeysockets/baileys | Unofficial WhatsApp Web client (module `whatsapp/`): QR pairing, history and message events over the WebSocket protocol, no browser. MIT, pinned exactly (7.3.1), 0 `npm audit` findings, 1 benign install check (`preinstall` engine requirement) plus protobufjs' standard `postinstall`; the optional peers (sharp, jimp, better-sqlite3, ...) are not installed. **WhatsApp can ban a number that uses it**; the module only reads, never sends. Its logger is replaced by an adapter that passes warnings and errors without data (`trace` would log private content) |
 | fast-check | Property-based testing (devDependency, `.pbt.test.ts` files) |
 
 ### Frontend
@@ -147,6 +148,7 @@ Threshold rules live in `quality.md`.
 | buffer | Node `Buffer` polyfill for plugin bundles (obsidian-git/isomorphic-git reference it at module top level) |
 | dompurify | Sanitizes raw HTML blocks before they are rendered as real DOM (reading view) |
 | zod | Schema validation (canvas parser, frontend-side; v4, exact pin — same major as backend and `shared-contracts`) |
+| qrcode-generator | Draws the WhatsApp pairing code (MIT, zero dependencies, pinned exactly 2.0.4); rendered as plain SVG `<rect>`s in `components/whatsapp/QrCode.tsx`, never as injected HTML |
 | fast-check | Property-based testing (devDependency, `.pbt.test.ts` files, e.g. `chatState.bugfix.test.ts`, `chatState.preservation.test.ts`) |
 
 ### Geplant

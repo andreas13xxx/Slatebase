@@ -802,6 +802,18 @@ export const SETTINGS_SEARCH_KEYS: Record<SettingsSection, TranslationKey[]> = {
     'calendar.noAccountsYet',
     'calendar.openFromSettings',
   ],
+  whatsapp: [
+    'whatsapp.title',
+    'whatsapp.desc',
+    'whatsapp.targetVaultLabel',
+    'whatsapp.folderLabel',
+    'whatsapp.timezoneLabel',
+    'whatsapp.linkTitle',
+    'whatsapp.link',
+    'whatsapp.logout',
+    'whatsapp.chatsTitle',
+    'whatsapp.import',
+  ],
   owntracks: [
     'owntracks.title',
     'owntracks.desc',
