@@ -453,7 +453,7 @@ Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeichert
 - **Nur lesen.** Postfächer werden für die Ansicht schreibgeschützt geöffnet (kein `\Seen`, kein Flag-Befehl); nur der Import markiert auf ausdrücklichen Wunsch als gelesen.
 - **Mail-HTML ist nicht vertrauenswürdig.** Drei unabhängige Schichten: DOMPurify mit Allowlist (kein `style`, kein Skript, keine Formulare, nur `http(s)`/`mailto`-Links mit `noopener noreferrer`), ein `sandbox`-iframe ohne `allow-scripts`, und eine CSP im iframe-Dokument (`default-src 'none'`). Fremdbilder (Tracking) sind aus, bis die Leserin sie für diese eine Mail zulässt.
 - **Anhänge** laufen nur als Download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), Dateiname bereinigt. Ordnerpfade und UIDs sind IMAP-Daten, nie Dateipfade; UIDs sind ganze Zahlen, die Auswahl ist auf 50 begrenzt.
-- **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Die OAuth-App (Client-ID und Client-Secret) legt jede Vault-Besitzerin bzw. jeder Vault-Besitzer selbst an und trägt sie vault-spezifisch ein; die Routen sind `owner`-Routen, das Secret wird nie zurückgegeben (nur `secretSet`) und beim Löschen des Vaults entfernt. Client-Secret (Modul `mail-oauth` je Vault) und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
+- **OAuth:** Authorization Code + PKCE S256, `state` zufällig, einmalig, 10 Minuten, an Nutzerin und Ziel-Vault gebunden; der Verifier bleibt auf dem Server. Die Redirect-Adresse kommt aus der Admin-Einstellung (`resolveMailBaseUrl`, erlaubte Origins), nie aus einem Header. Die OAuth-App (Client-ID und Client-Secret) legt jede Nutzerin bzw. jeder Nutzer selbst an; die Routen liegen auf Nutzerebene (Session-Nutzer = Besitzer), das Secret wird nie zurückgegeben (nur `secretSet`) und beim Löschen des Nutzers entfernt. Ziel-Vault eines Kontos muss dem Nutzer gehören (404 sonst, wie für unbekannte Vaults; zusätzlich bei jedem Lauf geprüft). Client-Secret (Modul `mail-oauth` je Nutzer) und Refresh-Token liegen im verschlüsselten `ModuleSecretStore`, Access-Token nur im Speicher; keine Tokens in Logs oder Antworten. Nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler gilt als unbekannt.
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `mail-read` 120/min, `mail-click-import` 20/min, `mail-oauth` 10 pro 15 min.
 - **Bekannte Grenze:** Das ID-Token wird nur gelesen (Adresse), nicht kryptografisch geprüft; es kommt direkt vom Token-Endpunkt über TLS. Der IMAP-Zugang nutzt eine neue Verbindung pro Aufruf.
 
@@ -634,7 +634,7 @@ The numbers are estimates "to be validated with log-only data" (source comment).
 |------|--------|----------------|
 | `sync-now` | git-sync `sync-now`, mail-import `import-now` | 6 / min |
 | `mail-read` | mailbox tree, folder listings | 120 / min |
-| `mail-click-import` | `POST …/mail-import/:id/import` | 20 / min |
+| `mail-click-import` | `POST /mail-import/:id/import` | 20 / min |
 | `mail-oauth` | start/provider routes, `mail-oauth/complete` | 10 / 15 min |
 | `calendar-read` | calendars, events | 120 / min |
 | `calendar-oauth` | start/provider routes, accounts, `calendar-oauth/complete` | 10 / 15 min |

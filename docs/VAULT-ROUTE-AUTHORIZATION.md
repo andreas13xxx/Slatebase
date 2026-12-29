@@ -74,8 +74,6 @@ Exactly one place checks vault access for REST: the middleware
 | owner | `PUT /config` | Only the owner may change vault configuration. |
 | owner | `DELETE ''` (vault itself) | `deleteVaultWithChecks()` requires ownership. |
 | owner | `PATCH ''` (rename vault) | `renameVault()` requires ownership. Empty pattern = the bare vault path. |
-| owner | `GET /mail-import/:configId/mailbox-tree`, `GET …/folders/messages`, `GET …/folders/message`, `GET …/folders/message/attachment`, `POST …/import`, `POST /mail-oauth/start` | The mail view reads the owner's real mailbox through a stored credential (IMAP password or OAuth token) and writes what it finds into the vault. Collaborators, even with write access, must not browse that mailbox. The remaining mail-import config routes keep their method defaults. |
-| owner | `GET /mail-oauth/providers`, `PUT /mail-oauth/providers/:provider` | The vault's own OAuth app (client id, "secret set?") — the owner registers it, nobody else sees or edits it. |
 | owner | `GET /calendar/accounts`, `DELETE /calendar/accounts/:accountId`, `GET /calendar/calendars`, `GET /calendar/events`, `POST /calendar-oauth/start` | A calendar is the owner's private data, read through a stored sign-in. |
 | owner | `GET /calendar-oauth/providers`, `PUT /calendar-oauth/providers/:provider` | The vault's own Google OAuth app, as for mail. |
 | owner | `PUT /timeline/config`, `PUT /timeline/google-key`, `DELETE /timeline/google-key` | The target folder and the place-name service decide where files go and what leaves the server. |
@@ -105,7 +103,7 @@ there.
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
 | `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
 | `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
-| `mail-import` (on) | `/vaults/:vaultId/mail-import[/*]`, `/vaults/:vaultId/mail-oauth/*`, `/mail-oauth/*` |
+| `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
 | `calendar` (on) | `/vaults/:vaultId/calendar/*`, `/vaults/:vaultId/calendar-oauth/*`, `/calendar-oauth/*` |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
 | `bases` (on) | `/vaults/:vaultId/bases/*` |
@@ -212,23 +210,27 @@ shared by everyone who opens the vault and travel with Git Sync.
 
 ### Mail import — `mailImportRoutes.ts`, `mailOAuthRoutes.ts` (feature `mail-import`)
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/mail-import`, `/mail-import/:configId/status` | read |
-| POST | `/mail-import` | write |
-| PATCH, DELETE | `/mail-import/:configId` | write |
-| POST | `/mail-import/:configId/import-now` | write |
-| GET | `/mail-import/:configId/mailbox-tree` | **owner** — Exception |
-| GET | `/mail-import/:configId/folders/messages`, `/folders/message`, `/folders/message/attachment` | **owner** — Exception |
-| POST | `/mail-import/:configId/import` | **owner** — Exception |
-| POST | `/mail-oauth/start` | **owner** — Exception |
-| GET | `/mail-oauth/providers` | **owner** — Exception |
-| PUT | `/mail-oauth/providers/:provider` | **owner** — Exception |
+These routes are **not** under `/vaults/:vaultId`, so the vault authorization middleware does not
+apply. Everything is scoped to the session user: accounts, sign-ins, import memory, status and the
+OAuth apps belong to the user. An account names one **target vault** (`vaultId` in the body of
+`POST /mail-import`, `PATCH /mail-import/:configId` and `POST /mail-oauth/start`); the route
+answers `404 VAULT_NOT_FOUND` unless the user **owns** that vault (an unknown and a foreign vault
+look the same). The import engine checks the ownership again on every run, so a transferred or
+deleted vault stops the import (`MAIL_IMPORT_TARGET_VAULT_INVALID`, 409 for a click-import).
 
-The finishing call `POST /api/v1/mail-oauth/complete` is not vault-scoped; it is bound to the
-starting user by the single-use `state`. There are no admin credential routes: the OAuth app
-is per vault. Note the split inside `mail-import`: reading the folder tree and mails (a stored
-credential is spent) is owner-only, while `status` and the config CRUD keep `read`/`write`.
+| Method | Path |
+|---|---|
+| GET, POST | `/mail-import` |
+| PATCH, DELETE | `/mail-import/:configId` |
+| POST | `/mail-import/:configId/import-now` |
+| GET | `/mail-import/:configId/status`, `/mailbox-tree`, `/folders/messages`, `/folders/message`, `/folders/message/attachment` |
+| POST | `/mail-import/:configId/import` |
+| GET | `/mail-oauth/providers` |
+| PUT | `/mail-oauth/providers/:provider` |
+| POST | `/mail-oauth/start`, `/mail-oauth/complete` |
+
+Deleting a vault switches off the accounts that target it; deleting a user removes all of the user's
+mail data. Older installs are migrated at startup (`mail-import/migrate-to-owner.ts`).
 
 ### Calendar — `calendarRoutes.ts` (feature `calendar`)
 

@@ -36,7 +36,7 @@ async function setup(options: { redirectBase?: string | null } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'mail-oauth-'))
   const secrets = memorySecrets()
   const providers = new MailOAuthProviderStore(dir, secrets)
-  await providers.set('v1', 'google', 'client-id', 'client-secret')
+  await providers.set('u1', 'google', 'client-id', 'client-secret')
   const configStore = new MailImportConfigStore(dir)
   const states = new MailOAuthStateStore()
   const fetchFn = vi.fn<typeof fetch>()
@@ -80,8 +80,8 @@ describe('MailOAuthService.start', () => {
 
   it('reports which providers are usable', async () => {
     const t = await setup()
-    expect(await t.service.availableProviders('v1')).toEqual([{ provider: 'google', configured: true }, { provider: 'microsoft', configured: false }])
-    expect((await (await setup({ redirectBase: null })).service.availableProviders('v1')).every((p) => !p.configured)).toBe(true)
+    expect(await t.service.availableProviders('u1')).toEqual([{ provider: 'google', configured: true }, { provider: 'microsoft', configured: false }])
+    expect((await (await setup({ redirectBase: null })).service.availableProviders('u1')).every((p) => !p.configured)).toBe(true)
   })
 })
 
@@ -95,7 +95,7 @@ describe('MailOAuthService.complete', () => {
 
     expect(config).toMatchObject({ authKind: 'oauth', provider: 'google', username: 'Me@Example.invalid', host: 'imap.gmail.com', port: 993, secure: true, enabled: true })
     expect(JSON.stringify(config)).not.toMatch(/RT1|AT1/)
-    expect(JSON.parse(t.secrets.data.get(`v1|mail-import|${config.id}`)!)).toEqual({ kind: 'oauth', refreshToken: 'RT1' })
+    expect(JSON.parse(t.secrets.data.get(`u1|mail-import|${config.id}`)!)).toEqual({ kind: 'oauth', refreshToken: 'RT1' })
 
     const body = new URLSearchParams(String(t.fetchFn.mock.calls[0]?.[1]?.body))
     expect(body.get('grant_type')).toBe('authorization_code')
@@ -144,12 +144,12 @@ describe('access tokens and re-sign-in', () => {
 
   it('serves the cached token, then renews it shortly before expiry', async () => {
     const config = await account()
-    expect(await t.service.getAccessToken('v1', config)).toBe('AT1')
+    expect(await t.service.getAccessToken('u1', config)).toBe('AT1')
     expect(t.fetchFn).toHaveBeenCalledTimes(1)
 
     t.advance(3600_000 - 30_000)
     t.fetchFn.mockResolvedValueOnce(jsonResponse(200, { access_token: 'AT2', expires_in: 3600 }))
-    expect(await t.service.getAccessToken('v1', config)).toBe('AT2')
+    expect(await t.service.getAccessToken('u1', config)).toBe('AT2')
     const body = new URLSearchParams(String(t.fetchFn.mock.calls[1]?.[1]?.body))
     expect(body.get('grant_type')).toBe('refresh_token')
     expect(body.get('refresh_token')).toBe('RT1')
@@ -160,7 +160,7 @@ describe('access tokens and re-sign-in', () => {
     t.advance(3600_000)
     let resolve!: (r: Response) => void
     t.fetchFn.mockReturnValueOnce(new Promise<Response>((r) => { resolve = r }))
-    const calls = [t.service.getAccessToken('v1', config), t.service.getAccessToken('v1', config), t.service.getAccessToken('v1', config)]
+    const calls = [t.service.getAccessToken('u1', config), t.service.getAccessToken('u1', config), t.service.getAccessToken('u1', config)]
     await new Promise((r) => setTimeout(r, 5))
     resolve(jsonResponse(200, { access_token: 'AT2', expires_in: 3600 }))
     expect(await Promise.all(calls)).toEqual(['AT2', 'AT2', 'AT2'])
@@ -171,29 +171,29 @@ describe('access tokens and re-sign-in', () => {
     const config = await account()
     t.advance(3600_000)
     t.fetchFn.mockResolvedValueOnce(jsonResponse(200, { access_token: 'AT2', refresh_token: 'RT2', expires_in: 3600 }))
-    await t.service.getAccessToken('v1', config)
-    expect(JSON.parse(t.secrets.data.get(`v1|mail-import|${config.id}`)!).refreshToken).toBe('RT2')
+    await t.service.getAccessToken('u1', config)
+    expect(JSON.parse(t.secrets.data.get(`u1|mail-import|${config.id}`)!).refreshToken).toBe('RT2')
   })
 
   it('flags the account only on invalid_grant, never on other failures', async () => {
     const config = await account()
     t.advance(3600_000)
     t.fetchFn.mockResolvedValueOnce(jsonResponse(503, { error: 'temporarily_unavailable' }))
-    await expect(t.service.getAccessToken('v1', config)).rejects.toBeInstanceOf(MailOAuthError)
-    expect((await t.configStore.get('v1', config.id))?.needsReauth).toBeUndefined()
+    await expect(t.service.getAccessToken('u1', config)).rejects.toBeInstanceOf(MailOAuthError)
+    expect((await t.configStore.get('u1', config.id))?.needsReauth).toBeUndefined()
 
     t.fetchFn.mockRejectedValueOnce(new Error('network down'))
-    await expect(t.service.getAccessToken('v1', config)).rejects.toBeInstanceOf(MailOAuthError)
-    expect((await t.configStore.get('v1', config.id))?.needsReauth).toBeUndefined()
+    await expect(t.service.getAccessToken('u1', config)).rejects.toBeInstanceOf(MailOAuthError)
+    expect((await t.configStore.get('u1', config.id))?.needsReauth).toBeUndefined()
 
     t.fetchFn.mockResolvedValueOnce(jsonResponse(400, { error: 'invalid_grant' }))
-    await expect(t.service.getAccessToken('v1', config)).rejects.toBeInstanceOf(MailAuthExpiredError)
-    expect((await t.configStore.get('v1', config.id))?.needsReauth).toBe(true)
+    await expect(t.service.getAccessToken('u1', config)).rejects.toBeInstanceOf(MailAuthExpiredError)
+    expect((await t.configStore.get('u1', config.id))?.needsReauth).toBe(true)
   })
 
   it('re-sign-in replaces the token, clears the flag and insists on the same address', async () => {
     const config = await account()
-    await t.configStore.setNeedsReauth('v1', config.id, true)
+    await t.configStore.setNeedsReauth('u1', config.id, true)
 
     const url = new URL(await t.service.start({ userId: 'u1', vaultId: 'v1', provider: 'google', reauthConfigId: config.id }))
     t.fetchFn.mockResolvedValueOnce(jsonResponse(200, { ...TOKENS, refresh_token: 'RT9', id_token: idToken({ email: 'other@example.invalid' }) }))
@@ -204,13 +204,13 @@ describe('access tokens and re-sign-in', () => {
     const renewed = await t.service.complete({ userId: 'u1', state: again.searchParams.get('state')!, code: 'C' })
     expect(renewed.id).toBe(config.id)
     expect(renewed.needsReauth).toBeUndefined()
-    expect(JSON.parse(t.secrets.data.get(`v1|mail-import|${config.id}`)!).refreshToken).toBe('RT9')
+    expect(JSON.parse(t.secrets.data.get(`u1|mail-import|${config.id}`)!).refreshToken).toBe('RT9')
   })
 
   it('the credential resolver hands an OAuth account an access token instead of a password', async () => {
     const config = await account()
     const resolver = new MailCredentialResolver(t.secrets, t.service)
-    expect(await resolver.resolve('v1', config)).toEqual({ host: 'imap.gmail.com', port: 993, secure: true, username: 'Me@Example.invalid', accessToken: 'AT1' })
+    expect(await resolver.resolve('u1', config)).toEqual({ host: 'imap.gmail.com', port: 993, secure: true, username: 'Me@Example.invalid', accessToken: 'AT1' })
   })
 })
 
@@ -226,18 +226,18 @@ describe('review fixes', () => {
   it('does not ask the provider again for an account already flagged as needing a new sign-in', async () => {
     const t = await setup()
     const config = await t.service.complete({ userId: 'u1', ...(await signIn(t)), code: 'C' })
-    const flagged = await t.configStore.setNeedsReauth('v1', config.id, true)
+    const flagged = await t.configStore.setNeedsReauth('u1', config.id, true)
     t.fetchFn.mockClear()
-    await expect(new MailCredentialResolver(t.secrets, t.service).resolve('v1', flagged)).rejects.toBeInstanceOf(MailAuthExpiredError)
+    await expect(new MailCredentialResolver(t.secrets, t.service).resolve('u1', flagged)).rejects.toBeInstanceOf(MailAuthExpiredError)
     expect(t.fetchFn).not.toHaveBeenCalled()
   })
 
   it('forget drops the cached access token', async () => {
     const t = await setup()
     const config = await t.service.complete({ userId: 'u1', ...(await signIn(t)), code: 'C' })
-    t.service.forget('v1', config.id)
+    t.service.forget('u1', config.id)
     t.fetchFn.mockResolvedValueOnce(jsonResponse(200, { access_token: 'AT-NEW', expires_in: 3600 }))
-    expect(await t.service.getAccessToken('v1', config)).toBe('AT-NEW')
+    expect(await t.service.getAccessToken('u1', config)).toBe('AT-NEW')
   })
 })
 

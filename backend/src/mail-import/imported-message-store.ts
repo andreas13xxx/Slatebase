@@ -23,11 +23,11 @@ function parseImportedData(value: unknown): ImportedData | null {
 
 export interface IImportedMessageStore {
   /** All remembered Message-IDs of one account. */
-  getAll(vaultId: string, configId: string): Promise<Set<string>>
+  getAll(ownerId: string, configId: string): Promise<Set<string>>
   /** Remembers ids; empty ids are ignored. */
-  addMany(vaultId: string, configId: string, messageIds: string[]): Promise<void>
+  addMany(ownerId: string, configId: string, messageIds: string[]): Promise<void>
   /** Forgets everything remembered for an account (the account was removed). */
-  clear(vaultId: string, configId: string): Promise<void>
+  clear(ownerId: string, configId: string): Promise<void>
 }
 
 export class ImportedMessageStore implements IImportedMessageStore {
@@ -42,26 +42,26 @@ export class ImportedMessageStore implements IImportedMessageStore {
     )
   }
 
-  private key(vaultId: string, configId: string): string {
-    return createHash('sha256').update(`${vaultId}\0${configId}`).digest('hex').slice(0, 32)
+  private key(ownerId: string, configId: string): string {
+    return createHash('sha256').update(`${ownerId}\0${configId}`).digest('hex').slice(0, 32)
   }
 
-  async getAll(vaultId: string, configId: string): Promise<Set<string>> {
-    const data = await this.store.read(this.key(vaultId, configId))
+  async getAll(ownerId: string, configId: string): Promise<Set<string>> {
+    const data = await this.store.read(this.key(ownerId, configId))
     return new Set(data.messageIds)
   }
 
-  async addMany(vaultId: string, configId: string, messageIds: string[]): Promise<void> {
+  async addMany(ownerId: string, configId: string, messageIds: string[]): Promise<void> {
     const fresh = [...new Set(messageIds.filter((id) => id.length > 0))]
     if (fresh.length === 0) return
     const freshSet = new Set(fresh)
-    await this.store.mutate(this.key(vaultId, configId), (current) => {
+    await this.store.mutate(this.key(ownerId, configId), (current) => {
       const merged = [...current.messageIds.filter((id) => !freshSet.has(id)), ...fresh]
       return { messageIds: merged.slice(-MAX_REMEMBERED_MESSAGES) }
     })
   }
 
-  async clear(vaultId: string, configId: string): Promise<void> {
-    await this.store.mutate(this.key(vaultId, configId), () => ({ messageIds: [] }))
+  async clear(ownerId: string, configId: string): Promise<void> {
+    await this.store.mutate(this.key(ownerId, configId), () => ({ messageIds: [] }))
   }
 }

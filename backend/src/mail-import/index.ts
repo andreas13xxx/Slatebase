@@ -2,13 +2,12 @@
 
 export type { MailImportConfig, MailImportResult, MailImportRunStatus, MailImportStatusMap } from './types.js'
 
-export { MailImportConfigNotFoundError, MailImportConfigLimitExceededError, ImapConnectionError, MailCredentialMissingError, MailAuthExpiredError, MailOAuthError } from './errors.js'
+export { MailImportConfigNotFoundError, MailImportConfigLimitExceededError, MailImportTargetVaultError, ImapConnectionError, MailCredentialMissingError, MailAuthExpiredError, MailOAuthError } from './errors.js'
 
 export {
   mailImportSelectionSchema,
   createMailImportConfigSchema,
   updateMailImportConfigSchema,
-  mailImportVaultIdParamSchema,
   mailImportConfigIdParamSchema,
   mailListQuerySchema,
   mailMessageQuerySchema,
@@ -16,7 +15,7 @@ export {
 } from './validation.js'
 export type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from './validation.js'
 
-export { MailImportConfigStore, MAX_CONFIGS_PER_VAULT } from './config-store.js'
+export { MailImportConfigStore, MAX_CONFIGS_PER_OWNER } from './config-store.js'
 export type { IMailImportConfigStore, CreateOAuthConfigInput } from './config-store.js'
 
 export { MailImportStatusStore } from './status-store.js'
@@ -35,6 +34,12 @@ export { MailImportEngine, MAIL_IMPORT_SECRET_MODULE_ID } from './import-engine.
 export type { IMailImportEngine, MailImportRunOutcome, MailImportItemResult, ImportSelectionOptions } from './import-engine.js'
 
 export { MailImportScheduler } from './mail-import-scheduler.js'
+
+export { migrateMailImportToOwners } from './migrate-to-owner.js'
+export type { MailImportMigrationDeps } from './migrate-to-owner.js'
+
+export { MailImportOwnerData } from './owner-data.js'
+export type { IMailImportOwnerData } from './owner-data.js'
 
 export { MailCredentialResolver } from './credential-resolver.js'
 export type { IMailCredentialResolver } from './credential-resolver.js'

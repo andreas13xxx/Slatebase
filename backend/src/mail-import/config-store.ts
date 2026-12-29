@@ -1,7 +1,8 @@
-// MailImportConfigStore — per-vault persistence of IMAP mail-import configs
+// MailImportConfigStore — per-user persistence of IMAP mail-import configs
 //
-// One JSON file per vault (`data/mail-import/config/<vaultId>.json`) holding
-// an array of configs, via the shared KeyedJsonFileStore (atomic writes,
+// One JSON file per user (`data/mail-import/config/<ownerId>.json`) holding
+// an array of configs; each config names the vault its notes go to (`vaultId`),
+// which the user must own, via the shared KeyedJsonFileStore (atomic writes,
 // per-key mutex against concurrent read-modify-write).
 
 import { join } from 'node:path'
@@ -12,9 +13,12 @@ import { MailImportConfigNotFoundError, MailImportConfigLimitExceededError } fro
 import type { MailImportConfig } from './types.js'
 import type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from './validation.js'
 
-export const MAX_CONFIGS_PER_VAULT = 20
+/** Accounts one user can have (across all their vaults). */
+export const MAX_CONFIGS_PER_OWNER = 20
 
 export interface CreateOAuthConfigInput {
+  /** Vault the notes are written into (owned by the account's owner). */
+  vaultId: string
   name: string
   provider: 'google' | 'microsoft'
   username: string
@@ -30,17 +34,23 @@ function parseConfigs(value: unknown): MailImportConfig[] | null {
 }
 
 export interface IMailImportConfigStore {
-  listByVault(vaultId: string): Promise<MailImportConfig[]>
-  get(vaultId: string, configId: string): Promise<MailImportConfig | null>
-  create(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfig>
-  update(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig>
-  remove(vaultId: string, configId: string): Promise<void>
+  listByOwner(ownerId: string): Promise<MailImportConfig[]>
+  get(ownerId: string, configId: string): Promise<MailImportConfig | null>
+  create(ownerId: string, input: CreateMailImportConfigInput): Promise<MailImportConfig>
+  update(ownerId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig>
+  remove(ownerId: string, configId: string): Promise<void>
   /** Creates an account that signs in with OAuth (no password; the token lives in the secret store). */
-  createOAuth(vaultId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig>
+  createOAuth(ownerId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig>
   /** Flags (or clears) that the account's sign-in has to be renewed. */
-  setNeedsReauth(vaultId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig>
-  /** All vaults that have at least one mail-import config — used by the scheduler. */
-  listVaultIdsWithConfigs(): Promise<string[]>
+  setNeedsReauth(ownerId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig>
+  /** All users that have at least one mail-import config — used by the scheduler. */
+  listOwnerIdsWithConfigs(): Promise<string[]>
+  /** Switches off every account (of any user) that writes into `vaultId`; returns how many were switched off. */
+  disableForVault(vaultId: string): Promise<number>
+  /** Adds accounts moved over from the old per-vault layout; ids already present are skipped, the limit does not apply. */
+  importConfigs(ownerId: string, configs: MailImportConfig[]): Promise<void>
+  /** Removes all accounts of a user and returns them (so their secrets can be removed too). */
+  removeAllForOwner(ownerId: string): Promise<MailImportConfig[]>
 }
 
 export class MailImportConfigStore implements IMailImportConfigStore {
@@ -50,26 +60,26 @@ export class MailImportConfigStore implements IMailImportConfigStore {
   constructor(dataDir: string) {
     this.baseDir = join(dataDir, 'mail-import', 'config')
     this.store = new KeyedJsonFileStore<MailImportConfig[]>(
-      (vaultId) => join(this.baseDir, `${vaultId}.json`),
+      (ownerId) => join(this.baseDir, `${ownerId}.json`),
       [],
       parseConfigs,
     )
   }
 
-  async listByVault(vaultId: string): Promise<MailImportConfig[]> {
-    return this.store.read(vaultId)
+  async listByOwner(ownerId: string): Promise<MailImportConfig[]> {
+    return this.store.read(ownerId)
   }
 
-  async get(vaultId: string, configId: string): Promise<MailImportConfig | null> {
-    const configs = await this.store.read(vaultId)
+  async get(ownerId: string, configId: string): Promise<MailImportConfig | null> {
+    const configs = await this.store.read(ownerId)
     return configs.find((c) => c.id === configId) ?? null
   }
 
-  async create(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfig> {
+  async create(ownerId: string, input: CreateMailImportConfigInput): Promise<MailImportConfig> {
     const now = new Date().toISOString()
     const config: MailImportConfig = {
       id: randomBytes(6).toString('hex'),
-      vaultId,
+      vaultId: input.vaultId,
       name: input.name,
       host: input.host,
       port: input.port,
@@ -83,9 +93,9 @@ export class MailImportConfigStore implements IMailImportConfigStore {
       updatedAt: now,
     }
 
-    await this.store.mutate(vaultId, (current) => {
-      if (current.length >= MAX_CONFIGS_PER_VAULT) {
-        throw new MailImportConfigLimitExceededError(vaultId, MAX_CONFIGS_PER_VAULT)
+    await this.store.mutate(ownerId, (current) => {
+      if (current.length >= MAX_CONFIGS_PER_OWNER) {
+        throw new MailImportConfigLimitExceededError(ownerId, MAX_CONFIGS_PER_OWNER)
       }
       return [...current, config]
     })
@@ -93,11 +103,11 @@ export class MailImportConfigStore implements IMailImportConfigStore {
     return config
   }
 
-  async createOAuth(vaultId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig> {
+  async createOAuth(ownerId: string, input: CreateOAuthConfigInput): Promise<MailImportConfig> {
     const now = new Date().toISOString()
     const config: MailImportConfig = {
       id: randomBytes(6).toString('hex'),
-      vaultId,
+      vaultId: input.vaultId,
       name: input.name,
       host: input.host,
       port: input.port,
@@ -113,20 +123,20 @@ export class MailImportConfigStore implements IMailImportConfigStore {
       createdAt: now,
       updatedAt: now,
     }
-    await this.store.mutate(vaultId, (current) => {
-      if (current.length >= MAX_CONFIGS_PER_VAULT) {
-        throw new MailImportConfigLimitExceededError(vaultId, MAX_CONFIGS_PER_VAULT)
+    await this.store.mutate(ownerId, (current) => {
+      if (current.length >= MAX_CONFIGS_PER_OWNER) {
+        throw new MailImportConfigLimitExceededError(ownerId, MAX_CONFIGS_PER_OWNER)
       }
       return [...current, config]
     })
     return config
   }
 
-  async setNeedsReauth(vaultId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig> {
+  async setNeedsReauth(ownerId: string, configId: string, needsReauth: boolean): Promise<MailImportConfig> {
     let updated: MailImportConfig | undefined
-    await this.store.mutate(vaultId, (current) => {
+    await this.store.mutate(ownerId, (current) => {
       const index = current.findIndex((c) => c.id === configId)
-      if (index === -1) throw new MailImportConfigNotFoundError(vaultId, configId)
+      if (index === -1) throw new MailImportConfigNotFoundError(ownerId, configId)
       const { needsReauth: _old, ...rest } = current[index]!
       updated = needsReauth ? { ...rest, needsReauth: true } : rest
       const next = [...current]
@@ -136,17 +146,18 @@ export class MailImportConfigStore implements IMailImportConfigStore {
     return updated!
   }
 
-  async update(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig> {
+  async update(ownerId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfig> {
     let updated: MailImportConfig | undefined
 
-    await this.store.mutate(vaultId, (current) => {
+    await this.store.mutate(ownerId, (current) => {
       const index = current.findIndex((c) => c.id === configId)
       if (index === -1) {
-        throw new MailImportConfigNotFoundError(vaultId, configId)
+        throw new MailImportConfigNotFoundError(ownerId, configId)
       }
       const existing = current[index]!
       updated = {
         ...existing,
+        ...(input.vaultId !== undefined && { vaultId: input.vaultId }),
         ...(input.name !== undefined && { name: input.name }),
         ...(input.host !== undefined && { host: input.host }),
         ...(input.port !== undefined && { port: input.port }),
@@ -166,17 +177,17 @@ export class MailImportConfigStore implements IMailImportConfigStore {
     return updated!
   }
 
-  async remove(vaultId: string, configId: string): Promise<void> {
-    await this.store.mutate(vaultId, (current) => {
+  async remove(ownerId: string, configId: string): Promise<void> {
+    await this.store.mutate(ownerId, (current) => {
       const exists = current.some((c) => c.id === configId)
       if (!exists) {
-        throw new MailImportConfigNotFoundError(vaultId, configId)
+        throw new MailImportConfigNotFoundError(ownerId, configId)
       }
       return current.filter((c) => c.id !== configId)
     })
   }
 
-  async listVaultIdsWithConfigs(): Promise<string[]> {
+  async listOwnerIdsWithConfigs(): Promise<string[]> {
     let files: string[]
     try {
       files = await readdir(this.baseDir)
@@ -184,5 +195,38 @@ export class MailImportConfigStore implements IMailImportConfigStore {
       return []
     }
     return files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
+  }
+
+  async disableForVault(vaultId: string): Promise<number> {
+    let disabled = 0
+    for (const ownerId of await this.listOwnerIdsWithConfigs()) {
+      await this.store.mutate(ownerId, (current) => {
+        if (!current.some((c) => c.vaultId === vaultId && c.enabled)) return current
+        const now = new Date().toISOString()
+        return current.map((c) => {
+          if (c.vaultId !== vaultId || !c.enabled) return c
+          disabled++
+          return { ...c, enabled: false, updatedAt: now }
+        })
+      })
+    }
+    return disabled
+  }
+
+  async removeAllForOwner(ownerId: string): Promise<MailImportConfig[]> {
+    let removed: MailImportConfig[] = []
+    await this.store.mutate(ownerId, (current) => {
+      removed = current
+      return []
+    })
+    return removed
+  }
+
+  async importConfigs(ownerId: string, configs: MailImportConfig[]): Promise<void> {
+    if (configs.length === 0) return
+    await this.store.mutate(ownerId, (current) => {
+      const known = new Set(current.map((c) => c.id))
+      return [...current, ...configs.filter((c) => !known.has(c.id))]
+    })
   }
 }

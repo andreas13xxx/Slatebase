@@ -55,10 +55,10 @@ export const SETTINGS_SECTIONS: ISettingsSectionDef[] = [
   { id: 'vault-appearance', labelKey: 'settings.sections.vaultAppearance', category: 'vault', requiresAdmin: false, requiresVault: true },
   { id: 'themes', labelKey: 'settings.sections.themes', category: 'vault', requiresAdmin: false, requiresVault: true },
   { id: 'css-snippets', labelKey: 'settings.sections.cssSnippets', category: 'vault', requiresAdmin: false, requiresVault: true },
+  { id: 'git-sync', labelKey: 'settings.sections.gitSync', category: 'vault', requiresAdmin: false, requiresVault: true, feature: 'git-sync' },
   // Integrations
   { id: 'companion', labelKey: 'settings.sections.companion', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'companion' },
-  { id: 'git-sync', labelKey: 'settings.sections.gitSync', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'git-sync' },
-  { id: 'mail-import', labelKey: 'settings.sections.mailImport', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'mail-import' },
+  { id: 'mail-import', labelKey: 'settings.sections.mailImport', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'mail-import' },
   { id: 'calendar', labelKey: 'settings.sections.calendar', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'calendar' },
   { id: 'timeline', labelKey: 'settings.sections.timeline', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'timeline' },
   { id: 'owntracks', labelKey: 'settings.sections.owntracks', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'owntracks' },

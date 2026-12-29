@@ -14,7 +14,8 @@ export interface VaultDeletionCleanupDeps {
   keychainService: { deleteAllForVault(vaultId: string): Promise<unknown> }
   calendarAccountStore: { deleteAllForVault(vaultId: string): Promise<unknown> }
   calendarOAuthProviders: { deleteAllForVault(vaultId: string): Promise<unknown> }
-  mailOAuthProviders: { deleteAllForVault(vaultId: string): Promise<unknown> }
+  /** Accounts that write into the vault are switched off; their owner keeps the rest. */
+  mailImportOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   publicShareService: { onVaultDeleted(vaultId: string): Promise<void> }
   linkIndexCache: { delete(vaultId: string): void }
   timelineSecretModuleId: string
@@ -52,11 +53,15 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
           logger.error('Calendar cleanup failed after vault deletion', { vaultId, error: message(error) })
         })
 
-      // The vault's own OAuth apps (client ids and encrypted client secrets) go with it
-      Promise.all([deps.calendarOAuthProviders.deleteAllForVault(vaultId), deps.mailOAuthProviders.deleteAllForVault(vaultId)])
-        .catch((error: unknown) => {
-          logger.error('OAuth app cleanup failed after vault deletion', { vaultId, error: String(error) })
-        })
+      // The vault's own calendar OAuth apps (client ids and encrypted client secrets) go with it
+      deps.calendarOAuthProviders.deleteAllForVault(vaultId).catch((error: unknown) => {
+        logger.error('OAuth app cleanup failed after vault deletion', { vaultId, error: String(error) })
+      })
+
+      // Mail accounts belong to their user: only the ones writing into this vault are switched off
+      deps.mailImportOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
+        logger.error('Mail-import cleanup failed after vault deletion', { vaultId, error: message(error) })
+      })
 
       // Public links of the deleted vault must not linger in public-shares.json
       deps.publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
@@ -72,6 +77,8 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
 export interface UserDeletionCleanupDeps {
   /** Lazy: the service is built after the user service that calls this hook. */
   getPublicShareService(): { onUserDeleted(userId: string): Promise<void> }
+  /** Lazy for the same reason: the mail-import stores are built later in the composition root. */
+  getMailImportOwnerData(): { onUserDeleted(userId: string): Promise<void> }
 }
 
 /**
@@ -82,5 +89,6 @@ export interface UserDeletionCleanupDeps {
 export function createUserDeletionHook(deps: UserDeletionCleanupDeps): OnUserDeletedFn {
   return async (userId) => {
     await deps.getPublicShareService().onUserDeleted(userId)
+    await deps.getMailImportOwnerData().onUserDeleted(userId)
   }
 }

@@ -1,4 +1,4 @@
-// MailImportStatusStore — per-vault persistence of last-run status per config
+// MailImportStatusStore — per-user persistence of last-run status per config
 
 import { join } from 'node:path'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
@@ -10,8 +10,10 @@ function parseStatusMap(value: unknown): MailImportStatusMap | null {
 }
 
 export interface IMailImportStatusStore {
-  getStatus(vaultId: string, configId: string): Promise<MailImportRunStatus | null>
-  setStatus(vaultId: string, status: MailImportRunStatus): Promise<void>
+  getStatus(ownerId: string, configId: string): Promise<MailImportRunStatus | null>
+  setStatus(ownerId: string, status: MailImportRunStatus): Promise<void>
+  /** Forgets the status of every account of a user. */
+  clearOwner(ownerId: string): Promise<void>
 }
 
 export class MailImportStatusStore implements IMailImportStatusStore {
@@ -19,18 +21,22 @@ export class MailImportStatusStore implements IMailImportStatusStore {
 
   constructor(dataDir: string) {
     this.store = new KeyedJsonFileStore<MailImportStatusMap>(
-      (vaultId) => join(dataDir, 'mail-import', 'status', `${vaultId}.json`),
+      (ownerId) => join(dataDir, 'mail-import', 'status', `${ownerId}.json`),
       {},
       parseStatusMap,
     )
   }
 
-  async getStatus(vaultId: string, configId: string): Promise<MailImportRunStatus | null> {
-    const map = await this.store.read(vaultId)
+  async getStatus(ownerId: string, configId: string): Promise<MailImportRunStatus | null> {
+    const map = await this.store.read(ownerId)
     return map[configId] ?? null
   }
 
-  async setStatus(vaultId: string, status: MailImportRunStatus): Promise<void> {
-    await this.store.mutate(vaultId, (current) => ({ ...current, [status.configId]: status }))
+  async setStatus(ownerId: string, status: MailImportRunStatus): Promise<void> {
+    await this.store.mutate(ownerId, (current) => ({ ...current, [status.configId]: status }))
+  }
+
+  async clearOwner(ownerId: string): Promise<void> {
+    await this.store.write(ownerId, {})
   }
 }

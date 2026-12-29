@@ -565,9 +565,10 @@ export interface UpdateGitSyncRemoteInput {
   enabled?: boolean
 }
 
-/** A single IMAP mail-import account configured for a vault (password is write-only, never returned). */
+/** A single IMAP mail-import account of the user (password is write-only, never returned). */
 export interface MailImportConfigInfo {
   id: string
+  /** Target vault: the user's own vault the mails are written into. */
   vaultId: string
   name: string
   host: string
@@ -722,6 +723,8 @@ export interface CalendarPartialErrorInfo {
 }
 
 export interface CreateMailImportConfigInput {
+  /** Target vault; must be owned by the user. */
+  vaultId: string
   name: string
   host: string
   port: number
@@ -735,6 +738,8 @@ export interface CreateMailImportConfigInput {
 }
 
 export interface UpdateMailImportConfigInput {
+  /** Moves the account to another own vault. */
+  vaultId?: string
   name?: string
   host?: string
   port?: number
@@ -1308,32 +1313,32 @@ export interface IApiClient {
   getGitSyncStatus(vaultId: string, remoteId: string): Promise<GitSyncRemoteStatusInfo>
 
   // --- Mail-Import methods ---
-  /** List a vault's mail-import configs (no passwords). */
-  listMailImportConfigs(vaultId: string): Promise<{ configs: MailImportConfigInfo[] }>
+  /** List the user's mail-import accounts (no passwords). Accounts are per user; each names a target vault. */
+  listMailImportConfigs(): Promise<{ configs: MailImportConfigInfo[] }>
   /** Create a new mail-import config. */
-  createMailImportConfig(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfigInfo>
+  createMailImportConfig(input: CreateMailImportConfigInput): Promise<MailImportConfigInfo>
   /** Update an existing mail-import config. */
-  updateMailImportConfig(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo>
+  updateMailImportConfig(configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo>
   /** Delete a mail-import config. */
-  deleteMailImportConfig(vaultId: string, configId: string): Promise<void>
+  deleteMailImportConfig(configId: string): Promise<void>
   /** List the account's real IMAP mailbox folder tree, to pick an exact path instead of guessing it. */
-  getMailImportMailboxTree(vaultId: string, configId: string): Promise<{ tree: MailboxTreeNode[] }>
+  getMailImportMailboxTree(configId: string): Promise<{ tree: MailboxTreeNode[] }>
   /** Manually trigger an import run for one config. */
-  triggerMailImportNow(vaultId: string, configId: string): Promise<MailImportRunOutcome>
+  triggerMailImportNow(configId: string): Promise<MailImportRunOutcome>
   /** Load the last-run status for one config. */
-  getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo>
+  getMailImportStatus(configId: string): Promise<MailImportRunStatusInfo>
   /** One page of a mail folder, newest first. Read-only: never marks a mail as read. */
-  listMailMessages(vaultId: string, configId: string, folder: string, options?: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined }): Promise<MailListPageInfo>
+  listMailMessages(configId: string, folder: string, options?: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined }): Promise<MailListPageInfo>
   /** One mail's content. Read-only. */
-  getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
+  getMailMessage(configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo>
   /** Downloads one attachment of a mail. */
-  downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob>
-  /** The vault's own mail OAuth apps (client id, secret set?) and the redirect URI to register. Owner only. */
-  getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
+  downloadMailAttachment(configId: string, folder: string, uid: number, index: number): Promise<Blob>
+  /** The user's own mail OAuth apps (client id, secret set?) and the redirect URI to register. */
+  getMailOAuthApps(): Promise<OAuthAppsInfo<MailOAuthProviderId>>
   /** Sets a provider's client id (and secret, when given) for the vault. An empty client id removes the app. Owner only. */
-  setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
+  setMailOAuthApp(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>>
   /** Starts a provider sign-in; the browser then goes to the returned URL. */
-  startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }>
+  startMailOAuth(provider: MailOAuthProviderId, vaultId: string, reauthConfigId?: string): Promise<{ authUrl: string }>
   /** Finishes a sign-in with the code the provider sent back. */
   completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }>
   /** Connected calendar accounts of a vault (owner only). */
@@ -1353,7 +1358,7 @@ export interface IApiClient {
   /** Finishes a calendar sign-in with the code the provider sent back. */
   completeCalendarOAuth(state: string, code: string): Promise<{ account: CalendarAccountInfo }>
   /** Imports chosen mails of one folder as notes. */
-  importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
+  importMailMessages(configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }>
 
   // --- Plugin Store methods ---
   /** Get community plugin list from store. */
@@ -2517,55 +2522,55 @@ export class ApiClient implements IApiClient {
   // --- Mail-Import methods ---
 
   /** List a vault's mail-import configs (no passwords). */
-  async listMailImportConfigs(vaultId: string): Promise<{ configs: MailImportConfigInfo[] }> {
-    return this.request<{ configs: MailImportConfigInfo[] }>('GET', `/api/v1/vaults/${vaultId}/mail-import`)
+  async listMailImportConfigs(): Promise<{ configs: MailImportConfigInfo[] }> {
+    return this.request<{ configs: MailImportConfigInfo[] }>('GET', '/api/v1/mail-import')
   }
 
   /** Create a new mail-import config. */
-  async createMailImportConfig(vaultId: string, input: CreateMailImportConfigInput): Promise<MailImportConfigInfo> {
-    return this.request<MailImportConfigInfo>('POST', `/api/v1/vaults/${vaultId}/mail-import`, input)
+  async createMailImportConfig(input: CreateMailImportConfigInput): Promise<MailImportConfigInfo> {
+    return this.request<MailImportConfigInfo>('POST', '/api/v1/mail-import', input)
   }
 
   /** Update an existing mail-import config. */
-  async updateMailImportConfig(vaultId: string, configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo> {
-    return this.request<MailImportConfigInfo>('PATCH', `/api/v1/vaults/${vaultId}/mail-import/${configId}`, input)
+  async updateMailImportConfig(configId: string, input: UpdateMailImportConfigInput): Promise<MailImportConfigInfo> {
+    return this.request<MailImportConfigInfo>('PATCH', `/api/v1/mail-import/${configId}`, input)
   }
 
   /** Delete a mail-import config. */
-  async deleteMailImportConfig(vaultId: string, configId: string): Promise<void> {
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/mail-import/${configId}`)
+  async deleteMailImportConfig(configId: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/mail-import/${configId}`)
   }
 
   /** List the account's real IMAP mailbox folder tree, to pick an exact path instead of guessing it. */
-  async getMailImportMailboxTree(vaultId: string, configId: string): Promise<{ tree: MailboxTreeNode[] }> {
-    return this.request<{ tree: MailboxTreeNode[] }>('GET', `/api/v1/vaults/${vaultId}/mail-import/${configId}/mailbox-tree`)
+  async getMailImportMailboxTree(configId: string): Promise<{ tree: MailboxTreeNode[] }> {
+    return this.request<{ tree: MailboxTreeNode[] }>('GET', `/api/v1/mail-import/${configId}/mailbox-tree`)
   }
 
   /** Manually trigger an import run for one config. */
-  async triggerMailImportNow(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
-    return this.request<MailImportRunOutcome>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import-now`)
+  async triggerMailImportNow(configId: string): Promise<MailImportRunOutcome> {
+    return this.request<MailImportRunOutcome>('POST', `/api/v1/mail-import/${configId}/import-now`)
   }
 
   /** Load the last-run status for one config. */
-  async getMailImportStatus(vaultId: string, configId: string): Promise<MailImportRunStatusInfo> {
-    return this.request<MailImportRunStatusInfo>('GET', `/api/v1/vaults/${vaultId}/mail-import/${configId}/status`)
+  async getMailImportStatus(configId: string): Promise<MailImportRunStatusInfo> {
+    return this.request<MailImportRunStatusInfo>('GET', `/api/v1/mail-import/${configId}/status`)
   }
 
-  async listMailMessages(vaultId: string, configId: string, folder: string, options: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailListPageInfo> {
+  async listMailMessages(configId: string, folder: string, options: { before?: number | undefined; query?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailListPageInfo> {
     const params = new URLSearchParams({ folder })
     if (options.before !== undefined) params.set('before', String(options.before))
     if (options.query) params.set('q', options.query)
-    return this.requestSignal<MailListPageInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/messages?${params.toString()}`, options.signal)
+    return this.requestSignal<MailListPageInfo>(`/api/v1/mail-import/${configId}/folders/messages?${params.toString()}`, options.signal)
   }
 
-  async getMailMessage(vaultId: string, configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo> {
+  async getMailMessage(configId: string, folder: string, uid: number, signal?: AbortSignal): Promise<MailDetailInfo> {
     const params = new URLSearchParams({ folder, uid: String(uid) })
-    return this.requestSignal<MailDetailInfo>(`/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message?${params.toString()}`, signal)
+    return this.requestSignal<MailDetailInfo>(`/api/v1/mail-import/${configId}/folders/message?${params.toString()}`, signal)
   }
 
-  async downloadMailAttachment(vaultId: string, configId: string, folder: string, uid: number, index: number): Promise<Blob> {
+  async downloadMailAttachment(configId: string, folder: string, uid: number, index: number): Promise<Blob> {
     const params = new URLSearchParams({ folder, uid: String(uid), index: String(index) })
-    const url = `/api/v1/vaults/${vaultId}/mail-import/${configId}/folders/message/attachment?${params.toString()}`
+    const url = `/api/v1/mail-import/${configId}/folders/message/attachment?${params.toString()}`
     const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2576,20 +2581,20 @@ export class ApiClient implements IApiClient {
     return response.blob()
   }
 
-  async importMailMessages(vaultId: string, configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
-    return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/vaults/${vaultId}/mail-import/${configId}/import`, { folder, uids, ...options })
+  async importMailMessages(configId: string, folder: string, uids: number[], options: { markSeen: boolean; force: boolean }): Promise<{ results: MailImportItemResultInfo[] }> {
+    return this.request<{ results: MailImportItemResultInfo[] }>('POST', `/api/v1/mail-import/${configId}/import`, { folder, uids, ...options })
   }
 
-  async getMailOAuthApps(vaultId: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
-    return this.request('GET', `/api/v1/vaults/${vaultId}/mail-oauth/providers`)
+  async getMailOAuthApps(): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('GET', '/api/v1/mail-oauth/providers')
   }
 
-  async setMailOAuthApp(vaultId: string, provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
-    return this.request('PUT', `/api/v1/vaults/${vaultId}/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
+  async setMailOAuthApp(provider: MailOAuthProviderId, clientId: string, clientSecret?: string): Promise<OAuthAppsInfo<MailOAuthProviderId>> {
+    return this.request('PUT', `/api/v1/mail-oauth/providers/${provider}`, { clientId, ...(clientSecret !== undefined ? { clientSecret } : {}) })
   }
 
-  async startMailOAuth(vaultId: string, provider: MailOAuthProviderId, reauthConfigId?: string): Promise<{ authUrl: string }> {
-    return this.request('POST', `/api/v1/vaults/${vaultId}/mail-oauth/start`, { provider, ...(reauthConfigId ? { reauthConfigId } : {}) })
+  async startMailOAuth(provider: MailOAuthProviderId, vaultId: string, reauthConfigId?: string): Promise<{ authUrl: string }> {
+    return this.request('POST', '/api/v1/mail-oauth/start', { provider, vaultId, ...(reauthConfigId ? { reauthConfigId } : {}) })
   }
 
   async completeMailOAuth(state: string, code: string): Promise<{ config: MailImportConfigInfo }> {

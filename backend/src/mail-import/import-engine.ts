@@ -18,7 +18,7 @@ import type { IMailImportStatusStore } from './status-store.js'
 import type { IImapClient } from './imap-client.js'
 import type { IMailNoteWriter } from './note-writer.js'
 import { convertMailToMarkdown } from './mail-to-markdown.js'
-import { MailImportConfigNotFoundError } from './errors.js'
+import { MailImportConfigNotFoundError, MailImportTargetVaultError } from './errors.js'
 import type { IImportedMessageStore } from './imported-message-store.js'
 import type { MailImportResult } from './types.js'
 
@@ -49,9 +49,9 @@ export interface ImportSelectionOptions {
 }
 
 export interface IMailImportEngine {
-  runOne(vaultId: string, configId: string): Promise<MailImportRunOutcome>
+  runOne(ownerId: string, configId: string): Promise<MailImportRunOutcome>
   /** Imports the given messages of one folder (a click-import from the mail view). */
-  importMessages(vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions): Promise<MailImportItemResult[]>
+  importMessages(ownerId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions): Promise<MailImportItemResult[]>
 }
 
 export class MailImportEngine implements IMailImportEngine {
@@ -65,29 +65,37 @@ export class MailImportEngine implements IMailImportEngine {
     private readonly noteWriter: IMailNoteWriter,
     private readonly logger: ILogger,
     private readonly importedStore?: IImportedMessageStore,
+    /** True while `vaultId` still belongs to `ownerId`; without it every target vault is accepted (tests). */
+    private readonly ownsVault?: (ownerId: string, vaultId: string) => boolean,
   ) {}
 
+  /** An account may only write into a vault of its owner; a transferred or deleted vault stops the import. */
+  private assertTargetVault(ownerId: string, vaultId: string): void {
+    if (this.ownsVault && !this.ownsVault(ownerId, vaultId)) throw new MailImportTargetVaultError(vaultId)
+  }
+
   /** Serialized per config so a manual trigger can't overlap a scheduled run for the same account. */
-  async runOne(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
-    return this.locks.runExclusive(configId, () => this.runOneUnlocked(vaultId, configId))
+  async runOne(ownerId: string, configId: string): Promise<MailImportRunOutcome> {
+    return this.locks.runExclusive(configId, () => this.runOneUnlocked(ownerId, configId))
   }
 
   async importMessages(
-    vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
+    ownerId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
   ): Promise<MailImportItemResult[]> {
-    return this.locks.runExclusive(configId, () => this.importMessagesUnlocked(vaultId, configId, folder, uids, options))
+    return this.locks.runExclusive(configId, () => this.importMessagesUnlocked(ownerId, configId, folder, uids, options))
   }
 
   private async importMessagesUnlocked(
-    vaultId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
+    ownerId: string, configId: string, folder: string, uids: number[], options: ImportSelectionOptions,
   ): Promise<MailImportItemResult[]> {
-    const config = await this.configStore.get(vaultId, configId)
+    const config = await this.configStore.get(ownerId, configId)
     if (!config) {
-      throw new MailImportConfigNotFoundError(vaultId, configId)
+      throw new MailImportConfigNotFoundError(ownerId, configId)
     }
-    const account = await this.credentials.resolve(vaultId, config)
+    this.assertTargetVault(ownerId, config.vaultId)
+    const account = await this.credentials.resolve(ownerId, config)
 
-    const known = options.force || !this.importedStore ? new Set<string>() : await this.importedStore.getAll(vaultId, configId)
+    const known = options.force || !this.importedStore ? new Set<string>() : await this.importedStore.getAll(ownerId, configId)
     const results: MailImportItemResult[] = []
     const newIds: string[] = []
 
@@ -101,7 +109,7 @@ export class MailImportEngine implements IMailImportEngine {
             results.push({ uid, status: 'duplicate' })
             continue
           }
-          const notePath = await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
+          const notePath = await this.noteWriter.writeMail(config.vaultId, config.targetFolder, mail)
           // Remember before the optional flag change: the note exists either way. Also for
           // the rest of this batch, so two selected copies of one mail yield one note.
           if (mail.messageId) {
@@ -112,14 +120,14 @@ export class MailImportEngine implements IMailImportEngine {
           results.push({ uid, status: 'imported', notePath })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          this.logger.error('Mail click-import failed for one message', { vaultId, configId, uid, message })
+          this.logger.error('Mail click-import failed for one message', { ownerId, configId, uid, message })
           results.push({ uid, status: 'error', error: message })
         }
       }
     } finally {
       // Remember what was written even when closing the connection fails.
       try {
-        await this.importedStore?.addMany(vaultId, configId, newIds)
+        await this.importedStore?.addMany(ownerId, configId, newIds)
       } finally {
         await connection.close().catch(() => { /* the notes are written; a dead connection changes nothing */ })
       }
@@ -127,10 +135,10 @@ export class MailImportEngine implements IMailImportEngine {
     return results
   }
 
-  private async runOneUnlocked(vaultId: string, configId: string): Promise<MailImportRunOutcome> {
-    const config = await this.configStore.get(vaultId, configId)
+  private async runOneUnlocked(ownerId: string, configId: string): Promise<MailImportRunOutcome> {
+    const config = await this.configStore.get(ownerId, configId)
     if (!config) {
-      throw new MailImportConfigNotFoundError(vaultId, configId)
+      throw new MailImportConfigNotFoundError(ownerId, configId)
     }
 
     let importedCount = 0
@@ -138,10 +146,11 @@ export class MailImportEngine implements IMailImportEngine {
     const failures: string[] = []
 
     try {
-      const account = await this.credentials.resolve(vaultId, config)
+      this.assertTargetVault(ownerId, config.vaultId)
+      const account = await this.credentials.resolve(ownerId, config)
       const connection = await this.imapClient.connect({ ...account, mailbox: config.mailbox })
 
-      const known = this.importedStore ? await this.importedStore.getAll(vaultId, configId) : new Set<string>()
+      const known = this.importedStore ? await this.importedStore.getAll(ownerId, configId) : new Set<string>()
       const newIds: string[] = []
       try {
         const uids = await connection.listUnseenUids()
@@ -157,7 +166,7 @@ export class MailImportEngine implements IMailImportEngine {
               await connection.markAsRead(uid)
               continue
             }
-            await this.noteWriter.writeMail(vaultId, config.targetFolder, mail)
+            await this.noteWriter.writeMail(config.vaultId, config.targetFolder, mail)
             if (mail.messageId) {
               known.add(mail.messageId)
               newIds.push(mail.messageId)
@@ -170,14 +179,14 @@ export class MailImportEngine implements IMailImportEngine {
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
             this.logger.error('Mail-import failed for one message, leaving it unseen for retry', {
-              vaultId, configId, uid, message,
+              ownerId, configId, uid, message,
             })
             failures.push(`UID ${uid}: ${message}`)
           }
         }
       } finally {
         try {
-          await this.importedStore?.addMany(vaultId, configId, newIds)
+          await this.importedStore?.addMany(ownerId, configId, newIds)
         } finally {
           await connection.close()
         }
@@ -186,20 +195,20 @@ export class MailImportEngine implements IMailImportEngine {
       if (failures.length > 0) {
         const sample = failures.slice(0, MAX_ERROR_SAMPLES).join('; ')
         const suffix = failures.length > MAX_ERROR_SAMPLES ? ` (+${failures.length - MAX_ERROR_SAMPLES} more)` : ''
-        return this.finish(vaultId, configId, { result: 'error', importedCount, foundCount, error: `${failures.length} of ${failures.length + importedCount} message(s) failed: ${sample}${suffix}` })
+        return this.finish(ownerId, configId, { result: 'error', importedCount, foundCount, error: `${failures.length} of ${failures.length + importedCount} message(s) failed: ${sample}${suffix}` })
       }
 
-      this.logger.info('Mail-import run succeeded', { vaultId, configId, importedCount, foundCount })
-      return this.finish(vaultId, configId, { result: 'success', importedCount, foundCount })
+      this.logger.info('Mail-import run succeeded', { ownerId, configId, importedCount, foundCount })
+      return this.finish(ownerId, configId, { result: 'success', importedCount, foundCount })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.logger.error('Mail-import run failed', { vaultId, configId, message, importedCount, foundCount })
-      return this.finish(vaultId, configId, { result: 'error', error: message, importedCount, foundCount })
+      this.logger.error('Mail-import run failed', { ownerId, configId, message, importedCount, foundCount })
+      return this.finish(ownerId, configId, { result: 'error', error: message, importedCount, foundCount })
     }
   }
 
-  private async finish(vaultId: string, configId: string, outcome: MailImportRunOutcome): Promise<MailImportRunOutcome> {
-    await this.statusStore.setStatus(vaultId, {
+  private async finish(ownerId: string, configId: string, outcome: MailImportRunOutcome): Promise<MailImportRunOutcome> {
+    await this.statusStore.setStatus(ownerId, {
       configId,
       lastRunAt: new Date().toISOString(),
       lastResult: outcome.result,

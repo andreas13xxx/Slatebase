@@ -149,7 +149,7 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
 import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CALENDAR_SECRET_MODULE_ID } from './calendar/index.js'
 import { createCalendarRoutes } from './api/calendarRoutes.js'
@@ -291,7 +291,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -868,10 +868,9 @@ app.use('/api/v1/vaults/:vaultId/timeline/*', createFeatureGuard('timeline', fea
 app.use('/api/v1/vaults/:vaultId/timeline', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-import', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
+app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/calendar/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
@@ -1232,7 +1231,12 @@ const mailOAuthService = new MailOAuthService({
   logger,
 })
 const mailCredentialResolver = new MailCredentialResolver(moduleSecretStore, mailOAuthService)
-const mailImportEngine = new MailImportEngine(mailImportConfigStore, mailImportStatusStore, mailCredentialResolver, imapClient, mailNoteWriter, logger, mailImportedStore)
+const mailImportEngine = new MailImportEngine(
+  mailImportConfigStore, mailImportStatusStore, mailCredentialResolver, imapClient, mailNoteWriter, logger, mailImportedStore,
+  // An account only writes into a vault that still belongs to its owner.
+  (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
+)
+const mailImportOwnerData = new MailImportOwnerData(mailImportConfigStore, mailImportStatusStore, mailImportedStore, mailOAuthProviders, moduleSecretStore, logger)
 const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
@@ -1242,8 +1246,7 @@ const mailImportRoutes = createMailImportRoutes({
   imapClient,
   credentialResolver: mailCredentialResolver,
   importedStore: mailImportedStore,
-  onAccountRemoved: (vaultId, configId) => mailOAuthService.forget(vaultId, configId),
-  accessControl: vaultAccessControl,
+  onAccountRemoved: (ownerId, configId) => mailOAuthService.forget(ownerId, configId),
   vaultRegistry,
   logger,
 })
@@ -1593,6 +1596,20 @@ await vaultService.initializeVaults()
 await vaultRegistry.load()
 vaultRegistryReady = true
 
+// Mail-import accounts used to belong to a vault; move them to the vault's owner (idempotent).
+await migrateMailImportToOwners({
+  dataDir: serverConfig.dataDir,
+  vaultRegistry,
+  configStore: mailImportConfigStore,
+  statusStore: mailImportStatusStore,
+  importedStore: mailImportedStore,
+  oauthProviders: mailOAuthProviders,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Mail-import migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
 // Set up link index hook on VaultController for incremental updates.
 // Held in a named const because the MCP tool handlers (4c above) reuse it via
 // closure — an MCP write/delete has to keep the index in sync just like a REST
@@ -1692,7 +1709,7 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   keychainService,
   calendarAccountStore,
   calendarOAuthProviders,
-  mailOAuthProviders,
+  mailImportOwnerData,
   publicShareService,
   linkIndexCache,
   timelineSecretModuleId: TIMELINE_SECRET_MODULE_ID,

@@ -25,8 +25,8 @@ function makeConfig(overrides: Partial<MailImportConfig> = {}): MailImportConfig
 describe('MailImportScheduler', () => {
   it('runs a config with no prior status (always due)', async () => {
     const configStore = {
-      listVaultIdsWithConfigs: async () => ['v1'],
-      listByVault: async () => [makeConfig()],
+      listOwnerIdsWithConfigs: async () => ['u1'],
+      listByOwner: async () => [makeConfig()],
     } as unknown as IMailImportConfigStore
     const statusStore = { getStatus: async () => null } as unknown as IMailImportStatusStore
     const runOne = vi.fn(async () => ({ result: 'success' as const, importedCount: 0 }))
@@ -35,7 +35,7 @@ describe('MailImportScheduler', () => {
     const scheduler = new MailImportScheduler(configStore, statusStore, engine, createMockLogger())
     await scheduler.tick()
 
-    expect(runOne).toHaveBeenCalledWith('v1', 'c1')
+    expect(runOne).toHaveBeenCalledWith('u1', 'c1')
   })
 
   it('skips a config whose interval has not elapsed yet', async () => {
@@ -43,8 +43,8 @@ describe('MailImportScheduler', () => {
       configId: 'c1', lastRunAt: new Date().toISOString(), lastResult: 'success', lastError: null, lastFoundCount: 0, lastImportedCount: 0,
     }
     const configStore = {
-      listVaultIdsWithConfigs: async () => ['v1'],
-      listByVault: async () => [makeConfig({ intervalMinutes: 60 })],
+      listOwnerIdsWithConfigs: async () => ['u1'],
+      listByOwner: async () => [makeConfig({ intervalMinutes: 60 })],
     } as unknown as IMailImportConfigStore
     const statusStore = { getStatus: async () => recentStatus } as unknown as IMailImportStatusStore
     const runOne = vi.fn()
@@ -58,8 +58,8 @@ describe('MailImportScheduler', () => {
 
   it('skips disabled configs', async () => {
     const configStore = {
-      listVaultIdsWithConfigs: async () => ['v1'],
-      listByVault: async () => [makeConfig({ enabled: false })],
+      listOwnerIdsWithConfigs: async () => ['u1'],
+      listByOwner: async () => [makeConfig({ enabled: false })],
     } as unknown as IMailImportConfigStore
     const statusStore = { getStatus: async () => null } as unknown as IMailImportStatusStore
     const runOne = vi.fn()
@@ -73,11 +73,11 @@ describe('MailImportScheduler', () => {
 
   it('isolates a failing config so others in the same tick still run', async () => {
     const configStore = {
-      listVaultIdsWithConfigs: async () => ['v1'],
-      listByVault: async () => [makeConfig({ id: 'c1' }), makeConfig({ id: 'c2' })],
+      listOwnerIdsWithConfigs: async () => ['u1'],
+      listByOwner: async () => [makeConfig({ id: 'c1' }), makeConfig({ id: 'c2' })],
     } as unknown as IMailImportConfigStore
     const statusStore = { getStatus: async () => null } as unknown as IMailImportStatusStore
-    const runOne = vi.fn(async (_vaultId: string, configId: string) => {
+    const runOne = vi.fn(async (_ownerId: string, configId: string) => {
       if (configId === 'c1') throw new Error('boom')
       return { result: 'success' as const, importedCount: 0 }
     })
@@ -86,7 +86,7 @@ describe('MailImportScheduler', () => {
     const scheduler = new MailImportScheduler(configStore, statusStore, engine, createMockLogger())
     await scheduler.tick()
 
-    expect(runOne).toHaveBeenCalledWith('v1', 'c1')
-    expect(runOne).toHaveBeenCalledWith('v1', 'c2')
+    expect(runOne).toHaveBeenCalledWith('u1', 'c1')
+    expect(runOne).toHaveBeenCalledWith('u1', 'c2')
   })
 })

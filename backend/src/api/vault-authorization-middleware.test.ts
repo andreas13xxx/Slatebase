@@ -279,7 +279,6 @@ const mailImportRoutes = createMailImportRoutes({
   imapClient: stub<IImapClient>('imapClient'),
   credentialResolver: stub<IMailCredentialResolver>('mailCredentialResolver'),
   importedStore: stub<IImportedMessageStore>('importedMessageStore'),
-  accessControl,
   vaultRegistry,
   logger: silentLogger,
 })

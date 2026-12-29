@@ -71,20 +71,6 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'PUT', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'DELETE', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'POST', pathPattern: '/transfer', level: 'owner' },
-  // mailImportRoutes.ts / mailOAuthRoutes.ts — the mail view reads the owner's real mailbox through a
-  // stored credential and writes what it finds into the vault. Collaborators, even with write access,
-  // must not browse that mailbox, so listing, reading, attachments, click-import and adding an
-  // account by OAuth are owner-only, and so is the folder tree, which now also connects with an OAuth
-  // token. (The remaining config routes keep their method defaults.)
-  { method: 'GET', pathPattern: '/mail-import/:configId/mailbox-tree', level: 'owner' },
-  { method: 'GET', pathPattern: '/mail-import/:configId/folders/messages', level: 'owner' },
-  { method: 'GET', pathPattern: '/mail-import/:configId/folders/message', level: 'owner' },
-  { method: 'GET', pathPattern: '/mail-import/:configId/folders/message/attachment', level: 'owner' },
-  { method: 'POST', pathPattern: '/mail-import/:configId/import', level: 'owner' },
-  { method: 'POST', pathPattern: '/mail-oauth/start', level: 'owner' },
-  // The vault's own OAuth app (client id, secret set?) and its change: the owner registers the app, nobody else sees or edits it.
-  { method: 'GET', pathPattern: '/mail-oauth/providers', level: 'owner' },
-  { method: 'PUT', pathPattern: '/mail-oauth/providers/:provider', level: 'owner' },
   // calendarRoutes.ts — a calendar is the owner's private data, read through a stored sign-in. Accounts,
   // calendars, events and adding an account are owner-only, collaborators see nothing of it.
   { method: 'GET', pathPattern: '/calendar/accounts', level: 'owner' },

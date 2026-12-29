@@ -99,12 +99,12 @@ For detailed reverse proxy setup (Nginx Proxy Manager, Traefik, etc.), see [CONT
 
 ### Mail sign-in with Google or Microsoft
 
-Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **each vault owner** registers once for their own vault; Slatebase ships none and the administrator does not enter one. Client ID and secret are stored per vault, in the vault's settings (owner only).
+Mail accounts can be added with a "Sign in with Google / Microsoft" button instead of a password. This needs an OAuth app that **each user** registers once for their own account; Slatebase ships none and the administrator does not enter one. Client ID and secret are stored per user (encrypted).
 
 1. Administrator: set the address Slatebase is reachable at: Admin → Server configuration → *Email* → link base (one of your `allowedOrigins`, HTTPS). The redirect address is `<that address>/mail-oauth/callback`; the owner's settings show it ready to copy (Settings → Integrations → Mail import → *OAuth apps for sign-in*). It is never taken from a request.
 2. **Google:** Google Cloud Console → create a project → enable the Gmail API → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address above. IMAP access needs the restricted scope `https://mail.google.com/`. An app in *Testing* mode works for up to 100 named test users, but Google expires its refresh tokens after 7 days (the account then shows "Sign in again"); for lasting use make the app *Internal* (Google Workspace) or go through Google's verification. A step-by-step guide ships in the Welcome vault (*Create your own Google OAuth app*).
 3. **Microsoft:** Entra admin center → App registrations → new registration, supported accounts *any directory and personal accounts*, platform *Web* with the redirect address. Add the delegated permission `IMAP.AccessAsUser.All` (Office 365 Exchange Online) and create a client secret.
-4. Vault owner: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set for that vault. Credentials that earlier versions kept server-wide are not read any more and have to be entered again per vault.
+4. User: enter client ID and secret in Settings → Integrations → Mail import → *OAuth apps for sign-in*. The secret is stored encrypted and never shown again. A provider's sign-in button works as soon as both values are set. Apps that earlier versions kept per vault move to the vault's owner at startup; credentials that were once server-wide are not read any more and have to be entered again.
 
 A new account starts with fetching new mail **off**; turn it on under Settings → Integrations → Mail import. Server, port and sign-in of such an account are fixed by the provider.
 
@@ -521,16 +521,16 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | POST | `/vaults/:vaultId/git-sync/generate-ssh-key` | Generate an SSH deploy keypair |
 | GET | `/vaults/:vaultId/git-sync/remotes/:remoteId/status` | Last run, result, error |
 | POST | `/vaults/:vaultId/git-sync/remotes/:remoteId/sync-now` | Run a sync immediately |
-| GET | `/vaults/:vaultId/mail-import` | List IMAP configs |
-| POST | `/vaults/:vaultId/mail-import` | Create IMAP config |
-| PATCH/DELETE | `/vaults/:vaultId/mail-import/:configId` | Update / remove a config |
-| GET | `/vaults/:vaultId/mail-import/:configId/mailbox-tree` | Browse the account's mailboxes |
-| GET | `/vaults/:vaultId/mail-import/:configId/status` | Last run, counts, error |
-| POST | `/vaults/:vaultId/mail-import/:configId/import-now` | Run an import immediately |
-| GET | `/vaults/:vaultId/mail-import/:configId/folders/messages` · `/folders/message` · `/folders/message/attachment` | Mail view: list messages of a folder · read one message · fetch an attachment (read-only, nothing is marked read) |
-| POST | `/vaults/:vaultId/mail-import/:configId/import` | Import the selected mails of one folder from the mail view |
-| GET/PUT | `/vaults/:vaultId/mail-oauth/providers[/:provider]` | Per-vault OAuth app (client ID/secret) for Google/Microsoft sign-in (PUT: owner; the secret is never returned) |
-| POST | `/vaults/:vaultId/mail-oauth/start` · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
+| GET | `/mail-import` | List the user's IMAP accounts |
+| POST | `/mail-import` | Create an IMAP account (`vaultId` = target vault, must be one of the user's own) |
+| PATCH/DELETE | `/mail-import/:configId` | Update / remove a config |
+| GET | `/mail-import/:configId/mailbox-tree` | Browse the account's mailboxes |
+| GET | `/mail-import/:configId/status` | Last run, counts, error |
+| POST | `/mail-import/:configId/import-now` | Run an import immediately |
+| GET | `/mail-import/:configId/folders/messages` · `/folders/message` · `/folders/message/attachment` | Mail view: list messages of a folder · read one message · fetch an attachment (read-only, nothing is marked read) |
+| POST | `/mail-import/:configId/import` | Import the selected mails of one folder from the mail view |
+| GET/PUT | `/mail-oauth/providers[/:provider]` | Per-user OAuth app (client ID/secret) for Google/Microsoft sign-in (the secret is never returned) |
+| POST | `/mail-oauth/start` (with target `vaultId`) · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
 
 ### Calendar (feature `calendar`; every route is owner-only)
 

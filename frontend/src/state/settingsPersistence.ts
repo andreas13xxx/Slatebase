@@ -79,9 +79,13 @@ export function restoreSettingsNav(isAdmin: boolean, vaultIds: string[]): Settin
 
     // Validate category
     let category = data['category']
-    // Git-Sync and Mail-Import moved from 'vault' to 'integrations'; map a stored legacy position.
-    if (category === 'vault' && (data['section'] === 'git-sync' || data['section'] === 'mail-import')) {
+    // Mail-Import moved from 'vault' to 'integrations', Git-Sync went back to 'vault' (it belongs to the vault,
+    // not to a user); map a stored legacy position.
+    if (category === 'vault' && data['section'] === 'mail-import') {
       category = 'integrations'
+    }
+    if (category === 'integrations' && data['section'] === 'git-sync') {
+      category = 'vault'
     }
     if (typeof category !== 'string' || !isValidCategory(category)) {
       return null

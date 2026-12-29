@@ -178,7 +178,14 @@ describe('route table', () => {
 
   it('every table rule matches its documented path and method', () => {
     const samples: Array<[string, string, string]> = [
-      ['sync-now', 'POST', '/api/v1/vaults/v1/mail-import/c1/import-now'],
+      ['sync-now', 'POST', '/api/v1/mail-import/c1/import-now'],
+      ['sync-now', 'POST', '/api/v1/vaults/v1/git-sync/remotes/r1/sync-now'],
+      ['mail-read', 'GET', '/api/v1/mail-import/c1/mailbox-tree'],
+      ['mail-read', 'GET', '/api/v1/mail-import/c1/folders/messages'],
+      ['mail-click-import', 'POST', '/api/v1/mail-import/c1/import'],
+      ['mail-oauth', 'POST', '/api/v1/mail-oauth/start'],
+      ['mail-oauth', 'POST', '/api/v1/mail-oauth/complete'],
+      ['mail-oauth', 'PUT', '/api/v1/mail-oauth/providers/google'],
       ['check-updates', 'POST', '/api/v1/vaults/v1/plugins/check-updates'],
       ['vault-destructive', 'DELETE', '/api/v1/vaults/v1'],
       ['vault-destructive', 'POST', '/api/v1/vaults/v1/transfer'],

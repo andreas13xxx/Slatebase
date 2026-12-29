@@ -67,7 +67,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
   {
     name: 'sync-now',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/(?:git-sync/remotes/[^/]+/sync-now|mail-import/[^/]+/import-now)$`),
+    pattern: new RegExp(`^(?:${V}/git-sync/remotes/[^/]+/sync-now|/api/v1/mail-import/[^/]+/import-now)$`),
     limit: 6,
     windowMs: MINUTE,
   },
@@ -75,14 +75,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call opens its own IMAP connection to a third-party server.
     name: 'mail-read',
     methods: ['GET'],
-    pattern: new RegExp(`^${V}/mail-import/[^/]+/(?:mailbox-tree|folders/.+)$`),
+    pattern: /^\/api\/v1\/mail-import\/[^/]+\/(?:mailbox-tree|folders\/.+)$/,
     limit: 120,
     windowMs: MINUTE,
   },
   {
     name: 'mail-click-import',
     methods: ['POST'],
-    pattern: new RegExp(`^${V}/mail-import/[^/]+/import$`),
+    pattern: /^\/api\/v1\/mail-import\/[^/]+\/import$/,
     limit: 20,
     windowMs: MINUTE,
   },
@@ -90,7 +90,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'mail-oauth',
     methods: ['POST', 'PUT'],
-    pattern: new RegExp(`^(?:${V}/mail-oauth/(?:start|providers/[^/]+)|/api/v1/mail-oauth/complete)$`),
+    pattern: /^\/api\/v1\/mail-oauth\/(?:start|complete|providers\/[^/]+)$/,
     limit: 10,
     windowMs: 15 * MINUTE,
   },

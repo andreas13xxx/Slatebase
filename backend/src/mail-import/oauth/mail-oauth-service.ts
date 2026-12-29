@@ -30,12 +30,12 @@ export interface IMailOAuthService {
   /** Finishes a sign-in: exchanges the code and creates (or renews) the account. */
   complete(input: { userId: string; state: string; code: string }): Promise<MailImportConfig>
   /** A valid access token for an OAuth account; throws {@link MailAuthExpiredError} when the sign-in is gone. */
-  getAccessToken(vaultId: string, config: MailImportConfig): Promise<string>
+  getAccessToken(ownerId: string, config: MailImportConfig): Promise<string>
   /** Drops cached tokens of a removed account. */
-  forget(vaultId: string, configId: string): void
-  /** Providers whose OAuth app the vault's owner has set up (and a redirect address exists). */
-  availableProviders(vaultId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]>
-  /** The redirect URI the vault owner must register at the provider, or null without a public address. */
+  forget(ownerId: string, configId: string): void
+  /** Providers whose OAuth app the user has set up (and a redirect address exists). */
+  availableProviders(ownerId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]>
+  /** The redirect URI the user must register at the provider, or null without a public address. */
   redirectUri(): Promise<string | null>
 }
 
@@ -99,23 +99,23 @@ export class MailOAuthService implements IMailOAuthService {
     return base ? `${base}${MAIL_OAUTH_CALLBACK_PATH}` : null
   }
 
-  async availableProviders(vaultId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]> {
+  async availableProviders(ownerId: string): Promise<{ provider: MailOAuthProvider; configured: boolean }[]> {
     const hasRedirect = (await this.redirectUri()) !== null
     const out: { provider: MailOAuthProvider; configured: boolean }[] = []
     for (const provider of ['google', 'microsoft'] as const) {
-      out.push({ provider, configured: hasRedirect && (await this.deps.providers.getCredentials(vaultId, provider)) !== null })
+      out.push({ provider, configured: hasRedirect && (await this.deps.providers.getCredentials(ownerId, provider)) !== null })
     }
     return out
   }
 
   async start(input: { userId: string; vaultId: string; provider: MailOAuthProvider; reauthConfigId?: string | undefined }): Promise<string> {
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(input.vaultId, input.provider)
+    const credentials = await this.deps.providers.getCredentials(input.userId, input.provider)
     if (!redirectUri || !credentials) {
-      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
     }
     if (input.reauthConfigId) {
-      const existing = await this.deps.configStore.get(input.vaultId, input.reauthConfigId)
+      const existing = await this.deps.configStore.get(input.userId, input.reauthConfigId)
       if (!existing || existing.authKind !== 'oauth' || existing.provider !== input.provider) {
         throw new MailOAuthError('MAIL_OAUTH_ACCOUNT_MISMATCH', 'Account not found for this provider')
       }
@@ -147,9 +147,9 @@ export class MailOAuthService implements IMailOAuthService {
       throw new MailOAuthError('MAIL_OAUTH_STATE_INVALID', 'The sign-in expired or does not belong to you')
     }
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(pending.vaultId, pending.provider)
+    const credentials = await this.deps.providers.getCredentials(pending.userId, pending.provider)
     if (!redirectUri || !credentials) {
-      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
     }
 
     const def = MAIL_OAUTH_PROVIDER_DEFS[pending.provider]
@@ -179,41 +179,41 @@ export class MailOAuthService implements IMailOAuthService {
     const secret = JSON.stringify({ kind: 'oauth', refreshToken: tokens.refresh_token })
 
     if (pending.reauthConfigId) {
-      const existing = await this.deps.configStore.get(pending.vaultId, pending.reauthConfigId)
+      const existing = await this.deps.configStore.get(pending.userId, pending.reauthConfigId)
       if (!existing || existing.authKind !== 'oauth' || existing.username.toLowerCase() !== address.toLowerCase()) {
         throw new MailOAuthError('MAIL_OAUTH_ACCOUNT_MISMATCH', 'You signed in with a different address than this account uses')
       }
-      await this.deps.secretStore.setSecret(pending.vaultId, MAIL_IMPORT_SECRET_MODULE_ID, existing.id, secret)
-      this.remember(pending.vaultId, existing.id, tokens)
-      return this.deps.configStore.setNeedsReauth(pending.vaultId, existing.id, false)
+      await this.deps.secretStore.setSecret(pending.userId, MAIL_IMPORT_SECRET_MODULE_ID, existing.id, secret)
+      this.remember(pending.userId, existing.id, tokens)
+      return this.deps.configStore.setNeedsReauth(pending.userId, existing.id, false)
     }
 
-    const duplicate = (await this.deps.configStore.listByVault(pending.vaultId))
+    const duplicate = (await this.deps.configStore.listByOwner(pending.userId))
       .some((c) => c.authKind === 'oauth' && c.username.toLowerCase() === address.toLowerCase())
     if (duplicate) throw new MailOAuthError('MAIL_OAUTH_DUPLICATE', 'This account is already added')
 
-    const config = await this.deps.configStore.createOAuth(pending.vaultId, {
-      name: address, provider: pending.provider, username: address,
+    const config = await this.deps.configStore.createOAuth(pending.userId, {
+      vaultId: pending.vaultId, name: address, provider: pending.provider, username: address,
       host: def.imap.host, port: def.imap.port, secure: def.imap.secure,
       targetFolder: TARGET_FOLDER_DEFAULT, intervalMinutes: DEFAULT_INTERVAL_MINUTES,
     })
-    await this.deps.secretStore.setSecret(pending.vaultId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, secret)
-    this.remember(pending.vaultId, config.id, tokens)
+    await this.deps.secretStore.setSecret(pending.userId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, secret)
+    this.remember(pending.userId, config.id, tokens)
     return config
   }
 
-  async getAccessToken(vaultId: string, config: MailImportConfig): Promise<string> {
-    const key = `${vaultId}:${config.id}`
+  async getAccessToken(ownerId: string, config: MailImportConfig): Promise<string> {
+    const key = `${ownerId}:${config.id}`
     return this.locks.runExclusive(key, async () => {
       const cached = this.accessTokens.get(key)
       if (cached && cached.expiresAt - REFRESH_MARGIN_MS > this.now()) return cached.token
 
       const provider = config.provider
       if (config.authKind !== 'oauth' || !provider) throw new MailAuthExpiredError()
-      const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, config.id))
-      const credentials = await this.deps.providers.getCredentials(vaultId, provider)
+      const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(ownerId, MAIL_IMPORT_SECRET_MODULE_ID, config.id))
+      const credentials = await this.deps.providers.getCredentials(ownerId, provider)
       if (!refreshToken) throw new MailAuthExpiredError()
-      if (!credentials) throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      if (!credentials) throw new MailOAuthError('MAIL_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
 
       try {
         const tokens = await this.postToken(MAIL_OAUTH_PROVIDER_DEFS[provider].tokenUrl, {
@@ -225,16 +225,16 @@ export class MailOAuthService implements IMailOAuthService {
         if (!tokens.access_token) throw new MailOAuthError('MAIL_OAUTH_FAILED', 'The provider returned no access token')
         // Providers may rotate the refresh token; keep the newest one.
         if (tokens.refresh_token && tokens.refresh_token !== refreshToken) {
-          await this.deps.secretStore.setSecret(vaultId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, JSON.stringify({ kind: 'oauth', refreshToken: tokens.refresh_token }))
+          await this.deps.secretStore.setSecret(ownerId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, JSON.stringify({ kind: 'oauth', refreshToken: tokens.refresh_token }))
         }
-        this.remember(vaultId, config.id, tokens)
+        this.remember(ownerId, config.id, tokens)
         return tokens.access_token
       } catch (error) {
         if (error instanceof MailAuthExpiredError) {
           this.accessTokens.delete(key)
-          await this.deps.configStore.setNeedsReauth(vaultId, config.id, true).catch((setError: unknown) => {
+          await this.deps.configStore.setNeedsReauth(ownerId, config.id, true).catch((setError: unknown) => {
             // The config may be gone; any other failure means the "sign in again" flag was not stored.
-            this.deps.logger.warn('Could not flag the mail account for re-authentication', { vaultId, error: setError instanceof Error ? setError.message : String(setError) })
+            this.deps.logger.warn('Could not flag the mail account for re-authentication', { ownerId, error: setError instanceof Error ? setError.message : String(setError) })
           })
         }
         throw error
@@ -242,13 +242,13 @@ export class MailOAuthService implements IMailOAuthService {
     })
   }
 
-  forget(vaultId: string, configId: string): void {
-    this.accessTokens.delete(`${vaultId}:${configId}`)
+  forget(ownerId: string, configId: string): void {
+    this.accessTokens.delete(`${ownerId}:${configId}`)
   }
 
-  private remember(vaultId: string, configId: string, tokens: TokenResponse): void {
+  private remember(ownerId: string, configId: string, tokens: TokenResponse): void {
     if (!tokens.access_token) return
-    this.accessTokens.set(`${vaultId}:${configId}`, {
+    this.accessTokens.set(`${ownerId}:${configId}`, {
       token: tokens.access_token,
       expiresAt: this.now() + (tokens.expires_in ?? 3600) * 1000,
     })
