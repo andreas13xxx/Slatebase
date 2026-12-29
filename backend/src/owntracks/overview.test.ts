@@ -53,7 +53,7 @@ describe('renderOverviewBlock', () => {
     expect(block).toContain('**Summe:** 32.4 km an 2 Tagen')
     expect(block).toMatch(/\| 📍 #1 Zuhause \| 2 \| 3 Std \|/)
     expect(block).toContain('```leaflet')
-    expect(block).toContain('marker: owntracks-1, 50.14630, 8.49370, , #1 Zuhause (3 Std)')
+    expect(block).toContain('marker:\n- "owntracks-1, 50.14630, 8.49370, , #1 Zuhause (3 Std)"')
   })
 
   it('makes a row per month for a year and links the month files', () => {
@@ -73,6 +73,14 @@ describe('renderOverviewBlock', () => {
     expect(block).toContain('geojson: [[OwnTracks/2026/12/2026-12-22.geojson]]')
     expect(block).not.toContain('2026-12-23.geojson')
     expect(renderOverviewBlock(week as never, summaries, 'OwnTracks').block).not.toContain('geojson:')
+  })
+
+  it('writes several route files as one YAML list, never as a repeated key', () => {
+    const summaries = datesOf(week as never).map((d) =>
+      d === '2026-12-22' || d === '2026-12-23' ? { ...day(d, 3, [{ ...home, ms: 3_600_000 }]), hasRoute: true } : emptySummary(d))
+    const { block } = renderOverviewBlock(week as never, summaries, 'OwnTracks', true)
+    expect(block).toContain('geojson:\n- [[OwnTracks/2026/12/2026-12-22.geojson]]\n- [[OwnTracks/2026/12/2026-12-23.geojson]]')
+    expect(block.match(/^geojson:/gm)).toHaveLength(1)
   })
 
   it('keeps the year map to places', () => {

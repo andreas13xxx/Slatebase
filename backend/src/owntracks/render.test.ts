@@ -1,3 +1,4 @@
+import { parse as parseYaml } from 'yaml'
 import { describe, expect, it } from 'vitest'
 import {
   DAILY_END, DAILY_START, DAY_END, DAY_START,
@@ -165,6 +166,22 @@ describe('day bounds', () => {
   it('adds days', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+  })
+})
+
+describe('the map block as YAML', () => {
+  it('parses strictly, so the plugin keeps its tile servers and the marker descriptions', () => {
+    const result = renderDayFile('2026-12-13', SEGMENTS, STATS, ZONE, null)
+    const text = result.ok ? result.text : ''
+    const body = /```leaflet\n([\s\S]*?)\n```/.exec(text)?.[1] ?? ''
+    // The plugin reads the block with a strict YAML parser; a repeated key makes it fall back to a line splitter.
+    const params = parseYaml(body) as { tileServer: string[]; tileOverlay: string[]; marker: string[]; osmLayer: boolean }
+    expect(params.osmLayer).toBe(false)
+    expect(params.tileServer).toHaveLength(3)
+    expect(params.tileServer[0]).toContain('|Straßenkarte')
+    expect(params.tileOverlay).toHaveLength(1)
+    expect(params.marker.length).toBeGreaterThan(1)
+    expect(params.marker[0]).toMatch(/, #1 \d\d:\d\d /)
   })
 })
 
