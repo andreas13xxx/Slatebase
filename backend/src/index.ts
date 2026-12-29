@@ -151,7 +151,7 @@ import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncS
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
 import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
-import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CALENDAR_SECRET_MODULE_ID } from './calendar/index.js'
+import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CalendarOwnerData, migrateCalendarToOwners } from './calendar/index.js'
 import { createCalendarRoutes } from './api/calendarRoutes.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
@@ -291,7 +291,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -871,8 +871,7 @@ app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleServ
 app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/calendar/*', createFeatureGuard('calendar', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
+app.use('/api/v1/calendar/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/transcribe', createFeatureGuard('voice-transcription', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/bases/*', createFeatureGuard('bases', featureToggleService))
@@ -1270,9 +1269,10 @@ const calendarService = new CalendarService({
   providers: { google: new GoogleCalendarProvider() },
   tokens: calendarOAuthService,
   cache: new CalendarCache(),
-  onAccountRemoved: (vaultId, accountId) => calendarOAuthService.forget(vaultId, accountId),
+  onAccountRemoved: (ownerId, accountId) => calendarOAuthService.forget(ownerId, accountId),
 })
-app.route('/api/v1', createCalendarRoutes({ service: calendarService, oauth: calendarOAuthService, providers: calendarOAuthProviders, vaultRegistry, logger }))
+app.route('/api/v1', createCalendarRoutes({ service: calendarService, oauth: calendarOAuthService, providers: calendarOAuthProviders, logger }))
+const calendarOwnerData = new CalendarOwnerData(calendarAccountStore, calendarOAuthProviders, moduleSecretStore)
 
 // Voice-Transcription route registration (auth middleware applies via /api/v1/* pattern; feature-gated above).
 // The Whisper backend URL is env-only (SLATEBASE_TRANSCRIPTION_BACKEND_URL); without it the
@@ -1610,6 +1610,18 @@ await migrateMailImportToOwners({
   logger.error('Mail-import migration failed', { error: error instanceof Error ? error.message : String(error) })
 })
 
+// Calendar accounts used to belong to a vault too; same move (idempotent).
+await migrateCalendarToOwners({
+  dataDir: serverConfig.dataDir,
+  vaultRegistry,
+  accounts: calendarAccountStore,
+  oauthProviders: calendarOAuthProviders,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Calendar migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
 // Set up link index hook on VaultController for incremental updates.
 // Held in a named const because the MCP tool handlers (4c above) reuse it via
 // closure — an MCP write/delete has to keep the index in sync just like a REST
@@ -1707,13 +1719,10 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   pluginStore,
   moduleSecretStore,
   keychainService,
-  calendarAccountStore,
-  calendarOAuthProviders,
   mailImportOwnerData,
   publicShareService,
   linkIndexCache,
   timelineSecretModuleId: TIMELINE_SECRET_MODULE_ID,
-  calendarSecretModuleId: CALENDAR_SECRET_MODULE_ID,
   logger,
 }))
 

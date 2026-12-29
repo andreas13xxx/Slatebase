@@ -3326,7 +3326,7 @@ export const en: TranslationShape = {
     close: 'Close',
     sectionTitle: 'Calendar',
     sectionDesc: 'Connect calendars to see them in the calendar view. The connection is read-only.',
-    ownerOnly: 'Only the vault owner connects and sees calendars.',
+    ownerOnly: 'Calendars belong to your account, not to a vault.',
     connectGoogle: 'Connect Google account',
     accountReauthHint: 'The sign-in has expired. Sign in again.',
     reauth: 'Sign in again',

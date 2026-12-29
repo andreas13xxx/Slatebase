@@ -79,6 +79,7 @@ Filesystem-based, no database. All under `backend/data/`:
 - `server-config.json` — admin overrides from `PUT /admin/config`. Precedence: `config/default.json` < this file < `SLATEBASE_*` env
 - `users/<userId>-preferences.json` — recent files, bookmarks (`favorites`), `uiSettings` (account-wide), `vaultSettings[vaultId]` (per user *and* vault)
 - `mail-import/` is **per user**, not per vault: configs, status, import memory and OAuth apps are keyed by the owner's user id (the scope id of its secrets too); an account's `vaultId` is only its target vault, which must be owned by that user (checked at create/update, at OAuth start and on every run). Old vault-keyed data is migrated at startup (`mail-import/migrate-to-owner.ts`)
+- `calendar/` is **per user** as well, keyed by the owner's user id (`accounts/<userId>.json`, `oauth-apps/<userId>.json`, refresh tokens under scope id = user id), but read-only and with no target vault. Old vault-keyed data is migrated at startup (`calendar/migrate-to-owner.ts`)
 - Encrypted secrets, AES-256-GCM per value, key from `SLATEBASE_MODULE_SECRET_KEY`, else `data/.module-secret-key`: `module-secrets/<vaultId>/<moduleId>/secrets.json` for git-sync, mail-import (scope id = user id), the vault keychain (`moduleId` `keychain`; the server-wide SMTP password uses vault `_server`, module `account`; IDs `[a-z0-9]` with single hyphens; names are shared by all plugins of the vault).
 
 ## Common Pitfalls

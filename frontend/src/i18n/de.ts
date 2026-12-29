@@ -3320,7 +3320,7 @@ export const de = {
     close: 'Schließen',
     sectionTitle: 'Kalender',
     sectionDesc: 'Verbinde Kalender, um sie in der Kalender-Ansicht zu sehen. Die Verbindung ist nur lesend.',
-    ownerOnly: 'Nur der Besitzer des Vaults verbindet und sieht Kalender.',
+    ownerOnly: 'Die Kalender gehören zu deinem Konto, nicht zu einem Vault.',
     connectGoogle: 'Google-Konto verbinden',
     accountReauthHint: 'Die Anmeldung ist abgelaufen. Melde dich neu an.',
     reauth: 'Neu anmelden',

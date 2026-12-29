@@ -59,7 +59,7 @@ Exactly one place checks vault access for REST: the middleware
 
 ## Exception table (`VAULT_ROUTE_LEVEL_EXCEPTIONS`)
 
-34 entries: 4× `read` instead of `write`, 4× `write` instead of `read`, 26× `owner`.
+32 entries: 4× `read` instead of `write`, 4× `write` instead of `read`, 24× `owner`.
 
 | Level | Method + path (relative to `/vaults/:vaultId`) | Why |
 |---|---|---|
@@ -74,8 +74,6 @@ Exactly one place checks vault access for REST: the middleware
 | owner | `PUT /config` | Only the owner may change vault configuration. |
 | owner | `DELETE ''` (vault itself) | `deleteVaultWithChecks()` requires ownership. |
 | owner | `PATCH ''` (rename vault) | `renameVault()` requires ownership. Empty pattern = the bare vault path. |
-| owner | `GET /calendar/accounts`, `DELETE /calendar/accounts/:accountId`, `GET /calendar/calendars`, `GET /calendar/events`, `POST /calendar-oauth/start` | A calendar is the owner's private data, read through a stored sign-in. |
-| owner | `GET /calendar-oauth/providers`, `PUT /calendar-oauth/providers/:provider` | The vault's own Google OAuth app, as for mail. |
 | owner | `PUT /timeline/config`, `PUT /timeline/google-key`, `DELETE /timeline/google-key` | The target folder and the place-name service decide where files go and what leaves the server. |
 
 Count check: read 4 + write 4 + owner (5 + 1 + 1 + 1 + 6 + 2 + 5 + 2 + 3 = 26) = 34.
@@ -104,7 +102,7 @@ there.
 | `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
 | `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
 | `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
-| `calendar` (on) | `/vaults/:vaultId/calendar/*`, `/vaults/:vaultId/calendar-oauth/*`, `/calendar-oauth/*` |
+| `calendar` (on) | `/calendar/*`, `/calendar-oauth/*` (user level, not vault-scoped) |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
 | `bases` (on) | `/vaults/:vaultId/bases/*` |
 | `public-shares` (on) | `/vaults/:vaultId/public-shares[/*]`, `/public-shares[/*]`; the anonymous reader `/public/s/*` answers **404** instead of 403 |
@@ -234,16 +232,19 @@ mail data. Older installs are migrated at startup (`mail-import/migrate-to-owner
 
 ### Calendar — `calendarRoutes.ts` (feature `calendar`)
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/calendar/accounts`, `/calendar/calendars`, `/calendar/events` | **owner** — Exception |
-| DELETE | `/calendar/accounts/:accountId` | **owner** — Exception |
-| POST | `/calendar-oauth/start` | **owner** — Exception |
-| GET | `/calendar-oauth/providers` | **owner** — Exception |
-| PUT | `/calendar-oauth/providers/:provider` | **owner** — Exception |
+User level, not vault-scoped: every route works on the caller's own data (the scope is the
+session's user id), so there is no vault level and no exception.
 
-`POST /api/v1/calendar-oauth/complete` is not vault-scoped; it is bound to the starting user
-by the single-use `state`. Tokens are never returned (account names only); events are limited
+| Method | Path |
+|---|---|
+| GET | `/calendar/accounts`, `/calendar/calendars`, `/calendar/events` |
+| DELETE | `/calendar/accounts/:accountId` |
+| GET | `/calendar-oauth/providers` |
+| PUT | `/calendar-oauth/providers/:provider` |
+| POST | `/calendar-oauth/start`, `/calendar-oauth/complete` |
+
+`complete` is bound to the starting user by the single-use `state`. Deleting a user removes all
+of the user's calendar data; older installs are migrated at startup (`calendar/migrate-to-owner.ts`). Tokens are never returned (account names only); events are limited
 to a window of at most 400 days and at most 40 calendars (see the handler).
 
 ### Timeline — `timelineRoutes.ts` (feature `timeline`)
@@ -466,7 +467,7 @@ the success and `VaultNotFoundError` mapping tests; the 403 coverage lives in
 `app` by hand in `vault-authorization-middleware.test.ts`; it mounts the core vault routes
 and most feature modules but **not** themes (6 routes), theme-store vault routes (2),
 hotkeys-config, page-preview-config, command-palette-config, explorer-sort-config and workspaces-config (2 each),
-activity (1), spellcheck (3), timeline (13), mail-oauth (3) and calendar (7), 45 routes in all. Bases (the 46th route) is
+activity (1), spellcheck (3) and timeline (13), 35 routes in all (mail and calendar are user level and no longer part of it). Bases (the 36th route) is
 covered by a separate small harness in the same file. For the unmounted modules only
 `resolveRequiredLevel` assertions exist (for example the timeline and rename cases), so
 the 403 sweep cannot detect a missing guard on those routes. The middleware itself is

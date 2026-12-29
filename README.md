@@ -110,10 +110,10 @@ A new account starts with fetching new mail **off**; turn it on under Settings �
 
 ### Calendar (Google Calendar, read-only)
 
-The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the vault owner in day, week, month and year views. Accounts belong to the vault, like mail accounts, and only its owner connects and reads them. The sign-in is read-only (`calendar.readonly`).
+The calendar view (command palette → *Open calendar*; feature `calendar`, on by default) shows the Google calendars of the signed-in user in day, week, month and year views. Accounts belong to the user, like mail accounts, and only that user connects and reads them. A calendar has no target vault: it is read-only. The sign-in is read-only (`calendar.readonly`).
 
-1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the owner's settings show the exact address).
-2. The vault owner enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per vault, owner only). The secret is stored encrypted and never shown again.
+1. Google Cloud Console → enable the *Google Calendar API* → OAuth consent screen → create an *OAuth client ID* of type *Web application* with the redirect address `<link base>/calendar-oauth/callback` (the link base is the one from the mail setup above; the settings show the exact address).
+2. Each user enters client ID and secret in Settings → Integrations → Calendar → *Google OAuth app* (one app per user). The secret is stored encrypted and never shown again.
 3. The vault owner then connects an account in the same section. As with mail, an app in *Testing* mode lets Google expire the refresh token after 7 days; the account then shows "Sign in again".
 
 ### Passkeys, password reset by mail, and the reverse proxy
@@ -249,7 +249,7 @@ oversight — but it means:
 | 🧮 **Bases** | Real Obsidian `.base` files as filterable, sortable, editable views over your notes' metadata — with a toolbar to create/rename/duplicate/delete views and to set filters (nested and/or/not), sorting, grouping and visible properties without writing YAML, a table, an image-card grid (`cards` with `image`/`imageFit`/`imageAspectRatio`/`cardSize`), a Kanban board (`kanban`, built into Obsidian 1.14+, or `cards` with `groupBy`; drag cards between columns, `groupOrder`, `columnWidth`; as in Obsidian the board is read-only when grouped by a formula or by a file property other than `file.folder`, and only Markdown notes move by property), a list, filters and formulas written in Obsidian's expression language (a pragmatic subset), inline cell editing, `![[x.base]]` / `![[x.base#View]]` embeds and inline ```` ```base ```` code blocks in notes (read-only, in the view's own type — table, cards, Kanban or list —, refreshed live on vault changes; `this` in filters refers to the embedding note), and an MCP tool (`query_base`) to evaluate a base from AI clients. Limits: at most 5000 candidate notes per query (cheap filters run before that cut, a visible notice shows when it is still hit), formula columns are read-only (but sortable); the expression language covers list lambdas (`map`/`filter`/`reduce`), regular expressions, custom `summaries` formulas, `file.embeds` and `file.properties` as an object (no object literals). On by default (`bases` toggle) |
 | 🔖 **Bookmarks** | Bookmark files, headings, blocks, or saved searches — reorder by drag and drop, rename, and bookmark all open tabs at once |
 | 🐈 **Companion** | An optional animated creature (cat, ghost, dog, owl, axolotl) that lives over the app, reacts to your work and delivers reminders — breaks, stretching, a missing daily note, an optional daily word goal — with quiet hours and snooze. Per user and vault, stores only numbers and dates, no network access; off below 768 px. On by default (`companion` toggle), configurable under Settings → Integrationen |
-| 🗓️ **Calendar** | Read-only view of the vault owner's Google calendars in day, week, month and year views; per-vault OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
+| 🗓️ **Calendar** | Read-only view of the user's own Google calendars in day, week, month and year views; per-user OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
 | 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. On by default (`timeline` toggle), configured under Settings → Integrations |
 | 🕒 **Activity Timeline** | Chronological activity of a vault (note created, edited, moved, deleted, restored, …) as a tab and sidebar; Git-Sync pulls and imports show up too. On by default (`activity-timeline` toggle) |
 | 📟 **Status Bar** | Clock, vault name, word/character count, and cursor position with click-to-"go to line" — each item toggleable |
@@ -532,14 +532,14 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 | GET/PUT | `/mail-oauth/providers[/:provider]` | Per-user OAuth app (client ID/secret) for Google/Microsoft sign-in (the secret is never returned) |
 | POST | `/mail-oauth/start` (with target `vaultId`) · `/mail-oauth/complete` | Start the provider sign-in for a mail account · finish it from the callback page |
 
-### Calendar (feature `calendar`; every route is owner-only)
+### Calendar (feature `calendar`; user level, every route works on the caller's own data)
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PUT | `/vaults/:vaultId/calendar-oauth/providers[/:provider]` | Per-vault Google OAuth app (PUT: owner; the secret is never returned) |
-| POST | `/vaults/:vaultId/calendar-oauth/start` · `/calendar-oauth/complete` | Start the Google sign-in · finish it from the callback page |
-| GET/DELETE | `/vaults/:vaultId/calendar/accounts[/:accountId]` | List connected accounts · disconnect one |
-| GET | `/vaults/:vaultId/calendar/calendars` · `/vaults/:vaultId/calendar/events` | Calendars of all connected accounts · events in a time window |
+| GET/PUT | `/calendar-oauth/providers[/:provider]` | The user's own Google OAuth app (the secret is never returned) |
+| POST | `/calendar-oauth/start` · `/calendar-oauth/complete` | Start the Google sign-in · finish it from the callback page |
+| GET/DELETE | `/calendar/accounts[/:accountId]` | List connected accounts · disconnect one |
+| GET | `/calendar/calendars` · `/calendar/events` | Calendars of all connected accounts · events in a time window |
 
 ### Activity, Dictation & Releases
 

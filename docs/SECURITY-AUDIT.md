@@ -459,9 +459,9 @@ Die Mail-Ansicht liest das echte Postfach der Besitzerin über einen gespeichert
 
 ### Kalender (Google Calendar, nur lesen)
 
-- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos sind nur für die Besitzerin des Vaults erreichbar (`VAULT_ROUTE_LEVEL_EXCEPTIONS`); Mitnutzende sehen nichts davon, auch mit Schreibrecht.
+- **Privat:** Konten, Kalenderliste, Termine und das Verbinden eines Kontos gehören dem Konto und sind nur für dieses erreichbar (Routen auf Nutzerebene, Schlüssel ist die Nutzer-ID, nie ein Vault); andere Nutzer und Vault-Mitnutzende sehen nichts davon. Alte Daten je Vault zieht `calendar/migrate-to-owner.ts` beim Start auf den Besitzer um.
 - **Nur lesen:** Der Scope ist `calendar.readonly`; es gibt keine Schreibroute zum Anbieter.
-- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an Nutzerin und Vault gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header; die OAuth-App legt der Vault-Besitzer selbst an, Modul `calendar-oauth` je Vault, nur `owner`-Routen, Secret nie in Antworten). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
+- **OAuth:** wie bei Mail (Code + PKCE S256, einmaliger `state` an die Nutzerin gebunden, Redirect aus der Admin-Einstellung, nie aus einem Header; die OAuth-App legt jede Nutzerin selbst an, Modul `calendar-oauth` je Nutzer-ID, Secret nie in Antworten). Refresh-Token verschlüsselt im `ModuleSecretStore` (Modul `calendar`), Access-Token nur im Speicher; nur `invalid_grant` markiert ein Konto als „neu anmelden“, jeder andere Fehler bleibt „unbekannt“.
 - **Anbieter-Antworten sind Daten:** Titel, Ort und Beschreibung werden als Text angezeigt, nie als HTML; der Link zum Termin wird nur bei `https://` übernommen und mit `noopener noreferrer` geöffnet. Die Kalender-ID wird in den Pfad kodiert (`encodeURIComponent`), nie als URL benutzt; der Host ist fest.
 - **Grenzen:** Zeitfenster höchstens 400 Tage, höchstens 40 Kalender je Anfrage, 4 Seiten je Kalender; Antworten 2 Minuten im Speicher gepuffert.
 - **Rate-Limits** (`EXPENSIVE_ROUTE_RULES`): `calendar-read` 120/min, `calendar-oauth` 10 pro 15 min.

@@ -98,7 +98,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Every call reads the owner's calendar from the provider (cached for two minutes).
     name: 'calendar-read',
     methods: ['GET'],
-    pattern: new RegExp(`^${V}/calendar/(?:calendars|events)$`),
+    pattern: /^\/api\/v1\/calendar\/(?:calendars|events)$/,
     limit: 120,
     windowMs: MINUTE,
   },
@@ -106,7 +106,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Each call talks to the provider's token endpoint; a stolen session must not hammer it.
     name: 'calendar-oauth',
     methods: ['POST', 'PUT', 'DELETE'],
-    pattern: new RegExp(`^(?:${V}/calendar-oauth/(?:start|providers/[^/]+)|${V}/calendar/accounts/[^/]+|/api/v1/calendar-oauth/complete)$`),
+    pattern: /^\/api\/v1\/(?:calendar-oauth\/(?:start|complete|providers\/[^/]+)|calendar\/accounts\/[^/]+)$/,
     limit: 10,
     windowMs: 15 * MINUTE,
   },

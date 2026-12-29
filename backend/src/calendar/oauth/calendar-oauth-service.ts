@@ -23,14 +23,14 @@ const REQUEST_TIMEOUT_MS = 10_000
 
 export interface ICalendarOAuthService extends ICalendarTokenSource {
   /** Builds the provider's authorization URL for a new or a re-sign-in. */
-  start(input: { userId: string; vaultId: string; provider: CalendarProviderId; reauthAccountId?: string | undefined }): Promise<string>
+  start(input: { userId: string; provider: CalendarProviderId; reauthAccountId?: string | undefined }): Promise<string>
   /** Finishes a sign-in: exchanges the code and creates (or renews) the account. */
   complete(input: { userId: string; state: string; code: string }): Promise<CalendarAccount>
   /** Drops cached tokens and the stored refresh token of a removed account. */
-  forget(vaultId: string, accountId: string): Promise<void>
-  /** Providers whose OAuth app the vault's owner has set up (and a redirect address exists). */
-  availableProviders(vaultId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]>
-  /** The redirect URI the vault owner must register at the provider, or null without a public address. */
+  forget(ownerId: string, accountId: string): Promise<void>
+  /** Providers whose OAuth app the user has set up (and a redirect address exists). */
+  availableProviders(ownerId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]>
+  /** The redirect URI the user must register at the provider, or null without a public address. */
   redirectUri(): Promise<string | null>
 }
 
@@ -80,19 +80,19 @@ export class CalendarOAuthService implements ICalendarOAuthService {
     return base ? `${base}${CALENDAR_OAUTH_CALLBACK_PATH}` : null
   }
 
-  async availableProviders(vaultId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]> {
+  async availableProviders(ownerId: string): Promise<{ provider: CalendarProviderId; configured: boolean }[]> {
     const hasRedirect = (await this.redirectUri()) !== null
-    return [{ provider: 'google', configured: hasRedirect && (await this.deps.providers.getCredentials(vaultId, 'google')) !== null }]
+    return [{ provider: 'google', configured: hasRedirect && (await this.deps.providers.getCredentials(ownerId, 'google')) !== null }]
   }
 
-  async start(input: { userId: string; vaultId: string; provider: CalendarProviderId; reauthAccountId?: string | undefined }): Promise<string> {
+  async start(input: { userId: string; provider: CalendarProviderId; reauthAccountId?: string | undefined }): Promise<string> {
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(input.vaultId, input.provider)
+    const credentials = await this.deps.providers.getCredentials(input.userId, input.provider)
     if (!redirectUri || !credentials) {
-      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
     }
     if (input.reauthAccountId) {
-      const existing = await this.deps.accounts.get(input.vaultId, input.reauthAccountId)
+      const existing = await this.deps.accounts.get(input.userId, input.reauthAccountId)
       if (!existing || existing.provider !== input.provider) {
         throw new CalendarOAuthError('CALENDAR_OAUTH_ACCOUNT_MISMATCH', 'Account not found for this provider')
       }
@@ -100,7 +100,7 @@ export class CalendarOAuthService implements ICalendarOAuthService {
 
     const codeVerifier = randomBytes(48).toString('base64url')
     const state = this.deps.states.issue({
-      userId: input.userId, vaultId: input.vaultId, provider: input.provider, codeVerifier,
+      userId: input.userId, provider: input.provider, codeVerifier,
       reauthAccountId: input.reauthAccountId ?? null,
     })
     if (state === null) throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', 'Too many sign-ins in progress, try again later')
@@ -124,9 +124,9 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       throw new CalendarOAuthError('CALENDAR_OAUTH_STATE_INVALID', 'The sign-in expired or does not belong to you')
     }
     const redirectUri = await this.redirectUri()
-    const credentials = await this.deps.providers.getCredentials(pending.vaultId, pending.provider)
+    const credentials = await this.deps.providers.getCredentials(pending.userId, pending.provider)
     if (!redirectUri || !credentials) {
-      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
     }
 
     let tokens: TokenResponse
@@ -155,35 +155,35 @@ export class CalendarOAuthService implements ICalendarOAuthService {
     const secret = JSON.stringify({ refreshToken: tokens.refresh_token })
 
     if (pending.reauthAccountId) {
-      const existing = await this.deps.accounts.get(pending.vaultId, pending.reauthAccountId)
+      const existing = await this.deps.accounts.get(pending.userId, pending.reauthAccountId)
       if (!existing || existing.name.toLowerCase() !== address.toLowerCase()) {
         throw new CalendarOAuthError('CALENDAR_OAUTH_ACCOUNT_MISMATCH', 'You signed in with a different address than this account uses')
       }
-      await this.deps.secretStore.setSecret(pending.vaultId, CALENDAR_SECRET_MODULE_ID, existing.id, secret)
-      this.remember(pending.vaultId, existing.id, tokens)
-      return this.deps.accounts.setNeedsReauth(pending.vaultId, existing.id, false)
+      await this.deps.secretStore.setSecret(pending.userId, CALENDAR_SECRET_MODULE_ID, existing.id, secret)
+      this.remember(pending.userId, existing.id, tokens)
+      return this.deps.accounts.setNeedsReauth(pending.userId, existing.id, false)
     }
 
-    const duplicate = (await this.deps.accounts.listByVault(pending.vaultId))
+    const duplicate = (await this.deps.accounts.listByOwner(pending.userId))
       .some((a) => a.provider === pending.provider && a.name.toLowerCase() === address.toLowerCase())
     if (duplicate) throw new CalendarOAuthError('CALENDAR_OAUTH_DUPLICATE', 'This account is already added')
 
-    const account = await this.deps.accounts.create(pending.vaultId, { provider: pending.provider, name: address })
-    await this.deps.secretStore.setSecret(pending.vaultId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
-    this.remember(pending.vaultId, account.id, tokens)
+    const account = await this.deps.accounts.create(pending.userId, { provider: pending.provider, name: address })
+    await this.deps.secretStore.setSecret(pending.userId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
+    this.remember(pending.userId, account.id, tokens)
     return account
   }
 
-  async getAccessToken(vaultId: string, account: CalendarAccount): Promise<string> {
-    const key = `${vaultId}:${account.id}`
+  async getAccessToken(ownerId: string, account: CalendarAccount): Promise<string> {
+    const key = `${ownerId}:${account.id}`
     return this.locks.runExclusive(key, async () => {
       const cached = this.accessTokens.get(key)
       if (cached && cached.expiresAt - REFRESH_MARGIN_MS > this.now()) return cached.token
 
-      const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(vaultId, CALENDAR_SECRET_MODULE_ID, account.id))
-      const credentials = await this.deps.providers.getCredentials(vaultId, account.provider)
+      const refreshToken = parseStoredRefreshToken(await this.deps.secretStore.getSecret(ownerId, CALENDAR_SECRET_MODULE_ID, account.id))
+      const credentials = await this.deps.providers.getCredentials(ownerId, account.provider)
       if (!refreshToken) throw new CalendarAuthExpiredError()
-      if (!credentials) throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for this vault')
+      if (!credentials) throw new CalendarOAuthError('CALENDAR_OAUTH_NOT_CONFIGURED', 'This sign-in is not set up for your account')
 
       try {
         const tokens = await this.postToken(CALENDAR_OAUTH_PROVIDER_DEFS[account.provider].tokenUrl, {
@@ -195,16 +195,16 @@ export class CalendarOAuthService implements ICalendarOAuthService {
         if (!tokens.access_token) throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', 'The provider returned no access token')
         // Providers may rotate the refresh token; keep the newest one.
         if (tokens.refresh_token && tokens.refresh_token !== refreshToken) {
-          await this.deps.secretStore.setSecret(vaultId, CALENDAR_SECRET_MODULE_ID, account.id, JSON.stringify({ refreshToken: tokens.refresh_token }))
+          await this.deps.secretStore.setSecret(ownerId, CALENDAR_SECRET_MODULE_ID, account.id, JSON.stringify({ refreshToken: tokens.refresh_token }))
         }
-        this.remember(vaultId, account.id, tokens)
+        this.remember(ownerId, account.id, tokens)
         return tokens.access_token
       } catch (error) {
         if (error instanceof CalendarAuthExpiredError) {
           this.accessTokens.delete(key)
-          await this.deps.accounts.setNeedsReauth(vaultId, account.id, true).catch((setError: unknown) => {
+          await this.deps.accounts.setNeedsReauth(ownerId, account.id, true).catch((setError: unknown) => {
             // The account may be gone; any other failure means the "sign in again" flag was not stored.
-            this.deps.logger.warn('Could not flag the calendar account for re-authentication', { vaultId, error: setError instanceof Error ? setError.message : String(setError) })
+            this.deps.logger.warn('Could not flag the calendar account for re-authentication', { ownerId, error: setError instanceof Error ? setError.message : String(setError) })
           })
         }
         throw error
@@ -212,14 +212,14 @@ export class CalendarOAuthService implements ICalendarOAuthService {
     })
   }
 
-  async forget(vaultId: string, accountId: string): Promise<void> {
-    this.accessTokens.delete(`${vaultId}:${accountId}`)
-    await this.deps.secretStore.deleteSecret(vaultId, CALENDAR_SECRET_MODULE_ID, accountId)
+  async forget(ownerId: string, accountId: string): Promise<void> {
+    this.accessTokens.delete(`${ownerId}:${accountId}`)
+    await this.deps.secretStore.deleteSecret(ownerId, CALENDAR_SECRET_MODULE_ID, accountId)
   }
 
-  private remember(vaultId: string, accountId: string, tokens: TokenResponse): void {
+  private remember(ownerId: string, accountId: string, tokens: TokenResponse): void {
     if (!tokens.access_token) return
-    this.accessTokens.set(`${vaultId}:${accountId}`, {
+    this.accessTokens.set(`${ownerId}:${accountId}`, {
       token: tokens.access_token,
       expiresAt: this.now() + (tokens.expires_in ?? 3600) * 1000,
     })

@@ -71,15 +71,6 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'PUT', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'DELETE', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'POST', pathPattern: '/transfer', level: 'owner' },
-  // calendarRoutes.ts — a calendar is the owner's private data, read through a stored sign-in. Accounts,
-  // calendars, events and adding an account are owner-only, collaborators see nothing of it.
-  { method: 'GET', pathPattern: '/calendar/accounts', level: 'owner' },
-  { method: 'DELETE', pathPattern: '/calendar/accounts/:accountId', level: 'owner' },
-  { method: 'GET', pathPattern: '/calendar/calendars', level: 'owner' },
-  { method: 'GET', pathPattern: '/calendar/events', level: 'owner' },
-  { method: 'POST', pathPattern: '/calendar-oauth/start', level: 'owner' },
-  { method: 'GET', pathPattern: '/calendar-oauth/providers', level: 'owner' },
-  { method: 'PUT', pathPattern: '/calendar-oauth/providers/:provider', level: 'owner' },
   // timelineRoutes.ts — the target folder and the place-name service decide where files go and what leaves the server.
   { method: 'PUT', pathPattern: '/timeline/config', level: 'owner' },
   { method: 'PUT', pathPattern: '/timeline/google-key', level: 'owner' },
