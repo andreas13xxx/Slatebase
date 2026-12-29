@@ -250,7 +250,7 @@ oversight — but it means:
 | 🔖 **Bookmarks** | Bookmark files, headings, blocks, or saved searches — reorder by drag and drop, rename, and bookmark all open tabs at once |
 | 🐈 **Companion** | An optional animated creature (cat, ghost, dog, owl, axolotl) that lives over the app, reacts to your work and delivers reminders — breaks, stretching, a missing daily note, an optional daily word goal — with quiet hours and snooze. Per user and vault, stores only numbers and dates, no network access; off below 768 px. On by default (`companion` toggle), configurable under Settings → Integrationen |
 | 🗓️ **Calendar** | Read-only view of the user's own Google calendars in day, week, month and year views; per-user OAuth app, see [Calendar](#calendar-google-calendar-read-only). On by default (`calendar` toggle) |
-| 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. On by default (`timeline` toggle), configured under Settings → Integrations |
+| 🧭 **Timeline** | Import a Google Maps `Timeline.json` as one Markdown file per day (merged into existing days), name places in the background via a configurable place-name service, edit entries by hand. Per user, with an own vault as target. On by default (`timeline` toggle), configured under Settings → Integrations |
 | 🕒 **Activity Timeline** | Chronological activity of a vault (note created, edited, moved, deleted, restored, …) as a tab and sidebar; Git-Sync pulls and imports show up too. On by default (`activity-timeline` toggle) |
 | 📟 **Status Bar** | Clock, vault name, word/character count, and cursor position with click-to-"go to line" — each item toggleable |
 | 🖌️ **Obsidian Themes** | Obsidian themes read straight from the vault's `.obsidian/themes/` folder (the active one is Obsidian's `cssTheme` in `.obsidian/appearance.json`, so the choice applies to everyone using the vault and a vault brought over from Obsidian shows its themes without an import). Works for themes built on Obsidian CSS variables — colors, fonts, headings, line width, plus the editor's Obsidian classes (`mod-cm6`, `HyperMD-*`, `cm-inline-code`, `cm-strong`, `cm-formatting-*`, …) so rules such as Minimal's tables and editor width apply; error/success backgrounds, shadow color, code background, toolbar background, tab divider and the active search match follow the theme's variables too. Themes that restyle Obsidian's own layout (tabs, sidebars, title bars) are only partly applied, and Options a theme offers through the Style Settings plugin work in part: the plugin runs here (variable-based options take full effect, class toggles only where Slatebase has the element — about 11 of 64 for Minimal), and the theme list hints at themes that have such options. Besides "Slatebase (Standard)", the list has a built-in **Obsidian (Standard)** that reproduces the look of Obsidian's default theme (reference: Obsidian 1.14.5, light and dark): its colors, accent, system font, radii, heading scale and the chrome — tab bar, pane header, ribbon, file tree, floating status bar, command palette, dialogs and settings. It ships with Slatebase (no import, not deletable) and is selected per vault like any theme; it is stored as `cssTheme: "builtin:obsidian"`, which Obsidian itself does not know: it shows its own default there and may overwrite the value when it next saves its appearance settings (Slatebase then falls back to "Slatebase (Standard)"; select the theme again). A **community catalog** (Settings → Themes → Discover, about 900 themes from Obsidian's catalog) installs themes with one click and checks for updates on demand; the server fetches everything from `raw.githubusercontent.com`, the browser never contacts GitHub, and an admin can switch it off (feature `obsidian-theme-store`) |
@@ -553,14 +553,14 @@ The theme store routes sit behind the `obsidian-theme-store` feature toggle (403
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PUT | `/vaults/:vaultId/timeline/config` | Settings: target folder, place-name service, route files (PUT: owner) |
-| PUT/DELETE | `/vaults/:vaultId/timeline/google-key` | Check and store / remove the Google Places key (owner; never returned) |
-| POST | `/vaults/:vaultId/timeline/import` | Upload `Timeline.json` (multipart `file`, max 50 MB); one markdown file per day, merged into existing ones |
-| GET/POST | `/vaults/:vaultId/timeline/names` | Progress of / start naming places in the background |
-| GET | `/vaults/:vaultId/timeline/days`, `/days/:date` | Days that exist / one day as rows with the version (`etag`) of its file |
-| POST | `/vaults/:vaultId/timeline/days/:date/entries` | Add an entry by hand |
-| PATCH/DELETE | `/vaults/:vaultId/timeline/days/:date/entries/:key` | Change the place or means of transport / delete an entry (409 if the file changed since `etag`) |
-| GET | `/vaults/:vaultId/timeline/nearby` | Places near a point (asks the chosen service; write access) |
+| GET/PUT | `/timeline/config` | Settings of the signed-in user: target vault (an own one), target folder, place-name service, route files |
+| PUT/DELETE | `/timeline/google-key` | Check and store / remove the Google Places key (never returned) |
+| POST | `/timeline/import` | Upload `Timeline.json` (multipart `file`, max 50 MB); one markdown file per day, merged into existing ones |
+| GET/POST | `/timeline/names` | Progress of / start naming places in the background |
+| GET | `/timeline/days`, `/days/:date` | Days that exist / one day as rows with the version (`etag`) of its file |
+| POST | `/timeline/days/:date/entries` | Add an entry by hand |
+| PATCH/DELETE | `/timeline/days/:date/entries/:key` | Change the place or means of transport / delete an entry (409 if the file changed since `etag`) |
+| GET | `/timeline/nearby` | Places near a point (asks the chosen service) |
 
 ### Preferences
 

@@ -60,7 +60,7 @@ export const SETTINGS_SECTIONS: ISettingsSectionDef[] = [
   { id: 'companion', labelKey: 'settings.sections.companion', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'companion' },
   { id: 'mail-import', labelKey: 'settings.sections.mailImport', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'mail-import' },
   { id: 'calendar', labelKey: 'settings.sections.calendar', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'calendar' },
-  { id: 'timeline', labelKey: 'settings.sections.timeline', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'timeline' },
+  { id: 'timeline', labelKey: 'settings.sections.timeline', category: 'integrations', requiresAdmin: false, requiresVault: false, feature: 'timeline' },
   { id: 'owntracks', labelKey: 'settings.sections.owntracks', category: 'integrations', requiresAdmin: false, requiresVault: true, feature: 'owntracks' },
   // Administration
   { id: 'server-config', labelKey: 'settings.sections.serverConfig', category: 'administration', requiresAdmin: true, requiresVault: false },

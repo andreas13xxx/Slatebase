@@ -6,11 +6,10 @@ import { AppProvider, useAppContext } from '../../state'
 import { TimelineSection } from './TimelineSection'
 import type { IApiClient, TimelineImportResultInfo } from '../../api'
 
-function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' }) {
+function VaultSeeder({ vaults }: { vaults: { id: string; name: string; permission: 'owner' | 'write' | 'read' }[] }) {
   const { dispatch } = useAppContext()
   useEffect(() => {
-    dispatch({ type: 'VAULTS_LOADED', payload: [{ id: 'v1', name: 'My Vault', permission }] })
-    dispatch({ type: 'VAULT_SELECTED', payload: 'v1' })
+    dispatch({ type: 'VAULTS_LOADED', payload: vaults })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return null
@@ -23,10 +22,10 @@ const RESULT: TimelineImportResultInfo = {
 
 function createApi() {
   return {
-    getTimelineConfig: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
-    saveTimelineConfig: vi.fn(async (_v: string, patch: object) => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false, ...patch })),
-    saveTimelineGoogleKey: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: true })),
-    removeTimelineGoogleKey: vi.fn(async () => ({ targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
+    getTimelineConfig: vi.fn(async () => ({ vaultId: 'v1' as string | null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
+    saveTimelineConfig: vi.fn(async (patch: object) => ({ vaultId: 'v1' as string | null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false, ...patch })),
+    saveTimelineGoogleKey: vi.fn(async () => ({ vaultId: 'v1' as string | null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: true })),
+    removeTimelineGoogleKey: vi.fn(async () => ({ vaultId: 'v1' as string | null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })),
     getTimelineNaming: vi.fn(async () => ({ state: 'idle' as const, done: 0, total: 0, failed: 0, filesChanged: 0 })),
     startTimelineNaming: vi.fn(async () => ({ state: 'running' as const, done: 1, total: 5, failed: 0, filesChanged: 0 })),
     importTimeline: vi.fn(async () => RESULT),
@@ -34,10 +33,12 @@ function createApi() {
   }
 }
 
-function renderSection(api: ReturnType<typeof createApi>, permission: 'owner' | 'write' | 'read' = 'owner') {
+const OWN = [{ id: 'v1', name: 'My Vault', permission: 'owner' as const }]
+
+function renderSection(api: ReturnType<typeof createApi>, vaults = OWN) {
   return render(
     <AppProvider apiClient={api as unknown as IApiClient}>
-      <VaultSeeder permission={permission} />
+      <VaultSeeder vaults={vaults} />
       <TimelineSection />
     </AppProvider>,
   )
@@ -53,7 +54,7 @@ const pickFile = (name = 'Timeline.json') => {
 describe('TimelineSection', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('shows the saved settings and saves a change as owner', async () => {
+  it('shows the saved settings and saves a change', async () => {
     const api = createApi()
     renderSection(api)
     const input = (await screen.findByLabelText('Ordner')) as HTMLInputElement
@@ -61,7 +62,7 @@ describe('TimelineSection', () => {
     fireEvent.change(input, { target: { value: ' Reisen/Verlauf ' } })
     fireEvent.click(screen.getByLabelText(/Routen als GeoJSON/))
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith('v1', { targetFolder: 'Reisen/Verlauf', routes: true }))
+    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith({ targetFolder: 'Reisen/Verlauf', routes: true }))
   })
 
   it('keeps the save button off while nothing changed', async () => {
@@ -81,18 +82,32 @@ describe('TimelineSection', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('beginnt mit einem Punkt')
   })
 
-  it('does not let a writer who is not the owner change the settings', async () => {
-    renderSection(createApi(), 'write')
-    await waitFor(() => expect(screen.getByLabelText('Ordner')).toBeDisabled())
-    expect(screen.getByLabelText(/Routen als GeoJSON/)).toBeDisabled()
-    expect(screen.getByText(/Nur wer den Vault besitzt/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Timeline.json')).toBeEnabled()
+  it('offers only own vaults as the target and saves the choice', async () => {
+    const api = createApi()
+    api.getTimelineConfig.mockResolvedValue({ vaultId: null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })
+    renderSection(api, [...OWN, { id: 'v2', name: 'Shared', permission: 'write' }])
+    const select = (await screen.findByLabelText('Ziel-Vault')) as HTMLSelectElement
+    await waitFor(() => expect(select).toBeEnabled())
+    expect(screen.queryByRole('option', { name: 'Shared' })).toBeNull()
+    fireEvent.change(select, { target: { value: 'v1' } })
+    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith({ vaultId: 'v1' }))
   })
 
-  it('does not let a reader import', async () => {
-    renderSection(createApi(), 'read')
-    await waitFor(() => expect(screen.getByLabelText('Timeline.json')).toBeDisabled())
-    expect(screen.getByText(/Schreibrecht/)).toBeInTheDocument()
+  it('blocks folder and import until a target vault is chosen', async () => {
+    const api = createApi()
+    api.getTimelineConfig.mockResolvedValue({ vaultId: null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })
+    renderSection(api)
+    await waitFor(() => expect(screen.getByLabelText('Ziel-Vault')).toBeEnabled())
+    expect(screen.getByLabelText('Ordner')).toBeDisabled()
+    expect(screen.getByLabelText('Timeline.json')).toBeDisabled()
+  })
+
+  it('says so when the user owns no vault', async () => {
+    const api = createApi()
+    api.getTimelineConfig.mockResolvedValue({ vaultId: null, targetFolder: 'Timeline', geocoder: 'none' as const, routes: false, googleKeySet: false })
+    renderSection(api, [{ id: 'v2', name: 'Shared', permission: 'write' }])
+    expect(await screen.findByText(/eigenen Vault als Ziel/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Ziel-Vault')).toBeDisabled()
   })
 
   it('imports the chosen file and shows what happened', async () => {
@@ -103,7 +118,7 @@ describe('TimelineSection', () => {
     expect(importButton).toBeDisabled()
     const file = pickFile()
     fireEvent.click(importButton)
-    await waitFor(() => expect(api.importTimeline).toHaveBeenCalledWith('v1', file))
+    await waitFor(() => expect(api.importTimeline).toHaveBeenCalledWith(file))
     expect(await screen.findByText(/2 neu, 1 ergänzt, 3 unverändert/)).toBeInTheDocument()
     expect(screen.getByText(/10 neu, 4 schon vorhanden/)).toBeInTheDocument()
     expect(screen.getByText('Zeile 7: startTime fehlt')).toBeInTheDocument()
@@ -128,7 +143,7 @@ describe('TimelineSection', () => {
     await waitFor(() => expect(select).toBeEnabled())
     expect(screen.getByText(/Koordinaten deiner Aufenthaltsorte an Dritte/)).toBeInTheDocument()
     fireEvent.change(select, { target: { value: 'osm' } })
-    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith('v1', { geocoder: 'osm' }))
+    await waitFor(() => expect(api.saveTimelineConfig).toHaveBeenCalledWith({ geocoder: 'osm' }))
   })
 
   it('shows the reason when Google refuses the key and clears nothing it did not store', async () => {
@@ -148,22 +163,15 @@ describe('TimelineSection', () => {
     const field = (await screen.findByLabelText('Google-Schlüssel')) as HTMLInputElement
     fireEvent.change(field, { target: { value: ' GOOD ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Schlüssel prüfen und speichern' }))
-    await waitFor(() => expect(api.saveTimelineGoogleKey).toHaveBeenCalledWith('v1', 'GOOD'))
+    await waitFor(() => expect(api.saveTimelineGoogleKey).toHaveBeenCalledWith('GOOD'))
     await waitFor(() => expect(field.value).toBe(''))
     expect(await screen.findByText('Ein Schlüssel ist gespeichert.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Schlüssel entfernen' })).toBeInTheDocument()
   })
 
-  it('hides the key field from a writer who is not the owner', async () => {
-    renderSection(createApi(), 'write')
-    await screen.findByLabelText('Dienst')
-    expect(screen.queryByLabelText('Google-Schlüssel')).toBeNull()
-    expect(screen.getByLabelText('Dienst')).toBeDisabled()
-  })
-
   it('starts naming and shows the progress', async () => {
     const api = createApi()
-    api.getTimelineConfig.mockResolvedValue({ targetFolder: 'Timeline', geocoder: 'osm' as never, routes: false, googleKeySet: false } as never)
+    api.getTimelineConfig.mockResolvedValue({ vaultId: 'v1' as string | null, targetFolder: 'Timeline', geocoder: 'osm' as never, routes: false, googleKeySet: false } as never)
     renderSection(api)
     // Once started, the server reports the run on every poll too; an "idle" answer
     // here would race the start response and hide the progress line.
@@ -173,7 +181,7 @@ describe('TimelineSection', () => {
       return status
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Fehlende Namen jetzt ergänzen' }))
-    await waitFor(() => expect(api.startTimelineNaming).toHaveBeenCalledWith('v1'))
+    await waitFor(() => expect(api.startTimelineNaming).toHaveBeenCalled())
     expect(await screen.findByText('Namen werden ergänzt: 1 von 5')).toBeInTheDocument()
   })
 

@@ -10,13 +10,13 @@ import type { OnUserDeletedFn } from './user/index.js'
 /** Everything the vault deletion hook cleans up, reduced to the one call it makes on each. */
 export interface VaultDeletionCleanupDeps {
   pluginStore: { deleteAllForVault(vaultId: string): Promise<unknown> }
-  moduleSecretStore: { deleteAll(vaultId: string, moduleId: string): Promise<unknown> }
   keychainService: { deleteAllForVault(vaultId: string): Promise<unknown> }
   /** Accounts that write into the vault are switched off; their owner keeps the rest. */
   mailImportOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   publicShareService: { onVaultDeleted(vaultId: string): Promise<void> }
   linkIndexCache: { delete(vaultId: string): void }
-  timelineSecretModuleId: string
+  /** A user who chose the deleted vault as timeline target loses that choice. */
+  timelineOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   logger: ILogger
 }
 
@@ -34,9 +34,9 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
         logger.error('Plugin cleanup failed after vault deletion', { vaultId, error: message(error) })
       })
 
-      // The timeline's Google key lives outside the keychain; drop it too
-      deps.moduleSecretStore.deleteAll(vaultId, deps.timelineSecretModuleId).catch((error: unknown) => {
-        logger.error('Timeline secret cleanup failed after vault deletion', { vaultId, error: String(error) })
+      // The timeline belongs to a user: only the ones writing into this vault lose their target
+      deps.timelineOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
+        logger.error('Timeline cleanup failed after vault deletion', { vaultId, error: message(error) })
       })
 
       deps.keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
@@ -66,6 +66,8 @@ export interface UserDeletionCleanupDeps {
   getMailImportOwnerData(): { onUserDeleted(userId: string): Promise<void> }
   /** Lazy as well: calendar accounts belong to the user. */
   getCalendarOwnerData(): { onUserDeleted(userId: string): Promise<void> }
+  /** Lazy as well: the timeline settings and Google key belong to the user. */
+  getTimelineOwnerData(): { onUserDeleted(userId: string): Promise<void> }
 }
 
 /**
@@ -78,5 +80,6 @@ export function createUserDeletionHook(deps: UserDeletionCleanupDeps): OnUserDel
     await deps.getPublicShareService().onUserDeleted(userId)
     await deps.getMailImportOwnerData().onUserDeleted(userId)
     await deps.getCalendarOwnerData().onUserDeleted(userId)
+    await deps.getTimelineOwnerData().onUserDeleted(userId)
   }
 }

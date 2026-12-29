@@ -59,7 +59,7 @@ Exactly one place checks vault access for REST: the middleware
 
 ## Exception table (`VAULT_ROUTE_LEVEL_EXCEPTIONS`)
 
-32 entries: 4× `read` instead of `write`, 4× `write` instead of `read`, 24× `owner`.
+28 entries: 4× `read` instead of `write`, 3× `write` instead of `read`, 21× `owner`.
 
 | Level | Method + path (relative to `/vaults/:vaultId`) | Why |
 |---|---|---|
@@ -69,14 +69,12 @@ Exactly one place checks vault access for REST: the middleware
 | read | `POST /plugins/check-updates` | Update check, changes nothing. |
 | write (instead of read) | `GET /public-shares`, `GET /public-shares/preview` | A public link publishes note content outside the server; even listing and previewing is for writers. |
 | write | `GET /keychain/:secretId` | The keychain is shared by all plugins of the vault; reading a value is for writers (listing IDs stays `read`). |
-| write | `GET /timeline/nearby` | Sends coordinates to a third-party place-name service; read rights are not enough for that. |
 | owner | `GET /shares`, `POST /shares`, `PUT /shares/:userId`, `DELETE /shares/:userId`, `POST /transfer` | Share management and ownership transfer, including the GET listing. |
 | owner | `PUT /config` | Only the owner may change vault configuration. |
 | owner | `DELETE ''` (vault itself) | `deleteVaultWithChecks()` requires ownership. |
 | owner | `PATCH ''` (rename vault) | `renameVault()` requires ownership. Empty pattern = the bare vault path. |
-| owner | `PUT /timeline/config`, `PUT /timeline/google-key`, `DELETE /timeline/google-key` | The target folder and the place-name service decide where files go and what leaves the server. |
 
-Count check: read 4 + write 4 + owner (5 + 1 + 1 + 1 + 6 + 2 + 5 + 2 + 3 = 26) = 34.
+Count check: read 4 + write 3 + owner 21 = 28.
 
 The `write` and `owner` exceptions **tighten** access relative to the method default
 (secrets, mailbox, calendar, third-party calls, share and config management). The `read`
@@ -99,7 +97,7 @@ there.
 | `chat-video` (**off**) | `/chat/conversations/:conversationId/call/*` |
 | `mcp` (on) | `/mcp/tokens[/*]` (the routes are registered only if `mcp` is on at start-up, it is a cold toggle) |
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
-| `timeline` (on) | `/vaults/:vaultId/timeline[/*]` |
+| `timeline` (on) | `/timeline[/*]` (user level, not vault-scoped) |
 | `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
 | `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
 | `calendar` (on) | `/calendar/*`, `/calendar-oauth/*` (user level, not vault-scoped) |
@@ -249,16 +247,22 @@ to a window of at most 400 days and at most 40 calendars (see the handler).
 
 ### Timeline — `timelineRoutes.ts` (feature `timeline`)
 
-13 routes, all under `/vaults/:vaultId/timeline`. The handlers contain no access check.
+User level: 13 routes under `/timeline`, no `:vaultId`, so the vault middleware does not apply.
+Settings, Google key and naming status belong to the signed-in user (`data/timeline/config/<userId>.json`,
+key under scope id = user id). The day files go only into the user's own target vault
+(`vaultId` in the settings): `TimelineService.target()` checks ownership on every call, a
+foreign or deleted vault gives 404 `VAULT_NOT_FOUND`. Older installs are migrated at
+startup (`timeline/migrate-to-owner.ts`).
 
-| Method | Path | Level |
-|---|---|---|
-| GET | `/config`, `/names`, `/days`, `/days/:date` | read |
-| PUT | `/config` | **owner** — Exception |
-| PUT, DELETE | `/google-key` | **owner** — Exception |
-| GET | `/nearby` | **write** — Exception |
-| POST | `/names`, `/import`, `/days/:date/entries` | write |
-| PATCH, DELETE | `/days/:date/entries/:key` | write |
+| Method | Path |
+|---|---|
+| GET, PUT | `/timeline/config` |
+| PUT, DELETE | `/timeline/google-key` |
+| GET, POST | `/timeline/names` |
+| POST | `/timeline/import` |
+| GET | `/timeline/nearby`, `/timeline/days`, `/timeline/days/:date` |
+| POST | `/timeline/days/:date/entries` |
+| PATCH, DELETE | `/timeline/days/:date/entries/:key` |
 
 ### OwnTracks — `owntracksRoutes.ts` (feature `owntracks`, default on)
 
@@ -467,9 +471,9 @@ the success and `VaultNotFoundError` mapping tests; the 403 coverage lives in
 `app` by hand in `vault-authorization-middleware.test.ts`; it mounts the core vault routes
 and most feature modules but **not** themes (6 routes), theme-store vault routes (2),
 hotkeys-config, page-preview-config, command-palette-config, explorer-sort-config and workspaces-config (2 each),
-activity (1), spellcheck (3) and timeline (13), 35 routes in all (mail and calendar are user level and no longer part of it). Bases (the 36th route) is
+activity (1), spellcheck (3), 22 routes in all (mail, calendar and timeline are user level and no longer part of it). Bases (the 23rd route) is
 covered by a separate small harness in the same file. For the unmounted modules only
-`resolveRequiredLevel` assertions exist (for example the timeline and rename cases), so
+`resolveRequiredLevel` assertions exist (for example the rename cases), so
 the 403 sweep cannot detect a missing guard on those routes. The middleware itself is
 mounted in `index.ts` for all of them, so this is a test-coverage gap, not an access gap.
 

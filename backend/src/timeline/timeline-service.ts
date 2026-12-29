@@ -23,7 +23,7 @@ import {
 } from '@slatebase/shared-contracts'
 import type { DaySummary, ParsedDay, TimelineEntry, TimelinePoint } from '@slatebase/shared-contracts'
 import { KeyedMutex } from '../shared/async-mutex.js'
-import { TimelineConfigError, TimelineTooManyDaysError } from './errors.js'
+import { TimelineConfigError, TimelineTooManyDaysError, TimelineVaultNotFoundError } from './errors.js'
 import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, formatPlace } from './geocoder.js'
 import type { IGeocoder } from './geocoder.js'
 import type {
@@ -33,6 +33,7 @@ import type {
   ITimelineService,
   ITimelineVaultAccess,
   NamingStatus,
+  OwnsVault,
   TimelineActor,
   TimelineConfig,
   TimelineConfigView,
@@ -67,7 +68,7 @@ export interface TimelineNamingDeps {
   /** Lets tests skip the pause. */
   sleep?: (ms: number) => Promise<void>
   /** Called when a run ends with an error that is not a single failed place. */
-  onError?: (vaultId: string, error: unknown) => void
+  onError?: (ownerId: string, error: unknown) => void
 }
 
 const DEFAULT_DELAY_MS: Record<TimelineGeocoder, number> = { none: 0, osm: 1100, google: 100 }
@@ -107,28 +108,55 @@ interface DayFile {
 
 export class TimelineService implements ITimelineService {
   private readonly locks = new KeyedMutex()
+  /** Naming progress per user (a user has one timeline, in one target vault). */
   private readonly naming = new Map<string, NamingStatus>()
 
+  /**
+   * Settings and the Google key belong to the user, the day files to the vault the user chose. Every
+   * call names the user; the vault comes from the saved settings and must be one the user owns.
+   *
+   * @param ownsVault — checks the target vault on every use; without it the vault is trusted (tests only)
+   */
   constructor(
     private readonly config: ITimelineConfigStore,
     private readonly vault: ITimelineVaultAccess,
     private readonly hooks: TimelineHooks = {},
     private readonly namingDeps?: TimelineNamingDeps,
+    private readonly ownsVault?: OwnsVault,
   ) {}
+
+  /**
+   * The user's settings together with the vault they write into.
+   *
+   * @throws TimelineConfigError — no vault chosen yet
+   * @throws TimelineVaultNotFoundError — the chosen vault is gone or not the user's own
+   */
+  async target(ownerId: string): Promise<{ vaultId: string; cfg: TimelineConfig }> {
+    const cfg = await this.config.get(ownerId)
+    if (cfg.vaultId === null) throw new TimelineConfigError('Wähle zuerst einen eigenen Vault als Ziel.')
+    if (this.ownsVault && !this.ownsVault(ownerId, cfg.vaultId)) throw new TimelineVaultNotFoundError()
+    return { vaultId: cfg.vaultId, cfg }
+  }
 
   /** Runs `fn` under the vault's timeline lock (the one imports, naming and edits write under). */
   withLock<T>(vaultId: string, fn: () => Promise<T>): Promise<T> {
     return this.locks.runExclusive(vaultId, fn)
   }
 
-  async getConfig(vaultId: string): Promise<TimelineConfigView> {
-    const cfg = await this.config.get(vaultId)
-    const key = this.namingDeps ? await this.namingDeps.secrets.getGoogleKey(vaultId) : null
+  async getConfig(ownerId: string): Promise<TimelineConfigView> {
+    const cfg = await this.config.get(ownerId)
+    const key = this.namingDeps ? await this.namingDeps.secrets.getGoogleKey(ownerId) : null
     return { ...cfg, googleKeySet: key !== null }
   }
 
-  async setConfig(vaultId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfigView> {
+  async setConfig(ownerId: string, patch: Partial<TimelineConfig>): Promise<TimelineConfigView> {
     const next: Partial<TimelineConfig> = {}
+    if (patch.vaultId !== undefined) {
+      // Unknown and foreign vaults look the same: no hint which ids exist.
+      if (patch.vaultId === null) next.vaultId = null
+      else if (this.ownsVault && !this.ownsVault(ownerId, patch.vaultId)) throw new TimelineVaultNotFoundError()
+      else next.vaultId = patch.vaultId
+    }
     if (patch.targetFolder !== undefined) {
       const checked = checkTargetFolder(patch.targetFolder)
       if (!checked.ok) throw new TimelineConfigError(checked.reason)
@@ -138,19 +166,20 @@ export class TimelineService implements ITimelineService {
       if (patch.geocoder !== 'none' && !this.namingDeps) {
         throw new TimelineConfigError('Ortsnamen sind auf diesem Server nicht eingerichtet')
       }
-      if (patch.geocoder === 'google' && (await this.namingDeps?.secrets.getGoogleKey(vaultId)) == null) {
+      if (patch.geocoder === 'google' && (await this.namingDeps?.secrets.getGoogleKey(ownerId)) == null) {
         throw new TimelineConfigError('Für Google Places fehlt der Schlüssel. Speichere zuerst den Schlüssel.')
       }
       next.geocoder = patch.geocoder
     }
     if (patch.routes !== undefined) next.routes = patch.routes
-    await this.config.patch(vaultId, next)
-    return this.getConfig(vaultId)
+    await this.config.patch(ownerId, next)
+    return this.getConfig(ownerId)
   }
 
   // ─── Import ────────────────────────────────────────────────────────────────
 
-  async importExport(vaultId: string, json: unknown, actor: TimelineActor): Promise<TimelineImportResult> {
+  async importExport(ownerId: string, json: unknown, actor: TimelineActor): Promise<TimelineImportResult> {
+    const { vaultId, cfg } = await this.target(ownerId)
     const parsed = parseGoogleTimeline(json)
     const days = groupByDay(parsed.entries)
     if (days.size > MAX_IMPORT_DAYS) throw new TimelineTooManyDaysError(days.size, MAX_IMPORT_DAYS)
@@ -167,7 +196,6 @@ export class TimelineService implements ITimelineService {
       rowsIgnored: parsed.ignored,
     }
 
-    const cfg = await this.config.get(vaultId)
     const folder = cfg.targetFolder
 
     await this.locks.runExclusive(vaultId, async () => {
@@ -184,7 +212,7 @@ export class TimelineService implements ITimelineService {
       this.hooks.imported?.(vaultId, result, folder, actor)
       if (cfg.geocoder !== 'none' && this.namingDeps) {
         // Names come in the background; the import has already answered.
-        void this.startNaming(vaultId).catch((error: unknown) => this.namingDeps?.onError?.(vaultId, error))
+        void this.startNaming(ownerId).catch((error: unknown) => this.namingDeps?.onError?.(ownerId, error))
       }
     }
     return result
@@ -198,7 +226,7 @@ export class TimelineService implements ITimelineService {
    *
    * @throws TimelineConfigError — empty key, Google refuses it, or the check could not run
    */
-  async setGoogleKey(vaultId: string, key: string): Promise<void> {
+  async setGoogleKey(ownerId: string, key: string): Promise<void> {
     const deps = this.requireNaming()
     const clean = key.trim()
     if (clean === '' || clean.length > MAX_KEY_LENGTH || /\s/.test(clean)) {
@@ -213,56 +241,57 @@ export class TimelineService implements ITimelineService {
       }
       throw error
     }
-    await deps.secrets.setGoogleKey(vaultId, clean)
+    await deps.secrets.setGoogleKey(ownerId, clean)
   }
 
   /** Removes the key. If Google was the chosen service, naming is switched off. */
-  async removeGoogleKey(vaultId: string): Promise<void> {
+  async removeGoogleKey(ownerId: string): Promise<void> {
     const deps = this.requireNaming()
-    await deps.secrets.deleteGoogleKey(vaultId)
-    if ((await this.config.get(vaultId)).geocoder === 'google') await this.config.patch(vaultId, { geocoder: 'none' })
+    await deps.secrets.deleteGoogleKey(ownerId)
+    if ((await this.config.get(ownerId)).geocoder === 'google') await this.config.patch(ownerId, { geocoder: 'none' })
   }
 
   // ─── Naming places ─────────────────────────────────────────────────────────
 
-  getNamingStatus(vaultId: string): NamingStatus {
-    return { ...(this.naming.get(vaultId) ?? IDLE_STATUS) }
+  getNamingStatus(ownerId: string): NamingStatus {
+    return { ...(this.naming.get(ownerId) ?? IDLE_STATUS) }
   }
 
   /**
-   * Starts looking up names for the unnamed places of the vault, in the background. Returns at once.
+   * Starts looking up names for the unnamed places of the user's timeline, in the background. Returns at once.
    * A run that is already going is not started twice.
    *
    * @throws TimelineConfigError — naming is off, or the key is missing
    */
-  async startNaming(vaultId: string): Promise<NamingStatus> {
+  async startNaming(ownerId: string): Promise<NamingStatus> {
     const deps = this.requireNaming()
-    const previous = this.naming.get(vaultId)
+    const previous = this.naming.get(ownerId)
     if (previous?.state === 'running') return { ...previous }
 
     // Claim the run before the first await, so two triggers at once cannot both start one.
     const status: NamingStatus = { state: 'running', done: 0, total: 0, failed: 0, filesChanged: 0 }
-    this.naming.set(vaultId, status)
+    this.naming.set(ownerId, status)
+    let vaultId: string
     let cfg: TimelineConfig
     let geocoder: IGeocoder
     try {
-      cfg = await this.config.get(vaultId)
+      ;({ vaultId, cfg } = await this.target(ownerId))
       if (cfg.geocoder === 'none') throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
-      const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
+      const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(ownerId) : null
       if (cfg.geocoder === 'google' && key === null) throw new TimelineConfigError('Für Google Places fehlt der Schlüssel')
       const raw = deps.createGeocoder(cfg.geocoder, key)
       if (!raw) throw new TimelineConfigError('Ortsnamen sind ausgeschaltet')
       geocoder = this.pace(cfg.geocoder, raw, deps)
     } catch (error) {
-      if (previous) this.naming.set(vaultId, previous)
-      else this.naming.delete(vaultId)
+      if (previous) this.naming.set(ownerId, previous)
+      else this.naming.delete(ownerId)
       throw error
     }
 
     void this.runNaming(vaultId, cfg, geocoder, status, deps).catch((error: unknown) => {
       status.state = 'error'
       status.error = 'Das Benennen ist an einem unerwarteten Fehler gescheitert.'
-      deps.onError?.(vaultId, error)
+      deps.onError?.(ownerId, error)
     })
     return { ...status }
   }
@@ -428,18 +457,18 @@ export class TimelineService implements ITimelineService {
     return this.writeOverview(vaultId, folder)
   }
 
-  /** The geocoder the vault chose, or null for none (or when the key is gone). */
-  async getGeocoder(vaultId: string): Promise<IGeocoder | null> {
-    return (await this.getChosenGeocoder(vaultId))?.geocoder ?? null
+  /** The geocoder the user chose, or null for none (or when the key is gone). */
+  async getGeocoder(ownerId: string): Promise<IGeocoder | null> {
+    return (await this.getChosenGeocoder(ownerId))?.geocoder ?? null
   }
 
   /** Like {@link getGeocoder}, with the service's name (it is part of a place-cache key). */
-  async getChosenGeocoder(vaultId: string): Promise<{ kind: 'osm' | 'google'; geocoder: IGeocoder } | null> {
+  async getChosenGeocoder(ownerId: string): Promise<{ kind: 'osm' | 'google'; geocoder: IGeocoder } | null> {
     const deps = this.namingDeps
     if (!deps) return null
-    const cfg = await this.config.get(vaultId)
+    const cfg = await this.config.get(ownerId)
     if (cfg.geocoder === 'none') return null
-    const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(vaultId) : null
+    const key = cfg.geocoder === 'google' ? await deps.secrets.getGoogleKey(ownerId) : null
     if (cfg.geocoder === 'google' && key === null) return null
     const raw = deps.createGeocoder(cfg.geocoder, key)
     return raw ? { kind: cfg.geocoder, geocoder: this.pace(cfg.geocoder, raw, deps) } : null

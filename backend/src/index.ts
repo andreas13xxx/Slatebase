@@ -123,7 +123,7 @@ import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
 import { KeychainService } from './keychain/index.js'
-import { TimelineService, TimelineEditor, TimelineConfigStore, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess, TIMELINE_SECRET_MODULE_ID } from './timeline/index.js'
+import { TimelineService, TimelineEditor, TimelineConfigStore, TimelineOwnerData, migrateTimelineToOwners, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
@@ -291,7 +291,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -864,8 +864,8 @@ app.use('/api/v1/mcp/tokens', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/mcp/tokens/*', createFeatureGuard('mcp', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/timeline/*', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/timeline', createFeatureGuard('timeline', featureToggleService))
+app.use('/api/v1/timeline/*', createFeatureGuard('timeline', featureToggleService))
+app.use('/api/v1/timeline', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/vaults/:vaultId/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
@@ -1338,7 +1338,10 @@ app.route('/api/v1', createSpellcheckDictionaryRoutes({
 
 // Timeline: Google Maps export → one markdown file per day (feature-gated on `timeline`).
 // Closures for the hooks: `linkIndexHook` is a `const` declared further down, only read at import time.
-const timelineConfigStore = new TimelineConfigStore((vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null, logger)
+const timelineConfigStore = new TimelineConfigStore(serverConfig.dataDir, logger)
+// The timeline belongs to a user and writes only into a vault that user owns.
+const timelineOwnsVault = (ownerId: string, vaultId: string): boolean => vaultRegistry.findById(vaultId)?.ownerId === ownerId
+const timelineOwnerData = new TimelineOwnerData(timelineConfigStore, moduleSecretStore, logger)
 const timelineVault = createTimelineVaultAccess({
   vaultService,
   getVaultRoot: (vaultId: string) => vaultRegistry.findById(vaultId)?.storagePath ?? null,
@@ -1392,15 +1395,16 @@ const timelineService = new TimelineService(
     cache: timelinePlaceCache,
     secrets: createTimelineSecrets(moduleSecretStore),
     createGeocoder: (kind, apiKey) => createGeocoder(kind, apiKey, `Slatebase/${getVersion()}`),
-    onError: (vaultId, error) => { logger.error('Timeline place naming failed', { vaultId, error: String(error) }) },
+    onError: (ownerId, error) => { logger.error('Timeline place naming failed', { ownerId, error: String(error) }) },
   },
+  timelineOwnsVault,
 )
 const timelineEditor = new TimelineEditor({
-  config: timelineConfigStore,
+  target: (ownerId) => timelineService.target(ownerId),
   vault: timelineVault,
   withLock: (vaultId, fn) => timelineService.withLock(vaultId, fn),
   rebuildOverview: (vaultId, folder) => timelineService.rebuildOverview(vaultId, folder),
-  getGeocoder: (vaultId) => timelineService.getGeocoder(vaultId),
+  getGeocoder: (ownerId) => timelineService.getGeocoder(ownerId),
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     // The editing tab has the answer already; every other client of the vault hears about the file.
@@ -1437,7 +1441,14 @@ const ownTracksService = new OwnTracksService({
     if (next !== null) await pluginService.saveSettings(vaultId, LEAFLET_PLUGIN_ID, next)
   },
   vault: ownTracksVault,
-  placeNames: { getGeocoder: (vaultId) => timelineService.getChosenGeocoder(vaultId), cache: timelinePlaceCache },
+  // OwnTracks is still per vault: the place-name service is the one its vault's owner chose in the timeline settings.
+  placeNames: {
+    getGeocoder: async (vaultId) => {
+      const ownerId = vaultRegistry.findById(vaultId)?.ownerId
+      return ownerId ? timelineService.getChosenGeocoder(ownerId) : null
+    },
+    cache: timelinePlaceCache,
+  },
   dailyNotePath: createDailyNotePathResolver({ noteConfig: noteConfigService, getVaultRoot: ownTracksRoot, defaultFormat: DEFAULT_DAILY_NOTE_FORMAT }),
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
@@ -1610,6 +1621,16 @@ await migrateMailImportToOwners({
   logger.error('Mail-import migration failed', { error: error instanceof Error ? error.message : String(error) })
 })
 
+// Timeline settings and the Google key used to belong to a vault too; same move (idempotent).
+await migrateTimelineToOwners({
+  vaultRegistry,
+  config: timelineConfigStore,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('Timeline migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
 // Calendar accounts used to belong to a vault too; same move (idempotent).
 await migrateCalendarToOwners({
   dataDir: serverConfig.dataDir,
@@ -1717,12 +1738,11 @@ vaultController.setLinkIndexHook(linkIndexHook)
 // Set up vault deletion hook for resource cleanup (plugin data, secrets, public links, link index).
 vaultController.setVaultDeletionHook(createVaultDeletionHook({
   pluginStore,
-  moduleSecretStore,
   keychainService,
   mailImportOwnerData,
   publicShareService,
   linkIndexCache,
-  timelineSecretModuleId: TIMELINE_SECRET_MODULE_ID,
+  timelineOwnerData,
   logger,
 }))
 

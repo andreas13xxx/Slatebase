@@ -18,6 +18,16 @@ export class TimelineTooManyDaysError extends Error {
   }
 }
 
+/** The target vault does not exist or does not belong to the user (the two look the same on purpose). */
+export class TimelineVaultNotFoundError extends Error {
+  public readonly code = 'VAULT_NOT_FOUND'
+
+  constructor() {
+    super('Vault nicht gefunden. Wähle einen eigenen Vault als Ziel.')
+    this.name = 'TimelineVaultNotFoundError'
+  }
+}
+
 export class TimelineConfigError extends Error {
   public readonly code = 'VALIDATION_ERROR'
 

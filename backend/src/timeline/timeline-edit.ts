@@ -25,7 +25,7 @@ import type { EntryPatch, NewEntry, ParsedDay, TimelineEntry, TimelineMode, Time
 import { TimelineConfigError } from './errors.js'
 import { formatPlace } from './geocoder.js'
 import type { IGeocoder } from './geocoder.js'
-import type { ITimelineConfigStore, ITimelineVaultAccess, TimelineActor, TimelineConfig } from './types.js'
+import type { ITimelineVaultAccess, TimelineActor, TimelineConfig } from './types.js'
 import { dayPath } from './timeline-service.js'
 import { routesPathFor, writeRoutesFile } from './routes-file.js'
 
@@ -87,14 +87,15 @@ export interface TimelinePlaceChoice {
 
 /** What the editor needs from the service and the composition root. */
 export interface TimelineEditorDeps {
-  config: ITimelineConfigStore
+  /** The user's settings and the own vault they write into (throws when none is chosen or it is not theirs). */
+  target: (ownerId: string) => Promise<{ vaultId: string; cfg: TimelineConfig }>
   vault: ITimelineVaultAccess
   withLock: <T>(vaultId: string, fn: () => Promise<T>) => Promise<T>
   /** Rebuilds the overview. Called under the lock. */
   /** Returns why the overview was left alone, or null when it was written. */
   rebuildOverview: (vaultId: string, folder: string) => Promise<string | null>
-  /** The geocoder the vault chose, or null for none. */
-  getGeocoder: (vaultId: string) => Promise<IGeocoder | null>
+  /** The geocoder the user chose, or null for none. */
+  getGeocoder: (ownerId: string) => Promise<IGeocoder | null>
   hooks: {
     fileWritten?: (vaultId: string, filePath: string, content: string) => void
     dayEdited?: (vaultId: string, filePath: string, actor: TimelineActor) => void
@@ -129,8 +130,8 @@ export class TimelineEditor {
   constructor(private readonly deps: TimelineEditorDeps) {}
 
   /** Dates (newest last) that have a day file. */
-  async listDays(vaultId: string): Promise<string[]> {
-    const { targetFolder } = await this.deps.config.get(vaultId)
+  async listDays(ownerId: string): Promise<string[]> {
+    const { vaultId, cfg: { targetFolder } } = await this.deps.target(ownerId)
     const dates: string[] = []
     for (const file of await this.deps.vault.listFiles(vaultId, targetFolder)) {
       const m = /^(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/.exec(file.slice(targetFolder.length + 1))
@@ -139,8 +140,8 @@ export class TimelineEditor {
     return dates.sort()
   }
 
-  async getDay(vaultId: string, date: string): Promise<TimelineDayView> {
-    const cfg = await this.deps.config.get(vaultId)
+  async getDay(ownerId: string, date: string): Promise<TimelineDayView> {
+    const { vaultId, cfg } = await this.deps.target(ownerId)
     const text = await this.deps.vault.readText(vaultId, dayPath(cfg.targetFolder, date))
     if (text === null) return { date, exists: false, etag: NO_FILE_ETAG, entries: [] }
     const day = parseDay(text, date)
@@ -148,22 +149,22 @@ export class TimelineEditor {
   }
 
   /** Changes the place of a stay or the means of transport of a trip. */
-  async patch(vaultId: string, date: string, key: string, patch: EntryPatch, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
-    return this.change(vaultId, date, etag, actor, (day) => {
+  async patch(ownerId: string, date: string, key: string, patch: EntryPatch, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
+    return this.change(ownerId, date, etag, actor, (day) => {
       const entry = day.entries.find((e) => entryKey(e) === key)
       if (!entry) throw new TimelineNotFoundError('Diesen Eintrag gibt es nicht mehr.')
       if (!patchEntry(entry, patch)) throw new TimelineConfigError('Diese Änderung passt nicht zu dieser Art von Eintrag.')
     })
   }
 
-  async remove(vaultId: string, date: string, key: string, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
-    return this.change(vaultId, date, etag, actor, (day) => {
+  async remove(ownerId: string, date: string, key: string, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
+    return this.change(ownerId, date, etag, actor, (day) => {
       if (!removeEntry(day, key)) throw new TimelineNotFoundError('Diesen Eintrag gibt es nicht mehr.')
     })
   }
 
-  async add(vaultId: string, date: string, data: NewEntry, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
-    return this.change(vaultId, date, etag, actor, (day) => {
+  async add(ownerId: string, date: string, data: NewEntry, etag: string, actor: TimelineActor): Promise<TimelineDayView> {
+    return this.change(ownerId, date, etag, actor, (day) => {
       const built = buildEntry(date, data, dayOffset(date, day.entries))
       if (typeof built === 'string') throw new TimelineConfigError(built)
       const key = entryKey(built)
@@ -177,8 +178,8 @@ export class TimelineEditor {
   }
 
   /** Places near a point (nearest first). Without a service chosen there is nothing to ask. */
-  async nearby(vaultId: string, point: TimelinePoint, query?: string): Promise<TimelinePlaceChoice[]> {
-    const geocoder = await this.deps.getGeocoder(vaultId)
+  async nearby(ownerId: string, point: TimelinePoint, query?: string): Promise<TimelinePlaceChoice[]> {
+    const geocoder = await this.deps.getGeocoder(ownerId)
     if (!geocoder) throw new TimelineConfigError('Die Suche in der Nähe braucht einen Ortsnamen-Dienst. Wähle ihn in den Einstellungen.')
     const found = await geocoder.nearby(point, query)
     return found.flatMap((p) => (p.point ? [{ label: formatPlace(p), name: formatPlace(p), point: p.point }] : []))
@@ -186,15 +187,19 @@ export class TimelineEditor {
 
   // ─── Internals ─────────────────────────────────────────────────────────────
 
-  private change(
-    vaultId: string,
+  private async change(
+    ownerId: string,
     date: string,
     etag: string,
     actor: TimelineActor,
     apply: (day: ParsedDay) => void,
   ): Promise<TimelineDayView> {
+    const { vaultId } = await this.deps.target(ownerId)
     return this.deps.withLock(vaultId, async () => {
-      const cfg: TimelineConfig = await this.deps.config.get(vaultId)
+      // Read again under the lock: an import or another edit may have changed the settings meanwhile.
+      const again = await this.deps.target(ownerId)
+      if (again.vaultId !== vaultId) throw new TimelineConflictError()
+      const { cfg } = again
       const file = dayPath(cfg.targetFolder, date)
       const text = await this.deps.vault.readText(vaultId, file)
       if ((text === null ? NO_FILE_ETAG : etagOf(text)) !== etag) throw new TimelineConflictError()

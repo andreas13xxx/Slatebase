@@ -3,7 +3,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
-import { TimelineConfigStore } from './config-store.js'
 import { PlaceCache } from './place-cache.js'
 import { createTimelineVaultAccess, MAX_DAY_FILE_BYTES } from './vault-access.js'
 import type { ITimelineVaultAccess } from './types.js'
@@ -73,38 +72,6 @@ describe('createTimelineVaultAccess', () => {
     await fs.symlink(path.join(root, 'T/b.md'), path.join(root, 'T/link.md'))
     expect(await access.listFiles(VAULT, 'T')).toEqual(['T/2026/09/a.md', 'T/b.md'])
     expect(await access.listFiles(VAULT, 'Nope')).toEqual([])
-  })
-})
-
-describe('TimelineConfigStore', () => {
-  let root: string
-
-  beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'timeline-config-'))
-  })
-
-  afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true })
-  })
-
-  it('returns defaults, then saved values', async () => {
-    const store = new TimelineConfigStore(() => root, logger)
-    expect(await store.get(VAULT)).toEqual({ targetFolder: 'Timeline', geocoder: 'none', routes: false })
-    await store.patch(VAULT, { routes: true })
-    await store.patch(VAULT, { targetFolder: 'Reisen' })
-    expect(await store.get(VAULT)).toEqual({ targetFolder: 'Reisen', geocoder: 'none', routes: true })
-  })
-
-  it('ignores invalid values in the file', async () => {
-    await fs.mkdir(path.join(root, '.slatebase'), { recursive: true })
-    await fs.writeFile(path.join(root, '.slatebase/timeline.json'), JSON.stringify({ targetFolder: '../x', geocoder: 'bing', routes: 'ja' }))
-    expect(await new TimelineConfigStore(() => root, logger).get(VAULT)).toEqual({ targetFolder: 'Timeline', geocoder: 'none', routes: false })
-  })
-
-  it('survives a file that is not JSON', async () => {
-    await fs.mkdir(path.join(root, '.slatebase'), { recursive: true })
-    await fs.writeFile(path.join(root, '.slatebase/timeline.json'), '{kaputt')
-    expect((await new TimelineConfigStore(() => root, logger).get(VAULT)).targetFolder).toBe('Timeline')
   })
 })
 

@@ -1,7 +1,7 @@
 /**
- * TimelineSection — Settings section for the Google Maps timeline import: where the day files go,
- * whether route files are written, and the upload of a `Timeline.json`. Settings are the vault
- * owner's; anyone with write access may import.
+ * TimelineSection — Settings section for the Google Maps timeline import: which own vault and folder
+ * the day files go to, whether route files are written, and the upload of a `Timeline.json`. The
+ * timeline belongs to the signed-in user; only vaults the user owns can be the target.
  *
  * @module components/settings/TimelineSection
  */
@@ -18,10 +18,6 @@ import { warnFailure } from '../../utils/reportFailure'
 export function TimelineSection() {
   const { t } = useTranslation()
   const { state, dispatch, apiClient } = useAppContext()
-  const vaultId = state.selectedVaultId
-  const permission = state.vaults.find((vault) => vault.id === vaultId)?.permission
-  const isOwner = permission === 'owner'
-  const canWrite = permission !== 'read'
 
   const [config, setConfig] = useState<TimelineConfigInfo | null>(null)
   const [folder, setFolder] = useState('')
@@ -38,11 +34,14 @@ export function TimelineSection() {
   const [keyError, setKeyError] = useState<string | null>(null)
   const [naming, setNaming] = useState<TimelineNamingStatus | null>(null)
   const [namingError, setNamingError] = useState<string | null>(null)
+  /** Vault the day files go to; null until one is chosen. */
+  const targetVaultId = config?.vaultId ?? null
+  const ownVaults = state.vaults.filter((vault) => vault.permission === 'owner')
 
   useEffect(() => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     let cancelled = false
-    apiClient.getTimelineConfig(vaultId)
+    apiClient.getTimelineConfig()
       .then((loaded) => {
         if (cancelled) return
         setConfig(loaded)
@@ -52,15 +51,15 @@ export function TimelineSection() {
       })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('timeline.loadFailed'))) })
     return () => { cancelled = true }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   // The place names arrive in the background; while a run goes, ask for its progress.
   const running = naming?.state === 'running'
   useEffect(() => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     let cancelled = false
     const poll = () => {
-      apiClient.getTimelineNaming(vaultId)
+      apiClient.getTimelineNaming()
         .then((status) => { if (!cancelled) setNaming(status) })
         .catch(() => { /* a missed poll is not an error: the next one tells */ })
     }
@@ -68,63 +67,73 @@ export function TimelineSection() {
     if (!running) return () => { cancelled = true }
     const timer = setInterval(poll, 1500)
     return () => { cancelled = true; clearInterval(timer) }
-  }, [vaultId, apiClient, running])
+  }, [apiClient, running])
 
   const handleGeocoder = useCallback(async (geocoder: TimelineConfigInfo['geocoder']) => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setError(null)
     try {
-      setConfig(await apiClient.saveTimelineConfig(vaultId, { geocoder }))
+      setConfig(await apiClient.saveTimelineConfig({ geocoder }))
     } catch (err: unknown) {
       setError(extractErrorMessage(err, translateNow('timeline.saveFailed')))
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
+
+  const handleVault = useCallback(async (choice: string) => {
+    if (!apiClient) return
+    setError(null)
+    try {
+      setConfig(await apiClient.saveTimelineConfig({ vaultId: choice === '' ? null : choice }))
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('timeline.saveFailed')))
+    }
+  }, [apiClient])
 
   const handleSaveKey = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setKeyBusy(true)
     setKeyError(null)
     try {
-      setConfig(await apiClient.saveTimelineGoogleKey(vaultId, keyInput.trim()))
+      setConfig(await apiClient.saveTimelineGoogleKey(keyInput.trim()))
       setKeyInput('')
     } catch (err: unknown) {
       setKeyError(extractErrorMessage(err, translateNow('timeline.googleKeyFailed')))
     } finally {
       setKeyBusy(false)
     }
-  }, [vaultId, apiClient, keyInput])
+  }, [apiClient, keyInput])
 
   const handleRemoveKey = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setKeyBusy(true)
     setKeyError(null)
     try {
-      setConfig(await apiClient.removeTimelineGoogleKey(vaultId))
+      setConfig(await apiClient.removeTimelineGoogleKey())
     } catch (err: unknown) {
       setKeyError(extractErrorMessage(err, translateNow('timeline.googleKeyFailed')))
     } finally {
       setKeyBusy(false)
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const handleStartNaming = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setNamingError(null)
     try {
-      setNaming(await apiClient.startTimelineNaming(vaultId))
+      setNaming(await apiClient.startTimelineNaming())
     } catch (err: unknown) {
       setNamingError(extractErrorMessage(err, translateNow('timeline.namesStartFailed')))
     }
-  }, [vaultId, apiClient])
+  }, [apiClient])
 
   const dirty = config !== null && (folder.trim() !== config.targetFolder || routes !== config.routes)
 
   const handleSave = useCallback(async () => {
-    if (!vaultId || !apiClient) return
+    if (!apiClient) return
     setSaving(true)
     setError(null)
     try {
-      const saved = await apiClient.saveTimelineConfig(vaultId, { targetFolder: folder.trim(), routes })
+      const saved = await apiClient.saveTimelineConfig({ targetFolder: folder.trim(), routes })
       setConfig(saved)
       setFolder(saved.targetFolder)
       setRoutes(saved.routes)
@@ -134,34 +143,50 @@ export function TimelineSection() {
     } finally {
       setSaving(false)
     }
-  }, [vaultId, apiClient, folder, routes])
+  }, [apiClient, folder, routes])
 
   const handleImport = useCallback(async () => {
-    if (!vaultId || !apiClient || file === null) return
+    if (!apiClient || targetVaultId === null || file === null) return
     setImporting(true)
     setImportError(null)
     setResult(null)
     try {
-      setResult(await apiClient.importTimeline(vaultId, file))
+      setResult(await apiClient.importTimeline(file))
       setFile(null)
       if (fileInput.current) fileInput.current.value = ''
       // `vault:change` skips the writer, so the new files are fetched here.
-      await reloadVaultTree(dispatch, apiClient, vaultId)
+      await reloadVaultTree(dispatch, apiClient, targetVaultId)
       // With a service chosen the import has started naming; pick up its progress.
-      setNaming(await apiClient.getTimelineNaming(vaultId).catch((err: unknown) => { warnFailure('timeline', err, 'the naming progress is not shown'); return null }))
+      setNaming(await apiClient.getTimelineNaming().catch((err: unknown) => { warnFailure('timeline', err, 'the naming progress is not shown'); return null }))
     } catch (err: unknown) {
       setImportError(extractErrorMessage(err, translateNow('timeline.importFailed')))
     } finally {
       setImporting(false)
     }
-  }, [vaultId, apiClient, file, dispatch])
+  }, [apiClient, targetVaultId, file, dispatch])
 
-  if (!vaultId) return null
+  const ready = config !== null && targetVaultId !== null
+  const vaultKnown = targetVaultId === null || ownVaults.some((v) => v.id === targetVaultId)
 
   return (
     <div className="appearance-section">
       <SettingSection title={t('timeline.folderTitle')} description={t('timeline.folderDesc')}>
         {error && <p className="st-message st-message--error" role="alert">{error}</p>}
+        <SettingRow label={t('timeline.targetVaultLabel')} htmlFor="timeline-vault" hint={t('timeline.targetVaultHint')}>
+          <select
+            id="timeline-vault"
+            className="st-select"
+            value={targetVaultId ?? ''}
+            onChange={(e) => void handleVault(e.target.value)}
+            disabled={config === null || ownVaults.length === 0}
+          >
+            <option value="">{t('timeline.targetVaultNone')}</option>
+            {!vaultKnown && targetVaultId !== null && <option value={targetVaultId}>{t('timeline.targetVaultUnknown')}</option>}
+            {ownVaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </SettingRow>
+        {ownVaults.length === 0 && <p className="setting-row__hint">{t('timeline.needsOwnVault')}</p>}
+        {!vaultKnown && <p className="st-message st-message--error" role="alert">{t('timeline.targetVaultGone')}</p>}
         <SettingRow label={t('timeline.folderLabel')} htmlFor="timeline-folder">
           <input
             id="timeline-folder"
@@ -170,7 +195,7 @@ export function TimelineSection() {
             value={folder}
             maxLength={200}
             onChange={(e) => setFolder(e.target.value)}
-            disabled={!isOwner || config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
         <SettingRow label={t('timeline.routesLabel')} htmlFor="timeline-routes" hint={t('timeline.routesHint')}>
@@ -179,12 +204,11 @@ export function TimelineSection() {
             type="checkbox"
             checked={routes}
             onChange={(e) => setRoutes(e.target.checked)}
-            disabled={!isOwner || config === null || saving}
+            disabled={!ready || saving}
           />
         </SettingRow>
-        {!isOwner && <p className="setting-row__hint">{t('timeline.ownerOnly')}</p>}
         <div className="st-actions">
-          <Button variant="primary" onClick={() => void handleSave()} disabled={!isOwner || !dirty || saving || folder.trim() === ''}>
+          <Button variant="primary" onClick={() => void handleSave()} disabled={!ready || !dirty || saving || folder.trim() === ''}>
             {saving ? t('timeline.saving') : t('timeline.save')}
           </Button>
         </div>
@@ -197,7 +221,7 @@ export function TimelineSection() {
             className="st-select"
             value={config?.geocoder ?? 'none'}
             onChange={(e) => void handleGeocoder(e.target.value as TimelineConfigInfo['geocoder'])}
-            disabled={!isOwner || config === null}
+            disabled={config === null}
           >
             <option value="none">{t('timeline.namesNone')}</option>
             <option value="osm">{t('timeline.namesOsm')}</option>
@@ -206,34 +230,30 @@ export function TimelineSection() {
         </SettingRow>
         <p className="setting-row__hint">{t('timeline.namesWarning')}</p>
 
-        {isOwner && (
-          <>
-            <SettingRow label={t('timeline.googleKeyLabel')} htmlFor="timeline-google-key" hint={config?.googleKeySet ? t('timeline.googleKeyStored') : t('timeline.googleKeyHint')}>
-              <PasswordInput
-                id="timeline-google-key"
-                className="st-input"
-                value={keyInput}
-                autoComplete="off"
-                maxLength={400}
-                onChange={(e) => setKeyInput(e.target.value)}
-                disabled={keyBusy}
-              />
-            </SettingRow>
-            {keyError && <p className="st-message st-message--error" role="alert">{keyError}</p>}
-            <div className="st-actions">
-              <Button variant="secondary" onClick={() => void handleSaveKey()} disabled={keyBusy || keyInput.trim() === ''}>
-                {t('timeline.googleKeySave')}
-              </Button>
-              {config?.googleKeySet && (
-                <Button variant="danger" onClick={() => void handleRemoveKey()} disabled={keyBusy}>
-                  {t('timeline.googleKeyRemove')}
-                </Button>
-              )}
-            </div>
-          </>
-        )}
+        <SettingRow label={t('timeline.googleKeyLabel')} htmlFor="timeline-google-key" hint={config?.googleKeySet ? t('timeline.googleKeyStored') : t('timeline.googleKeyHint')}>
+          <PasswordInput
+            id="timeline-google-key"
+            className="st-input"
+            value={keyInput}
+            autoComplete="off"
+            maxLength={400}
+            onChange={(e) => setKeyInput(e.target.value)}
+            disabled={keyBusy}
+          />
+        </SettingRow>
+        {keyError && <p className="st-message st-message--error" role="alert">{keyError}</p>}
+        <div className="st-actions">
+          <Button variant="secondary" onClick={() => void handleSaveKey()} disabled={keyBusy || keyInput.trim() === ''}>
+            {t('timeline.googleKeySave')}
+          </Button>
+          {config?.googleKeySet && (
+            <Button variant="danger" onClick={() => void handleRemoveKey()} disabled={keyBusy}>
+              {t('timeline.googleKeyRemove')}
+            </Button>
+          )}
+        </div>
 
-        {config !== null && config.geocoder !== 'none' && canWrite && (
+        {config !== null && config.geocoder !== 'none' && ready && (
           <div className="st-actions">
             <Button variant="secondary" onClick={() => void handleStartNaming()} disabled={running}>
               {t('timeline.namesRun')}
@@ -252,7 +272,6 @@ export function TimelineSection() {
       </SettingSection>
 
       <SettingSection title={t('timeline.importTitle')} description={t('timeline.importDesc')}>
-        {!canWrite && <p className="setting-row__hint">{t('timeline.needsWrite')}</p>}
         <SettingRow label={t('timeline.fileLabel')} htmlFor="timeline-file">
           <input
             id="timeline-file"
@@ -260,11 +279,11 @@ export function TimelineSection() {
             type="file"
             accept=".json,application/json"
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); setImportError(null) }}
-            disabled={!canWrite || importing}
+            disabled={!ready || importing}
           />
         </SettingRow>
         <div className="st-actions">
-          <Button variant="primary" onClick={() => void handleImport()} disabled={!canWrite || file === null || importing}>
+          <Button variant="primary" onClick={() => void handleImport()} disabled={!ready || file === null || importing}>
             {importing ? t('timeline.importing') : t('timeline.importButton')}
           </Button>
         </div>

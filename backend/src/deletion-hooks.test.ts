@@ -8,12 +8,11 @@ function setup() {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as ILogger & { error: ReturnType<typeof vi.fn> }
   const deps = {
     pluginStore: { deleteAllForVault: record('plugins') },
-    moduleSecretStore: { deleteAll: record('secrets') },
     keychainService: { deleteAllForVault: record('keychain') },
     mailImportOwnerData: { onVaultDeleted: record('mailImport') },
     publicShareService: { onVaultDeleted: record('publicShares') },
     linkIndexCache: { delete: vi.fn((vaultId: string) => { calls.push(`linkIndex:${vaultId}`) }) },
-    timelineSecretModuleId: 'timeline',
+    timelineOwnerData: { onVaultDeleted: record('timeline') },
     logger,
   }
   return { deps, calls, logger }
@@ -34,7 +33,7 @@ describe('createVaultDeletionHook', () => {
       'mailImport:v1',
       'plugins:v1',
       'publicShares:v1',
-      'secrets:v1,timeline',
+      'timeline:v1',
     ])
   })
 
@@ -52,13 +51,13 @@ describe('createVaultDeletionHook', () => {
 describe('createUserDeletionHook', () => {
   it('removes the public links the deleted user created', async () => {
     const onUserDeleted = vi.fn(async () => {})
-    await createUserDeletionHook({ getPublicShareService: () => ({ onUserDeleted }), getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }) })('u1')
+    await createUserDeletionHook({ getPublicShareService: () => ({ onUserDeleted }), getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }) })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
 
   it('resolves the service only when called (it is built after the user service)', async () => {
     const getPublicShareService = vi.fn(() => ({ onUserDeleted: async () => {} }))
-    const hook = createUserDeletionHook({ getPublicShareService, getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }) })
+    const hook = createUserDeletionHook({ getPublicShareService, getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }) })
     expect(getPublicShareService).not.toHaveBeenCalled()
     await hook('u1')
     expect(getPublicShareService).toHaveBeenCalledOnce()
@@ -70,6 +69,7 @@ describe('createUserDeletionHook', () => {
       getPublicShareService: () => ({ onUserDeleted: async () => {} }),
       getMailImportOwnerData: () => ({ onUserDeleted }),
       getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }),
     })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
@@ -80,6 +80,18 @@ describe('createUserDeletionHook', () => {
       getPublicShareService: () => ({ onUserDeleted: async () => {} }),
       getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }),
       getCalendarOwnerData: () => ({ onUserDeleted }),
+      getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }),
+    })('u1')
+    expect(onUserDeleted).toHaveBeenCalledWith('u1')
+  })
+
+  it('removes the timeline data of the deleted user', async () => {
+    const onUserDeleted = vi.fn(async () => {})
+    await createUserDeletionHook({
+      getPublicShareService: () => ({ onUserDeleted: async () => {} }),
+      getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getTimelineOwnerData: () => ({ onUserDeleted }),
     })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
