@@ -209,6 +209,7 @@ describe('route table', () => {
       ['whatsapp-link', 'POST', '/api/v1/whatsapp/connect'],
       ['whatsapp-link', 'POST', '/api/v1/whatsapp/logout'],
       ['whatsapp-import', 'POST', '/api/v1/whatsapp/import'],
+      ['whatsapp-send', 'POST', '/api/v1/whatsapp/chats/4915112345678%40s.whatsapp.net/send'],
       ['timeline-nearby', 'GET', '/api/v1/timeline/nearby'],
       ['timeline-naming', 'PUT', '/api/v1/timeline/google-key'],
       ['timeline-naming', 'POST', '/api/v1/timeline/names'],

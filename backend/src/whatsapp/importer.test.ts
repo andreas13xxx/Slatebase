@@ -12,11 +12,18 @@ const m = (id: string, ts: number, extra: Partial<WhatsAppMessage> = {}): WhatsA
 
 function memoryVault() {
   const files = new Map<string, string>()
+  const binaries = new Map<string, Buffer>()
   return {
     files,
+    binaries,
     vault: {
       readText: async (_v: string, p: string) => files.get(p) ?? null,
       writeText: async (_v: string, p: string, c: string) => { files.set(p, c) },
+      writeBinaryIfAbsent: async (_v: string, p: string, d: Buffer) => {
+        if (binaries.has(p)) return false
+        binaries.set(p, d)
+        return true
+      },
     },
   }
 }
@@ -65,6 +72,32 @@ describe('importChat', () => {
     files.set('WhatsApp/Anna/2026-03-10.md', '# Anna – 2026-03-10\n\nMeine Notiz')
     await importChat({ vault, memoryDir }, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [m('a', T)])
     expect(files.get('WhatsApp/Anna/2026-03-10.md')).toBe('# Anna – 2026-03-10\n\nMeine Notiz\n- **13:00** Anna: a\n')
+  })
+
+  it('copies a stored medium next to the notes and embeds it, a missing one stays a label', async () => {
+    const { files, binaries, vault } = memoryVault()
+    const media = { read: async (_chat: string, file: string) => (file === 'M1.jpg' ? Buffer.from('jpeg') : null) }
+    const image = m('M1', T, { kind: 'image', text: 'Urlaub', media: { file: 'M1.jpg', mime: 'image/jpeg', size: 4 } })
+    const pdf = m('M2', T + 60, { kind: 'document', fileName: 'a.pdf', text: '', media: { file: 'M2.pdf', mime: 'application/pdf', size: 9 } })
+    const result = await importChat({ vault, memoryDir, media }, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [image, pdf])
+    expect(result.attachments).toEqual(['WhatsApp/Anna/attachments/M1.jpg'])
+    expect(binaries.get('WhatsApp/Anna/attachments/M1.jpg')?.toString()).toBe('jpeg')
+    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:00** Anna: ![[WhatsApp/Anna/attachments/M1.jpg]] Urlaub')
+    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:01** Anna: [Dokument: a.pdf]')
+  })
+
+  it('links a stored document and does not write a medium twice', async () => {
+    const { files, binaries, vault } = memoryVault()
+    const media = { read: async () => Buffer.from('pdf') }
+    const doc = m('M2', T, { kind: 'document', text: '', media: { file: 'M2.pdf', mime: 'application/pdf', size: 3 } })
+    await importChat({ vault, memoryDir, media }, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [doc])
+    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:00** Anna: [[WhatsApp/Anna/attachments/M2.pdf]]')
+    expect(binaries.size).toBe(1)
+    binaries.set('WhatsApp/Anna/attachments/M3.pdf', Buffer.from('mine'))
+    const again = m('M3', T + 60, { kind: 'document', text: '', media: { file: 'M3.pdf', mime: 'application/pdf', size: 3 } })
+    const second = await importChat({ vault, memoryDir, media }, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [again])
+    expect(second.attachments).toEqual([])
+    expect(binaries.get('WhatsApp/Anna/attachments/M3.pdf')?.toString()).toBe('mine')
   })
 
   it('keeps the folder of a chat after it was renamed, and separates chats of the same name', async () => {

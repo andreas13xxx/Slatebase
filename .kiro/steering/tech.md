@@ -101,7 +101,7 @@ Threshold rules live in `quality.md`.
 | @simplewebauthn/server · @simplewebauthn/browser | WebAuthn passkeys (backend ceremonies · frontend prompts) |
 | postal-mime | MIME parsing of fetched mails (mail-import) |
 | turndown | HTML → Markdown conversion for HTML mail bodies (mail-import) |
-| @whiskeysockets/baileys | Unofficial WhatsApp Web client (module `whatsapp/`): QR pairing, history and message events over the WebSocket protocol, no browser. MIT, pinned exactly (7.3.1), 0 `npm audit` findings, 1 benign install check (`preinstall` engine requirement) plus protobufjs' standard `postinstall`; the optional peers (sharp, jimp, better-sqlite3, ...) are not installed. **WhatsApp can ban a number that uses it**; the module only reads, never sends. Its logger is replaced by an adapter that passes warnings and errors without data (`trace` would log private content) |
+| @whiskeysockets/baileys | Unofficial WhatsApp Web client (module `whatsapp/`): QR pairing, history and message events over the WebSocket protocol, no browser. MIT, pinned exactly (7.3.1), 0 `npm audit` findings, 1 benign install check (`preinstall` engine requirement) plus protobufjs' standard `postinstall`; the optional peers (sharp, jimp, better-sqlite3, ...) are not installed. **WhatsApp can ban a number that uses it**; the module sends only on an explicit user click. Its logger is replaced by an adapter that passes warnings and errors without data (`trace` would log private content) |
 | fast-check | Property-based testing (devDependency, `.pbt.test.ts` files) |
 
 ### Frontend

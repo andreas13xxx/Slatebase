@@ -14,10 +14,13 @@ import { isNodeError } from '../shared/fs-utils.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, wipeAuthState } from './auth-store.js'
 import { ChatStore } from './chat-store.js'
+import { MediaStore } from './media-store.js'
+import { DOWNLOAD_TYPE } from './media.js'
 import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
-import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppVaultNotFoundError } from './errors.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
+import { WHATSAPP_LIMITS } from './types.js'
 import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMessagePage, WhatsAppStatus } from './types.js'
 
 const MAX_PAGE = 200
@@ -37,7 +40,7 @@ export interface WhatsAppServiceDeps {
   }
 }
 
-interface Entry { session: WhatsAppSession; chats: ChatStore }
+interface Entry { session: WhatsAppSession; chats: ChatStore; media: MediaStore }
 
 export class WhatsAppService {
   private readonly entries = new Map<string, Entry>()
@@ -48,19 +51,22 @@ export class WhatsAppService {
   private authDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'auth', userId) }
   private chatsDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'chats', userId) }
   private importedDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'imported', userId) }
+  private mediaDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'media', userId) }
 
   private entry(userId: string): Entry {
     const existing = this.entries.get(userId)
     if (existing) return existing
     const chats = new ChatStore(this.chatsDir(userId), this.deps.logger)
+    const media = new MediaStore(this.mediaDir(userId))
     const session = new WhatsAppSession({
       userId,
       authDir: this.authDir(userId),
       keyManager: this.deps.keyManager,
       chats,
+      media,
       logger: this.deps.logger,
     })
-    const created = { session, chats }
+    const created = { session, chats, media }
     this.entries.set(userId, created)
     return created
   }
@@ -127,6 +133,7 @@ export class WhatsAppService {
     const { session } = this.entry(ownerId)
     await session.logout()
     await wipeImportMemory(this.importedDir(ownerId))
+    await new MediaStore(this.mediaDir(ownerId)).destroy()
     this.entries.delete(ownerId)
     return this.getStatus(ownerId)
   }
@@ -167,6 +174,7 @@ export class WhatsAppService {
     await wipeAuthState(this.authDir(userId))
     await new ChatStore(this.chatsDir(userId), this.deps.logger).destroy()
     await wipeImportMemory(this.importedDir(userId))
+    await new MediaStore(this.mediaDir(userId)).destroy()
     this.entries.delete(userId)
   }
 
@@ -174,6 +182,34 @@ export class WhatsAppService {
 
   private chatsOf(ownerId: string): ChatStore {
     return this.entries.get(ownerId)?.chats ?? new ChatStore(this.chatsDir(ownerId), this.deps.logger)
+  }
+
+  private mediaOf(ownerId: string): MediaStore {
+    return this.entries.get(ownerId)?.media ?? new MediaStore(this.mediaDir(ownerId))
+  }
+
+  /**
+   * A stored medium of a message, ready to serve. The type is the one this module stored (from an
+   * allowlist); anything that is not safe to show inline is served as a download.
+   */
+  async getMedia(ownerId: string, chatId: string, messageId: string): Promise<{ data: Buffer; mime: string; inline: boolean; name: string }> {
+    const message = await this.chatsOf(ownerId).findMessage(chatId, messageId)
+    if (!message?.media) throw new WhatsAppChatNotFoundError()
+    const data = await this.mediaOf(ownerId).read(chatId, message.media.file)
+    if (data === null) throw new WhatsAppChatNotFoundError()
+    const inline = message.media.mime !== DOWNLOAD_TYPE && message.media.mime !== 'application/pdf'
+    return { data, mime: message.media.mime, inline, name: message.media.file }
+  }
+
+  /** Sends a text into a chat that is already stored (never to a number nobody wrote with). */
+  async sendText(ownerId: string, chatId: string, text: string): Promise<void> {
+    const trimmed = text.trim()
+    if (trimmed === '') throw new WhatsAppConfigError('Der Text darf nicht leer sein')
+    if (trimmed.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
+    if (!(await this.chatsOf(ownerId).getChat(chatId))) throw new WhatsAppChatNotFoundError()
+    const existing = this.entries.get(ownerId)
+    if (!existing) throw new WhatsAppNotConnectedError()
+    await existing.session.sendText(chatId, trimmed)
   }
 
   listChats(ownerId: string): Promise<WhatsAppChat[]> {
@@ -199,15 +235,17 @@ export class WhatsAppService {
       const chats = chatId === undefined ? await store.listChats() : [await store.getChat(chatId)]
       const result: WhatsAppImportResult = { chats: 0, messages: 0, files: 0 }
       const written: Array<{ path: string; content: string }> = []
+      const attachments: string[] = []
       try {
         for (const chat of chats) {
           if (!chat) throw new WhatsAppChatNotFoundError()
           if (chat.count === 0) continue
           const done = await importChat(
-            { vault: this.deps.vault, memoryDir: this.importedDir(ownerId) },
+            { vault: this.deps.vault, memoryDir: this.importedDir(ownerId), media: { read: (chatId, file) => this.mediaOf(ownerId).read(chatId, file) } },
             vaultId, config.folder, config.timezone, chat, await store.getAllMessages(chat.id),
           )
           written.push(...done.files)
+          attachments.push(...done.attachments)
           if (done.messages === 0) continue
           result.chats++
           result.messages += done.messages
@@ -217,7 +255,7 @@ export class WhatsAppService {
         // Notes written before a failure still need the index, the activity log and the live refresh.
         if (written.length > 0) {
           for (const file of written) this.deps.hooks?.fileWritten?.(vaultId, file.path, file.content)
-          this.deps.hooks?.changed?.(vaultId, written.map((f) => f.path))
+          this.deps.hooks?.changed?.(vaultId, [...written.map((f) => f.path), ...attachments])
         }
       }
       if (written.length > 0) this.deps.logger.info('WhatsApp messages imported into a vault', { userId: ownerId, vaultId, ...result })

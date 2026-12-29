@@ -445,6 +445,8 @@ export interface WhatsAppMessageInfo {
   kind: WhatsAppMessageKindInfo
   text: string
   fileName?: string
+  /** The stored medium, when there is one. */
+  media?: { file: string; mime: string; size: number }
 }
 
 export interface WhatsAppMessagePageInfo {
@@ -1534,6 +1536,10 @@ export interface IApiClient {
   getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo>
   /** Writes new messages into notes of the target vault; with `chatId` only that chat. */
   importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
+  /** The stored medium of a message (needs the session, so no plain link). */
+  fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
+  /** Sends a text into a stored chat; needs an open connection. */
+  sendWhatsAppMessage(chatId: string, text: string): Promise<void>
 
   // --- OwnTracks methods ---
   /** OwnTracks settings of the signed-in user. */
@@ -2037,6 +2043,22 @@ export class ApiClient implements IApiClient {
     const query = new URLSearchParams({ limit: String(limit) })
     if (before !== undefined) query.set('before', String(before))
     return this.request<WhatsAppMessagePageInfo>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages?${query.toString()}`)
+  }
+
+  async fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`
+    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    if (response.status === 401) {
+      await this.handleAuthFailure()
+    }
+    if (!response.ok) {
+      await handleErrorResponse(response)
+    }
+    return response.blob()
+  }
+
+  async sendWhatsAppMessage(chatId: string, text: string): Promise<void> {
+    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send`, { text })
   }
 
   async importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo> {

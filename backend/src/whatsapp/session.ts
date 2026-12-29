@@ -4,16 +4,21 @@
  *
  * Linking works like WhatsApp Web: the phone scans a QR code, afterwards the keys stay encrypted on
  * disk and the link comes back after a restart. Baileys is an unofficial client: WhatsApp can ban the
- * number. The module only reads and stores; it never sends a message.
+ * number. The module reads and stores, and sends only when {@link WhatsAppSession.sendText} is called
+ * for a user's explicit click; it never sends on its own.
  */
 
-import makeWASocket, { Browsers, DisconnectReason, jidNormalizedUser, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys'
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, jidNormalizedUser, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys'
 import type { Chat, Contact, WAMessage, WASocket } from '@whiskeysockets/baileys'
 import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
 import type { ChatStore } from './chat-store.js'
+import { WhatsAppNotConnectedError } from './errors.js'
+import { isMediaKind, mediaTypeFor, safeIdPart } from './media.js'
+import type { MediaStore } from './media-store.js'
 import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
+import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus } from './types.js'
 
 /** The logger type Baileys expects (pino-like). */
@@ -29,6 +34,7 @@ export interface WhatsAppSessionDeps {
   authDir: string
   keyManager: IModuleSecretKeyManager
   chats: ChatStore
+  media: MediaStore
   logger: ILogger
   /** Called once WhatsApp ended the link and the keys were wiped. */
   onLoggedOut?: () => void
@@ -66,6 +72,8 @@ export class WhatsAppSession {
   private wanted = false
   /** Names from the contact list, by id, for chats that arrive without one. */
   private readonly contactNames = new Map<string, string>()
+  /** Set once the media quota was found full, so the log says it once per session. */
+  private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
 
   constructor(private readonly deps: WhatsAppSessionDeps) {
@@ -189,7 +197,8 @@ export class WhatsAppSession {
     socket.ev.on('chats.update', (updates) => { void this.safe('chat updates', () => this.storeChats(updates as Chat[])) })
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
-    socket.ev.on('messages.upsert', ({ messages }) => { void this.safe('messages', () => this.storeMessages(messages)) })
+    // Media is only downloaded for live messages: the links of the history sync are mostly expired.
+    socket.ev.on('messages.upsert', ({ messages, type }) => { void this.safe('messages', () => this.storeMessages(messages, type === 'notify' ? socket : null)) })
   }
 
   private async onConnection(socket: WASocket, update: Partial<{ connection: string; qr: string; lastDisconnect: { error?: unknown } }>): Promise<void> {
@@ -303,11 +312,14 @@ export class WhatsAppSession {
     }
   }
 
-  private async storeMessages(messages: WAMessage[] | undefined): Promise<void> {
+  private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<void> {
     const byChat = new Map<string, WhatsAppMessage[]>()
     for (const raw of messages ?? []) {
       const normalized = normalizeMessage(raw)
       if (!normalized) continue
+      if (mediaSocket && normalized.claim && isMediaKind(normalized.message.kind)) {
+        await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim)
+      }
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
       byChat.set(normalized.chatId, list)
@@ -321,5 +333,44 @@ export class WhatsAppSession {
       if (contactName) await this.deps.chats.upsertChat(chatId, { name: contactName })
       await this.deps.chats.addMessages(chatId, list)
     }
+  }
+
+  /**
+   * Downloads the medium of a live message and stores it. A medium that is too big, does not fit the
+   * quota or cannot be fetched is left out; the message is kept either way and the reason is logged
+   * (without content).
+   */
+  private async downloadMedia(socket: WASocket, raw: WAMessage, chatId: string, message: WhatsAppMessage, claim: { mime: string | undefined; size: number | null }): Promise<void> {
+    if (claim.size !== null && claim.size > WHATSAPP_LIMITS.maxMediaBytes) {
+      this.deps.logger.warn('A WhatsApp medium is over the size limit and was not downloaded', { userId: this.deps.userId, size: claim.size })
+      return
+    }
+    try {
+      const data = await downloadMediaMessage(raw, 'buffer', {}, { logger: this.baileysLogger, reuploadRequest: socket.updateMediaMessage })
+      if (data.length > WHATSAPP_LIMITS.maxMediaBytes) {
+        this.deps.logger.warn('A WhatsApp medium is over the size limit and was not stored', { userId: this.deps.userId, size: data.length })
+        return
+      }
+      const type = mediaTypeFor(message.kind, claim.mime, message.fileName)
+      const file = `${safeIdPart(message.id)}.${type.ext}`
+      if (!(await this.deps.media.save(chatId, file, data))) {
+        if (!this.quotaWarned) {
+          this.quotaWarned = true
+          this.deps.logger.warn('The WhatsApp media quota of a user is full; new media is not stored', { userId: this.deps.userId })
+        }
+        this.lastError = 'Der Speicher für WhatsApp-Medien ist voll. Neue Medien werden nicht gespeichert.'
+        return
+      }
+      message.media = { file, mime: type.mime, size: data.length }
+    } catch (error) {
+      this.deps.logger.warn('A WhatsApp medium could not be downloaded', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  /** Sends a text to a chat. Needs an open connection. */
+  async sendText(chatId: string, text: string): Promise<void> {
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    await socket.sendMessage(chatId, { text })
   }
 }

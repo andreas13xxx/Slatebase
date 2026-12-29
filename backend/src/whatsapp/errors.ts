@@ -20,6 +20,16 @@ export class WhatsAppVaultNotFoundError extends Error {
   }
 }
 
+/** The phone is not connected, so nothing can be sent. */
+export class WhatsAppNotConnectedError extends Error {
+  readonly code = 'WHATSAPP_NOT_CONNECTED'
+
+  constructor() {
+    super('WhatsApp ist nicht verbunden. Verbinde das Telefon in den Einstellungen.')
+    this.name = 'WhatsAppNotConnectedError'
+  }
+}
+
 /** The chat is not known. */
 export class WhatsAppChatNotFoundError extends Error {
   readonly code = 'CHAT_NOT_FOUND'

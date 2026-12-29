@@ -43,7 +43,7 @@ export function timestampOf(value: unknown): number {
  * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
  * as a key distribution or a deletion notice, a reaction, the status feed).
  */
-export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage } | null {
+export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null } } | null {
   const chatId = message.key.remoteJid
   const id = message.key.id
   if (!isConversationJid(chatId) || !id) return null
@@ -55,7 +55,7 @@ export function normalizeMessage(message: WAMessage): { chatId: string; message:
   if (contentType === 'protocolMessage' || contentType === 'reactionMessage' || contentType === 'senderKeyDistributionMessage') return null
 
   const kind = KIND_BY_CONTENT[contentType] ?? 'other'
-  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null } | string | null | undefined
+  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown } | string | null | undefined
   let text = ''
   if (typeof body === 'string') text = body
   else if (body && typeof body === 'object') text = body.text ?? body.caption ?? body.name ?? body.displayName ?? ''
@@ -68,7 +68,12 @@ export function normalizeMessage(message: WAMessage): { chatId: string; message:
   const record: WhatsAppMessage = { id, ts, fromMe, sender, kind, text }
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
-  return { chatId: jidNormalizedUser(chatId), message: record }
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null } } = { chatId: jidNormalizedUser(chatId), message: record }
+  if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
+    const size = timestampOf(body.fileLength)
+    result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
+  }
+  return result
 }
 
 /** A readable fallback name for a chat or sender without a known name: the number part of the id. */

@@ -69,6 +69,18 @@ export interface WhatsAppMessage {
   text: string
   /** File name of a document, when known. */
   fileName?: string | undefined
+  /** The downloaded medium, when there is one. Media of the history sync and oversized files are not downloaded. */
+  media?: WhatsAppMedia | undefined
+}
+
+/** A medium stored on the server for a message. */
+export interface WhatsAppMedia {
+  /** File name inside the chat's media folder (`<message id>.<ext>`). */
+  file: string
+  /** The type it is served with: from a short allowlist, never the sender's claim. */
+  mime: string
+  /** Size in bytes. */
+  size: number
 }
 
 /** One stored chat. */
@@ -106,6 +118,14 @@ export interface IWhatsAppVaultAccess {
   readText(vaultId: string, filePath: string): Promise<string | null>
   /** Writes a file (versions, atomic write). */
   writeText(vaultId: string, filePath: string, content: string): Promise<void>
+  /** Writes a binary file only when it does not exist yet. Returns false when it did. */
+  writeBinaryIfAbsent(vaultId: string, filePath: string, data: Buffer): Promise<boolean>
+}
+
+/** What the importer needs to copy a stored medium into the vault. */
+export interface IWhatsAppMediaReader {
+  /** The bytes of a stored medium, or `null` when the file is gone. */
+  read(chatId: string, file: string): Promise<Buffer | null>
 }
 
 /** Limits that keep a chat and an account from filling the disk. */
@@ -116,4 +136,10 @@ export const WHATSAPP_LIMITS = {
   maxChats: 2_000,
   /** Longest message text kept, in characters. */
   maxTextChars: 8_000,
+  /** Largest medium that is downloaded, in bytes. */
+  maxMediaBytes: 25 * 1024 * 1024,
+  /** All media of one user together, in bytes. A full quota stops the download of new media. */
+  maxMediaBytesPerUser: 1024 * 1024 * 1024,
+  /** Longest text that can be sent, in characters. */
+  maxSendChars: 4_096,
 } as const

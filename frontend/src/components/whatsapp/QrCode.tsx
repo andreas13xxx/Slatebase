@@ -40,6 +40,7 @@ export function QrCode({ text, label }: Props) {
       aria-label={label}
       shapeRendering="crispEdges"
     >
+      {/* Black on white in every theme: a scanner needs the contrast, not the palette. */}
       <rect width={size} height={size} fill="#fff" />
       {modules.dark.map(([row, col]) => (
         <rect key={`${row}-${col}`} x={col + MARGIN} y={row + MARGIN} width={1} height={1} fill="#000" />

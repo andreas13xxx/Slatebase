@@ -21,6 +21,13 @@ describe('normalizeMessage', () => {
     expect(normalizeMessage(base({ audioMessage: {} }))?.message.kind).toBe('audio')
   })
 
+  it('reports what a medium claims, for the download decision', () => {
+    const image = normalizeMessage(base({ imageMessage: { mimetype: 'image/jpeg', fileLength: { toNumber: () => 1234 } } }))
+    expect(image?.claim).toEqual({ mime: 'image/jpeg', size: 1234 })
+    expect(normalizeMessage(base({ audioMessage: {} }))?.claim).toEqual({ mime: undefined, size: null })
+    expect(normalizeMessage(base({ conversation: 'x' }))?.claim).toBeUndefined()
+  })
+
   it('marks own messages and names group senders by their participant', () => {
     const own = normalizeMessage(base({ conversation: 'x' }, { fromMe: true }))
     expect(own?.message).toMatchObject({ fromMe: true, sender: 'me' })

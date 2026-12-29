@@ -10,6 +10,8 @@
  *   POST    /whatsapp/logout            — unlink the phone, remove keys and stored chats
  *   GET     /whatsapp/chats             — the stored chats
  *   GET     /whatsapp/chats/:chatId/messages?limit&before — a page of messages, oldest first
+ *   GET     /whatsapp/chats/:chatId/messages/:messageId/media — the stored medium of a message
+ *   POST    /whatsapp/chats/:chatId/send — send a text into a stored chat (needs an open connection)
  *   POST    /whatsapp/import            — write new messages into notes of the target vault
  */
 
@@ -20,10 +22,13 @@ import type { ILogger } from '../logger/index.js'
 import {
   WhatsAppChatNotFoundError,
   WhatsAppConfigError,
+  WhatsAppNotConnectedError,
   WhatsAppVaultNotFoundError,
   chatIdParamSchema,
   importBodySchema,
+  messageIdParamSchema,
   messagesQuerySchema,
+  sendBodySchema,
   updateWhatsAppConfigSchema,
 } from '../whatsapp/index.js'
 import type { WhatsAppConfig, WhatsAppService } from '../whatsapp/index.js'
@@ -55,6 +60,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
 
   function handleError(c: Context, error: unknown, action: string, userId: string): Response {
     if (error instanceof WhatsAppVaultNotFoundError || error instanceof WhatsAppChatNotFoundError) return c.json(createApiError(error.code, error.message), 404)
+    if (error instanceof WhatsAppNotConnectedError) return c.json(createApiError(error.code, error.message), 409)
     if (error instanceof WhatsAppConfigError) return c.json(createApiError(error.code, error.message), 400)
     logger.error(`Failed to ${action} WhatsApp`, { userId, error: String(error) })
     return c.json(createApiError('INTERNAL_ERROR', 'Internal server error'), 500)
@@ -114,6 +120,38 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     const query = messagesQuerySchema.safeParse(c.req.query())
     if (!query.success) return c.json(createApiError('VALIDATION_ERROR', query.error.issues[0]?.message ?? 'Ungültige Anfrage'), 400)
     return c.json(await service.getMessages(userId, id.data.chatId, query.data.limit, query.data.before), 200)
+  }))
+
+  app.get('/whatsapp/chats/:chatId/messages/:messageId/media', handle('read media of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    const message = messageIdParamSchema.safeParse({ messageId: c.req.param('messageId') })
+    if (!chat.success || !message.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Anfrage'), 400)
+    const media = await service.getMedia(userId, chat.data.chatId, message.data.messageId)
+    // The type comes from an allowlist the server applied when it stored the file, never from the sender.
+    // Whatever cannot run script still gets a strict policy, and anything else is a download.
+    return c.body(new Uint8Array(media.data), 200, {
+      'Content-Type': media.mime,
+      'Content-Length': String(media.data.length),
+      'Content-Disposition': `${media.inline ? 'inline' : 'attachment'}; filename="${media.name}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store',
+    })
+  }))
+
+  app.post('/whatsapp/chats/:chatId/send', handle('send to', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Der Body ist kein gültiges JSON'), 400)
+    }
+    const parsed = sendBodySchema.safeParse(body)
+    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültiger Text'), 400)
+    await service.sendText(userId, chat.data.chatId, parsed.data.text)
+    return c.body(null, 204)
   }))
 
   app.post('/whatsapp/import', handle('import', async (c, userId) => {

@@ -10,7 +10,7 @@ import { appendFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/pro
 import path from 'node:path'
 import { isNodeError } from '../shared/fs-utils.js'
 import { nameFromJid } from './normalize.js'
-import type { IWhatsAppVaultAccess, WhatsAppChat, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
+import type { IWhatsAppMediaReader, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
 
 const MEDIA_LABEL: Record<WhatsAppMessageKind, string> = {
   text: '',
@@ -51,13 +51,19 @@ export function zoneParts(ts: number, timeZone: string): ZoneParts {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
 }
 
-/** One message as list item; further lines of the text are indented so they stay inside the item. */
-export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, timeZone: string): string {
+/**
+ * One message as list item; further lines of the text are indented so they stay inside the item.
+ * With `attachment` (the vault path of the copied medium) the label gives way to an embed: `![[path]]`
+ * for what Slatebase can show (images, audio, video), a plain link for the rest.
+ */
+export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, timeZone: string, attachment?: string): string {
   const { time } = zoneParts(message.ts, timeZone)
   const who = message.fromMe ? 'Ich' : (message.senderName ?? (chat.isGroup ? nameFromJid(message.sender) : (chat.name || nameFromJid(message.sender))))
   const label = MEDIA_LABEL[message.kind]
   const detail = message.kind === 'document' && message.fileName ? `${label}: ${message.fileName}` : label
-  const body = [detail !== '' ? `[${detail}]` : '', message.text].filter((part) => part !== '').join(' ')
+  const embeds = message.media?.mime.startsWith('image/') || message.media?.mime.startsWith('audio/') || message.media?.mime.startsWith('video/')
+  const media = attachment ? (embeds ? `![[${attachment}]]` : `[[${attachment}]]`) : detail !== '' ? `[${detail}]` : ''
+  const body = [media, message.text].filter((part) => part !== '').join(' ')
   const lines = body.split(/\r?\n/)
   const first = `- **${time}** ${who}: ${lines[0] ?? ''}`.trimEnd()
   return [first, ...lines.slice(1).map((l) => `  ${l}`.trimEnd())].join('\n')
@@ -65,6 +71,8 @@ export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, time
 
 export interface ImportDeps {
   vault: IWhatsAppVaultAccess
+  /** The stored media, copied next to the notes. Without it media stays a label. */
+  media?: IWhatsAppMediaReader
   /** Directory holding the imported-id files of this user. */
   memoryDir: string
 }
@@ -125,10 +133,10 @@ export async function importChat(
   timeZone: string,
   chat: WhatsAppChat,
   messages: WhatsAppMessage[],
-): Promise<{ messages: number; files: Array<{ path: string; content: string }> }> {
+): Promise<{ messages: number; files: Array<{ path: string; content: string }>; attachments: string[] }> {
   const done = await readImportedIds(deps.memoryDir, chat.id)
   const fresh = messages.filter((m) => !done.has(m.id))
-  if (fresh.length === 0) return { messages: 0, files: [] }
+  if (fresh.length === 0) return { messages: 0, files: [], attachments: [] }
 
   const folder = `${baseFolder}/${await resolveChatFolder(deps.memoryDir, chat)}`
   const byDay = new Map<string, WhatsAppMessage[]>()
@@ -141,10 +149,23 @@ export async function importChat(
 
   const written: string[] = []
   const files: Array<{ path: string; content: string }> = []
+
+  // Media first: a note must not point at a file that is not there. A medium that is gone stays a label.
+  const attachments = new Map<string, string>()
+  const binaries: string[] = []
+  for (const message of fresh) {
+    if (!message.media || !deps.media) continue
+    const data = await deps.media.read(chat.id, message.media.file)
+    if (data === null) continue
+    const target = `${folder}/attachments/${message.media.file}`
+    const created = await deps.vault.writeBinaryIfAbsent(vaultId, target, data)
+    if (created) binaries.push(target)
+    attachments.set(message.id, target)
+  }
   for (const [date, dayMessages] of [...byDay].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const file = `${folder}/${date}.md`
     const existing = await deps.vault.readText(vaultId, file)
-    const block = dayMessages.map((m) => renderMessage(m, chat, timeZone)).join('\n')
+    const block = dayMessages.map((m) => renderMessage(m, chat, timeZone, attachments.get(m.id))).join('\n')
     const head = existing === null ? `# ${chat.name || nameFromJid(chat.id)} – ${date}\n\n` : existing.endsWith('\n') ? existing : `${existing}\n`
     const content = `${head}${block}\n`
     await deps.vault.writeText(vaultId, file, content)
@@ -154,5 +175,5 @@ export async function importChat(
     await mkdir(deps.memoryDir, { recursive: true, mode: 0o700 })
     await appendFile(memoryFile(deps.memoryDir, chat.id), dayMessages.map((m) => m.id).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
   }
-  return { messages: written.length, files }
+  return { messages: written.length, files, attachments: binaries }
 }

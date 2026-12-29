@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { AppProvider } from '../../state'
 import { WhatsAppView } from './WhatsAppView'
-import type { IApiClient, WhatsAppChatInfo, WhatsAppMessageInfo } from '../../api'
+import type { IApiClient, WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppStatusInfo } from '../../api'
 
 const CHATS: WhatsAppChatInfo[] = [
   { id: '4915111@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2 },
@@ -12,8 +12,13 @@ const CHATS: WhatsAppChatInfo[] = [
 ]
 const msg = (id: string, ts: number, extra: Partial<WhatsAppMessageInfo> = {}): WhatsAppMessageInfo => ({ id, ts, fromMe: false, sender: '4915111@s.whatsapp.net', kind: 'text', text: id, ...extra })
 
+const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, account: '4915', lastError: null, historyProgress: null, chats: 3, messages: 4 }
+
 function createApi() {
   return {
+    getWhatsAppStatus: vi.fn(async () => STATUS),
+    sendWhatsAppMessage: vi.fn(async () => {}),
+    fetchWhatsAppMedia: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
     listWhatsAppChats: vi.fn(async () => CHATS),
     getWhatsAppMessages: vi.fn(async (chatId: string, _limit: number, before?: number) => {
       if (before !== undefined) return { messages: [msg('old', 1_699_000_000)], hasMore: false }
@@ -54,6 +59,67 @@ describe('WhatsAppView', () => {
     expect(await screen.findByText('old')).toBeTruthy()
     expect(api.getWhatsAppMessages).toHaveBeenLastCalledWith('4915111@s.whatsapp.net', 50, 1_700_000_000)
     expect(screen.queryByRole('button', { name: /Ältere Nachrichten|older messages/i })).toBeNull()
+  })
+
+  it('writes a message with Enter, sends it and shows the chat again', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const box = (await screen.findByLabelText(/Nachricht schreiben|Write a message/)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    fireEvent.change(box, { target: { value: ' Hallo Anna ' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(api.sendWhatsAppMessage).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'Hallo Anna'))
+    await waitFor(() => expect(box.value).toBe(''))
+    await waitFor(() => expect(api.getWhatsAppMessages.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3000 })
+  })
+
+  it('does not send on Shift+Enter or an empty text', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const box = (await screen.findByLabelText(/Nachricht schreiben|Write a message/)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    fireEvent.change(box, { target: { value: 'a' } })
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+    fireEvent.change(box, { target: { value: '   ' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(api.sendWhatsAppMessage).not.toHaveBeenCalled()
+  })
+
+  it('shows why a send failed', async () => {
+    const api = createApi()
+    api.sendWhatsAppMessage.mockRejectedValueOnce(new Error('WhatsApp ist nicht verbunden'))
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const box = (await screen.findByLabelText(/Nachricht schreiben|Write a message/)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    fireEvent.change(box, { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: /^(Senden|Send)$/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain('nicht verbunden')
+    expect(box.value).toBe('x')
+  })
+
+  it('disables writing and explains why while the phone is not connected', async () => {
+    const api = createApi()
+    api.getWhatsAppStatus.mockResolvedValue({ ...STATUS, state: 'off' })
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    expect(await screen.findByText(/Telefon verbunden sein|phone has to be connected/)).toBeTruthy()
+    expect((screen.getByLabelText(/Nachricht schreiben|Write a message/) as HTMLTextAreaElement).disabled).toBe(true)
+  })
+
+  it('shows a stored medium instead of its label', async () => {
+    const api = createApi()
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('p1', 1_700_000_000, { kind: 'image', text: 'Foto', media: { file: 'p1.png', mime: 'image/png', size: 1 } })], hasMore: false })
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    expect(await screen.findByRole('img', { name: 'p1.png' })).toBeTruthy()
+    expect(api.fetchWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1')
+    expect(screen.queryByText(/\[(Bild|Image)\]/)).toBeNull()
   })
 
   it('names the sender in a group', async () => {

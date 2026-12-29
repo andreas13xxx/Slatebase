@@ -114,6 +114,38 @@
 .whatsapp-qr { display: block; width: 240px; max-width: 100%; height: auto; border-radius: var(--radius-sm); }
 .whatsapp-qr-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 8px 0; }
 
+
+.whatsapp-media { display: block; max-width: 100%; border-radius: var(--radius-sm); }
+.whatsapp-media--image { max-height: 320px; width: auto; height: auto; }
+.whatsapp-media--video { max-height: 320px; }
+.whatsapp-media--file { color: var(--accent); }
+
+.whatsapp-compose { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--border-subtle); background: var(--bg-surface); }
+.whatsapp-compose__row { display: flex; gap: 8px; align-items: flex-end; }
+.whatsapp-compose__input {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+}
+.whatsapp-compose__input:focus { outline: none; border-color: var(--accent); }
+.whatsapp-compose__send {
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font: inherit;
+  cursor: pointer;
+}
+.whatsapp-compose__send:disabled { opacity: 1; background: var(--border-default); color: var(--text-subtle); cursor: default; }
+.whatsapp-compose__hint { margin: 0; font-size: 11px; color: var(--text-subtle); }
+
 @media (max-width: 767px) {
   .whatsapp-view { grid-template-columns: minmax(0, 1fr); }
   .whatsapp-view--chat .whatsapp-pane--list { display: none; }

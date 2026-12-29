@@ -16,7 +16,7 @@ import { createLogger, ServerLogStore } from './logger/index.js'
 import { VaultReader, VaultManager } from './vault/index.js'
 import type { DirectoryTree } from './vault/index.js'
 import { VaultRegistry, VaultShareRegistry } from './vault/registry.js'
-import { VaultService, VaultAccessControlService } from './business/index.js'
+import { VaultService, VaultAccessControlService, FileConflictError } from './business/index.js'
 import { ImportService } from './import/index.js'
 import { VaultController, VaultRouteModule, createRouter } from './api/index.js'
 import { AuthRouteModule, AuthController } from './api/authRoutes.js'
@@ -128,7 +128,7 @@ import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
 import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
-import { WhatsAppService, WhatsAppConfigStore, WhatsAppOwnerData } from './whatsapp/index.js'
+import { WhatsAppService, WhatsAppConfigStore, WhatsAppOwnerData, WHATSAPP_LIMITS } from './whatsapp/index.js'
 import { createWhatsAppRoutes } from './api/whatsappRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
@@ -1488,11 +1488,24 @@ app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }
 
 // WhatsApp (unofficial link through Baileys): one link per user, notes only into the user's own vault.
 // Feature-gated on `whatsapp` (cold, default off).
+const WHATSAPP_MAX_MEDIA_BYTES = WHATSAPP_LIMITS.maxMediaBytes
 const whatsAppConfigStore = new WhatsAppConfigStore(serverConfig.dataDir, logger)
 const whatsAppService = new WhatsAppService({
   config: whatsAppConfigStore,
   ownsVault: (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
-  vault: createTimelineVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger }),
+  vault: {
+    ...createTimelineVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger }),
+    // A medium keeps its name: an existing file is the same medium, not a conflict.
+    writeBinaryIfAbsent: async (vaultId, filePath, data) => {
+      try {
+        await vaultService.saveFile(vaultId, filePath, data, undefined, WHATSAPP_MAX_MEDIA_BYTES, true)
+        return true
+      } catch (error) {
+        if (error instanceof FileConflictError) return false
+        throw error
+      }
+    },
+  },
   keyManager: moduleSecretKeyManager,
   dataDir: serverConfig.dataDir,
   logger,
@@ -1500,7 +1513,8 @@ const whatsAppService = new WhatsAppService({
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     changed: (vaultId, filePaths) => {
       if (activityEnabled) {
-        for (const filePath of filePaths) {
+        // Only notes are activity; the copied media shows up through the vault change below.
+        for (const filePath of filePaths.filter((p) => p.endsWith('.md'))) {
           void activityStore.record(vaultId, { type: 'note.edited', path: filePath, user: 'WhatsApp', origin: 'whatsapp' }).catch((error: unknown) => {
             logger.warn('Could not record the WhatsApp import in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
           })

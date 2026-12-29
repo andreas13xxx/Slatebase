@@ -223,6 +223,11 @@ export class ChatStore {
     return { messages: page, hasMore: older.length > page.length }
   }
 
+  /** One stored message of a chat, or `null`. */
+  async findMessage(chatId: string, messageId: string): Promise<WhatsAppMessage | null> {
+    return (await this.readAll(chatId)).find((m) => m.id === messageId) ?? null
+  }
+
   /** Every stored message of a chat, oldest first (for the import). */
   async getAllMessages(chatId: string): Promise<WhatsAppMessage[]> {
     return (await this.readAll(chatId)).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))

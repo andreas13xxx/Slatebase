@@ -1,7 +1,7 @@
 /**
- * WhatsAppView — the stored WhatsApp chats of the signed-in user, read-only: a chat list and the
- * messages of the chosen chat, like WhatsApp Web without the compose box. Sending is not offered:
- * the link is unofficial and the module only reads. Below 768 px one pane shows at a time.
+ * WhatsAppView — the stored WhatsApp chats of the signed-in user: a chat list and the messages of
+ * the chosen chat, like WhatsApp Web. A text is sent only when the user presses Send (the link is
+ * unofficial: nothing is ever sent on its own). Below 768 px one pane shows at a time.
  *
  * @module components/whatsapp/WhatsAppView
  */
@@ -9,8 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
-import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo } from '../../api'
+import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
+import { WhatsAppMedia } from './WhatsAppMedia'
 import './WhatsAppView.css'
 
 const PAGE = 50
@@ -50,6 +51,13 @@ export function WhatsAppView() {
   const [olderBusy, setOlderBusy] = useState(false)
   const loading = (selected !== null && loadedFor !== selected) || olderBusy
   const listEnd = useRef<HTMLDivElement | null>(null)
+  /** The chat that is open now, for answers that arrive after the user switched. */
+  const selectedNow = useRef<string | null>(null)
+  useEffect(() => { selectedNow.current = selected }, [selected])
+  const [status, setStatus] = useState<WhatsAppStatusInfo | null>(null)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!apiClient) return
@@ -59,6 +67,16 @@ export function WhatsAppView() {
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))) })
     return () => { cancelled = true }
   }, [apiClient])
+
+  // Whether sending is possible: read once, and again after a failed send.
+  useEffect(() => {
+    if (!apiClient) return
+    let cancelled = false
+    apiClient.getWhatsAppStatus()
+      .then((loaded) => { if (!cancelled) setStatus(loaded) })
+      .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))) })
+    return () => { cancelled = true }
+  }, [apiClient, sendError])
 
   useEffect(() => {
     if (!apiClient || selected === null) return
@@ -98,6 +116,28 @@ export function WhatsAppView() {
       setOlderBusy(false)
     }
   }, [apiClient, selected, messages])
+
+  const handleSend = useCallback(async () => {
+    const text = draft.trim()
+    if (!apiClient || selected === null || text === '' || sending) return
+    setSending(true)
+    setSendError(null)
+    try {
+      await apiClient.sendWhatsAppMessage(selected, text)
+      setDraft('')
+      // The sent message arrives through the connection a moment later; ask for the newest page again.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const page = await apiClient.getWhatsAppMessages(selected, PAGE)
+      if (selectedNow.current === selected) {
+        setMessages(page.messages)
+        setHasMore(page.hasMore)
+      }
+    } catch (err: unknown) {
+      setSendError(extractErrorMessage(err, translateNow('whatsapp.sendFailed')))
+    } finally {
+      setSending(false)
+    }
+  }, [apiClient, selected, draft, sending])
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
@@ -162,7 +202,9 @@ export function WhatsAppView() {
                     {newDay && <div className="whatsapp-day">{dayKey(m.ts)}</div>}
                     <div className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
                       {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{m.senderName ?? m.sender.split('@')[0]}</div>}
-                      {media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
+                      {m.media && selected !== null
+                        ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} />
+                        : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
                       {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
                       <div className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                     </div>
@@ -171,6 +213,31 @@ export function WhatsAppView() {
               })}
               <div ref={listEnd} />
             </div>
+            <form
+              className="whatsapp-compose"
+              onSubmit={(e) => { e.preventDefault(); void handleSend() }}
+            >
+              {status !== null && status.state !== 'open' && <p className="whatsapp-compose__hint" role="status">{t('whatsapp.notConnected')}</p>}
+              {sendError && <p className="whatsapp-compose__hint" role="alert">{sendError}</p>}
+              <div className="whatsapp-compose__row">
+                <textarea
+                  className="whatsapp-compose__input"
+                  aria-label={t('whatsapp.composeLabel')}
+                  value={draft}
+                  rows={2}
+                  maxLength={4096}
+                  disabled={status?.state !== 'open' || sending}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void handleSend() }
+                  }}
+                />
+                <button type="submit" className="whatsapp-compose__send" disabled={status?.state !== 'open' || sending || draft.trim() === ''}>
+                  {sending ? t('whatsapp.sending') : t('whatsapp.send')}
+                </button>
+              </div>
+              <p className="whatsapp-compose__hint">{t('whatsapp.composeHint')}</p>
+            </form>
           </>
         )}
       </section>

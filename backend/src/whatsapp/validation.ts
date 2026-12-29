@@ -14,6 +14,16 @@ export const chatIdParamSchema = z.object({
   chatId: z.string().min(3).max(120).regex(/^[0-9A-Za-z._:-]+@[a-z.]+$/, 'Ungültige Chat-ID'),
 })
 
+/** A message id: what WhatsApp uses (letters, digits, `_`, `-`). */
+export const messageIdParamSchema = z.object({
+  messageId: z.string().min(1).max(80).regex(/^[0-9A-Za-z_-]+$/, 'Ungültige Nachrichten-ID'),
+})
+
+/** Body of a send: the text only. */
+export const sendBodySchema = z.strictObject({
+  text: z.string().min(1).max(4096),
+})
+
 /** Paging of a chat's messages: `before` is the epoch-seconds timestamp to page back from. */
 export const messagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

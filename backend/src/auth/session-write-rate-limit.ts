@@ -143,6 +143,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: 10 * MINUTE,
   },
   {
+    // Each send is a message in the user's name; a burst looks like spam to WhatsApp and risks the number.
+    name: 'whatsapp-send',
+    methods: ['POST'],
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/send$/,
+    limit: 20,
+    windowMs: MINUTE,
+  },
+  {
     // Reads every stored message of the chats and writes notes into the vault.
     name: 'whatsapp-import',
     methods: ['POST'],

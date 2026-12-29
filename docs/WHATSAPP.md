@@ -10,9 +10,11 @@ Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
   [Baileys](https://github.com/WhiskeySockets/Baileys), die das WhatsApp-Web-Protokoll nachbaut. Das verstößt
   gegen die Regeln von WhatsApp. **WhatsApp kann die Nummer sperren.** Die Einstellungen sagen das vor dem
   Verbinden.
-- **Nur lesen.** Das Modul sendet keine Nachrichten und markiert keinen Chat als gelesen. Es schaltet dich auch
-  nicht „online“ (`markOnlineOnConnect: false`). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
-  verschickt, bleiben.
+- **Senden nur auf deinen Klick.** Das Modul schickt nie von selbst etwas. Eine Nachricht geht nur ab, wenn du im
+  Chat-Tab auf „Senden“ drückst, nur als Text und nur in einen Chat, der schon gespeichert ist (nicht an
+  beliebige Nummern). Höchstens 20 pro Minute. Es markiert keinen Chat als gelesen und schaltet dich nicht
+  „online“ (`markOnlineOnConnect: false`). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
+  verschickt, bleiben. Wer viel oder automatisch sendet, riskiert die Sperre am meisten.
 - **Der Login-Schlüssel ist ein Zugang zu deinem WhatsApp.** Er liegt verschlüsselt auf dem Server
   (siehe „Sicherheit“). Wer den Server und den Modul-Schlüssel hat, hat auch ihn.
 
@@ -29,6 +31,17 @@ Die Verbindung bleibt nach einem Neustart des Servers bestehen. **Trennen** schl
 den Login. **Abmelden und alles löschen** meldet das Gerät bei WhatsApp ab und löscht Schlüssel, gespeicherte
 Chats und den Import-Merker; Notizen im Vault bleiben.
 
+## Medien und ihre Sicherheit
+
+Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/html` …). Slatebase vertraut dem nicht:
+
+- Nur eine kurze Liste (JPEG, PNG, GIF, WebP, OGG, MP3, M4A, AAC, MP4, WebM) wird inline gezeigt. Die Endung
+  kommt aus dieser Liste, nicht aus dem Dateinamen.
+- PDF und alles andere wird als Download ausgeliefert (`application/octet-stream`). Endungen wie `html`, `svg`,
+  `js`, `exe` werden nie übernommen (`.bin`).
+- Die Auslieferung hat `X-Content-Type-Options: nosniff` und `Content-Security-Policy: default-src 'none'; sandbox`.
+- Der Dateiname ist `<Nachrichten-ID>.<Endung>` (Zeichen gefiltert); ein Routenparameter kann den Ordner nicht verlassen.
+
 ## Was gespeichert wird
 
 | Was | Wo | Hinweis |
@@ -36,15 +49,22 @@ Chats und den Import-Merker; Notizen im Vault bleiben.
 | Einstellungen | `data/whatsapp/config/<userId>.json` | inkl. Ziel-Vault |
 | Login-Schlüssel | `data/whatsapp/auth/<userId>/` | je Schlüssel eine verschlüsselte Datei, Modus 0600 |
 | Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats |
+| Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
 | Was schon importiert ist | `data/whatsapp/imported/<userId>/` | eine ID je Zeile |
 
-Medien (Bilder, Sprachnachrichten, Dokumente) werden **nicht** heruntergeladen. In Ansicht und Notiz steht ein
-Platzhalter wie `[Bild]`. Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
+Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
+und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz
+voll, wird die Nachricht gespeichert, das Medium nicht (der Status sagt es). Medien des Verlaufs, den WhatsApp
+beim Verbinden nachliefert, und zu große Dateien bleiben Platzhalter wie `[Bild]`, denn ihre Links sind meist
+abgelaufen. Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
 Git-Sync; nur die importierten Notizen liegen im Vault (und erscheinen im Activity-Log mit dem Ursprung „WhatsApp“).
 
 ## Notizen im Vault
 
-`<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone):
+`<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone). Der Ordnername eines
+Chats wird beim ersten Import festgelegt und bleibt, auch wenn der Chat später umbenannt wird; zwei Chats mit
+gleichem Namen bekommen verschiedene Ordner (der zweite mit der Nummer). Medien liegen in
+`<Zielordner>/<Chatname>/attachments/` und sind eingebettet (`![[…]]`, Dokumente als Link):
 
 ```
 # Anna – 2026-03-10
@@ -72,10 +92,10 @@ seltenen Fall, dass die Datei schon geschrieben, der Merker aber nicht, kann ein
   zu dem Zeitpunkt nicht offen, kann WhatsApp nicht benachrichtigt werden: das Gerät bleibt dann in der Liste
   der verknüpften Geräte auf dem Telefon, bis es dort entfernt wird.
 
-## Grenzen (Schritt 1)
+## Grenzen
 
-- Kein Senden, keine Medien, keine Gruppenmitglieder-Namen aus dem Adressbuch (es zählt der Anzeigename, den
-  jemand selbst gesetzt hat, sonst die Nummer).
+- Senden nur als Text (keine Bilder, Antworten, Reaktionen). Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
+  zählt der Anzeigename, den jemand selbst gesetzt hat, sonst die Nummer).
 - Eine Nachricht, die WhatsApp erst später entschlüsseln lässt, kann fehlen, bis der Absender sie erneut sendet.
 - Ein Schlüsselspeicher mit Tausenden Dateien (viele Chats/Gruppen) ist langsamer beim Start; ein
   Server-Neustart verbindet alle Nutzer nacheinander.

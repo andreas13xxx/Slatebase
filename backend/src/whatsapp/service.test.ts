@@ -6,7 +6,8 @@ import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { ChatStore } from './chat-store.js'
 import { WhatsAppConfigStore } from './config-store.js'
-import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppVaultNotFoundError } from './errors.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
+import { MediaStore } from './media-store.js'
 import { WhatsAppService } from './service.js'
 import type { WhatsAppMessage } from './types.js'
 
@@ -29,7 +30,7 @@ describe('WhatsAppService', () => {
     const service = new WhatsAppService({
       config: new WhatsAppConfigStore(dir, logger),
       ownsVault: (ownerId, vaultId) => ownerId === U && vaultId === V,
-      vault: { readText: async (_v, p) => files.get(p) ?? null, writeText: async (_v, p, c) => { files.set(p, c) } },
+      vault: { readText: async (_v, p) => files.get(p) ?? null, writeText: async (_v, p, c) => { files.set(p, c) }, writeBinaryIfAbsent: async () => true },
       keyManager,
       dataDir: dir,
       logger,
@@ -78,7 +79,7 @@ describe('WhatsAppService', () => {
     await service.setConfig(U, { vaultId: V })
     await expect(service.importNow(U, 'nobody@s.whatsapp.net')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
     const given = new WhatsAppService({
-      config: new WhatsAppConfigStore(dir, logger), ownsVault: () => false, vault: { readText: async () => null, writeText: async () => {} }, keyManager, dataDir: dir, logger,
+      config: new WhatsAppConfigStore(dir, logger), ownsVault: () => false, vault: { readText: async () => null, writeText: async () => {}, writeBinaryIfAbsent: async () => true }, keyManager, dataDir: dir, logger,
     })
     await expect(given.importNow(U)).rejects.toBeInstanceOf(WhatsAppVaultNotFoundError)
   })
@@ -99,6 +100,34 @@ describe('WhatsAppService', () => {
     await service.importNow(U)
     expect(await service.logout(U)).toMatchObject({ state: 'off', linked: false, chats: 0 })
     expect(files.size).toBe(1)
+  })
+
+  it('serves a stored medium with its allowlisted type, and refuses a message without one', async () => {
+    const { service } = setup()
+    const store = new ChatStore(join(dir, 'whatsapp', 'chats', U), logger)
+    await store.upsertChat(CHAT, { name: 'Anna' })
+    await store.addMessages(CHAT, [
+      { ...msg('IMG', T), kind: 'image', media: { file: 'IMG.jpg', mime: 'image/jpeg', size: 3 } },
+      { ...msg('DOC', T + 1), kind: 'document', media: { file: 'DOC.bin', mime: 'application/octet-stream', size: 3 } },
+      msg('TXT', T + 2),
+    ])
+    await store.flush()
+    const media = new MediaStore(join(dir, 'whatsapp', 'media', U))
+    await media.save(CHAT, 'IMG.jpg', Buffer.from('jpg'))
+    await media.save(CHAT, 'DOC.bin', Buffer.from('bin'))
+    expect(await service.getMedia(U, CHAT, 'IMG')).toMatchObject({ mime: 'image/jpeg', inline: true, name: 'IMG.jpg' })
+    expect(await service.getMedia(U, CHAT, 'DOC')).toMatchObject({ mime: 'application/octet-stream', inline: false })
+    await expect(service.getMedia(U, CHAT, 'TXT')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+    await expect(service.getMedia(U, CHAT, 'NOPE')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+  })
+
+  it('refuses to send an empty or long text, to an unknown chat, and without a connection', async () => {
+    const { service, seed } = setup()
+    await seed()
+    await expect(service.sendText(U, CHAT, '   ')).rejects.toBeInstanceOf(WhatsAppConfigError)
+    await expect(service.sendText(U, CHAT, 'x'.repeat(5000))).rejects.toBeInstanceOf(WhatsAppConfigError)
+    await expect(service.sendText(U, 'nobody@s.whatsapp.net', 'hi')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+    await expect(service.sendText(U, CHAT, 'hi')).rejects.toBeInstanceOf(WhatsAppNotConnectedError)
   })
 
   it('starts nothing when nobody linked a phone', async () => {
