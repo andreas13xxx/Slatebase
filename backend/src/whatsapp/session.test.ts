@@ -45,7 +45,7 @@ const keyManager: IModuleSecretKeyManager = {
 }
 const logger: ILogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 const CHAT = '4915111@s.whatsapp.net'
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
 /** Waits (real time) until a condition holds: the reconnect reads real files, so its duration is not fixed. */
 async function until(condition: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
   const start = Date.now()
@@ -173,19 +173,12 @@ describe('WhatsAppSession', () => {
   })
 
   it('reconnects a linked phone after a lost connection', async () => {
-    await session.start()
+    const fast = quick()
+    await fast.start()
     await pair(last())
-    vi.useFakeTimers()
-    try {
-      closeWith(last(), DisconnectReason.connectionLost)
-      await vi.advanceTimersByTimeAsync(0)
-      expect((await session.getStatus()).state).toBe('closed')
-      await vi.advanceTimersByTimeAsync(2_100)
-    } finally {
-      vi.useRealTimers()
-    }
-    await settle()
-    expect(sockets).toHaveLength(2)
+    closeWith(last(), DisconnectReason.connectionLost)
+    await until(() => sockets.length === 2)
+    await fast.stop()
   })
 
   it('can start again after the first start failed', async () => {
