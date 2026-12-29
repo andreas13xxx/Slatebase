@@ -12,7 +12,7 @@ import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
-import { hasStoredCreds, wipeAuthState } from './auth-store.js'
+import { isAccountLinked, wipeAuthState } from './auth-store.js'
 import { ChatStore } from './chat-store.js'
 import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
 import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppVaultNotFoundError } from './errors.js'
@@ -105,7 +105,7 @@ export class WhatsAppService {
     // No session yet: the status of a stored link, without starting anything.
     const chats = new ChatStore(this.chatsDir(ownerId), this.deps.logger)
     const counts = await chats.counts()
-    return { state: 'off', qr: null, linked: await hasStoredCreds(this.authDir(ownerId)), account: null, lastError: null, historyProgress: null, chats: counts.chats, messages: counts.messages }
+    return { state: 'off', qr: null, linked: await isAccountLinked(this.authDir(ownerId), this.deps.keyManager, this.deps.logger), account: null, lastError: null, historyProgress: null, chats: counts.chats, messages: counts.messages }
   }
 
   /** Starts the link; a phone that is not linked yet gets a QR code in the status. */
@@ -143,7 +143,7 @@ export class WhatsAppService {
     let started = 0
     for (const userId of names) {
       try {
-        if (!(await hasStoredCreds(this.authDir(userId)))) continue
+        if (!(await isAccountLinked(this.authDir(userId), this.deps.keyManager, this.deps.logger))) continue
         await this.entry(userId).session.start()
         started++
       } catch (error) {

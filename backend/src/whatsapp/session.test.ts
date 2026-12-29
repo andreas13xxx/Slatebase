@@ -8,6 +8,7 @@ import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 
 /** A stand-in for the Baileys socket: the session only needs `ev`, `end`, `logout` and `user`. */
 class FakeSocket {
+  constructor(readonly creds: { me?: unknown }) {}
   readonly ev = new EventEmitter()
   user: { id: string } | undefined = { id: '4915112345678:7@s.whatsapp.net' }
   end = vi.fn()
@@ -20,8 +21,8 @@ vi.mock('@whiskeysockets/baileys', async () => {
   const actual = await vi.importActual<typeof import('@whiskeysockets/baileys')>('@whiskeysockets/baileys')
   return {
     ...actual,
-    default: vi.fn(() => {
-      const socket = new FakeSocket()
+    default: vi.fn((config: { auth: { creds: { me?: unknown } } }) => {
+      const socket = new FakeSocket(config.auth.creds)
       sockets.push(socket)
       return socket
     }),
@@ -31,7 +32,7 @@ vi.mock('@whiskeysockets/baileys', async () => {
 
 const { WhatsAppSession } = await import('./session.js')
 const { ChatStore } = await import('./chat-store.js')
-const { hasStoredCreds } = await import('./auth-store.js')
+const { isAccountLinked } = await import('./auth-store.js')
 const { DisconnectReason } = await import('@whiskeysockets/baileys')
 
 const keyManager: IModuleSecretKeyManager = {
@@ -65,6 +66,13 @@ describe('WhatsAppSession', () => {
   })
 
   const last = (): FakeSocket => sockets[sockets.length - 1]!
+  const linked = (): Promise<boolean> => isAccountLinked(join(dir, 'auth'), keyManager, logger)
+  /** What WhatsApp does after a scan: the account is set and the credentials are saved. */
+  const pair = async (socket: FakeSocket): Promise<void> => {
+    socket.creds.me = { id: '4915112345678:7@s.whatsapp.net' }
+    socket.ev.emit('creds.update', {})
+    await settle()
+  }
 
   it('shows the pairing code while it waits and hides it once connected', async () => {
     await session.start()
@@ -105,12 +113,11 @@ describe('WhatsAppSession', () => {
 
   it('wipes the keys, tells the owner and shows the state when WhatsApp ends the link', async () => {
     await session.start()
-    last().ev.emit('creds.update', {})
-    await settle()
-    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(true)
+    await pair(last())
+    expect(await linked()).toBe(true)
     closeWith(last(), DisconnectReason.loggedOut)
     await settle()
-    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(false)
+    expect(await linked()).toBe(false)
     expect(onLoggedOut).toHaveBeenCalledTimes(1)
     expect(await session.getStatus()).toMatchObject({ state: 'logged-out', linked: false })
   })
@@ -122,8 +129,10 @@ describe('WhatsAppSession', () => {
     expect(sockets).toHaveLength(2)
   })
 
-  it('gives up with a clear message when nobody scanned the code', async () => {
+  it('gives up with a clear message when nobody scanned the code, although credentials were written', async () => {
     await session.start()
+    last().ev.emit('creds.update', {})
+    await settle()
     closeWith(last(), DisconnectReason.timedOut)
     await settle()
     expect(sockets).toHaveLength(1)
@@ -132,8 +141,7 @@ describe('WhatsAppSession', () => {
 
   it('reconnects a linked phone after a lost connection', async () => {
     await session.start()
-    last().ev.emit('creds.update', {})
-    await settle()
+    await pair(last())
     vi.useFakeTimers()
     try {
       closeWith(last(), DisconnectReason.connectionLost)
@@ -147,25 +155,32 @@ describe('WhatsAppSession', () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it('can start again after the first start failed', async () => {
+    const baileys = await import('@whiskeysockets/baileys')
+    vi.mocked(baileys.default).mockImplementationOnce(() => { throw new Error('boom') })
+    await expect(session.start()).rejects.toThrow('boom')
+    await session.start()
+    expect(sockets).toHaveLength(1)
+  })
+
   it('stops without reconnecting and keeps the keys', async () => {
     await session.start()
-    last().ev.emit('creds.update', {})
-    await settle()
+    await pair(last())
     await session.stop()
     expect(last().end).toHaveBeenCalled()
     expect((await session.getStatus()).state).toBe('off')
-    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(true)
+    expect(await linked()).toBe(true)
   })
 
   it('logs out: asks WhatsApp, removes keys and stored chats', async () => {
     await session.start()
-    last().ev.emit('creds.update', {})
+    await pair(last())
     last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'M1', fromMe: false }, messageTimestamp: 1_700_000_000, message: { conversation: 'x' } }] })
     await settle()
     const socket = last()
     await session.logout()
     expect(socket.logout).toHaveBeenCalled()
-    expect(await hasStoredCreds(join(dir, 'auth'))).toBe(false)
+    expect(await linked()).toBe(false)
     expect(await chats.counts()).toEqual({ chats: 0, messages: 0 })
     expect(await session.getStatus()).toMatchObject({ state: 'off', linked: false })
   })

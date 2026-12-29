@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
-import { hasStoredCreds, keyFileName, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
+import { isAccountLinked, keyFileName, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
 
 const logger: ILogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 
@@ -34,11 +34,15 @@ describe('openEncryptedAuthState', () => {
   it('starts unlinked, saves credentials encrypted and finds them again', async () => {
     const first = await openEncryptedAuthState(dir, keyManager, logger)
     expect(first.linked).toBe(false)
-    expect(await hasStoredCreds(dir)).toBe(false)
+    expect(await isAccountLinked(dir, keyManager, logger)).toBe(false)
     await first.saveCreds()
-    expect(await hasStoredCreds(dir)).toBe(true)
+    // written, but nobody scanned the code yet: not linked
+    expect(await isAccountLinked(dir, keyManager, logger)).toBe(false)
     const onDisk = await readFile(join(dir, 'creds.json'), 'utf-8')
     expect(onDisk).not.toContain('noiseKey')
+    first.state.creds.me = { id: '4915112345678:1@s.whatsapp.net' }
+    await first.saveCreds()
+    expect(await isAccountLinked(dir, keyManager, logger)).toBe(true)
     const second = await openEncryptedAuthState(dir, keyManager, logger)
     expect(second.linked).toBe(true)
     expect(Buffer.from(second.state.creds.noiseKey.private).equals(Buffer.from(first.state.creds.noiseKey.private))).toBe(true)
@@ -71,7 +75,8 @@ describe('openEncryptedAuthState', () => {
     const { writeFile } = await import('node:fs/promises')
     await writeFile(join(dir, 'keys', 'session', 'k_a.json'), JSON.stringify({ iv: 'iv', ciphertext: 'broken' }))
     expect(Object.keys(await state.keys.get('session', ['a']))).toEqual([])
+    expect(await isAccountLinked(dir, { ...keyManager, decrypt: () => { throw new Error('bad key') } }, logger)).toBe(false)
     await wipeAuthState(dir)
-    expect(await hasStoredCreds(dir)).toBe(false)
+    expect(await isAccountLinked(dir, keyManager, logger)).toBe(false)
   })
 })

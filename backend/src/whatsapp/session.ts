@@ -11,7 +11,7 @@ import makeWASocket, { Browsers, DisconnectReason, jidNormalizedUser, makeCachea
 import type { Chat, Contact, WAMessage, WASocket } from '@whiskeysockets/baileys'
 import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
-import { hasStoredCreds, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
+import { isAccountLinked, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
 import type { ChatStore } from './chat-store.js'
 import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
 import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus } from './types.js'
@@ -74,7 +74,7 @@ export class WhatsAppSession {
 
   /** True when login keys are stored for the user. */
   isLinked(): Promise<boolean> {
-    return hasStoredCreds(this.deps.authDir)
+    return isAccountLinked(this.deps.authDir, this.deps.keyManager, this.deps.logger)
   }
 
   async getStatus(): Promise<WhatsAppStatus> {
@@ -97,7 +97,14 @@ export class WhatsAppSession {
     this.wanted = true
     this.attempt = 0
     this.lastError = null
-    await this.connect()
+    try {
+      await this.connect()
+    } catch (error) {
+      // Nothing is running: a later start must be able to try again.
+      this.wanted = false
+      this.state = 'off'
+      throw error
+    }
   }
 
   /** Stops the socket and keeps the keys: the link comes back at the next start. */

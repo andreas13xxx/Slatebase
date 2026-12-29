@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { appendFile, mkdir, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isNodeError } from '../shared/fs-utils.js'
 import { nameFromJid } from './normalize.js'
@@ -81,6 +81,34 @@ async function readImportedIds(dir: string, chatId: string): Promise<Set<string>
   }
 }
 
+const folderFile = (dir: string, chatId: string): string => memoryFile(dir, chatId).replace(/\.ids$/, '.folder')
+
+/**
+ * The folder name a chat is imported into. It is chosen once and then kept, so a chat that is renamed
+ * later keeps writing into its old folder, and two chats with the same name do not share one.
+ */
+async function resolveChatFolder(dir: string, chat: WhatsAppChat): Promise<string> {
+  const file = folderFile(dir, chat.id)
+  try {
+    const kept = (await readFile(file, 'utf-8')).trim()
+    if (kept !== '') return kept
+  } catch (error) {
+    if (!(isNodeError(error) && error.code === 'ENOENT')) throw error
+  }
+  let taken = new Set<string>()
+  try {
+    const names = (await readdir(dir)).filter((n) => n.endsWith('.folder'))
+    taken = new Set(await Promise.all(names.map(async (n) => (await readFile(path.join(dir, n), 'utf-8')).trim())))
+  } catch (error) {
+    if (!(isNodeError(error) && error.code === 'ENOENT')) throw error
+  }
+  const base = chatFolderName(chat)
+  const chosen = taken.has(base) ? `${base} (${nameFromJid(chat.id)})` : base
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await writeFile(file, `${chosen}\n`, { encoding: 'utf-8', mode: 0o600 })
+  return chosen
+}
+
 /** Forgets what was imported (user deleted). */
 export async function wipeImportMemory(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
@@ -102,7 +130,7 @@ export async function importChat(
   const fresh = messages.filter((m) => !done.has(m.id))
   if (fresh.length === 0) return { messages: 0, files: [] }
 
-  const folder = `${baseFolder}/${chatFolderName(chat)}`
+  const folder = `${baseFolder}/${await resolveChatFolder(deps.memoryDir, chat)}`
   const byDay = new Map<string, WhatsAppMessage[]>()
   for (const message of fresh) {
     const { date } = zoneParts(message.ts, timeZone)

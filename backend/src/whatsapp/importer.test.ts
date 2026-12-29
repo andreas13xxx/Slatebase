@@ -67,6 +67,17 @@ describe('importChat', () => {
     expect(files.get('WhatsApp/Anna/2026-03-10.md')).toBe('# Anna – 2026-03-10\n\nMeine Notiz\n- **13:00** Anna: a\n')
   })
 
+  it('keeps the folder of a chat after it was renamed, and separates chats of the same name', async () => {
+    const { files, vault } = memoryVault()
+    const deps = { vault, memoryDir }
+    await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [m('a', T)])
+    await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', { ...CHAT, name: 'Anna Neu' }, [m('b', T + 60)])
+    expect([...files.keys()]).toEqual(['WhatsApp/Anna/2026-03-10.md'])
+    const other = { ...CHAT, id: '4915999999999@s.whatsapp.net', name: 'Anna' }
+    await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', other, [m('c', T + 120, { sender: other.id })])
+    expect([...files.keys()]).toContain('WhatsApp/Anna (4915999999999)/2026-03-10.md')
+  })
+
   it('does not remember a message whose note could not be written', async () => {
     const { vault } = memoryVault()
     const failing = { ...vault, writeText: async () => { throw new Error('EPERM') } }

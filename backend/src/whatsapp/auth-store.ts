@@ -55,14 +55,26 @@ export interface EncryptedAuthState {
   linked: boolean
 }
 
-/** Whether keys of a linked account exist for the user (credentials file present). */
-export async function hasStoredCreds(dir: string): Promise<boolean> {
+/**
+ * Whether the keys under `dir` belong to a phone that finished pairing. A credentials file alone is not
+ * proof: Baileys writes one as soon as a QR code is shown, long before anybody scanned it. Only a
+ * paired account has `me` set. A file that cannot be read counts as not linked, with a warning.
+ */
+export async function isAccountLinked(dir: string, keyManager: IModuleSecretKeyManager, logger: ILogger): Promise<boolean> {
+  let text: string
   try {
-    await readFile(path.join(dir, 'creds.json'))
-    return true
+    text = await readFile(path.join(dir, 'creds.json'), 'utf-8')
   } catch (error) {
     if (isNodeError(error) && error.code === 'ENOENT') return false
     throw error
+  }
+  try {
+    const stored = JSON.parse(text) as EncryptedFile
+    const creds = JSON.parse(keyManager.decrypt(stored.iv, stored.ciphertext), BufferJSON.reviver) as { me?: unknown }
+    return Boolean(creds.me)
+  } catch (error) {
+    logger.warn('The stored WhatsApp credentials could not be read; the phone counts as not linked', { error: error instanceof Error ? error.message : String(error) })
+    return false
   }
 }
 

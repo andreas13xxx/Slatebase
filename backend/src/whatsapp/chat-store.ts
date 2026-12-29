@@ -141,7 +141,7 @@ export class ChatStore {
       this.lines.set(chatId, total)
       const chat = chats[chatId]!
       chat.count = Math.min(total, WHATSAPP_LIMITS.maxMessagesPerChat)
-      chat.lastTs = Math.max(chat.lastTs, ...fresh.map((m) => m.ts))
+      chat.lastTs = fresh.reduce((latest, m) => Math.max(latest, m.ts), chat.lastTs)
       this.markDirty()
       if (total > WHATSAPP_LIMITS.maxMessagesPerChat + TRIM_SLACK) await this.trim(chatId)
       return fresh.length
