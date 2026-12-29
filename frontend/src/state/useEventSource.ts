@@ -52,6 +52,7 @@ const SSE_EVENT_TYPES = [
   'vault:change',
   'vault:renamed',
   'plugin-settings:change',
+  'whatsapp:update',
   'sync:conflict',
   'notification:toast',
   'server:shutdown',

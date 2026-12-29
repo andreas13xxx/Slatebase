@@ -13,6 +13,7 @@ import { useAppContext, reloadVaultTree } from '../../state'
 import type { IApiClient, WhatsAppConfigInfo, WhatsAppImportResultInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
+import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import { QrCode } from '../whatsapp/QrCode'
 import { Button, SettingRow, SettingSection } from './ui'
 
@@ -69,11 +70,32 @@ export function WhatsAppSection() {
     return () => { cancelled = true; clearInterval(timer) }
   }, [apiClient, inFlux])
 
+  // The server tells when the link changes (scanned, connected, lost); no waiting for the next poll.
+  useEffect(() => {
+    if (!apiClient) return
+    return onWhatsAppUpdate((update) => {
+      if (update.kind !== 'status') return
+      apiClient.getWhatsAppStatus()
+        .then(setStatus)
+        .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))))
+    })
+  }, [apiClient])
+
   const handleVault = useCallback(async (choice: string) => {
     if (!apiClient) return
     setError(null)
     try {
       setConfig(await apiClient.saveWhatsAppConfig({ vaultId: choice === '' ? null : choice }))
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('whatsapp.saveFailed')))
+    }
+  }, [apiClient])
+
+  const handleAutoImport = useCallback(async (value: boolean) => {
+    if (!apiClient) return
+    setError(null)
+    try {
+      setConfig(await apiClient.saveWhatsAppConfig({ autoImport: value }))
     } catch (err: unknown) {
       setError(extractErrorMessage(err, translateNow('whatsapp.saveFailed')))
     }
@@ -170,6 +192,15 @@ export function WhatsAppSection() {
             maxLength={64}
             onChange={(e) => setTimezone(e.target.value)}
             disabled={!ready || saving}
+          />
+        </SettingRow>
+        <SettingRow label={t('whatsapp.autoImportLabel')} htmlFor="whatsapp-auto-import" hint={t('whatsapp.autoImportHint')}>
+          <input
+            id="whatsapp-auto-import"
+            type="checkbox"
+            checked={config?.autoImport ?? false}
+            onChange={(e) => void handleAutoImport(e.target.checked)}
+            disabled={!ready}
           />
         </SettingRow>
         <div className="st-actions">

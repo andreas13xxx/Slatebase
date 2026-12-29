@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { axe } from 'vitest-axe'
 import { AppProvider, useAppContext } from '../../state'
+import { dispatchWhatsAppUpdate } from '../../state/whatsappBridge'
 import { WhatsAppSection } from './WhatsAppSection'
 import type { IApiClient, WhatsAppConfigInfo, WhatsAppStatusInfo } from '../../api'
 
@@ -15,7 +16,7 @@ function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' })
   return null
 }
 
-const CONFIG: WhatsAppConfigInfo = { vaultId: 'v1', folder: 'WhatsApp', timezone: 'Europe/Berlin' }
+const CONFIG: WhatsAppConfigInfo = { vaultId: 'v1', folder: 'WhatsApp', timezone: 'Europe/Berlin', autoImport: false }
 const STATUS: WhatsAppStatusInfo = { state: 'off', qr: null, linked: false, account: null, lastError: null, historyProgress: null, chats: 0, messages: 0 }
 
 function createApi() {
@@ -71,6 +72,26 @@ describe('WhatsAppSection', () => {
     expect(api.connectWhatsApp).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Abmelden und alles löschen|Log out and delete everything/ }))
     await waitFor(() => expect(api.logoutWhatsApp).toHaveBeenCalledTimes(1))
+  })
+
+  it('saves the automatic import switch', async () => {
+    const api = createApi()
+    renderSection(api)
+    const box = (await screen.findByLabelText(/Automatisch importieren|Import automatically/)) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    fireEvent.click(box)
+    await waitFor(() => expect(api.saveWhatsAppConfig).toHaveBeenCalledWith({ autoImport: true }))
+    await waitFor(() => expect(box.checked).toBe(true))
+  })
+
+  it('reads the link state again as soon as the server reports a change', async () => {
+    const api = createApi()
+    renderSection(api)
+    await screen.findByLabelText(/Zielordner|Target folder/)
+    const before = api.getWhatsAppStatus.mock.calls.length
+    act(() => dispatchWhatsAppUpdate({ kind: 'status' }))
+    await waitFor(() => expect(api.getWhatsAppStatus.mock.calls.length).toBeGreaterThan(before))
+    act(() => dispatchWhatsAppUpdate({ kind: 'message', chatId: 'x@s.whatsapp.net' }))
   })
 
   it('saves folder and time zone', async () => {

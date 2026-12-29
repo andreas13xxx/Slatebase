@@ -69,6 +69,8 @@ export class ChatStore {
         this.logger.error('The WhatsApp chat list is damaged and was set aside', { error: String(error) })
       }
     }
+    // A list written before the unread counter existed has none.
+    for (const chat of Object.values(chats)) chat.unread = chat.unread ?? 0
     this.chats = chats
     return chats
   }
@@ -102,13 +104,21 @@ export class ChatStore {
     const existing = chats[id]
     if (!existing) {
       if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) return
-      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0 }
+      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0 }
       this.markDirty()
       return
     }
     const name = patch.name?.trim()
     if (patch.onlyIfUnnamed && existing.name !== '') return
     if (name && name !== existing.name) { existing.name = name; this.markDirty() }
+  }
+
+  /** Marks a chat read in Slatebase (WhatsApp is not told). Returns false when the chat is unknown. */
+  async markRead(chatId: string): Promise<boolean> {
+    const chat = (await this.load())[chatId]
+    if (!chat) return false
+    if (chat.unread !== 0) { chat.unread = 0; this.markDirty() }
+    return true
   }
 
   /** Gives an existing chat a name; a chat that is not stored stays unknown. */
@@ -118,7 +128,7 @@ export class ChatStore {
   }
 
   /** Stores messages of one chat; ones already stored are skipped. Returns how many were new. */
-  async addMessages(chatId: string, messages: WhatsAppMessage[]): Promise<number> {
+  async addMessages(chatId: string, messages: WhatsAppMessage[], options: { countUnread?: boolean } = {}): Promise<number> {
     if (messages.length === 0) return 0
     return this.locks.runExclusive(chatId, async () => {
       const chats = await this.load()
@@ -142,6 +152,7 @@ export class ChatStore {
       const chat = chats[chatId]!
       chat.count = Math.min(total, WHATSAPP_LIMITS.maxMessagesPerChat)
       chat.lastTs = fresh.reduce((latest, m) => Math.max(latest, m.ts), chat.lastTs)
+      if (options.countUnread) chat.unread += fresh.filter((m) => !m.fromMe).length
       this.markDirty()
       if (total > WHATSAPP_LIMITS.maxMessagesPerChat + TRIM_SLACK) await this.trim(chatId)
       return fresh.length

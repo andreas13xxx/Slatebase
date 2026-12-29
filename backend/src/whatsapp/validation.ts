@@ -7,6 +7,7 @@ export const updateWhatsAppConfigSchema = z.strictObject({
   vaultId: z.string().regex(/^[0-9a-f]{12}$/, 'Ungültige Vault-ID').nullable().optional(),
   folder: z.string().max(MAX_FOLDER_LENGTH + 20).optional(),
   timezone: z.string().min(1).max(64).optional(),
+  autoImport: z.boolean().optional(),
 })
 
 /** A chat id: `<digits or group id>@<server>`; only the characters WhatsApp ids use. */

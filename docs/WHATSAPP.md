@@ -42,6 +42,17 @@ Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/htm
 - Die Auslieferung hat `X-Content-Type-Options: nosniff` und `Content-Security-Policy: default-src 'none'; sandbox`.
 - Der Dateiname ist `<Nachrichten-ID>.<Endung>` (Zeichen gefiltert); ein Routenparameter kann den Ordner nicht verlassen.
 
+## Live-Ansicht, Ungelesen und automatischer Import
+
+- Neue Nachrichten und Änderungen der Verbindung kommen sofort im Tab an: der Server meldet sie über die
+  bestehende Echtzeit-Verbindung (`whatsapp:update`, nur an den eigenen Nutzer). Es wird nichts nachgeladen, was
+  nicht neu ist.
+- **Ungelesen:** Live eingetroffene fremde Nachrichten zählen als ungelesen, bis du den Chat im Tab öffnest. Der
+  Verlauf, den WhatsApp beim Verbinden nachliefert, und eigene Nachrichten zählen nicht. Das „gelesen“ gilt nur in
+  Slatebase; WhatsApp bekommt keine Lesebestätigung.
+- **Automatisch importieren** (Einstellung, aus): Neue Nachrichten werden etwa 30 Sekunden nach dem Eintreffen
+  gesammelt in den Ziel-Vault geschrieben. Schlägt das fehl, steht der Grund im Verbindungsstatus.
+
 ## Was gespeichert wird
 
 | Was | Wo | Hinweis |

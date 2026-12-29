@@ -21,9 +21,11 @@ import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedErr
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMessagePage, WhatsAppStatus } from './types.js'
+import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMessagePage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 const MAX_PAGE = 200
+/** How long new messages are collected before an automatic import writes them. */
+const DEFAULT_AUTO_IMPORT_DELAY_MS = 30_000
 
 export interface WhatsAppServiceDeps {
   config: IWhatsAppConfigStore
@@ -33,6 +35,10 @@ export interface WhatsAppServiceDeps {
   keyManager: IModuleSecretKeyManager
   dataDir: string
   logger: ILogger
+  /** Tells the user's open clients that something changed (SSE). */
+  publish?: (userId: string, update: WhatsAppUpdate) => void
+  /** Delay of the automatic import in ms (tests shorten it). */
+  autoImportDelayMs?: number
   /** Called after notes were written (link index, activity, `vault:change`). */
   hooks?: {
     fileWritten?: (vaultId: string, filePath: string, content: string) => void
@@ -45,6 +51,7 @@ interface Entry { session: WhatsAppSession; chats: ChatStore; media: MediaStore 
 export class WhatsAppService {
   private readonly entries = new Map<string, Entry>()
   private readonly importLocks = new KeyedMutex()
+  private readonly autoImportTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private readonly deps: WhatsAppServiceDeps) {}
 
@@ -65,10 +72,44 @@ export class WhatsAppService {
       chats,
       media,
       logger: this.deps.logger,
+      onUpdate: (update) => this.handleUpdate(userId, update),
     })
     const created = { session, chats, media }
     this.entries.set(userId, created)
     return created
+  }
+
+  /** A live update: tell the user's clients, and plan the automatic import when new messages came. */
+  private handleUpdate(userId: string, update: WhatsAppUpdate): void {
+    try {
+      this.deps.publish?.(userId, update)
+    } catch (error) {
+      this.deps.logger.warn('Could not publish a WhatsApp update', { userId, error: error instanceof Error ? error.message : String(error) })
+    }
+    if (update.kind === 'message') this.planAutoImport(userId)
+  }
+
+  /** Collects new messages for a moment, then writes them into the vault if the user switched that on. */
+  private planAutoImport(userId: string): void {
+    if (this.autoImportTimers.has(userId)) return
+    const timer = setTimeout(() => {
+      this.autoImportTimers.delete(userId)
+      void this.runAutoImport(userId)
+    }, this.deps.autoImportDelayMs ?? DEFAULT_AUTO_IMPORT_DELAY_MS)
+    timer.unref?.()
+    this.autoImportTimers.set(userId, timer)
+  }
+
+  private async runAutoImport(userId: string): Promise<void> {
+    try {
+      if (!(await this.deps.config.get(userId)).autoImport) return
+      await this.importNow(userId)
+    } catch (error) {
+      // Not silent: the user finds the reason in the link status next to the other problems.
+      const reason = error instanceof Error ? error.message : String(error)
+      this.deps.logger.warn('The automatic WhatsApp import failed', { userId, error: reason })
+      this.entries.get(userId)?.session.reportProblem(`Der automatische Import ist fehlgeschlagen: ${reason}`)
+    }
   }
 
   // ─── Settings ──────────────────────────────────────────────────────────────
@@ -88,6 +129,7 @@ export class WhatsAppService {
       if (!checked.ok) throw new WhatsAppConfigError(checked.reason)
       next.folder = checked.folder
     }
+    if (patch.autoImport !== undefined) next.autoImport = patch.autoImport
     if (patch.timezone !== undefined) {
       if (!isKnownTimeZone(patch.timezone)) throw new WhatsAppConfigError(`Die Zeitzone "${patch.timezone}" ist nicht bekannt`)
       next.timezone = patch.timezone
@@ -162,6 +204,8 @@ export class WhatsAppService {
 
   /** Stops every link, keeping the keys (server shutdown). */
   async stopAll(): Promise<void> {
+    for (const timer of this.autoImportTimers.values()) clearTimeout(timer)
+    this.autoImportTimers.clear()
     for (const [userId, { session }] of this.entries) {
       await session.stop().catch((error: unknown) => this.deps.logger.error('Could not stop the WhatsApp link of a user', { userId, error: String(error) }))
     }
@@ -210,6 +254,11 @@ export class WhatsAppService {
     const existing = this.entries.get(ownerId)
     if (!existing) throw new WhatsAppNotConnectedError()
     await existing.session.sendText(chatId, trimmed)
+  }
+
+  /** Marks a chat read in Slatebase. WhatsApp is not told, so the phone's own unread marks stay. */
+  async markRead(ownerId: string, chatId: string): Promise<void> {
+    if (!(await this.chatsOf(ownerId).markRead(chatId))) throw new WhatsAppChatNotFoundError()
   }
 
   listChats(ownerId: string): Promise<WhatsAppChat[]> {

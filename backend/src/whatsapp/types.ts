@@ -8,12 +8,15 @@ export interface WhatsAppConfig {
   folder: string
   /** IANA zone that decides which day and time a message gets in the notes. */
   timezone: string
+  /** Write new messages into the vault by itself, shortly after they arrive. */
+  autoImport: boolean
 }
 
 export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
   vaultId: null,
   folder: 'WhatsApp',
   timezone: 'Europe/Berlin',
+  autoImport: false,
 }
 
 /** Persistence of the settings (one file per user). */
@@ -93,6 +96,14 @@ export interface WhatsAppChat {
   lastTs: number
   /** Stored messages of the chat. */
   count: number
+  /** Incoming messages that arrived live since the chat was last marked read in Slatebase. */
+  unread: number
+}
+
+/** What a live update tells the client: something changed in one chat, or in the link itself. */
+export interface WhatsAppUpdate {
+  kind: 'message' | 'status'
+  chatId?: string | undefined
 }
 
 /** A page of messages, newest last. */

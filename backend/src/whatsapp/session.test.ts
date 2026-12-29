@@ -56,6 +56,7 @@ describe('WhatsAppSession', () => {
   let media: InstanceType<typeof MediaStore>
   let session: InstanceType<typeof WhatsAppSession>
   const onLoggedOut = vi.fn()
+  const onUpdate = vi.fn()
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'wa-session-'))
@@ -63,7 +64,7 @@ describe('WhatsAppSession', () => {
     vi.clearAllMocks()
     chats = new ChatStore(join(dir, 'chats'), logger)
     media = new MediaStore(join(dir, 'media'))
-    session = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth'), keyManager, chats, media, logger, onLoggedOut })
+    session = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth'), keyManager, chats, media, logger, onLoggedOut, onUpdate })
   })
   afterEach(async () => {
     await session.stop()
@@ -86,6 +87,24 @@ describe('WhatsAppSession', () => {
     expect(await session.getStatus()).toMatchObject({ state: 'qr', qr: '2@pairing' })
     last().ev.emit('connection.update', { connection: 'open' })
     expect(await session.getStatus()).toMatchObject({ state: 'open', qr: null, account: '4915112345678' })
+  })
+
+  it('tells the client about new messages and about the link state, and counts only live ones as unread', async () => {
+    await session.start()
+    last().ev.emit('connection.update', { qr: '2@pairing' })
+    last().ev.emit('connection.update', { connection: 'open' })
+    expect(onUpdate).toHaveBeenCalledWith({ kind: 'status' })
+    onUpdate.mockClear()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [{ key: { remoteJid: CHAT, id: 'H1', fromMe: false }, messageTimestamp: 1_700_000_000, message: { conversation: 'alt' } }] })
+    await settle()
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'L1', fromMe: false }, messageTimestamp: 1_700_000_100, message: { conversation: 'neu' } }] })
+    await settle()
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'L1', fromMe: false }, messageTimestamp: 1_700_000_100, message: { conversation: 'neu' } }] })
+    await settle()
+    expect(onUpdate.mock.calls.filter(([u]) => u.kind === 'message')).toEqual([[{ kind: 'message', chatId: CHAT }], [{ kind: 'message', chatId: CHAT }]])
+    expect((await chats.getChat(CHAT))?.unread).toBe(1)
+    closeWith(last(), DisconnectReason.connectionLost)
+    expect(onUpdate).toHaveBeenLastCalledWith({ kind: 'status' })
   })
 
   it('stores chats, contacts and messages from the history and from live messages', async () => {

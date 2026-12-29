@@ -23,6 +23,7 @@ function setup(overrides: Partial<Record<keyof WhatsAppService, unknown>> = {}) 
     importNow: vi.fn(async () => ({ chats: 1, messages: 2, files: 1 })),
     getMedia: vi.fn(async () => ({ data: Buffer.from('img'), mime: 'image/png', inline: true, name: 'M1.png' })),
     sendText: vi.fn(async () => {}),
+    markRead: vi.fn(async () => {}),
     ...overrides,
   } as unknown as WhatsAppService
   const app = new Hono<{ Variables: { session: unknown } }>()
@@ -97,6 +98,23 @@ describe('whatsapp routes', () => {
     const { app } = setup({ getMedia: vi.fn(async () => ({ data: Buffer.from('x'), mime: 'application/octet-stream', inline: false, name: 'M2.bin' })) })
     const res = await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/messages/M2/media`)
     expect(res.headers.get('content-disposition')).toBe('attachment; filename="M2.bin"')
+  })
+
+  it('marks a chat read and answers 404 for an unknown chat', async () => {
+    const { app, service } = setup()
+    expect((await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/read`, { method: 'POST' })).status).toBe(204)
+    expect(service.markRead).toHaveBeenCalledWith(U, CHAT)
+    expect((await app.request('/api/v1/whatsapp/chats/..%2Fx/read', { method: 'POST' })).status).toBe(400)
+    const unknown = setup({ markRead: vi.fn(async () => { throw new WhatsAppChatNotFoundError() }) })
+    expect((await unknown.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/read`, { method: 'POST' })).status).toBe(404)
+  })
+
+  it('saves the automatic import switch', async () => {
+    const { app, service } = setup()
+    const put = await app.request('/api/v1/whatsapp/config', { method: 'PUT', body: '{"autoImport":true}' })
+    expect(put.status).toBe(200)
+    expect(service.setConfig).toHaveBeenCalledWith(U, { autoImport: true })
+    expect((await app.request('/api/v1/whatsapp/config', { method: 'PUT', body: '{"autoImport":"ja"}' })).status).toBe(400)
   })
 
   it('sends a text, validates the body, and answers 409 when the phone is not connected', async () => {

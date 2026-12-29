@@ -11,6 +11,7 @@
  *   GET     /whatsapp/chats             — the stored chats
  *   GET     /whatsapp/chats/:chatId/messages?limit&before — a page of messages, oldest first
  *   GET     /whatsapp/chats/:chatId/messages/:messageId/media — the stored medium of a message
+ *   POST    /whatsapp/chats/:chatId/read — mark a chat read in Slatebase (WhatsApp is not told)
  *   POST    /whatsapp/chats/:chatId/send — send a text into a stored chat (needs an open connection)
  *   POST    /whatsapp/import            — write new messages into notes of the target vault
  */
@@ -95,6 +96,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     if (parsed.data.vaultId !== undefined) patch.vaultId = parsed.data.vaultId
     if (parsed.data.folder !== undefined) patch.folder = parsed.data.folder
     if (parsed.data.timezone !== undefined) patch.timezone = parsed.data.timezone
+    if (parsed.data.autoImport !== undefined) patch.autoImport = parsed.data.autoImport
     return c.json(await service.setConfig(userId, patch), 200)
   }))
 
@@ -137,6 +139,13 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-store',
     })
+  }))
+
+  app.post('/whatsapp/chats/:chatId/read', handle('mark read in', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    await service.markRead(userId, chat.data.chatId)
+    return c.body(null, 204)
   }))
 
   app.post('/whatsapp/chats/:chatId/send', handle('send to', async (c, userId) => {

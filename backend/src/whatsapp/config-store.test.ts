@@ -19,7 +19,8 @@ describe('checkWhatsAppFolder', () => {
 
 describe('sanitizeWhatsAppConfig', () => {
   it('keeps valid fields and drops the rest', () => {
-    expect(sanitizeWhatsAppConfig({ vaultId: 'abcdef012345', folder: 'Orte', timezone: 'UTC' })).toEqual({ vaultId: 'abcdef012345', folder: 'Orte', timezone: 'UTC' })
+    expect(sanitizeWhatsAppConfig({ vaultId: 'abcdef012345', folder: 'Orte', timezone: 'UTC', autoImport: true })).toEqual({ vaultId: 'abcdef012345', folder: 'Orte', timezone: 'UTC', autoImport: true })
+    expect(sanitizeWhatsAppConfig({ autoImport: 'yes' })).toEqual({})
     expect(sanitizeWhatsAppConfig({ vaultId: 'nope', folder: '../x', timezone: 'Mars/Base' })).toEqual({})
     expect(sanitizeWhatsAppConfig('text')).toEqual({})
   })

@@ -24,9 +24,10 @@ describe('WhatsAppService', () => {
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'wa-service-')) })
   afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
-  function setup() {
+  function setup(options: { autoImportDelayMs?: number } = {}) {
     const files = new Map<string, string>()
     const hooks = { fileWritten: vi.fn(), changed: vi.fn() }
+    const publish = vi.fn()
     const service = new WhatsAppService({
       config: new WhatsAppConfigStore(dir, logger),
       ownsVault: (ownerId, vaultId) => ownerId === U && vaultId === V,
@@ -35,6 +36,8 @@ describe('WhatsAppService', () => {
       dataDir: dir,
       logger,
       hooks,
+      publish,
+      autoImportDelayMs: options.autoImportDelayMs ?? 20,
     })
     const seed = async (): Promise<void> => {
       const store = new ChatStore(join(dir, 'whatsapp', 'chats', U), logger)
@@ -42,7 +45,7 @@ describe('WhatsAppService', () => {
       await store.addMessages(CHAT, [msg('a', T), msg('b', T + 60)])
       await store.flush()
     }
-    return { service, files, hooks, seed }
+    return { service, files, hooks, seed, publish }
   }
 
   it('accepts an own vault as target and refuses a foreign one', async () => {
@@ -128,6 +131,56 @@ describe('WhatsAppService', () => {
     await expect(service.sendText(U, CHAT, 'x'.repeat(5000))).rejects.toBeInstanceOf(WhatsAppConfigError)
     await expect(service.sendText(U, 'nobody@s.whatsapp.net', 'hi')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
     await expect(service.sendText(U, CHAT, 'hi')).rejects.toBeInstanceOf(WhatsAppNotConnectedError)
+  })
+
+  it('marks a chat read, and says so for an unknown one', async () => {
+    const { service, seed } = setup()
+    await seed()
+    await service.markRead(U, CHAT)
+    await expect(service.markRead(U, 'nobody@s.whatsapp.net')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+  })
+
+  describe('live updates and the automatic import', () => {
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+    const update = (service: WhatsAppService) => (service as unknown as { handleUpdate: (u: string, x: object) => void }).handleUpdate(U, { kind: 'message', chatId: CHAT })
+
+    it('publishes every update to the user', () => {
+      const { service, publish } = setup()
+      update(service)
+      expect(publish).toHaveBeenCalledWith(U, { kind: 'message', chatId: CHAT })
+    })
+
+    it('writes new messages into the vault after a short wait when the user switched it on', async () => {
+      const { service, files, seed } = setup()
+      await seed()
+      await service.setConfig(U, { vaultId: V, autoImport: true })
+      update(service)
+      update(service)
+      await wait(120)
+      expect([...files.keys()]).toEqual(['WhatsApp/Anna/2026-03-10.md'])
+    })
+
+    it('does nothing by itself when the switch is off', async () => {
+      const { service, files, seed } = setup()
+      await seed()
+      await service.setConfig(U, { vaultId: V })
+      update(service)
+      await wait(120)
+      expect(files.size).toBe(0)
+    })
+
+    it('shows the reason in the status when the automatic import fails', async () => {
+      const { service, seed } = setup()
+      await seed()
+      await service.setConfig(U, { vaultId: V, autoImport: true })
+      // A session object without a connection: nothing in this test may reach the network.
+      ;(service as unknown as { entry: (u: string) => unknown }).entry(U)
+      await service.setConfig(U, { vaultId: null })
+      update(service)
+      await wait(120)
+      expect((await service.getStatus(U)).lastError).toContain('automatische Import')
+      await service.stopAll()
+    })
   })
 
   it('starts nothing when nobody linked a phone', async () => {

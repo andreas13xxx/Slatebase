@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { chatFolderName, importChat, renderMessage, zoneParts } from './importer.js'
 import type { WhatsAppChat, WhatsAppMessage } from './types.js'
 
-const CHAT: WhatsAppChat = { id: '4915112345678@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 0, count: 0 }
+const CHAT: WhatsAppChat = { id: '4915112345678@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 0, count: 0, unread: 0 }
 // 2026-03-10 12:00:00 UTC = 13:00 in Berlin
 const T = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 const m = (id: string, ts: number, extra: Partial<WhatsAppMessage> = {}): WhatsAppMessage => ({ id, ts, fromMe: false, sender: CHAT.id, kind: 'text', text: id, ...extra })

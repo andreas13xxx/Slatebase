@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { AppProvider } from '../../state'
+import { dispatchWhatsAppUpdate } from '../../state/whatsappBridge'
 import { WhatsAppView } from './WhatsAppView'
 import type { IApiClient, WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppStatusInfo } from '../../api'
 
 const CHATS: WhatsAppChatInfo[] = [
-  { id: '4915111@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2 },
-  { id: '123-1@g.us', name: 'Familie', isGroup: true, lastTs: 1_600_000_000, count: 1 },
-  { id: '4915222@s.whatsapp.net', name: '', isGroup: false, lastTs: 0, count: 0 },
+  { id: '4915111@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2, unread: 3 },
+  { id: '123-1@g.us', name: 'Familie', isGroup: true, lastTs: 1_600_000_000, count: 1, unread: 0 },
+  { id: '4915222@s.whatsapp.net', name: '', isGroup: false, lastTs: 0, count: 0, unread: 0 },
 ]
 const msg = (id: string, ts: number, extra: Partial<WhatsAppMessageInfo> = {}): WhatsAppMessageInfo => ({ id, ts, fromMe: false, sender: '4915111@s.whatsapp.net', kind: 'text', text: id, ...extra })
 
@@ -17,6 +18,7 @@ const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, acco
 function createApi() {
   return {
     getWhatsAppStatus: vi.fn(async () => STATUS),
+    markWhatsAppChatRead: vi.fn(async () => {}),
     sendWhatsAppMessage: vi.fn(async () => {}),
     fetchWhatsAppMedia: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
     listWhatsAppChats: vi.fn(async () => CHATS),
@@ -120,6 +122,50 @@ describe('WhatsAppView', () => {
     expect(await screen.findByRole('img', { name: 'p1.png' })).toBeTruthy()
     expect(api.fetchWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1')
     expect(screen.queryByText(/\[(Bild|Image)\]/)).toBeNull()
+  })
+
+  it('shows an unread badge, and opening the chat marks it read', async () => {
+    const api = createApi()
+    renderView(api)
+    expect(await screen.findByLabelText(/3 ungelesen|3 unread/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Anna'))
+    expect(api.markWhatsAppChatRead).toHaveBeenCalledWith('4915111@s.whatsapp.net')
+    await waitFor(() => expect(screen.queryByLabelText(/3 ungelesen|3 unread/)).toBeNull())
+  })
+
+  it('adds a message that arrives live to the open chat, marks it read and refreshes the list', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('m1', 1_700_000_000), msg('live', 1_700_000_200)], hasMore: false })
+    const lists = api.listWhatsAppChats.mock.calls.length
+    act(() => dispatchWhatsAppUpdate({ kind: 'message', chatId: '4915111@s.whatsapp.net' }))
+    expect(await screen.findByText('live')).toBeTruthy()
+    expect(screen.getByText('m1')).toBeTruthy()
+    await waitFor(() => expect(api.listWhatsAppChats.mock.calls.length).toBeGreaterThan(lists))
+    expect(api.markWhatsAppChatRead).toHaveBeenCalledTimes(2)
+  })
+
+  it('only refreshes the list for a message in another chat', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const reads = api.getWhatsAppMessages.mock.calls.length
+    act(() => dispatchWhatsAppUpdate({ kind: 'message', chatId: '123-1@g.us' }))
+    await waitFor(() => expect(api.listWhatsAppChats.mock.calls.length).toBeGreaterThan(1))
+    expect(api.getWhatsAppMessages.mock.calls.length).toBe(reads)
+    expect(api.markWhatsAppChatRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the state again when the link changes', async () => {
+    const api = createApi()
+    renderView(api)
+    await screen.findByText('Anna')
+    const before = api.getWhatsAppStatus.mock.calls.length
+    act(() => dispatchWhatsAppUpdate({ kind: 'status' }))
+    await waitFor(() => expect(api.getWhatsAppStatus.mock.calls.length).toBeGreaterThan(before))
   })
 
   it('names the sender in a group', async () => {

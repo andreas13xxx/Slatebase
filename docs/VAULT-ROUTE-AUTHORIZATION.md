@@ -288,7 +288,7 @@ takes it away as target.
 
 ### WhatsApp — `whatsappRoutes.ts` (feature `whatsapp`, default **off**, cold)
 
-User level: 11 routes under `/whatsapp`, no `:vaultId`, so the vault middleware does not apply. The link,
+User level: 12 routes under `/whatsapp`, no `:vaultId`, so the vault middleware does not apply. The link,
 the chats and the settings belong to the signed-in user. The notes go only into the user's own target
 vault: the service checks on every import that the user still owns it, and an unknown or foreign vault
 gives the same 404. The login keys sit encrypted under `data/whatsapp/auth/<userId>/` (AES-256-GCM, module
@@ -301,6 +301,7 @@ secret key), the stored chats under `data/whatsapp/chats/<userId>/`. The module 
 | POST | `/whatsapp/connect`, `/whatsapp/disconnect`, `/whatsapp/logout` | session; extra rate limit (10 per 10 min) |
 | GET | `/whatsapp/chats`, `/whatsapp/chats/:chatId/messages` | session, own chats only |
 | GET | `/whatsapp/chats/:chatId/messages/:messageId/media` | session, own media only; served with an allowlisted type, `nosniff`, a `default-src 'none'; sandbox` policy; non-inline types as download |
+| POST | `/whatsapp/chats/:chatId/read` | session, own chats only; marks read in Slatebase, WhatsApp is not told |
 | POST | `/whatsapp/chats/:chatId/send` | session; text only, into a stored chat, needs an open connection (409 otherwise); 20 per minute |
 | POST | `/whatsapp/import` | session; needs a target vault; extra rate limit |
 
@@ -510,9 +511,9 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 ## Counts
 
 Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
-`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **254** routes — **131** under
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **255** routes — **131** under
 `/api/v1/vaults/:vaultId/*` (54 read, 64 write, 13 owner; 21 of them are exception rows) and
-**123** outside that pattern (122 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
+**124** outside that pattern (123 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
 Of the 131, **31** are in modules the test sweep does not mount (see F8), so the sweep
 itself sees exactly **100**: dumped from `app.routes` of the test harness at this commit,
 method, path and level of all 100 are identical to the scan, and the 175 tests in
@@ -522,8 +523,8 @@ more than 50.
 | Item | Count |
 |---|---|
 | `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 21 (4 read, 4 write, 13 owner) |
-| All route registrations | 254 |
+| All route registrations | 255 |
 | Vault-scoped routes by module | 131 (54 read, 64 write, 13 owner) |
 | Vault routes not covered by the test sweep | 31 (30 unmounted, plus Bases with its own harness) |
-| Routes outside the middleware pattern | 123, see "Routes outside the vault middleware" (16 registered conditionally) |
+| Routes outside the middleware pattern | 124, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |

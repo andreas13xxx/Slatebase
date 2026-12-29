@@ -56,6 +56,19 @@
 .whatsapp-chat:hover { background: var(--accent-light); }
 .whatsapp-chat--active { background: var(--accent-light); }
 .whatsapp-chat__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whatsapp-chat__badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-inline-start: 8px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
 .whatsapp-chat__meta { font-size: 11px; color: var(--text-subtle); }
 
 .whatsapp-header {

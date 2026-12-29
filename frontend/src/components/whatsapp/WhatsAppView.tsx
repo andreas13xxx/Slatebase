@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
+import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { WhatsAppMedia } from './WhatsAppMedia'
@@ -68,6 +69,38 @@ export function WhatsAppView() {
     return () => { cancelled = true }
   }, [apiClient])
 
+  // Live updates: the server tells when a message arrived or the link changed.
+  useEffect(() => {
+    if (!apiClient) return
+    return onWhatsAppUpdate((update) => {
+      if (update.kind === 'status') {
+        apiClient.getWhatsAppStatus()
+          .then(setStatus)
+          .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))))
+        return
+      }
+      const open = selectedNow.current
+      const inOpenChat = open !== null && update.chatId === open
+      // What is read on screen is read: tell the server, so the badge does not come back.
+      const marked = inOpenChat ? apiClient.markWhatsAppChatRead(open).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed')))) : Promise.resolve()
+      void marked.then(() => apiClient.listWhatsAppChats())
+        .then((list) => { setChats(list); setError(null) })
+        .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))))
+      if (inOpenChat) {
+        apiClient.getWhatsAppMessages(open, PAGE)
+          .then((page) => {
+            if (selectedNow.current !== open) return
+            // Keep what was paged in before; add what is new.
+            setMessages((current) => {
+              const known = new Set(current.map((m) => m.id))
+              return [...current, ...page.messages.filter((m) => !known.has(m.id))].sort((a, b) => a.ts - b.ts)
+            })
+          })
+          .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed'))))
+      }
+    })
+  }, [apiClient])
+
   // Whether sending is possible: read once, and again after a failed send.
   useEffect(() => {
     if (!apiClient) return
@@ -101,6 +134,14 @@ export function WhatsAppView() {
   useEffect(() => {
     if (selected !== null && !loading) listEnd.current?.scrollIntoView?.({ block: 'end' })
   }, [selected, loading])
+
+  const openChat = (chatId: string) => {
+    setSelected(chatId)
+    setMessages([])
+    setHasMore(false)
+    setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
+    apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
+  }
 
   const handleOlder = useCallback(async () => {
     const oldest = messages[0]
@@ -167,9 +208,12 @@ export function WhatsAppView() {
                 type="button"
                 className={`whatsapp-chat${c.id === selected ? ' whatsapp-chat--active' : ''}`}
                 aria-current={c.id === selected ? 'true' : undefined}
-                onClick={() => { setSelected(c.id); setMessages([]); setHasMore(false) }}
+                onClick={() => { openChat(c.id) }}
               >
-                <span className="whatsapp-chat__name">{chatTitle(c)}</span>
+                <span className="whatsapp-chat__name">
+                  {chatTitle(c)}
+                  {c.unread > 0 && <span className="whatsapp-chat__badge" aria-label={t('whatsapp.unread', { n: c.unread })}>{c.unread}</span>}
+                </span>
                 <span className="whatsapp-chat__meta">{c.lastTs > 0 ? dayKey(c.lastTs) : ''} · {c.count}</span>
               </button>
             </li>

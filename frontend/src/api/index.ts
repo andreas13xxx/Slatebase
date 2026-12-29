@@ -408,6 +408,8 @@ export interface WhatsAppConfigInfo {
   vaultId: string | null
   folder: string
   timezone: string
+  /** Write new messages into the vault by itself. */
+  autoImport: boolean
 }
 
 export type WhatsAppConnectionState = 'off' | 'connecting' | 'qr' | 'open' | 'closed' | 'logged-out'
@@ -433,6 +435,8 @@ export interface WhatsAppChatInfo {
   /** Epoch seconds of the newest message. */
   lastTs: number
   count: number
+  /** Incoming messages that arrived since the chat was last opened in Slatebase. */
+  unread: number
 }
 
 export interface WhatsAppMessageInfo {
@@ -1538,6 +1542,8 @@ export interface IApiClient {
   importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
   /** The stored medium of a message (needs the session, so no plain link). */
   fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
+  /** Marks a chat read in Slatebase (WhatsApp is not told). */
+  markWhatsAppChatRead(chatId: string): Promise<void>
   /** Sends a text into a stored chat; needs an open connection. */
   sendWhatsAppMessage(chatId: string, text: string): Promise<void>
 
@@ -2055,6 +2061,10 @@ export class ApiClient implements IApiClient {
       await handleErrorResponse(response)
     }
     return response.blob()
+  }
+
+  async markWhatsAppChatRead(chatId: string): Promise<void> {
+    await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/read`)
   }
 
   async sendWhatsAppMessage(chatId: string, text: string): Promise<void> {

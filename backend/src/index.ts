@@ -1509,6 +1509,9 @@ const whatsAppService = new WhatsAppService({
   keyManager: moduleSecretKeyManager,
   dataDir: serverConfig.dataDir,
   logger,
+  publish: (userId, update) => {
+    eventBus.publish({ type: 'whatsapp:update', payload: { ...update }, target: { kind: 'users', userIds: [userId] } })
+  },
   hooks: {
     fileWritten: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) },
     changed: (vaultId, filePaths) => {

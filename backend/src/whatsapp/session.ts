@@ -19,7 +19,7 @@ import { isMediaKind, mediaTypeFor, safeIdPart } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus } from './types.js'
+import type { WhatsAppConnectionState, WhatsAppMessage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 /** The logger type Baileys expects (pino-like). */
 type BaileysLogger = NonNullable<NonNullable<Parameters<typeof makeWASocket>[0]['logger']>>
@@ -38,6 +38,8 @@ export interface WhatsAppSessionDeps {
   logger: ILogger
   /** Called once WhatsApp ended the link and the keys were wiped. */
   onLoggedOut?: () => void
+  /** Called when something changed that an open client should show: a stored message, or the link state. */
+  onUpdate?: (update: WhatsAppUpdate) => void
 }
 
 /**
@@ -206,6 +208,7 @@ export class WhatsAppSession {
     if (update.qr) {
       this.qr = update.qr
       this.state = 'qr'
+      this.deps.onUpdate?.({ kind: 'status' })
     }
     if (update.connection === 'open') {
       this.state = 'open'
@@ -213,6 +216,7 @@ export class WhatsAppSession {
       this.attempt = 0
       this.lastError = null
       this.account = socket.user?.id ? nameFromJid(jidNormalizedUser(socket.user.id)) : null
+      this.deps.onUpdate?.({ kind: 'status' })
       return
     }
     if (update.connection !== 'close') return
@@ -220,6 +224,7 @@ export class WhatsAppSession {
     const code = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode
     this.socket = null
     this.qr = null
+    this.deps.onUpdate?.({ kind: 'status' })
     if (code === DisconnectReason.loggedOut) {
       await this.handleLoggedOut()
       return
@@ -331,7 +336,9 @@ export class WhatsAppSession {
     for (const [chatId, list] of byChat) {
       const contactName = this.contactNames.get(chatId)
       if (contactName) await this.deps.chats.upsertChat(chatId, { name: contactName })
-      await this.deps.chats.addMessages(chatId, list)
+      // Only live messages count as unread; the history a new link brings is not news.
+      const added = await this.deps.chats.addMessages(chatId, list, { countUnread: mediaSocket !== null })
+      if (added > 0) this.deps.onUpdate?.({ kind: 'message', chatId })
     }
   }
 
@@ -365,6 +372,11 @@ export class WhatsAppSession {
     } catch (error) {
       this.deps.logger.warn('A WhatsApp medium could not be downloaded', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
     }
+  }
+
+  /** Shows a problem of a background task in the status. */
+  reportProblem(message: string): void {
+    this.lastError = message
   }
 
   /** Sends a text to a chat. Needs an open connection. */

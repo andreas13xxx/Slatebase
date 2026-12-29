@@ -49,6 +49,7 @@ export function sanitizeWhatsAppConfig(raw: unknown): Partial<WhatsAppConfig> {
     if (checked.ok) out.folder = checked.folder
   }
   if (typeof parsed['timezone'] === 'string' && isKnownTimeZone(parsed['timezone'])) out.timezone = parsed['timezone']
+  if (typeof parsed['autoImport'] === 'boolean') out.autoImport = parsed['autoImport']
   return out
 }
 

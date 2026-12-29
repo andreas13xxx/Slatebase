@@ -29,6 +29,26 @@ describe('ChatStore', () => {
     expect(older.hasMore).toBe(false)
   })
 
+  it('counts live incoming messages as unread, not the history nor own messages, until marked read', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [msg('h1', 10), msg('h2', 20)])
+    expect((await store.getChat(CHAT))?.unread).toBe(0)
+    await store.addMessages(CHAT, [msg('l1', 30), { ...msg('mine', 31), fromMe: true }, msg('l2', 32)], { countUnread: true })
+    expect((await store.getChat(CHAT))?.unread).toBe(2)
+    await store.addMessages(CHAT, [msg('l1', 30)], { countUnread: true })
+    expect((await store.getChat(CHAT))?.unread).toBe(2)
+    expect(await store.markRead(CHAT)).toBe(true)
+    expect((await store.getChat(CHAT))?.unread).toBe(0)
+    expect(await store.markRead('nobody@s.whatsapp.net')).toBe(false)
+  })
+
+  it('reads a chat list from before the unread counter as zero unread', async () => {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'chats.json'), JSON.stringify({ [CHAT]: { id: CHAT, name: 'Alt', isGroup: false, lastTs: 5, count: 1 } }))
+    expect((await new ChatStore(dir, logger).getChat(CHAT))?.unread).toBe(0)
+  })
+
   it('keeps the list after a restart and knows what it already holds', async () => {
     const first = new ChatStore(dir, logger)
     await first.upsertChat(CHAT, { name: 'Anna' })
