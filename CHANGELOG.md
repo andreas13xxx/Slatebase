@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.125.0](https://github.com/andreas13xxx/Slatebase/compare/v0.124.0...v0.125.0) (2026-12-29)
+
+
+### Features
+
+* integrations per user with own target vault, WhatsApp link ([#767](https://github.com/andreas13xxx/Slatebase/issues/767)) ([a7d9f59](https://github.com/andreas13xxx/Slatebase/commit/a7d9f591c1a260d10fb7160a8174b2a2aa82b6b2))
+
+
+### Bugfixes
+
+* **owntracks:** map blocks as valid YAML so the layer control shows ([#765](https://github.com/andreas13xxx/Slatebase/issues/765)) ([cd739bf](https://github.com/andreas13xxx/Slatebase/commit/cd739bf862d0a968b5ce1d1949c3799b95d1fceb))
+
+
+### Sonstige Änderungen
+
+* bump tar from 8.1.5 to 8.2.3 in /backend ([#768](https://github.com/andreas13xxx/Slatebase/issues/768)) ([6005f24](https://github.com/andreas13xxx/Slatebase/commit/6005f2472a471ce5958019815cbb82d8213902cb))
+
 ## [0.124.0](https://github.com/andreas13xxx/Slatebase/compare/v0.123.0...v0.124.0) (2026-12-28)
 
 
