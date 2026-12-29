@@ -12,14 +12,20 @@ import type { IKnownPlaceStore, IOwnTracksConfigStore, IOwnTracksSecrets, IPoint
 type ServiceNames = ConstructorParameters<typeof OwnTracksService>[0]['placeNames']
 
 const V = 'abcdef012345'
+const OWNER = '3f2b1c4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
 function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number; numberedPins?: (vaultId: string) => Promise<void> } = {}) {
-  let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, timezone: 'UTC', ...opts.config }
+  let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, vaultId: V, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
     patch: async (_v, p) => (config = { ...config, ...p }),
+    getByOwner: async () => config,
+    patchByOwner: async (_o, p) => (config = { ...config, ...p }),
+    clearVault: async () => 0,
+    removeOwner: async () => {},
+    importIfAbsent: async () => false,
   }
   const days = new Map<string, OwnTracksPoint[]>()
   const points: IPointStore = {
@@ -55,6 +61,8 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
   const changed = vi.fn()
   const service = new OwnTracksService({
     config: configStore,
+    ownerOfVault: (vaultId) => (vaultId === V ? OWNER : null),
+    ownsVault: (ownerId, vaultId) => ownerId === OWNER && vaultId === V,
     points,
     secrets,
     vault,
@@ -77,6 +85,39 @@ describe('token', () => {
     const t = generateToken()
     expect(tokenMatches(t, hashToken(t))).toBe(true)
     expect(tokenMatches(t + 'x', hashToken(t))).toBe(false)
+  })
+})
+
+describe('OwnTracksService target vault', () => {
+  it('accepts an own vault as target and refuses a foreign one', async () => {
+    const { service } = setup({ config: { vaultId: null } })
+    expect((await service.setConfig(OWNER, { vaultId: V })).vaultId).toBe(V)
+    await expect(service.setConfig(OWNER, { vaultId: '000000000000' })).rejects.toThrow('Vault nicht gefunden')
+    expect((await service.setConfig(OWNER, { vaultId: null })).vaultId).toBeNull()
+  })
+
+  it('names the target of a user, and refuses without or with a foreign one', async () => {
+    const { service } = setup()
+    expect(await service.targetOf(OWNER)).toBe(V)
+    await expect(service.targetOf('someone-else')).rejects.toThrow('Vault nicht gefunden')
+    const none = setup({ config: { vaultId: null } })
+    await expect(none.service.targetOf(OWNER)).rejects.toThrow('Wähle zuerst')
+  })
+
+  it('resolves a feed address: a user id as it is, an old vault id to its owner, anything else not', () => {
+    const { service } = setup()
+    expect(service.ownerOfFeedId(OWNER)).toBe(OWNER)
+    expect(service.ownerOfFeedId(V)).toBe(OWNER)
+    expect(service.ownerOfFeedId('000000000000')).toBeNull()
+    expect(service.ownerOfFeedId('../etc')).toBeNull()
+  })
+
+  it('writes nothing into a vault that is not the target', async () => {
+    const { service, writes, days } = setup({ config: { vaultId: null }, files: { 'OwnTracks/2026/03/2026-03-10.md': '' } })
+    days.set('2026-03-10', [{ tst: T0, lat: 52.5, lon: 13.4, acc: 10, device: 'ph' }])
+    await service.writeDay(V, '2026-03-10')
+    expect(writes).toEqual([])
+    expect((await service.getStatus(V)).lastError).toContain('nicht mehr das Ziel')
   })
 })
 

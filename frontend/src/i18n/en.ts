@@ -3394,7 +3394,12 @@ export const en: TranslationShape = {
   owntracks: {
     title: 'Receiving',
     desc: 'The OwnTracks app on your phone sends locations to this server. They become one file of places per day and, if wanted, a block in the daily note.',
-    ownerOnly: 'Only the owner of the vault can set up OwnTracks.',
+    targetVaultLabel: 'Target vault',
+    targetVaultHint: 'The day files go into this vault of yours. Only vaults you own can be chosen.',
+    targetVaultNone: 'No vault chosen',
+    targetVaultUnknown: 'Vault no longer available',
+    needsOwnVault: 'You need a vault of your own as the target for OwnTracks.',
+    targetVaultGone: 'The chosen vault is no longer yours or does not exist. Pick another.',
     loadFailed: 'OwnTracks settings could not be loaded',
     saveFailed: 'OwnTracks settings could not be saved',
     saved: 'OwnTracks settings saved',

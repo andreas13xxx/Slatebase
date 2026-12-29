@@ -16,20 +16,20 @@ function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' })
   return null
 }
 
-const CONFIG = { folder: 'OwnTracks', dailyNote: true, minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin', placeNames: false, routes: true, tokenSet: false }
+const CONFIG = { vaultId: 'v1' as string | null, feedId: 'u-1', folder: 'OwnTracks', dailyNote: true, minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin', placeNames: false, routes: true, tokenSet: false }
 const STATUS = { lastPointAt: null, lastDevice: null, pointsToday: 0, rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 }, lastError: null, rewrite: null }
 
 function createApi() {
   return {
     getOwnTracksConfig: vi.fn(async () => CONFIG),
-    saveOwnTracksConfig: vi.fn(async (_v: string, patch: object) => ({ ...CONFIG, ...patch })),
+    saveOwnTracksConfig: vi.fn(async (patch: object) => ({ ...CONFIG, ...patch })),
     createOwnTracksToken: vi.fn(async () => 'secret-token-123'),
     removeOwnTracksToken: vi.fn(async () => {}),
     getOwnTracksStatus: vi.fn(async () => STATUS),
     getOwnTracksRecent: vi.fn(async () => [] as object[]),
     getOwnTracksPlaces: vi.fn(async () => [{ id: 'aaaaaaaaaaaa', lat: 51.5, lon: 9.5, radius: 50, name: 'Finkenherd' }]),
-    addOwnTracksPlace: vi.fn(async (_v: string, p: object) => ({ id: 'bbbbbbbbbbbb', ...p })),
-    updateOwnTracksPlace: vi.fn(async (_v: string, id: string, p: object) => ({ id, ...p })),
+    addOwnTracksPlace: vi.fn(async (p: object) => ({ id: 'bbbbbbbbbbbb', ...p })),
+    updateOwnTracksPlace: vi.fn(async (id: string, p: object) => ({ id, ...p })),
     removeOwnTracksPlace: vi.fn(async () => {}),
     rewriteOwnTracksDays: vi.fn(async () => ({ total: 3 })),
   }
@@ -45,11 +45,33 @@ function renderSection(api: ReturnType<typeof createApi>, permission: 'owner' | 
 }
 
 describe('OwnTracksSection', () => {
-  it('shows only a hint to a non-owner and loads nothing', async () => {
+  it('offers only own vaults as target and shows a hint without one', async () => {
     const api = createApi()
+    api.getOwnTracksConfig.mockResolvedValue({ ...CONFIG, vaultId: null })
     renderSection(api, 'write')
-    expect(await screen.findByText(/Besitzer|owner/i)).toBeTruthy()
-    expect(api.getOwnTracksConfig).not.toHaveBeenCalled()
+    expect(await screen.findByText(/brauchst einen eigenen Vault|need a vault of your own/i)).toBeTruthy()
+    const select = screen.getByLabelText(/Ziel-Vault|Target vault/) as HTMLSelectElement
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([''])
+    expect(api.getOwnTracksStatus).not.toHaveBeenCalled()
+  })
+
+  it('saves the chosen target vault', async () => {
+    const api = createApi()
+    api.getOwnTracksConfig.mockResolvedValue({ ...CONFIG, vaultId: null })
+    renderSection(api)
+    const select = (await screen.findByLabelText(/Ziel-Vault|Target vault/)) as HTMLSelectElement
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.value)).toContain('v1'))
+    fireEvent.change(select, { target: { value: 'v1' } })
+    await waitFor(() => expect(api.saveOwnTracksConfig).toHaveBeenCalledWith({ vaultId: 'v1' }))
+  })
+
+  it('shows the address with the user id and works without a target vault', async () => {
+    const api = createApi()
+    api.getOwnTracksConfig.mockResolvedValue({ ...CONFIG, vaultId: null })
+    renderSection(api)
+    const url = (await screen.findByLabelText(/Adresse für die App|Address for the app/)) as HTMLInputElement
+    await waitFor(() => expect(url.value).toMatch(/\/api\/v1\/owntracks\/u-1$/))
+    expect(api.getOwnTracksStatus).not.toHaveBeenCalled()
   })
 
   it('loads settings and saves a change', async () => {
@@ -59,7 +81,7 @@ describe('OwnTracksSection', () => {
     await waitFor(() => expect(folder.value).toBe('OwnTracks'))
     fireEvent.change(folder, { target: { value: 'Orte' } })
     fireEvent.click(screen.getByRole('button', { name: /^(Speichern|Save)$/ }))
-    await waitFor(() => expect(api.saveOwnTracksConfig).toHaveBeenCalledWith('v1', expect.objectContaining({ folder: 'Orte', minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin' })))
+    await waitFor(() => expect(api.saveOwnTracksConfig).toHaveBeenCalledWith(expect.objectContaining({ folder: 'Orte', minStayMinutes: 10, maxAccuracyM: 100, timezone: 'Europe/Berlin' })))
   })
 
   it('shows the reason when saving fails', async () => {
@@ -79,7 +101,7 @@ describe('OwnTracksSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Token erzeugen|Create token/ }))
     expect(await screen.findByDisplayValue('secret-token-123')).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: /Token entfernen|Remove token/ }))
-    await waitFor(() => expect(api.removeOwnTracksToken).toHaveBeenCalledWith('v1'))
+    await waitFor(() => expect(api.removeOwnTracksToken).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByDisplayValue('secret-token-123')).toBeNull())
   })
 
@@ -124,6 +146,6 @@ describe('OwnTracksSection', () => {
     renderSection(api)
     await screen.findByLabelText(/Zielordner|Target folder/)
     fireEvent.click(screen.getAllByRole('button', { name: /Alle Tage neu schreiben|Rewrite all days/ })[0]!)
-    await waitFor(() => expect(api.rewriteOwnTracksDays).toHaveBeenCalledWith('v1'))
+    await waitFor(() => expect(api.rewriteOwnTracksDays).toHaveBeenCalled())
   })
 })

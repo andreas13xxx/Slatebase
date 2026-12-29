@@ -17,6 +17,8 @@ export interface VaultDeletionCleanupDeps {
   linkIndexCache: { delete(vaultId: string): void }
   /** A user who chose the deleted vault as timeline target loses that choice. */
   timelineOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
+  /** A user who chose the deleted vault as OwnTracks target loses that choice. */
+  ownTracksOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   logger: ILogger
 }
 
@@ -37,6 +39,10 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
       // The timeline belongs to a user: only the ones writing into this vault lose their target
       deps.timelineOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
         logger.error('Timeline cleanup failed after vault deletion', { vaultId, error: message(error) })
+      })
+
+      deps.ownTracksOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
+        logger.error('OwnTracks cleanup failed after vault deletion', { vaultId, error: message(error) })
       })
 
       deps.keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
@@ -68,6 +74,8 @@ export interface UserDeletionCleanupDeps {
   getCalendarOwnerData(): { onUserDeleted(userId: string): Promise<void> }
   /** Lazy as well: the timeline settings and Google key belong to the user. */
   getTimelineOwnerData(): { onUserDeleted(userId: string): Promise<void> }
+  /** Lazy as well: the OwnTracks settings and token belong to the user. */
+  getOwnTracksOwnerData(): { onUserDeleted(userId: string): Promise<void> }
 }
 
 /**
@@ -81,5 +89,6 @@ export function createUserDeletionHook(deps: UserDeletionCleanupDeps): OnUserDel
     await deps.getMailImportOwnerData().onUserDeleted(userId)
     await deps.getCalendarOwnerData().onUserDeleted(userId)
     await deps.getTimelineOwnerData().onUserDeleted(userId)
+    await deps.getOwnTracksOwnerData().onUserDeleted(userId)
   }
 }

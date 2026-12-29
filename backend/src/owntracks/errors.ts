@@ -9,3 +9,13 @@ export class OwnTracksConfigError extends Error {
     this.name = 'OwnTracksConfigError'
   }
 }
+
+/** The chosen target vault does not exist or is not the user's. Same answer for both. */
+export class OwnTracksVaultNotFoundError extends Error {
+  readonly code = 'VAULT_NOT_FOUND'
+
+  constructor() {
+    super('Vault nicht gefunden. Wähle einen eigenen Vault als Ziel.')
+    this.name = 'OwnTracksVaultNotFoundError'
+  }
+}

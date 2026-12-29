@@ -13,6 +13,7 @@ function setup() {
     publicShareService: { onVaultDeleted: record('publicShares') },
     linkIndexCache: { delete: vi.fn((vaultId: string) => { calls.push(`linkIndex:${vaultId}`) }) },
     timelineOwnerData: { onVaultDeleted: record('timeline') },
+    ownTracksOwnerData: { onVaultDeleted: record('ownTracks') },
     logger,
   }
   return { deps, calls, logger }
@@ -31,6 +32,7 @@ describe('createVaultDeletionHook', () => {
       'keychain:v1',
       'linkIndex:v1',
       'mailImport:v1',
+      'ownTracks:v1',
       'plugins:v1',
       'publicShares:v1',
       'timeline:v1',
@@ -51,13 +53,13 @@ describe('createVaultDeletionHook', () => {
 describe('createUserDeletionHook', () => {
   it('removes the public links the deleted user created', async () => {
     const onUserDeleted = vi.fn(async () => {})
-    await createUserDeletionHook({ getPublicShareService: () => ({ onUserDeleted }), getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }) })('u1')
+    await createUserDeletionHook({ getPublicShareService: () => ({ onUserDeleted }), getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }), getOwnTracksOwnerData: () => ({ onUserDeleted: async () => {} }) })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
 
   it('resolves the service only when called (it is built after the user service)', async () => {
     const getPublicShareService = vi.fn(() => ({ onUserDeleted: async () => {} }))
-    const hook = createUserDeletionHook({ getPublicShareService, getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }) })
+    const hook = createUserDeletionHook({ getPublicShareService, getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }), getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }), getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }), getOwnTracksOwnerData: () => ({ onUserDeleted: async () => {} }) })
     expect(getPublicShareService).not.toHaveBeenCalled()
     await hook('u1')
     expect(getPublicShareService).toHaveBeenCalledOnce()
@@ -70,6 +72,7 @@ describe('createUserDeletionHook', () => {
       getMailImportOwnerData: () => ({ onUserDeleted }),
       getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }),
       getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getOwnTracksOwnerData: () => ({ onUserDeleted: async () => {} }),
     })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
@@ -81,6 +84,7 @@ describe('createUserDeletionHook', () => {
       getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }),
       getCalendarOwnerData: () => ({ onUserDeleted }),
       getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getOwnTracksOwnerData: () => ({ onUserDeleted: async () => {} }),
     })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })
@@ -92,6 +96,19 @@ describe('createUserDeletionHook', () => {
       getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }),
       getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }),
       getTimelineOwnerData: () => ({ onUserDeleted }),
+      getOwnTracksOwnerData: () => ({ onUserDeleted: async () => {} }),
+    })('u1')
+    expect(onUserDeleted).toHaveBeenCalledWith('u1')
+  })
+
+  it('removes the OwnTracks data of the deleted user', async () => {
+    const onUserDeleted = vi.fn(async () => {})
+    await createUserDeletionHook({
+      getPublicShareService: () => ({ onUserDeleted: async () => {} }),
+      getMailImportOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getCalendarOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getTimelineOwnerData: () => ({ onUserDeleted: async () => {} }),
+      getOwnTracksOwnerData: () => ({ onUserDeleted }),
     })('u1')
     expect(onUserDeleted).toHaveBeenCalledWith('u1')
   })

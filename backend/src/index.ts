@@ -126,7 +126,7 @@ import { KeychainService } from './keychain/index.js'
 import { TimelineService, TimelineEditor, TimelineConfigStore, TimelineOwnerData, migrateTimelineToOwners, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
-import { OwnTracksService, OwnTracksConfigStore, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
+import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { createKeychainRoutes } from './api/keychainRoutes.js'
 import { AppConfigService, DeviationReporter, NoteConfigService, DEFAULT_DAILY_NOTE_FORMAT, createUserIgnoreResolver } from './obsidian-config/index.js'
@@ -291,7 +291,7 @@ const onUserCreated = async (userId: string, language: 'de' | 'en'): Promise<voi
 }
 
 // Closure: `publicShareService` is a `const` declared further down, only read when a user is deleted.
-const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData })
+const onUserDeleted = createUserDeletionHook({ getPublicShareService: () => publicShareService, getMailImportOwnerData: () => mailImportOwnerData, getCalendarOwnerData: () => calendarOwnerData, getTimelineOwnerData: () => timelineOwnerData, getOwnTracksOwnerData: () => ownTracksOwnerData })
 
 const userService = new UserService(userRepository, sessionStore, logger, checkVaultOwnership, auditService, onUserInvalidated, onUserCreated, onUserDeleted)
 const roleService = new RoleService(userRepository, sessionStore, logger, auditService)
@@ -866,7 +866,6 @@ app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featu
 app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
 app.use('/api/v1/timeline/*', createFeatureGuard('timeline', featureToggleService))
 app.use('/api/v1/timeline', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
 app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
 app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
@@ -1428,8 +1427,13 @@ app.route('/api/v1', createTimelineRoutes({ service: timelineService, editor: ti
 // Separate from the Timeline module on purpose: own store, own files, own token.
 const ownTracksRoot = (vaultId: string): string | null => vaultRegistry.findById(vaultId)?.storagePath ?? null
 const ownTracksVault = createOwnTracksVaultAccess({ vaultService, getVaultRoot: ownTracksRoot, logger })
+const ownTracksOwnerOfVault = (vaultId: string): string | null => vaultRegistry.findById(vaultId)?.ownerId ?? null
+const ownTracksConfigStore = new OwnTracksConfigStore(serverConfig.dataDir, ownTracksOwnerOfVault, logger)
+const ownTracksOwnerData = new OwnTracksOwnerData(ownTracksConfigStore, moduleSecretStore, logger)
 const ownTracksService = new OwnTracksService({
-  config: new OwnTracksConfigStore(ownTracksRoot, logger),
+  config: ownTracksConfigStore,
+  ownerOfVault: ownTracksOwnerOfVault,
+  ownsVault: (ownerId, vaultId) => ownTracksOwnerOfVault(vaultId) === ownerId,
   points: new OwnTracksPointStore(ownTracksRoot, logger),
   places: new OwnTracksPlaceStore(ownTracksRoot, logger),
   secrets: createOwnTracksSecrets(moduleSecretStore),
@@ -1441,7 +1445,7 @@ const ownTracksService = new OwnTracksService({
     if (next !== null) await pluginService.saveSettings(vaultId, LEAFLET_PLUGIN_ID, next)
   },
   vault: ownTracksVault,
-  // OwnTracks is still per vault: the place-name service is the one its vault's owner chose in the timeline settings.
+  // The place-name service is the one the user chose in their timeline settings.
   placeNames: {
     getGeocoder: async (vaultId) => {
       const ownerId = vaultRegistry.findById(vaultId)?.ownerId
@@ -1631,6 +1635,16 @@ await migrateTimelineToOwners({
   logger.error('Timeline migration failed', { error: error instanceof Error ? error.message : String(error) })
 })
 
+// OwnTracks settings and token used to belong to a vault too; same move (idempotent).
+await migrateOwnTracksToOwners({
+  vaultRegistry,
+  config: ownTracksConfigStore,
+  secretStore: moduleSecretStore,
+  logger,
+}).catch((error: unknown) => {
+  logger.error('OwnTracks migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
 // Calendar accounts used to belong to a vault too; same move (idempotent).
 await migrateCalendarToOwners({
   dataDir: serverConfig.dataDir,
@@ -1743,6 +1757,7 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   publicShareService,
   linkIndexCache,
   timelineOwnerData,
+  ownTracksOwnerData,
   logger,
 }))
 

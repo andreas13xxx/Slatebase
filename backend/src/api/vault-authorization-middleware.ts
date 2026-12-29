@@ -71,20 +71,6 @@ export const VAULT_ROUTE_LEVEL_EXCEPTIONS: VaultRouteLevelException[] = [
   { method: 'PUT', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'DELETE', pathPattern: '/shares/:userId', level: 'owner' },
   { method: 'POST', pathPattern: '/transfer', level: 'owner' },
-  // owntracksRoutes.ts — the settings, the token and the status of the location feed are the owner's alone.
-  { method: 'GET', pathPattern: '/owntracks/config', level: 'owner' },
-  { method: 'PUT', pathPattern: '/owntracks/config', level: 'owner' },
-  { method: 'POST', pathPattern: '/owntracks/token', level: 'owner' },
-  { method: 'DELETE', pathPattern: '/owntracks/token', level: 'owner' },
-  { method: 'GET', pathPattern: '/owntracks/status', level: 'owner' },
-  { method: 'GET', pathPattern: '/owntracks/recent', level: 'owner' },
-  { method: 'GET', pathPattern: '/owntracks/places', level: 'owner' },
-  { method: 'POST', pathPattern: '/owntracks/places', level: 'owner' },
-  { method: 'PUT', pathPattern: '/owntracks/places/:id', level: 'owner' },
-  { method: 'DELETE', pathPattern: '/owntracks/places/:id', level: 'owner' },
-  { method: 'GET', pathPattern: '/owntracks/spots', level: 'owner' },
-  { method: 'POST', pathPattern: '/owntracks/lookup', level: 'owner' },
-  { method: 'POST', pathPattern: '/owntracks/rewrite', level: 'owner' },
   // vaultConfigRoutes.ts — only the owner may change vault configuration.
   { method: 'PUT', pathPattern: '/config', level: 'owner' },
   // DELETE /vaults/:vaultId — deleteVaultWithChecks() requires ownership (business/index.ts).

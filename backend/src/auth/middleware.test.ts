@@ -698,12 +698,16 @@ describe('isPublicSharePath', () => {
 describe('isPublicOwnTracksPath', () => {
   it('allows only POST to a 12-hex vault id', () => {
     expect(isPublicOwnTracksPath('POST', '/api/v1/owntracks/0123456789ab')).toBe(true)
+    expect(isPublicOwnTracksPath('POST', '/api/v1/owntracks/3f2b1c4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b')).toBe(true)
     for (const [method, path] of [
       ['GET', '/api/v1/owntracks/0123456789ab'],
       ['PUT', '/api/v1/owntracks/0123456789ab'],
       ['POST', '/api/v1/owntracks/0123456789a'],
       ['POST', '/api/v1/owntracks/0123456789ABC'],
       ['POST', '/api/v1/owntracks/0123456789ab/x'],
+      ['POST', '/api/v1/owntracks/token'],
+      ['POST', '/api/v1/owntracks/places'],
+      ['POST', '/api/v1/owntracks/3f2b1c4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b/x'],
       ['POST', '/api/v1/owntracks/../vaults'],
       ['POST', '/api/v1/owntracks/'],
       ['POST', '/api/v1/vaults/0123456789ab/owntracks/token'],

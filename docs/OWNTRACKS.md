@@ -6,9 +6,9 @@ Das Feature heißt `owntracks`, ist **standardmäßig an** (hot) und ein eigenes
 
 ## Einrichtung
 
-1. In Slatebase: Einstellungen → Integrationen → **OwnTracks** (nur der Besitzer des Vaults).
+1. In Slatebase: Einstellungen → Integrationen → **OwnTracks** (gehört zu deinem Konto, nicht zu einem Vault). Wähle dort den **Ziel-Vault**: einen Vault, der dir gehört. Bis einer gewählt ist, nimmt der Server nichts an.
 2. **Token erzeugen.** Es wird nur einmal angezeigt. Ein neues Token macht das alte ungültig.
-3. In der OwnTracks-App: Modus **HTTP**, URL = die Adresse aus dem Abschnitt (`https://<server>/api/v1/owntracks/<vaultId>`), Benutzer = ein Gerätename, Passwort = das Token. Bearer funktioniert auch.
+3. In der OwnTracks-App: Modus **HTTP**, URL = die Adresse aus dem Abschnitt (`https://<server>/api/v1/owntracks/<Konto-ID>`; die alte Adresse mit der Vault-ID und das alte Token gehen weiter, solange der Vault dir gehört), Benutzer = ein Gerätename, Passwort = das Token. Bearer funktioniert auch.
 4. Der Server muss über HTTPS erreichbar sein (sonst läuft das Token offen durchs Netz).
 
 ## Einstellungen
@@ -43,9 +43,9 @@ Im Abschnitt „Zustand" stehen der letzte Punkt, die Punkte heute, die Zahl abg
 
 ## Sicherheit
 
-- Das Token wird nur als SHA-256-Hash im verschlüsselten Modul-Secret-Store gehalten (`data/module-secrets/<vaultId>/owntracks/`), nicht im Vault.
-- `POST /api/v1/owntracks/:vaultId` hat keine Sitzung und kein CSRF; das Token ist der Nachweis. Falsche Tokens sperren die IP (20 je 10 Minuten), je Vault höchstens 120 Anfragen pro Minute, Body höchstens 64 KB. Unbekannte Vaults und falsche Tokens bekommen dieselbe 401-Antwort.
+- Das Token wird nur als SHA-256-Hash im verschlüsselten Modul-Secret-Store gehalten (`data/module-secrets/<userId>/owntracks/`), nicht im Vault.
+- `POST /api/v1/owntracks/:id` hat keine Sitzung und kein CSRF; das Token ist der Nachweis. Falsche Tokens sperren die IP (20 je 10 Minuten), je Nutzer höchstens 120 Anfragen pro Minute, Body höchstens 64 KB. Unbekannte Adressen und falsche Tokens bekommen dieselbe 401-Antwort.
 - Antwort an die App ist immer `[]` (HTTP 200); nur ein Speicherfehler gibt 500, damit die App es später erneut sendet.
-- Einstellungen, Token und Zustand sind Owner-only (siehe `VAULT-ROUTE-AUTHORIZATION.md`).
+- Einstellungen, Token und Zustand gehören dem Nutzer; die Orte gehen nur in einen eigenen Vault (siehe `VAULT-ROUTE-AUTHORIZATION.md`). Hatte ein Besitzer OwnTracks in mehreren Vaults, bleibt beim Umzug der erste (nach ID); die anderen werden im Log genannt, ihr Token gilt nicht mehr. Rohpunkte und bekannte Orte bleiben im jeweiligen Vault.
 
 Spec: `.kiro/specs/owntracks/`

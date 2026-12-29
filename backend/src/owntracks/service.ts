@@ -14,7 +14,7 @@ import type { IGeocoder } from '../timeline/geocoder.js'
 import type { IPlaceCache } from '../timeline/types.js'
 import { findKnownPlace } from './place-store.js'
 import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
-import { OwnTracksConfigError } from './errors.js'
+import { OwnTracksConfigError, OwnTracksVaultNotFoundError } from './errors.js'
 import { parseMessage } from './parse.js'
 import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
 import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, renderOverviewBlock, summarizeDay } from './overview.js'
@@ -63,6 +63,10 @@ interface PendingOverview { period: Period; timer: ReturnType<typeof setTimeout>
 
 export interface OwnTracksServiceDeps {
   config: IOwnTracksConfigStore
+  /** Owner of a vault, or `null` when it is unknown. */
+  ownerOfVault: (vaultId: string) => string | null
+  /** True when the vault exists and belongs to the user. */
+  ownsVault: (ownerId: string, vaultId: string) => boolean
   points: IPointStore
   secrets: IOwnTracksSecrets
   vault: IOwnTracksVaultAccess
@@ -156,13 +160,19 @@ export class OwnTracksService implements IOwnTracksService {
 
   // ─── Settings and token ────────────────────────────────────────────────────
 
-  async getConfig(vaultId: string): Promise<OwnTracksConfigView> {
-    const config = await this.deps.config.get(vaultId)
-    return { ...config, tokenSet: (await this.deps.secrets.getTokenHash(vaultId)) !== null }
+  async getConfig(ownerId: string): Promise<OwnTracksConfigView> {
+    const config = await this.deps.config.getByOwner(ownerId)
+    return { ...config, tokenSet: (await this.deps.secrets.getTokenHash(ownerId)) !== null, feedId: ownerId }
   }
 
-  async setConfig(vaultId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView> {
+  async setConfig(ownerId: string, patch: Partial<OwnTracksConfig>): Promise<OwnTracksConfigView> {
     const next: Partial<OwnTracksConfig> = {}
+    if (patch.vaultId !== undefined) {
+      if (patch.vaultId !== null && !this.deps.ownsVault(ownerId, patch.vaultId)) {
+        throw new OwnTracksVaultNotFoundError()
+      }
+      next.vaultId = patch.vaultId
+    }
     if (patch.folder !== undefined) {
       const checked = checkFolder(patch.folder)
       if (!checked.ok) throw new OwnTracksConfigError(checked.reason)
@@ -189,25 +199,42 @@ export class OwnTracksService implements IOwnTracksService {
     }
     if (patch.placeNames !== undefined) next.placeNames = patch.placeNames
     if (patch.routes !== undefined) next.routes = patch.routes
-    await this.deps.config.patch(vaultId, next)
+    const before = await this.deps.config.getByOwner(ownerId)
+    await this.deps.config.patchByOwner(ownerId, next)
     this.summaryDrops += 1
-    for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
-    return this.getConfig(vaultId)
+    for (const vaultId of [before.vaultId, next.vaultId]) {
+      if (typeof vaultId !== 'string') continue
+      for (const key of [...this.summaries.keys()]) if (key.startsWith(`${vaultId}|`)) this.summaries.delete(key)
+    }
+    return this.getConfig(ownerId)
   }
 
-  async createToken(vaultId: string): Promise<string> {
+  async targetOf(ownerId: string): Promise<string> {
+    const { vaultId } = await this.deps.config.getByOwner(ownerId)
+    if (vaultId === null) throw new OwnTracksConfigError('Wähle zuerst einen eigenen Vault als Ziel.')
+    // The vault may have been given away since: it is the user's target only while they own it.
+    if (!this.deps.ownsVault(ownerId, vaultId)) throw new OwnTracksVaultNotFoundError()
+    return vaultId
+  }
+
+  ownerOfFeedId(id: string): string | null {
+    if (/^[0-9a-f]{12}$/.test(id)) return this.deps.ownerOfVault(id)
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) ? id : null
+  }
+
+  async createToken(ownerId: string): Promise<string> {
     const token = generateToken()
-    await this.deps.secrets.setTokenHash(vaultId, hashToken(token))
+    await this.deps.secrets.setTokenHash(ownerId, hashToken(token))
     return token
   }
 
-  async removeToken(vaultId: string): Promise<void> {
-    await this.deps.secrets.deleteTokenHash(vaultId)
+  async removeToken(ownerId: string): Promise<void> {
+    await this.deps.secrets.deleteTokenHash(ownerId)
   }
 
-  async verifyToken(vaultId: string, token: string): Promise<boolean> {
+  async verifyToken(ownerId: string, token: string): Promise<boolean> {
     if (token === '' || token.length > MAX_TOKEN_LENGTH) return false
-    const stored = await this.deps.secrets.getTokenHash(vaultId)
+    const stored = await this.deps.secrets.getTokenHash(ownerId)
     return stored !== null && tokenMatches(token, stored)
   }
 
@@ -435,6 +462,17 @@ export class OwnTracksService implements IOwnTracksService {
 
   // ─── Writing ───────────────────────────────────────────────────────────────
 
+  /**
+   * Only a vault that is its owner's target is written to; one that was given away or deselected is
+   * left alone and the status says so.
+   */
+  private async guardTarget(vaultId: string): Promise<boolean> {
+    const owner = this.deps.ownerOfVault(vaultId)
+    if (owner !== null && (await this.deps.config.getByOwner(owner)).vaultId === vaultId) return true
+    this.statusOf(vaultId).lastError = 'Der Vault ist nicht mehr das Ziel der Orte, es wird nichts geschrieben.'
+    return false
+  }
+
   /** Plans one write of a day; points that arrive before it runs are part of it. */
   private schedule(vaultId: string, date: string): void {
     const key = `${vaultId}|${date}`
@@ -475,6 +513,7 @@ export class OwnTracksService implements IOwnTracksService {
     const state = this.statusOf(vaultId)
     try {
       await this.locks.runExclusive(vaultId, async () => {
+        if (!(await this.guardTarget(vaultId))) return
         const config = await this.deps.config.get(vaultId)
         const { points } = await this.deps.points.read(vaultId, date)
         const bounds = zoneDayBounds(date, config.timezone)
@@ -713,6 +752,7 @@ export class OwnTracksService implements IOwnTracksService {
     const state = this.statusOf(vaultId)
     try {
       await this.locks.runExclusive(vaultId, async () => {
+        if (!(await this.guardTarget(vaultId))) return
         const config = await this.deps.config.get(vaultId)
         const problems: string[] = []
         const written: string[] = []

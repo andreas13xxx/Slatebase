@@ -3388,7 +3388,12 @@ export const de = {
   owntracks: {
     title: 'Empfang',
     desc: 'Die OwnTracks-App auf dem Handy schickt Standorte an diesen Server. Daraus entsteht pro Tag eine Datei mit den Orten und, wenn gewünscht, ein Block in der Daily Note.',
-    ownerOnly: 'Nur der Besitzer des Vaults kann OwnTracks einrichten.',
+    targetVaultLabel: 'Ziel-Vault',
+    targetVaultHint: 'In diesen eigenen Vault kommen die Tagesdateien. Nur eigene Vaults stehen zur Wahl.',
+    targetVaultNone: 'Kein Vault gewählt',
+    targetVaultUnknown: 'Vault nicht mehr verfügbar',
+    needsOwnVault: 'Du brauchst einen eigenen Vault als Ziel für OwnTracks.',
+    targetVaultGone: 'Der gewählte Vault gehört dir nicht mehr oder existiert nicht. Wähle einen anderen.',
     loadFailed: 'OwnTracks-Einstellungen konnten nicht geladen werden',
     saveFailed: 'OwnTracks-Einstellungen konnten nicht gespeichert werden',
     saved: 'OwnTracks-Einstellungen gespeichert',

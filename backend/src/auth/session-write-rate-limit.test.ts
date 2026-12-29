@@ -204,6 +204,8 @@ describe('route table', () => {
       ['import-upload', 'POST', '/api/v1/vaults/v1/upload'],
       ['generate-ssh-key', 'POST', '/api/v1/vaults/v1/git-sync/generate-ssh-key'],
       ['timeline-import', 'POST', '/api/v1/timeline/import'],
+      ['owntracks-lookup', 'POST', '/api/v1/owntracks/lookup'],
+      ['owntracks-rewrite', 'POST', '/api/v1/owntracks/rewrite'],
       ['timeline-nearby', 'GET', '/api/v1/timeline/nearby'],
       ['timeline-naming', 'PUT', '/api/v1/timeline/google-key'],
       ['timeline-naming', 'POST', '/api/v1/timeline/names'],

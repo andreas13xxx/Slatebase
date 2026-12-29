@@ -59,7 +59,7 @@ Exactly one place checks vault access for REST: the middleware
 
 ## Exception table (`VAULT_ROUTE_LEVEL_EXCEPTIONS`)
 
-28 entries: 4× `read` instead of `write`, 3× `write` instead of `read`, 21× `owner`.
+15 entries: 4× `read` instead of `write`, 3× `write` instead of `read`, 8× `owner`.
 
 | Level | Method + path (relative to `/vaults/:vaultId`) | Why |
 |---|---|---|
@@ -74,7 +74,7 @@ Exactly one place checks vault access for REST: the middleware
 | owner | `DELETE ''` (vault itself) | `deleteVaultWithChecks()` requires ownership. |
 | owner | `PATCH ''` (rename vault) | `renameVault()` requires ownership. Empty pattern = the bare vault path. |
 
-Count check: read 4 + write 3 + owner 21 = 28.
+Count check: read 4 + write 3 + owner 8 = 15.
 
 The `write` and `owner` exceptions **tighten** access relative to the method default
 (secrets, mailbox, calendar, third-party calls, share and config management). The `read`
@@ -98,7 +98,7 @@ there.
 | `mcp` (on) | `/mcp/tokens[/*]` (the routes are registered only if `mcp` is on at start-up, it is a cold toggle) |
 | `git-sync` (on) | `/vaults/:vaultId/git-sync[/*]` |
 | `timeline` (on) | `/timeline[/*]` (user level, not vault-scoped) |
-| `owntracks` (on) | `/vaults/:vaultId/owntracks/*`, `/owntracks/*` |
+| `owntracks` (on) | `/owntracks[/*]` (user level, not vault-scoped) |
 | `mail-import` (on) | `/mail-import[/*]`, `/mail-oauth/*` (user level, not vault-scoped) |
 | `calendar` (on) | `/calendar/*`, `/calendar-oauth/*` (user level, not vault-scoped) |
 | `voice-transcription` (**off**) | `/vaults/:vaultId/transcribe` |
@@ -266,15 +266,24 @@ startup (`timeline/migrate-to-owner.ts`).
 
 ### OwnTracks — `owntracksRoutes.ts` (feature `owntracks`, default on)
 
-Own module, separate from Timeline. The handlers contain no access check; the levels come from the exception table.
+Own module, separate from Timeline. User level: 13 management routes under `/owntracks`, no `:vaultId`,
+so the vault middleware does not apply. Settings, token and the target vault belong to the signed-in user
+(`data/owntracks/config/<userId>.json`, token hash under scope id = user id). The places go only into
+the user's own target vault: the settings name it, the service checks on every call that the user still
+owns it (a given-away vault is never written to), and an unknown or foreign vault gives the same 404.
+Raw points and known places stay in the target vault's `.slatebase/`. Older installs are migrated at
+startup (`owntracks/migrate-to-owner.ts`); the old address `/owntracks/<vaultId>` keeps working and
+checks the token of the vault's owner. Deleting a user removes settings and token; deleting a vault
+takes it away as target.
 
 | Method | Path | Level |
 |---|---|---|
-| GET, PUT | `/vaults/:vaultId/owntracks/config` | **owner** — Exception |
-| POST, DELETE | `/vaults/:vaultId/owntracks/token` | **owner** — Exception |
-| GET | `/vaults/:vaultId/owntracks/status` | **owner** — Exception |
-| GET | `/vaults/:vaultId/owntracks/recent` | **owner** — Exception (last 50 requests with raw body and result, memory only) |
-| POST | `/api/v1/owntracks/:vaultId` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); the vault token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per vault and minute, body max 64 KB. |
+| GET, PUT | `/owntracks/config` | session, own settings (PUT with `vaultId`: own vault only, else 404) |
+| POST, DELETE | `/owntracks/token` | session, own token (shown once) |
+| GET | `/owntracks/status`, `/owntracks/recent` | session; need a target vault (last 50 requests with raw body and result, memory only) |
+| GET, POST, PUT, DELETE | `/owntracks/places[/:id]`, `/owntracks/spots` | session; need a target vault |
+| POST | `/owntracks/lookup`, `/owntracks/rewrite` | session; need a target vault; extra rate limits |
+| POST | `/api/v1/owntracks/:id` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); `:id` is the user id (or an old vault id); the user's token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per user and minute, body max 64 KB. 409 when no target vault is chosen. |
 
 ### Public shares — `publicShareRoutes.ts` (feature `public-shares`, default on)
 
@@ -482,10 +491,10 @@ mounted in `index.ts` for all of them, so this is a test-coverage gap, not an ac
 ## Counts
 
 Full inventory (scripted AST scan of every `get/post/put/patch/delete` registration in
-`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **243** routes — **144** under
-`/api/v1/vaults/:vaultId/*` (54 read, 64 write, 26 owner; 34 of them are exception rows) and
-**99** outside that pattern (98 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
-Of the 144, **44** are in modules the test sweep does not mount (see F8), so the sweep
+`backend/src/api/*Routes.ts` plus the `index.ts` mounts): **243** routes — **131** under
+`/api/v1/vaults/:vaultId/*` (54 read, 64 write, 13 owner; 21 of them are exception rows) and
+**112** outside that pattern (111 Hono routes plus the `node:http`-handled `ANY /api/v1/mcp`).
+Of the 131, **31** are in modules the test sweep does not mount (see F8), so the sweep
 itself sees exactly **100**: dumped from `app.routes` of the test harness at this commit,
 method, path and level of all 100 are identical to the scan, and the 175 tests in
 `vault-authorization-middleware.test.ts` pass. The sweep itself only asserts that it found
@@ -493,9 +502,9 @@ more than 50.
 
 | Item | Count |
 |---|---|
-| `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 34 (4 read, 4 write, 26 owner) |
+| `VAULT_ROUTE_LEVEL_EXCEPTIONS` entries | 21 (4 read, 4 write, 13 owner) |
 | All route registrations | 243 |
-| Vault-scoped routes by module | 144 (54 read, 64 write, 26 owner) |
-| Vault routes not covered by the test sweep | 44 (43 unmounted, plus Bases with its own harness) |
-| Routes outside the middleware pattern | 99, see "Routes outside the vault middleware" (16 registered conditionally) |
+| Vault-scoped routes by module | 131 (54 read, 64 write, 13 owner) |
+| Vault routes not covered by the test sweep | 31 (30 unmounted, plus Bases with its own harness) |
+| Routes outside the middleware pattern | 112, see "Routes outside the vault middleware" (16 registered conditionally) |
 | Open findings | F4, F8 (F1, F2, F5, F6 resolved; F3 is a note on the service layer; F7 removed) |
