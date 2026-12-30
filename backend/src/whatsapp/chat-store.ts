@@ -65,6 +65,8 @@ export class ChatStore {
   private readonly ids = new Map<string, Set<string>>()
   private readonly lines = new Map<string, number>()
   private readonly locks = new KeyedMutex()
+  /** Pin changes that arrived before their chat was stored (the phone's settings sync comes first); applied when the chat appears. */
+  private readonly pendingPins = new Map<string, boolean>()
 
   constructor(private readonly dir: string, private readonly logger: ILogger) {}
 
@@ -136,7 +138,8 @@ export class ChatStore {
     const existing = chats[id]
     if (!existing) {
       if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) return
-      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: false, lastText: '', lastKind: 'text', lastFromMe: false }
+      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: this.pendingPins.get(id) ?? false, lastText: '', lastKind: 'text', lastFromMe: false }
+      this.pendingPins.delete(id)
       this.markDirty()
       return
     }
@@ -145,10 +148,20 @@ export class ChatStore {
     if (name && name !== existing.name) { existing.name = name; this.markDirty() }
   }
 
-  /** Sets whether a chat is pinned on the phone. A chat that is not stored stays unknown. */
+  /** Sets whether a chat is pinned on the phone. A chat that is not stored yet gets it when it appears. */
   async setPinned(id: string, pinned: boolean): Promise<void> {
     const chat = (await this.load())[id]
-    if (chat && chat.pinned !== pinned) { chat.pinned = pinned; this.markDirty() }
+    if (!chat) {
+      if (pinned) this.pendingPins.set(id, true)
+      else this.pendingPins.delete(id)
+      return
+    }
+    if (chat.pinned !== pinned) { chat.pinned = pinned; this.markDirty() }
+  }
+
+  /** True when at least one stored chat is pinned. */
+  async hasPinned(): Promise<boolean> {
+    return Object.values(await this.load()).some((chat) => chat.pinned)
   }
 
   /** Marks a chat read in Slatebase (WhatsApp is not told). Returns false when the chat is unknown. */

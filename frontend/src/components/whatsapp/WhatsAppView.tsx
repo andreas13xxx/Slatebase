@@ -125,6 +125,10 @@ export function WhatsAppView() {
         apiClient.getWhatsAppStatus()
           .then(setStatus)
           .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))))
+        // A status update also tells that the chat order changed (a pin).
+        apiClient.listWhatsAppChats()
+          .then(setChats)
+          .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))))
         return
       }
       const open = selectedNow.current
