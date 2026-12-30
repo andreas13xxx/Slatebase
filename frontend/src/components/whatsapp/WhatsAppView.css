@@ -260,3 +260,32 @@
 .whatsapp-emoji__group { display: flex; flex-wrap: wrap; gap: 2px; }
 .whatsapp-emoji__item { width: 32px; height: 32px; border: none; border-radius: var(--radius-sm); background: transparent; font-size: 20px; line-height: 1; cursor: pointer; }
 .whatsapp-emoji__item:hover { background: var(--accent-light); }
+
+/* Media panel and the flash of a message that was picked there */
+.whatsapp-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 4px;
+  max-height: 200px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+.whatsapp-gallery .whatsapp-pane__status { grid-column: 1 / -1; padding: 0; }
+.whatsapp-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+.whatsapp-thumb:hover { border-color: var(--accent); }
+.whatsapp-thumb__media { width: 100%; height: 100%; object-fit: cover; display: block; }
+.whatsapp-thumb__wait { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.whatsapp-message--flash { outline: 2px solid var(--accent); }
+.whatsapp-message__action svg { vertical-align: -1px; }

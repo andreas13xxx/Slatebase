@@ -16,7 +16,7 @@
  *   POST    /whatsapp/chats/:chatId/send-file — send a file (multipart: file, caption, replyTo) into a stored chat
  *   POST    /whatsapp/chats/:chatId/read — mark a chat read in Slatebase (WhatsApp is not told)
  *   POST    /whatsapp/chats/:chatId/send — send a text into a stored chat (needs an open connection)
- *   POST    /whatsapp/import            — write new messages into notes of the target vault
+ *   POST    /whatsapp/import            — write new messages into notes of the target vault (all, one chat, or chosen messages of one chat)
  */
 
 import type { Context } from 'hono'
@@ -231,7 +231,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     }
     const parsed = importBodySchema.safeParse(body)
     if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültige Anfrage'), 400)
-    return c.json(await service.importNow(userId, parsed.data.chatId), 200)
+    return c.json(await service.importNow(userId, parsed.data.chatId, parsed.data.messageIds), 200)
   }))
 
   return app

@@ -402,9 +402,9 @@ export class WhatsAppService {
 
   /**
    * Writes the messages that are not in a note yet into the user's own vault. With `chatId` only that
-   * chat is imported. Runs one at a time per user.
+   * chat is imported; with `messageIds` (and a `chatId`) only those messages. Runs one at a time per user.
    */
-  async importNow(ownerId: string, chatId?: string): Promise<WhatsAppImportResult> {
+  async importNow(ownerId: string, chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResult> {
     return this.importLocks.runExclusive(ownerId, async () => {
       const { vaultId, config } = await this.targetOf(ownerId)
       const store = this.chatsOf(ownerId)
@@ -419,6 +419,7 @@ export class WhatsAppService {
           const done = await importChat(
             { vault: this.deps.vault, memoryDir: join(this.importedDir(ownerId), vaultId), media: { read: (chatId, file) => this.mediaOf(ownerId).read(chatId, file) } },
             vaultId, config.folder, config.timezone, chat, await store.getAllMessages(chat.id),
+            messageIds === undefined ? undefined : new Set(messageIds),
           )
           written.push(...done.files)
           attachments.push(...done.attachments)
