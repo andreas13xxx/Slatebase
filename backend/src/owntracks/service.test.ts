@@ -186,7 +186,7 @@ describe('OwnTracksService', () => {
     await service.flush()
     const file = dayFilePath(DEFAULT_OWNTRACKS_CONFIG.folder, '2026-03-10')
     expect(files.get(file)).toContain('<!--ot:start-->')
-    expect(writes).toEqual([
+    expect(writes.filter((w) => !w.includes('/pins/'))).toEqual([
       file,
       'OwnTracks/Übersicht/2026-W11.md',
       'OwnTracks/Übersicht/2026-03.md',
@@ -194,7 +194,15 @@ describe('OwnTracksService', () => {
     ])
     expect(changed).toHaveBeenCalledWith(V, writes)
     await service.writeDay(V, '2026-03-10')
-    expect(writes).toHaveLength(4)
+    expect(writes).toHaveLength(4 + 50)
+  })
+
+  it('writes the pin images the tables embed, once', async () => {
+    const { service, files } = setup()
+    await service.ingest(V, loc(T0), 'ph')
+    await service.flush()
+    expect(files.get('OwnTracks/pins/pin-1.svg')).toContain('>1</text>')
+    expect(files.get('OwnTracks/pins/pin-50.svg')).toContain('>50</text>')
   })
 
   it('sets up the numbered pins and still writes the day when that fails', async () => {
@@ -212,7 +220,7 @@ describe('OwnTracksService', () => {
     const { service, writes } = setup({ readFails: [file] })
     await service.ingest(V, loc(T0), 'ph')
     await service.flush()
-    expect(writes.filter((w) => !w.includes('/Übersicht/'))).toEqual([])
+    expect(writes.filter((w) => !w.includes('/Übersicht/') && !w.includes('/pins/'))).toEqual([])
     expect((await service.getStatus(V)).lastError).toContain('lässt sich nicht lesen')
   })
 
@@ -241,7 +249,7 @@ describe('OwnTracksService', () => {
     await service.ingest(V, loc(D2 + 240, 52.54, 13.44), undefined)
     await service.flush()
     const text = files.get(dayFilePath('OwnTracks', '2026-03-10')) ?? ''
-    expect(text).toMatch(/\| 00:00–06:\d\d \| 📍/)
+    expect(text).toMatch(/\| 00:00–06:\d\d \| !\[\[OwnTracks\/pins\/pin-1\.svg\]\]/)
     expect(text).toContain('geojson: [[OwnTracks/2026/03/2026-03-10.geojson]]')
     expect(JSON.parse(files.get('OwnTracks/2026/03/2026-03-10.geojson') ?? '{}').features.length).toBeGreaterThan(0)
   })
@@ -267,7 +275,7 @@ describe('OwnTracksService', () => {
     expect(week).toContain('overview: week')
     expect(week).toContain('[[OwnTracks/2026/03/2026-03-10\\|Di 10.03.]]')
     expect(week).toContain('```leaflet')
-    expect(week).toContain('| 📍')
+    expect(week).toContain('| ![[OwnTracks/pins/pin-1.svg]]')
     expect(files.get('OwnTracks/Übersicht/2026-03.md')).toContain('# März 2026')
     expect(files.get('OwnTracks/Übersicht/2026.md')).toContain('[[OwnTracks/Übersicht/2026-03\\|Mär]]')
   })

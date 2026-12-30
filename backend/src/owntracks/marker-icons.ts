@@ -20,18 +20,36 @@ export function pinType(number: number): string {
 const PIN_COLOR = '#2563eb'
 
 /**
- * The pin of one number: a round head with the number and a short tip, as an SVG data URL. The plugin
+ * The pin of one number: a round head with the number and a short tip, as SVG. The plugin
  * draws every pin into a 25 px square with its tip at the bottom centre; the SVG keeps its own aspect
  * there, so the head is drawn large and the tail short to keep the number readable.
  */
-function pinImage(number: number): string {
+function pinSvg(number: number, width = 30, height = 36): string {
   const size = number >= 10 ? 13 : 15
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="36" viewBox="0 0 30 36">' +
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 30 36">` +
     `<path d="M15 35 L6.5 24.5 A13.5 13.5 0 1 1 23.5 24.5 Z" fill="${PIN_COLOR}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>` +
     `<text x="15" y="19" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="${size}" font-weight="700" fill="#fff">${number}</text>` +
     '</svg>'
-  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`
+  )
+}
+
+/** The map pin of a number as an SVG data URL, the form the plugin stores. */
+function pinImage(number: number): string {
+  return `data:image/svg+xml;base64,${Buffer.from(pinSvg(number), 'utf-8').toString('base64')}`
+}
+
+/** Folder inside the module's folder that holds the pin images the tables embed. */
+export const PIN_FOLDER_NAME = 'pins'
+
+/** Vault path of the pin image of a number, or `null` outside the numbered range. */
+export function pinFilePath(folder: string, number: number): string | null {
+  return Number.isInteger(number) && number >= 1 && number <= MAX_NUMBERED_PIN ? `${folder}/${PIN_FOLDER_NAME}/pin-${number}.svg` : null
+}
+
+/** The same pin as on the map, as a small standalone image a table row can embed (15 x 18 px). */
+export function pinFileText(number: number): string {
+  return pinSvg(number, 15, 18)
 }
 
 /** One marker type as the plugin stores it. */
