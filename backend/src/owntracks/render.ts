@@ -6,7 +6,7 @@
  */
 
 import { cleanText } from './parse.js'
-import { pinType } from './marker-icons.js'
+import { pinFilePath, pinType } from './marker-icons.js'
 import type { DaySegment, Leg, Stay } from './types.js'
 
 export const DAY_START = '<!--ot:start-->'
@@ -135,6 +135,17 @@ export function stayMark(number: number): string {
 }
 
 /**
+ * The marker of a stay in a table: the pin image the map shows (embedded from the module's pin folder),
+ * or `📍 #n` when no pin folder is given or the number has no image.
+ *
+ * @param folder - The module's folder in the vault, where `pins/pin-<n>.svg` lives.
+ */
+export function stayCell(number: number, folder?: string): string {
+  const file = folder === undefined ? null : pinFilePath(folder, number)
+  return file === null ? `📍 ${stayMark(number)}` : `![[${file}]]`
+}
+
+/**
  * The number of every stay of a day: the same place gets the same number however often the day returns
  * to it ("Zuhause" in the morning and in the evening is #1 both times). A place is its name, or its rounded
  * coordinates when it has none. Numbers run in the order the places first appear.
@@ -154,7 +165,7 @@ export function placeNumbers(stays: Stay[]): number[] {
 /**
  * @param colored - The map draws the ways: each way with a line gets the emoji of its line colour.
  */
-function renderRows(segments: DaySegment[], zone: string, colored: boolean): string[] {
+function renderRows(segments: DaySegment[], zone: string, colored: boolean, pinRoot?: string): string[] {
   const rows: string[] = []
   let track = 0
   let stayIndex = 0
@@ -165,7 +176,7 @@ function renderRows(segments: DaySegment[], zone: string, colored: boolean): str
     if (segment.type === 'stay') {
       const label = segment.name === undefined || segment.name === '' ? 'Ort' : cleanText(segment.name)
       const stayNo = numbers[stayIndex++] ?? 0
-      rows.push(`| ${span} | 📍 ${stayMark(stayNo)} ${label} | ${duration} | ${coordinates(segment)} |`)
+      rows.push(`| ${span} | ${stayCell(stayNo, pinRoot)} ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
       const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
       rows.push(`| ${span} | ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
@@ -338,13 +349,14 @@ function renderMap(date: string, segments: DaySegment[], zone: string, geojsonPa
  * The text Slatebase owns, markers included.
  *
  * @param geojsonPath - Vault path of the route file next to the day file; the map draws it when ways have a line.
+ * @param pinRoot - The module's folder; the table embeds the pin images from its `pins/` folder.
  */
-export function renderManagedDay(date: string, segments: DaySegment[], zone: string, geojsonPath?: string): string {
+export function renderManagedDay(date: string, segments: DaySegment[], zone: string, geojsonPath?: string, pinRoot?: string): string {
   const lines: string[] = [DAY_START]
   if (segments.length === 0) {
     lines.push('Keine Aufenthalte erkannt.')
   } else {
-    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone, drawsRoutes(segments, zone, geojsonPath)), ...renderMap(date, segments, zone, geojsonPath))
+    lines.push('| Zeit | Was | Dauer | Details |', '|---|---|---:|---|', ...renderRows(segments, zone, drawsRoutes(segments, zone, geojsonPath), pinRoot), ...renderMap(date, segments, zone, geojsonPath))
   }
   lines.push(DAY_END)
   return lines.join('\n')
@@ -395,8 +407,9 @@ export function renderDayFile(
   zone: string,
   existing: string | null,
   geojsonPath?: string,
+  pinRoot?: string,
 ): RenderSuccess | RenderFailure {
-  const block = renderManagedDay(date, segments, zone, geojsonPath)
+  const block = renderManagedDay(date, segments, zone, geojsonPath, pinRoot)
   if (existing === null) {
     const weekday = zoneParts(Date.parse(`${date}T12:00:00Z`), 'UTC').weekday
     const text = [

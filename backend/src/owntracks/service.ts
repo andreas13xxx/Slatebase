@@ -16,6 +16,7 @@ import { findKnownPlace } from './place-store.js'
 import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError, OwnTracksVaultNotFoundError } from './errors.js'
 import { parseMessage } from './parse.js'
+import { MAX_NUMBERED_PIN, pinFilePath, pinFileText } from './marker-icons.js'
 import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
 import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, renderOverviewBlock, summarizeDay } from './overview.js'
 import type { DaySummary, Period } from './overview.js'
@@ -538,13 +539,14 @@ export class OwnTracksService implements IOwnTracksService {
           }
         }
 
+        await this.ensurePinImages(vaultId, config.folder, MAX_NUMBERED_PIN, written, problems)
         const file = dayFilePath(config.folder, date)
         const existing = await this.readText(vaultId, file, problems)
         if (existing !== undefined) {
           const routesFile = file.replace(/\.md$/, '.geojson')
           if (config.routes) await this.writeRoutes(vaultId, routesFile, analysis.segments, config.timezone, written, problems)
           const withRoutes = config.routes && buildRoutes(analysis.segments, config.timezone) !== null
-          const rendered = renderDayFile(date, analysis.segments, analysis, config.timezone, existing, withRoutes ? routesFile : undefined)
+          const rendered = renderDayFile(date, analysis.segments, analysis, config.timezone, existing, withRoutes ? routesFile : undefined, config.folder)
           if (!rendered.ok) problems.push(`${file}: ${rendered.reason}`)
           else if (rendered.text !== existing) {
             await this.write(vaultId, file, rendered.text, written)
@@ -802,6 +804,7 @@ export class OwnTracksService implements IOwnTracksService {
     problems: string[],
     written: string[],
   ): Promise<void> {
+    await this.ensurePinImages(vaultId, folder, MAX_NUMBERED_PIN, written, problems)
     const file = overviewPath(folder, period)
     const existing = await this.readText(vaultId, file, problems)
     if (existing === undefined) return
@@ -847,6 +850,31 @@ export class OwnTracksService implements IOwnTracksService {
       problems.push(`${file} lässt sich nicht lesen und bleibt unverändert: ${reasonOf(error)}`)
       return undefined
     }
+  }
+
+  /** Highest pin image count already checked per vault and folder; the images are rechecked after a restart. */
+  private readonly pinImagesChecked = new Map<string, number>()
+
+  /**
+   * Keeps the pin images the tables embed (`<folder>/pins/pin-<n>.svg`) in the vault. A missing or
+   * changed image is written again; an unreadable one is left alone and reported.
+   */
+  private async ensurePinImages(vaultId: string, folder: string, count: number, written: string[], problems: string[]): Promise<void> {
+    const key = `${vaultId}::${folder}`
+    if ((this.pinImagesChecked.get(key) ?? 0) >= count) return
+    let complete = true
+    for (let n = 1; n <= count; n++) {
+      const file = pinFilePath(folder, n)
+      if (file === null) continue
+      const text = pinFileText(n)
+      const existing = await this.readText(vaultId, file, problems)
+      if (existing === undefined) {
+        complete = false
+        continue
+      }
+      if (existing !== text) await this.write(vaultId, file, text, written)
+    }
+    if (complete) this.pinImagesChecked.set(key, count)
   }
 
   private async write(vaultId: string, file: string, text: string, written: string[]): Promise<void> {

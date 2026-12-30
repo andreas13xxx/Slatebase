@@ -9,7 +9,7 @@
 import type { DayAnalysis } from './analyze.js'
 import { pinType } from './marker-icons.js'
 import { cleanText } from './parse.js'
-import { DAY_END, DAY_START, MAP_LAYER_LINES, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, markerLines, stayMark, zoneParts } from './render.js'
+import { DAY_END, DAY_START, MAP_LAYER_LINES, MAP_MAX_ZOOM, addDays, fitView, formatDuration, mapLink, markerLines, stayCell, stayMark, zoneParts } from './render.js'
 
 /** Folder, inside the day-file folder, that holds the overviews. */
 export const OVERVIEW_DIR = 'Übersicht'
@@ -249,7 +249,7 @@ export function renderOverviewBlock(
     const places = topPlaces(summaries)
     if (places.length > 0) {
       lines.push('', '| Ort | Tage | Zeit |', '|---|---:|---:|')
-      for (const [i, place] of places.slice(0, TOP_PLACES).entries()) lines.push(`| 📍 ${stayMark(i + 1)} ${placeLabel(place).replace(/[\\|]/g, '\\$&')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
+      for (const [i, place] of places.slice(0, TOP_PLACES).entries()) lines.push(`| ${stayCell(i + 1, folder)} ${placeLabel(place).replace(/[\\|]/g, '\\$&')} | ${place.days.size} | ${formatDuration(place.ms)} |`)
     }
     lines.push(...mapBlock(period, places, routes ? routeFiles(period, summaries, folder) : []))
   }
