@@ -1,23 +1,32 @@
 /**
  * WhatsAppView — the stored WhatsApp chats of the signed-in user: a chat list and the messages of
- * the chosen chat, like WhatsApp Web. A text is sent only when the user presses Send (the link is
- * unofficial: nothing is ever sent on its own). Below 768 px one pane shows at a time.
+ * the chosen chat, like WhatsApp Web: avatars, pinned chats first, a one-line preview of the newest
+ * message, media inline, a "+" for attachments, an emoji panel and an import of the open chat into the
+ * vault. A text is sent only when the user presses Send (the link is unofficial: nothing is ever sent on
+ * its own). Below 768 px one pane shows at a time.
  *
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Download, Pin, Plus, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
+import { WhatsAppAvatar } from './WhatsAppAvatar'
+import { resetWhatsAppAvatars } from './avatar-cache'
+import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import './WhatsAppView.css'
 
 const PAGE = 50
 /** Largest file that can be sent (the server refuses more). */
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
+/** Newest media of these kinds that is only on the phone is fetched by itself when a chat opens. */
+const AUTO_LOAD_KINDS: ReadonlySet<WhatsAppMessageKindInfo> = new Set(['image', 'sticker'])
+const AUTO_LOAD_MAX = 8
 
 const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   text: '',
@@ -34,6 +43,15 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
 /** Name to show for a chat without one: the number part of its id. */
 function chatTitle(chat: WhatsAppChatInfo): string {
   return chat.name !== '' ? chat.name : (chat.id.split('@')[0] ?? chat.id)
+}
+
+/** One line for the chat list: the newest message's text, or the name of its medium, with "Du: " for an own message. */
+function previewOf(chat: WhatsAppChatInfo, t: ReturnType<typeof useTranslation>['t']): string {
+  if (chat.count === 0 && chat.lastText === '') return ''
+  const media = MEDIA_KEY[chat.lastKind]
+  const body = chat.lastText !== '' ? chat.lastText : media !== '' ? `[${t(media as 'whatsapp.media.image')}]` : ''
+  if (body === '') return ''
+  return chat.lastFromMe ? `${t('whatsapp.you')}: ${body}` : body
 }
 
 /** Adds the newest page to what is shown: what is new is added, what was paged in before stays. */
@@ -74,6 +92,15 @@ export function WhatsAppView() {
   const [attachment, setAttachment] = useState<File | null>(null)
   const [loadingMedia, setLoadingMedia] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const composeInput = useRef<HTMLTextAreaElement | null>(null)
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importNote, setImportNote] = useState<{ text: string; failed: boolean } | null>(null)
+  /** Chats whose phone-only media was already asked for once, so a failure is not retried in a loop. */
+  const autoLoaded = useRef<Set<string>>(new Set())
+
+  // Pictures are kept only while the view is open: a later visit (or another account) asks the server again.
+  useEffect(() => resetWhatsAppAvatars, [])
 
   useEffect(() => {
     if (!apiClient) return
@@ -150,6 +177,8 @@ export function WhatsAppView() {
     setReplyTo(null)
     setAttachment(null)
     setDraft('')
+    setEmojiOpen(false)
+    setImportNote(null)
     setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
     apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
   }
@@ -207,6 +236,64 @@ export function WhatsAppView() {
     }
   }
 
+  // Media that exists only on the phone (history) is fetched for the newest few images, one after the other.
+  useEffect(() => {
+    if (!apiClient || selected === null || loadedFor !== selected || status?.state !== 'open') return
+    if (autoLoaded.current.has(selected)) return
+    const wanted = messages.filter((m) => m.mediaLoadable && !m.media && AUTO_LOAD_KINDS.has(m.kind)).slice(-AUTO_LOAD_MAX)
+    autoLoaded.current.add(selected)
+    if (wanted.length === 0) return
+    const chatAtStart = selected
+    void (async () => {
+      for (const message of wanted) {
+        if (selectedNow.current !== chatAtStart) return
+        try {
+          const media = await apiClient.loadWhatsAppMedia(chatAtStart, message.id)
+          if (selectedNow.current !== chatAtStart) return
+          setMessages((current) => current.map((m) => (m.id === message.id ? { ...m, media: { file: m.id, mime: media.mime, size: media.size }, mediaLoadable: false } : m)))
+        } catch (err: unknown) {
+          // The phone may be offline or the file gone: say so once and leave the "load" buttons for the rest.
+          if (selectedNow.current === chatAtStart) setError(extractErrorMessage(err, translateNow('whatsapp.loadMediaFailed')))
+          return
+        }
+      }
+    })()
+  }, [apiClient, selected, loadedFor, status?.state, messages])
+
+  const handleImport = async () => {
+    if (!apiClient || selected === null || importing) return
+    const chatAtStart = selected
+    setImporting(true)
+    setImportNote(null)
+    try {
+      const result = await apiClient.importWhatsApp(chatAtStart)
+      if (selectedNow.current !== chatAtStart) return
+      setImportNote({
+        text: result.messages === 0 ? translateNow('whatsapp.importNothing') : translateNow('whatsapp.importDone', { messages: result.messages, chats: result.chats, files: result.files }),
+        failed: false,
+      })
+    } catch (err: unknown) {
+      if (selectedNow.current === chatAtStart) setImportNote({ text: extractErrorMessage(err, translateNow('whatsapp.importFailed')), failed: true })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  /** Puts an emoji where the cursor is (or replaces the selection) and keeps the cursor behind it. */
+  const insertEmoji = (emoji: string) => {
+    const box = composeInput.current
+    const start = box?.selectionStart ?? draft.length
+    const end = box?.selectionEnd ?? draft.length
+    const next = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`
+    if (next.length > 4096) return
+    setDraft(next)
+    requestAnimationFrame(() => {
+      if (!box) return
+      box.focus()
+      box.setSelectionRange(start + emoji.length, start + emoji.length)
+    })
+  }
+
   const handleAttach = (file: File | null) => {
     if (file && file.size > MAX_ATTACHMENT_BYTES) {
       setSendError(translateNow('whatsapp.attachTooBig'))
@@ -247,11 +334,18 @@ export function WhatsAppView() {
                 aria-current={c.id === selected ? 'true' : undefined}
                 onClick={() => { openChat(c.id) }}
               >
-                <span className="whatsapp-chat__name">
-                  {chatTitle(c)}
-                  {c.unread > 0 && <span className="whatsapp-chat__badge" aria-label={t('whatsapp.unread', { n: c.unread })}>{c.unread}</span>}
+                <WhatsAppAvatar chatId={c.id} name={chatTitle(c)} isGroup={c.isGroup} />
+                <span className="whatsapp-chat__body">
+                  <span className="whatsapp-chat__row">
+                    <span className="whatsapp-chat__name">{chatTitle(c)}</span>
+                    <span className="whatsapp-chat__meta">{c.lastTs > 0 ? dayKey(c.lastTs) : ''}</span>
+                  </span>
+                  <span className="whatsapp-chat__row">
+                    <span className="whatsapp-chat__preview">{previewOf(c, t)}</span>
+                    {c.pinned && <Pin size={12} className="whatsapp-chat__pin" role="img" aria-label={t('whatsapp.pinned')} />}
+                    {c.unread > 0 && <span className="whatsapp-chat__badge" aria-label={t('whatsapp.unread', { n: c.unread })}>{c.unread}</span>}
+                  </span>
                 </span>
-                <span className="whatsapp-chat__meta">{c.lastTs > 0 ? dayKey(c.lastTs) : ''} · {c.count}</span>
               </button>
             </li>
           ))}
@@ -266,8 +360,14 @@ export function WhatsAppView() {
               <button type="button" className="whatsapp-back" onClick={() => setSelected(null)} aria-label={t('whatsapp.back')}>
                 <ArrowLeft size={16} aria-hidden="true" />
               </button>
+              <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chatTitle(chat)} isGroup={chat.isGroup} size={32} />
               <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
+              <button type="button" className="whatsapp-header__import" onClick={() => void handleImport()} disabled={importing} title={t('whatsapp.importChatHint')}>
+                <Download size={14} aria-hidden="true" />
+                {importing ? t('whatsapp.importing') : t('whatsapp.importChat')}
+              </button>
             </header>
+            {importNote && <p className="whatsapp-pane__status" role={importNote.failed ? 'alert' : 'status'}>{importNote.text}</p>}
             <div className="whatsapp-messages">
               {hasMore && (
                 <button type="button" className="whatsapp-older" onClick={() => void handleOlder()} disabled={loading}>
@@ -320,9 +420,17 @@ export function WhatsAppView() {
                   <button type="button" className="whatsapp-message__action" onClick={() => { setAttachment(null); if (fileInput.current) fileInput.current.value = '' }}>{t('whatsapp.removeAttachment')}</button>
                 </div>
               )}
+              {emojiOpen && <WhatsAppEmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
               <div className="whatsapp-compose__row">
-                <input ref={fileInput} type="file" className="whatsapp-compose__file" aria-label={t('whatsapp.attach')} onChange={(e) => handleAttach(e.target.files?.[0] ?? null)} disabled={status?.state !== 'open' || sending} />
+                <input ref={fileInput} type="file" className="whatsapp-compose__file" tabIndex={-1} aria-hidden="true" onChange={(e) => handleAttach(e.target.files?.[0] ?? null)} disabled={status?.state !== 'open' || sending} />
+                <button type="button" className="whatsapp-compose__tool" onClick={() => fileInput.current?.click()} aria-label={t('whatsapp.attach')} title={t('whatsapp.attach')} disabled={status?.state !== 'open' || sending}>
+                  <Plus size={18} aria-hidden="true" />
+                </button>
+                <button type="button" className="whatsapp-compose__tool" data-whatsapp-emoji-toggle="" onClick={() => setEmojiOpen((open) => !open)} aria-label={t('whatsapp.emoji')} title={t('whatsapp.emoji')} aria-expanded={emojiOpen} disabled={status?.state !== 'open' || sending}>
+                  <Smile size={18} aria-hidden="true" />
+                </button>
                 <textarea
+                  ref={composeInput}
                   className="whatsapp-compose__input"
                   aria-label={t('whatsapp.composeLabel')}
                   value={draft}

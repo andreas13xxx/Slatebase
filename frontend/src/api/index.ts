@@ -437,6 +437,13 @@ export interface WhatsAppChatInfo {
   count: number
   /** Incoming messages that arrived since the chat was last opened in Slatebase. */
   unread: number
+  /** Pinned on the phone; the server lists such chats first. */
+  pinned: boolean
+  /** Text of the newest message, one line; empty for a medium without caption. */
+  lastText: string
+  lastKind: WhatsAppMessageKindInfo
+  /** The newest message is the user's own. */
+  lastFromMe: boolean
 }
 
 export interface WhatsAppMessageInfo {
@@ -1544,6 +1551,8 @@ export interface IApiClient {
   importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
   /** The stored medium of a message (needs the session, so no plain link). */
   fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
+  /** Profile picture of a chat (JPEG), or `null` when it has none or cannot be fetched now. */
+  fetchWhatsAppAvatar(chatId: string): Promise<Blob | null>
   /** Marks a chat read in Slatebase (WhatsApp is not told). */
   markWhatsAppChatRead(chatId: string): Promise<void>
   /** Sends a text into a stored chat, as an answer to `replyTo` when given; needs an open connection. */
@@ -2063,6 +2072,19 @@ export class ApiClient implements IApiClient {
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
+    if (!response.ok) {
+      await handleErrorResponse(response)
+    }
+    return response.blob()
+  }
+
+  async fetchWhatsAppAvatar(chatId: string): Promise<Blob | null> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/avatar`
+    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    if (response.status === 401) {
+      await this.handleAuthFailure()
+    }
+    if (response.status === 404) return null
     if (!response.ok) {
       await handleErrorResponse(response)
     }

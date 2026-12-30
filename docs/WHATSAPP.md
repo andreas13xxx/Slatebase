@@ -1,8 +1,9 @@
 # WhatsApp
 
 Slatebase kann ein Telefon wie bei WhatsApp Web verbinden, die Chats mitlesen, in einem Tab anzeigen und als
-Markdown-Notizen in einen eigenen Vault schreiben. Der Schalter `whatsapp` ist **aus** und braucht einen
-Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen ein.
+Markdown-Notizen in einen eigenen Vault schreiben. Der Schalter `whatsapp` ist **an** (Voreinstellung) und braucht für
+eine Änderung einen Neustart (cold); ein Admin schaltet ihn unter Admin → Funktionen aus. Ohne Telefon-Verbindung
+passiert nichts: es wird nichts gestartet, bis jemand in den Einstellungen verbindet.
 
 ## Wichtig vorab
 
