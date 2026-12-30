@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.126.0](https://github.com/andreas13xxx/Slatebase/compare/v0.125.0...v0.126.0) (2026-12-30)
+
+
+### Features
+
+* **owntracks:** map pin image in the place tables instead of icon and #n ([#769](https://github.com/andreas13xxx/Slatebase/issues/769)) ([142a731](https://github.com/andreas13xxx/Slatebase/commit/142a731353b992cdc88cbf0ca1619f6d34ce522d))
+* **whatsapp:** avatars, pins, preview, emoji, chat import; fix git-sync nav ([#770](https://github.com/andreas13xxx/Slatebase/issues/770)) ([eab35a0](https://github.com/andreas13xxx/Slatebase/commit/eab35a0ec5eb1cb2af33bca8cad59106c0a37518))
+
 ## [0.125.0](https://github.com/andreas13xxx/Slatebase/compare/v0.124.0...v0.125.0) (2026-12-29)
 
 
