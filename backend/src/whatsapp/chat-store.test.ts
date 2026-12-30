@@ -52,6 +52,15 @@ describe('ChatStore', () => {
     expect((await store.listChats()).map((c) => c.id)).toEqual([other, CHAT])
   })
 
+  it('applies a pin that came before its chat', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.setPinned(CHAT, true)
+    expect(await store.getChat(CHAT)).toBeNull()
+    await store.addMessages(CHAT, [msg('a', 10)])
+    expect((await store.getChat(CHAT))?.pinned).toBe(true)
+    expect(await store.hasPinned()).toBe(true)
+  })
+
   it('counts live incoming messages as unread, not the history nor own messages, until marked read', async () => {
     const store = new ChatStore(dir, logger)
     await store.addMessages(CHAT, [msg('h1', 10), msg('h2', 20)])

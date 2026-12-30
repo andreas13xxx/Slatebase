@@ -67,6 +67,18 @@ describe('importChat', () => {
     expect((await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [m('d', T + 120)])).messages).toBe(0)
   })
 
+  it('writes only the chosen messages, and the rest can follow later', async () => {
+    const { files, vault } = memoryVault()
+    const deps = { vault, memoryDir }
+    const all = [m('a', T), m('b', T + 60), m('c', T + 120)]
+    const first = await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, all, new Set(['b']))
+    expect(first.messages).toBe(1)
+    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toBe('# Anna – 2026-03-10\n\n- **13:01** Anna: b\n')
+    // The same pick again is not written twice; the others still are.
+    expect((await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, all, new Set(['b']))).messages).toBe(0)
+    expect((await importChat(deps, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, all)).messages).toBe(2)
+  })
+
   it('keeps text the user added by hand and appends after it', async () => {
     const { files, vault } = memoryVault()
     files.set('WhatsApp/Anna/2026-03-10.md', '# Anna – 2026-03-10\n\nMeine Notiz')

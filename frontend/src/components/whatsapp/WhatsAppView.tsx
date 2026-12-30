@@ -8,7 +8,7 @@
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, Pin, Plus, Smile } from 'lucide-react'
+import { ArrowLeft, Download, FileInput, Images, Pin, Plus, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
@@ -18,6 +18,7 @@ import { WhatsAppAvatar } from './WhatsAppAvatar'
 import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
+import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import './WhatsAppView.css'
 
 const PAGE = 50
@@ -27,6 +28,9 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 /** Newest media of these kinds that is only on the phone is fetched by itself when a chat opens. */
 const AUTO_LOAD_KINDS: ReadonlySet<WhatsAppMessageKindInfo> = new Set(['image', 'sticker'])
 const AUTO_LOAD_MAX = 8
+
+/** Most previews in the media panel (the newest ones). */
+const PANEL_MAX = 60
 
 const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   text: '',
@@ -95,6 +99,8 @@ export function WhatsAppView() {
   const composeInput = useRef<HTMLTextAreaElement | null>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [mediaPanel, setMediaPanel] = useState(false)
+  const messagesBox = useRef<HTMLDivElement | null>(null)
   const [importNote, setImportNote] = useState<{ text: string; failed: boolean } | null>(null)
   /** Chats whose phone-only media was already asked for once, so a failure is not retried in a loop. */
   const autoLoaded = useRef<Set<string>>(new Set())
@@ -119,6 +125,10 @@ export function WhatsAppView() {
         apiClient.getWhatsAppStatus()
           .then(setStatus)
           .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))))
+        // A status update also tells that the chat order changed (a pin).
+        apiClient.listWhatsAppChats()
+          .then(setChats)
+          .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))))
         return
       }
       const open = selectedNow.current
@@ -178,6 +188,7 @@ export function WhatsAppView() {
     setAttachment(null)
     setDraft('')
     setEmojiOpen(false)
+    setMediaPanel(false)
     setImportNote(null)
     setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
     apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
@@ -260,13 +271,14 @@ export function WhatsAppView() {
     })()
   }, [apiClient, selected, loadedFor, status?.state, messages])
 
-  const handleImport = async () => {
+  /** Imports the open chat, or only the message `messageId` when given. */
+  const handleImport = async (messageId?: string) => {
     if (!apiClient || selected === null || importing) return
     const chatAtStart = selected
     setImporting(true)
     setImportNote(null)
     try {
-      const result = await apiClient.importWhatsApp(chatAtStart)
+      const result = await apiClient.importWhatsApp(chatAtStart, messageId === undefined ? undefined : [messageId])
       if (selectedNow.current !== chatAtStart) return
       setImportNote({
         text: result.messages === 0 ? translateNow('whatsapp.importNothing') : translateNow('whatsapp.importDone', { messages: result.messages, chats: result.chats, files: result.files }),
@@ -310,6 +322,21 @@ export function WhatsAppView() {
   }, [chats, filter])
 
   const chat = chats?.find((c) => c.id === selected) ?? null
+
+  /** The newest images and videos that are stored, for the media panel. */
+  const galleryItems = useMemo(
+    () => messages.filter((m) => m.media !== undefined && (m.media.mime.startsWith('image/') || m.media.mime.startsWith('video/'))).slice(-PANEL_MAX).reverse(),
+    [messages],
+  )
+
+  /** Scrolls to a message of the open chat and marks it for a moment. */
+  const showMessage = (messageId: string) => {
+    const element = messagesBox.current?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)
+    if (!element) return
+    element.scrollIntoView?.({ block: 'center' })
+    element.classList.add('whatsapp-message--flash')
+    window.setTimeout(() => element.classList.remove('whatsapp-message--flash'), 1500)
+  }
 
   return (
     <div className={`whatsapp-view${selected !== null ? ' whatsapp-view--chat' : ''}`}>
@@ -362,13 +389,25 @@ export function WhatsAppView() {
               </button>
               <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chatTitle(chat)} isGroup={chat.isGroup} size={32} />
               <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
+              <button type="button" className="whatsapp-header__import" onClick={() => setMediaPanel((open) => !open)} aria-expanded={mediaPanel} title={t('whatsapp.mediaPanelHint')}>
+                <Images size={14} aria-hidden="true" />
+                {t('whatsapp.mediaPanel')}
+              </button>
               <button type="button" className="whatsapp-header__import" onClick={() => void handleImport()} disabled={importing} title={t('whatsapp.importChatHint')}>
                 <Download size={14} aria-hidden="true" />
                 {importing ? t('whatsapp.importing') : t('whatsapp.importChat')}
               </button>
             </header>
+            {mediaPanel && (
+              <div className="whatsapp-gallery" role="group" aria-label={t('whatsapp.mediaPanel')}>
+                {galleryItems.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.mediaPanelEmpty')}</p>}
+                {galleryItems.map((m) => (
+                  <WhatsAppMediaThumb key={m.id} chatId={chat.id} messageId={m.id} mime={m.media?.mime ?? ''} name={m.fileName ?? m.media?.file ?? m.id} onOpen={() => showMessage(m.id)} />
+                ))}
+              </div>
+            )}
             {importNote && <p className="whatsapp-pane__status" role={importNote.failed ? 'alert' : 'status'}>{importNote.text}</p>}
-            <div className="whatsapp-messages">
+            <div className="whatsapp-messages" ref={messagesBox}>
               {hasMore && (
                 <button type="button" className="whatsapp-older" onClick={() => void handleOlder()} disabled={loading}>
                   {t('whatsapp.older')}
@@ -381,7 +420,7 @@ export function WhatsAppView() {
                 return (
                   <div key={m.id}>
                     {newDay && <div className="whatsapp-day">{dayKey(m.ts)}</div>}
-                    <div className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
+                    <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
                       {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{m.senderName ?? m.sender.split('@')[0]}</div>}
                       {m.media && selected !== null
                         ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} />
@@ -393,6 +432,9 @@ export function WhatsAppView() {
                       )}
                       {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
                       <div className="whatsapp-message__foot">
+                        <button type="button" className="whatsapp-message__action" onClick={() => void handleImport(m.id)} disabled={importing} title={t('whatsapp.importMessageHint')}>
+                          <FileInput size={11} aria-hidden="true" /> {t('whatsapp.importMessage')}
+                        </button>
                         <button type="button" className="whatsapp-message__action" onClick={() => setReplyTo(m)} aria-label={t('whatsapp.reply')} disabled={status?.state !== 'open'}>{t('whatsapp.reply')}</button>
                         <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>

@@ -1548,7 +1548,7 @@ export interface IApiClient {
   /** A page of one chat's messages, oldest first; `before` pages back (epoch seconds). */
   getWhatsAppMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePageInfo>
   /** Writes new messages into notes of the target vault; with `chatId` only that chat. */
-  importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo>
+  importWhatsApp(chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResultInfo>
   /** The stored medium of a message (needs the session, so no plain link). */
   fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
   /** Profile picture of a chat (JPEG), or `null` when it has none or cannot be fetched now. */
@@ -2115,8 +2115,9 @@ export class ApiClient implements IApiClient {
     return this.request<{ mime: string; size: number }>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`)
   }
 
-  async importWhatsApp(chatId?: string): Promise<WhatsAppImportResultInfo> {
-    return this.request<WhatsAppImportResultInfo>('POST', '/api/v1/whatsapp/import', chatId === undefined ? undefined : { chatId })
+  async importWhatsApp(chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResultInfo> {
+    const body = chatId === undefined ? undefined : messageIds === undefined ? { chatId } : { chatId, messageIds }
+    return this.request<WhatsAppImportResultInfo>('POST', '/api/v1/whatsapp/import', body)
   }
 
   // --- OwnTracks methods ---

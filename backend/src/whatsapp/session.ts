@@ -64,6 +64,8 @@ function createBaileysLogger(logger: ILogger): BaileysLogger {
 }
 
 export class WhatsAppSession {
+  /** The pin snapshot was asked for in this run. */
+  private pinsSynced = false
   private socket: WASocket | null = null
   private state: WhatsAppConnectionState = 'off'
   private qr: string | null = null
@@ -225,6 +227,7 @@ export class WhatsAppSession {
       this.lastError = null
       this.account = socket.user?.id ? nameFromJid(jidNormalizedUser(socket.user.id)) : null
       this.deps.onUpdate?.({ kind: 'status' })
+      void this.safe('pinned chats', () => this.syncPins(socket))
       return
     }
     if (update.connection !== 'close') return
@@ -334,14 +337,21 @@ export class WhatsAppSession {
   }
 
   private async storeChats(chats: Chat[] | undefined): Promise<void> {
+    let pinChanged = false
     for (const chat of chats ?? []) {
       if (!isConversationJid(chat.id)) continue
       const id = jidNormalizedUser(chat.id)
       const name = chat.name ?? chat.displayName ?? this.contactNames.get(id)
       await this.deps.chats.upsertChat(id, { name: name ?? undefined })
       // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
-      if (chat.pinned !== undefined) await this.deps.chats.setPinned(id, typeof chat.pinned === 'number' && chat.pinned > 0)
+      if (chat.pinned !== undefined) {
+        const before = (await this.deps.chats.getChat(id))?.pinned
+        await this.deps.chats.setPinned(id, typeof chat.pinned === 'number' && chat.pinned > 0)
+        if (before !== undefined && before !== ((await this.deps.chats.getChat(id))?.pinned)) pinChanged = true
+      }
     }
+    // The list order changed: clients read the chats again.
+    if (pinChanged) this.deps.onUpdate?.({ kind: 'status' })
   }
 
   private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<void> {
@@ -451,6 +461,20 @@ export class WhatsAppSession {
       if (Number(status) === 401 || Number(status) === 404) return undefined
       throw error
     }
+  }
+
+  /**
+   * A phone linked before pins were read has none stored, and WhatsApp sends them only with the settings
+   * snapshot. When no chat is pinned, the stored sync version is dropped once and the snapshot fetched
+   * again, which re-delivers every pin. Runs once per start of the server.
+   */
+  private async syncPins(socket: WASocket): Promise<void> {
+    if (this.pinsSynced) return
+    this.pinsSynced = true
+    if (await this.deps.chats.hasPinned()) return
+    await socket.authState.keys.set({ 'app-state-sync-version': { regular_low: null } })
+    await socket.resyncAppState(['regular_low'], false)
+    this.deps.onUpdate?.({ kind: 'status' })
   }
 
   /** Shows a problem of a background task in the status. */

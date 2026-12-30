@@ -76,10 +76,16 @@ describe('whatsapp routes', () => {
     expect((await put('{{')).status).toBe(400)
     expect((await put('{"vaultId":"nope"}')).status).toBe(400)
     expect((await app.request('/api/v1/whatsapp/import', { method: 'POST' })).status).toBe(200)
-    expect(service.importNow).toHaveBeenCalledWith(U, undefined)
+    expect(service.importNow).toHaveBeenCalledWith(U, undefined, undefined)
     expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: JSON.stringify({ chatId: CHAT }) })).status).toBe(200)
-    expect(service.importNow).toHaveBeenLastCalledWith(U, CHAT)
+    expect(service.importNow).toHaveBeenLastCalledWith(U, CHAT, undefined)
     expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: '{"chatId":"x"}' })).status).toBe(400)
+    // Chosen messages need a chat, and each id must look like a WhatsApp id.
+    expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: JSON.stringify({ messageIds: ['A1'] }) })).status).toBe(400)
+    expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: JSON.stringify({ chatId: CHAT, messageIds: ['../x'] }) })).status).toBe(400)
+    expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: JSON.stringify({ chatId: CHAT, messageIds: [] }) })).status).toBe(400)
+    expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: JSON.stringify({ chatId: CHAT, messageIds: ['A1', 'B-2'] }) })).status).toBe(200)
+    expect(service.importNow).toHaveBeenLastCalledWith(U, CHAT, ['A1', 'B-2'])
     expect((await app.request('/api/v1/whatsapp/import', { method: 'POST', body: '{{' })).status).toBe(400)
   })
 

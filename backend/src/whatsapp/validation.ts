@@ -32,7 +32,8 @@ export const messagesQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
 })
 
-/** Body of an import: all chats, or one. */
+/** Body of an import: all chats, one chat, or chosen messages of one chat. */
 export const importBodySchema = z.strictObject({
   chatId: z.string().min(3).max(120).regex(/^[0-9A-Za-z._:-]+@[a-z.]+$/, 'Ungültige Chat-ID').optional(),
-})
+  messageIds: z.array(z.string().min(1).max(80).regex(/^[0-9A-Za-z_-]+$/, 'Ungültige Nachrichten-ID')).min(1).max(200).optional(),
+}).refine((body) => body.messageIds === undefined || body.chatId !== undefined, { message: 'Einzelne Nachrichten brauchen einen Chat', path: ['messageIds'] })

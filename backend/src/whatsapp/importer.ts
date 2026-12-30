@@ -123,7 +123,8 @@ export async function wipeImportMemory(dir: string): Promise<void> {
 }
 
 /**
- * Writes the messages of one chat that are not in a note yet. Returns the number of messages and the
+ * Writes the messages of one chat that are not in a note yet (only the ones in `only`, when given).
+ * A message picked on its own is appended to its day note, so it may stand out of time order there. Returns the number of messages and the
  * day notes written. A note that cannot be read is an error, never "empty": it would be overwritten.
  */
 export async function importChat(
@@ -133,9 +134,10 @@ export async function importChat(
   timeZone: string,
   chat: WhatsAppChat,
   messages: WhatsAppMessage[],
+  only?: ReadonlySet<string>,
 ): Promise<{ messages: number; files: Array<{ path: string; content: string }>; attachments: string[] }> {
   const done = await readImportedIds(deps.memoryDir, chat.id)
-  const fresh = messages.filter((m) => !done.has(m.id))
+  const fresh = messages.filter((m) => !done.has(m.id) && (only === undefined || only.has(m.id)))
   if (fresh.length === 0) return { messages: 0, files: [], attachments: [] }
 
   const folder = `${baseFolder}/${await resolveChatFolder(deps.memoryDir, chat)}`

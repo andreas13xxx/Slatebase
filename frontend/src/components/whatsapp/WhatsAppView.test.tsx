@@ -98,8 +98,42 @@ describe('WhatsAppView', () => {
     renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     fireEvent.click(await screen.findByRole('button', { name: /In den Vault importieren|Import into the vault/ }))
-    await waitFor(() => expect(api.importWhatsApp).toHaveBeenCalledWith('4915111@s.whatsapp.net'))
+    await waitFor(() => expect(api.importWhatsApp).toHaveBeenCalledWith('4915111@s.whatsapp.net', undefined))
     expect((await screen.findByText(/5 Nachrichten|5 messages/))).toBeTruthy()
+  })
+
+  it('imports a single message', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    fireEvent.click((await screen.findAllByRole('button', { name: /^(Importieren|Import)$/ }))[0]!)
+    await waitFor(() => expect(api.importWhatsApp).toHaveBeenCalledWith('4915111@s.whatsapp.net', ['m1']))
+    expect(await screen.findByText(/5 Nachrichten|5 messages/)).toBeTruthy()
+  })
+
+  it('shows previews of the stored images and videos and jumps to the message', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:thumb')
+    URL.revokeObjectURL = vi.fn()
+    const api = createApi()
+    api.getWhatsAppMessages.mockResolvedValue({ messages: [msg('i1', 1_700_000_000, { kind: 'image', text: '', media: { file: 'i1.png', mime: 'image/png', size: 1 } }), msg('t1', 1_700_000_100)], hasMore: false })
+    const { container } = renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('t1')
+    fireEvent.click(screen.getByRole('button', { name: /^(Medien|Media)$/ }))
+    const thumbs = await screen.findAllByRole('button', { name: /Im Chat zeigen|Show in chat/ })
+    expect(thumbs).toHaveLength(1)
+    const target = container.querySelector('[data-message-id="i1"]') as HTMLElement
+    fireEvent.click(thumbs[0]!)
+    expect(target.classList.contains('whatsapp-message--flash')).toBe(true)
+  })
+
+  it('says so when a chat has no previews', async () => {
+    renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    fireEvent.click(screen.getByRole('button', { name: /^(Medien|Media)$/ }))
+    expect(screen.getByText(/keine Bilder oder Videos|no images or videos/)).toBeTruthy()
   })
 
   it('says why an import failed', async () => {

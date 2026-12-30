@@ -103,6 +103,11 @@ gleichem Namen bekommen verschiedene Ordner (der zweite mit der Nummer). Medien 
   zweite Zeile derselben Nachricht
 ```
 
+Im Chat-Tab lässt sich auch eine einzelne Nachricht importieren (Knopf „Importieren“ an der Nachricht, mit Medium) oder
+der ganze offene Chat (Knopf im Kopf). Eine einzeln gewählte Nachricht wird ans Ende der Tagesnotiz gehängt und kann
+dort außerhalb der Zeitfolge stehen. Der Knopf „Medien“ zeigt Vorschauen der Bilder und Videos der geladenen
+Nachrichten; ein Klick springt zur Nachricht.
+
 Der Import hängt nur ans Ende an. Text, den du selbst in die Notiz geschrieben hast, bleibt. Ein zweiter Import
 fügt nur neue Nachrichten hinzu. Fällt das Schreiben einer Notiz aus, bleiben bereits geschriebene Tage
 erhalten und die Nachrichten des fehlgeschlagenen Tages werden beim nächsten Import erneut versucht (in dem
