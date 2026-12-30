@@ -96,7 +96,13 @@ export class ChatStore {
       }
     }
     // A list written before the unread counter existed has none.
-    for (const chat of Object.values(chats)) chat.unread = chat.unread ?? 0
+    for (const chat of Object.values(chats)) {
+      chat.unread = chat.unread ?? 0
+      chat.pinned = chat.pinned ?? false
+      chat.lastText = chat.lastText ?? ''
+      chat.lastKind = chat.lastKind ?? 'text'
+      chat.lastFromMe = chat.lastFromMe ?? false
+    }
     this.chats = chats
     return chats
   }
@@ -130,13 +136,19 @@ export class ChatStore {
     const existing = chats[id]
     if (!existing) {
       if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) return
-      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0 }
+      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: false, lastText: '', lastKind: 'text', lastFromMe: false }
       this.markDirty()
       return
     }
     const name = patch.name?.trim()
     if (patch.onlyIfUnnamed && existing.name !== '') return
     if (name && name !== existing.name) { existing.name = name; this.markDirty() }
+  }
+
+  /** Sets whether a chat is pinned on the phone. A chat that is not stored stays unknown. */
+  async setPinned(id: string, pinned: boolean): Promise<void> {
+    const chat = (await this.load())[id]
+    if (chat && chat.pinned !== pinned) { chat.pinned = pinned; this.markDirty() }
   }
 
   /** Marks a chat read in Slatebase (WhatsApp is not told). Returns false when the chat is unknown. */
@@ -177,7 +189,14 @@ export class ChatStore {
       this.lines.set(chatId, total)
       const chat = chats[chatId]!
       chat.count = Math.min(total, WHATSAPP_LIMITS.maxMessagesPerChat)
-      chat.lastTs = fresh.reduce((latest, m) => Math.max(latest, m.ts), chat.lastTs)
+      const newest = fresh.reduce((best, m) => (m.ts >= best.ts ? m : best), fresh[0]!)
+      // The preview follows the newest message; older ones that arrive later (history) leave it alone.
+      if (newest.ts >= chat.lastTs) {
+        chat.lastText = newest.text.replace(/\s+/g, ' ').trim().slice(0, WHATSAPP_LIMITS.previewChars)
+        chat.lastKind = newest.kind
+        chat.lastFromMe = newest.fromMe
+      }
+      chat.lastTs = Math.max(newest.ts, chat.lastTs)
       if (options.countUnread) chat.unread += fresh.filter((m) => !m.fromMe).length
       this.markDirty()
       if (total > WHATSAPP_LIMITS.maxMessagesPerChat + TRIM_SLACK) await this.trim(chatId)
@@ -240,10 +259,10 @@ export class ChatStore {
     return out
   }
 
-  /** The chats, newest activity first. */
+  /** The chats: pinned ones first, then newest activity first. */
   async listChats(): Promise<WhatsAppChat[]> {
     const chats = await this.load()
-    return Object.values(chats).sort((a, b) => b.lastTs - a.lastTs)
+    return Object.values(chats).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastTs - a.lastTs)
   }
 
   async getChat(chatId: string): Promise<WhatsAppChat | null> {

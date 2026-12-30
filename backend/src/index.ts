@@ -196,7 +196,7 @@ featureRegistry.register({ name: 'bases', description: 'Bases — filterbare, ed
 featureRegistry.register({ name: 'public-shares', description: 'Öffentliche Freigabe-Links — Notizen per Link für Personen ohne Konto lesbar machen (Inhalte verlassen den Server)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'timeline', description: 'Timeline — Google-Maps-Verlauf (Timeline.json) als Markdown-Dateien je Tag importieren und zusammenführen', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'owntracks', description: 'OwnTracks — Standortdaten vom Handy empfangen und als Orte pro Tag in Markdown-Dateien und die Daily Note schreiben', defaultEnabled: true, type: 'hot' })
-featureRegistry.register({ name: 'whatsapp', description: 'WhatsApp — das Telefon verbinden (QR-Code), Chats ansehen und Nachrichten in einen eigenen Vault importieren (inoffiziell, kann zur Sperre der Nummer führen)', defaultEnabled: false, type: 'cold' })
+featureRegistry.register({ name: 'whatsapp', description: 'WhatsApp — das Telefon verbinden (QR-Code), Chats ansehen und Nachrichten in einen eigenen Vault importieren (inoffiziell, kann zur Sperre der Nummer führen)', defaultEnabled: true, type: 'cold' })
 featureRegistry.register({ name: 'passkeys', description: 'Anmeldung mit Passkeys (WebAuthn) als Alternative zum Passwort', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'mail-recovery', description: 'Passwort zurücksetzen per Mail und Bestätigung der Mail-Adresse (benötigt SMTP)', defaultEnabled: true, type: 'hot' })
 featureRegistry.register({ name: 'activity-timeline', description: 'Aktivitätszeitleiste — chronologische Vault-Aktivität als Tab und Seitenleiste', defaultEnabled: true, type: 'cold' })

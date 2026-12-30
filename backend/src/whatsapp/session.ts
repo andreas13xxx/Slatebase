@@ -339,6 +339,8 @@ export class WhatsAppSession {
       const id = jidNormalizedUser(chat.id)
       const name = chat.name ?? chat.displayName ?? this.contactNames.get(id)
       await this.deps.chats.upsertChat(id, { name: name ?? undefined })
+      // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
+      if (chat.pinned !== undefined) await this.deps.chats.setPinned(id, typeof chat.pinned === 'number' && chat.pinned > 0)
     }
   }
 
@@ -431,6 +433,23 @@ export class WhatsAppSession {
       if (error instanceof WhatsAppMediaUnavailableError) throw error
       this.deps.logger.warn('A stored WhatsApp medium could not be fetched', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
       throw new WhatsAppMediaUnavailableError()
+    }
+  }
+
+  /**
+   * Address of a chat's profile picture, or `undefined` when it has none or hides it. Needs an open
+   * connection; any other failure is thrown so it is not mistaken for "no picture".
+   */
+  async profilePictureUrl(chatId: string): Promise<string | undefined> {
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    try {
+      return await socket.profilePictureUrl(chatId, 'preview')
+    } catch (error) {
+      // WhatsApp answers "not found" (no picture) or "not authorized" (hidden by the contact's privacy setting).
+      const status = (error as { data?: unknown; output?: { statusCode?: number } }).data ?? (error as { output?: { statusCode?: number } }).output?.statusCode
+      if (Number(status) === 401 || Number(status) === 404) return undefined
+      throw error
     }
   }
 

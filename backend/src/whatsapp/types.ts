@@ -113,6 +113,14 @@ export interface WhatsAppChat {
   count: number
   /** Incoming messages that arrived live since the chat was last marked read in Slatebase. */
   unread: number
+  /** Pinned on the phone: such chats are listed first. */
+  pinned: boolean
+  /** Text of the newest message (cut to {@link WHATSAPP_LIMITS.previewChars}), for the one-line preview; empty for a medium without caption. */
+  lastText: string
+  /** Kind of the newest message, so a medium without text can still be named in the preview. */
+  lastKind: WhatsAppMessageKind
+  /** True when the newest message is the user's own. */
+  lastFromMe: boolean
 }
 
 /** What a live update tells the client: something changed in one chat, or in the link itself. */
@@ -168,4 +176,6 @@ export const WHATSAPP_LIMITS = {
   maxMediaBytesPerUser: 1024 * 1024 * 1024,
   /** Longest text that can be sent, in characters. */
   maxSendChars: 4_096,
+  /** Longest preview text kept per chat, in characters. */
+  previewChars: 140,
 } as const

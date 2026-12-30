@@ -1,15 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { AppProvider } from '../../state'
 import { dispatchWhatsAppUpdate } from '../../state/whatsappBridge'
 import { WhatsAppView } from './WhatsAppView'
+import { resetWhatsAppAvatars } from './avatar-cache'
 import type { IApiClient, WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppStatusInfo } from '../../api'
 
 const CHATS: WhatsAppChatInfo[] = [
-  { id: '4915111@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2, unread: 3 },
-  { id: '123-1@g.us', name: 'Familie', isGroup: true, lastTs: 1_600_000_000, count: 1, unread: 0 },
-  { id: '4915222@s.whatsapp.net', name: '', isGroup: false, lastTs: 0, count: 0, unread: 0 },
+  { id: '4915111@s.whatsapp.net', name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2, unread: 3, pinned: false, lastText: 'Bis morgen', lastKind: 'text', lastFromMe: false },
+  { id: '123-1@g.us', name: 'Familie', isGroup: true, lastTs: 1_600_000_000, count: 1, unread: 0, pinned: true, lastText: '', lastKind: 'image', lastFromMe: true },
+  { id: '4915222@s.whatsapp.net', name: '', isGroup: false, lastTs: 0, count: 0, unread: 0, pinned: false, lastText: '', lastKind: 'text', lastFromMe: false },
 ]
 const msg = (id: string, ts: number, extra: Partial<WhatsAppMessageInfo> = {}): WhatsAppMessageInfo => ({ id, ts, fromMe: false, sender: '4915111@s.whatsapp.net', kind: 'text', text: id, ...extra })
 
@@ -22,6 +23,8 @@ function createApi() {
     sendWhatsAppMessage: vi.fn(async () => {}),
     sendWhatsAppFile: vi.fn(async () => {}),
     loadWhatsAppMedia: vi.fn(async () => ({ mime: 'image/jpeg', size: 4 })),
+    fetchWhatsAppAvatar: vi.fn(async (chatId: string): Promise<Blob | null> => (chatId.startsWith('4915111') ? new Blob(['x'], { type: 'image/jpeg' }) : null)),
+    importWhatsApp: vi.fn(async () => ({ chats: 1, messages: 5, files: 2 })),
     fetchWhatsAppMedia: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
     listWhatsAppChats: vi.fn(async () => CHATS),
     getWhatsAppMessages: vi.fn(async (chatId: string, _limit: number, before?: number) => {
@@ -41,7 +44,84 @@ function renderView(api: ReturnType<typeof createApi>) {
   )
 }
 
+/** The real file input is hidden behind the "+" button, so it is found by type. */
+async function fileInputOf(container: HTMLElement): Promise<HTMLInputElement> {
+  await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull())
+  return container.querySelector('input[type="file"]') as HTMLInputElement
+}
+
 describe('WhatsAppView', () => {
+  beforeEach(() => { resetWhatsAppAvatars() })
+  it('lists pinned chats with a pin, a one-line preview and an avatar or the initial', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:avatar')
+    URL.revokeObjectURL = vi.fn()
+    const api = createApi()
+    const { container } = renderView(api)
+    expect(await screen.findByText('Bis morgen')).toBeTruthy()
+    // An own medium without a caption is named by its kind, with "Du:" in front.
+    expect(screen.getByText(/^(Du|You): \[(Bild|Image)\]$/)).toBeTruthy()
+    expect(screen.getAllByRole('img', { name: /Angepinnt|Pinned/ })).toHaveLength(1)
+    await waitFor(() => expect(container.querySelectorAll('img.whatsapp-avatar__img').length).toBeGreaterThan(0))
+    expect(api.fetchWhatsAppAvatar).toHaveBeenCalledWith('4915111@s.whatsapp.net')
+    // A chat without a picture shows its initial.
+    expect(container.textContent).toContain('F')
+  })
+
+  it('opens the file picker with the plus button', async () => {
+    const api = createApi()
+    const { container } = renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const input = await fileInputOf(container)
+    await waitFor(() => expect(input.disabled).toBe(false))
+    const click = vi.spyOn(input, 'click')
+    fireEvent.click(screen.getByRole('button', { name: /Datei anhängen|Attach a file/ }))
+    expect(click).toHaveBeenCalled()
+  })
+
+  it('inserts an emoji at the cursor and closes the panel with Escape', async () => {
+    renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    const box = (await screen.findByLabelText(/Nachricht schreiben|Write a message/)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    fireEvent.change(box, { target: { value: 'ab' } })
+    box.setSelectionRange(1, 1)
+    fireEvent.click(screen.getByRole('button', { name: /Emoji einfügen|Insert emoji/ }))
+    fireEvent.click(screen.getByRole('button', { name: '😀' }))
+    expect(box.value).toBe('a😀b')
+    expect(screen.getByRole('group', { name: /^Emojis$/ })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: /^Emojis$/ })).toBeNull()
+  })
+
+  it('imports the open chat into the vault and reports the result', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    fireEvent.click(await screen.findByRole('button', { name: /In den Vault importieren|Import into the vault/ }))
+    await waitFor(() => expect(api.importWhatsApp).toHaveBeenCalledWith('4915111@s.whatsapp.net'))
+    expect((await screen.findByText(/5 Nachrichten|5 messages/))).toBeTruthy()
+  })
+
+  it('says why an import failed', async () => {
+    const api = createApi()
+    api.importWhatsApp.mockRejectedValueOnce(new Error('Wähle zuerst einen eigenen Vault als Ziel.'))
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    fireEvent.click(await screen.findByRole('button', { name: /In den Vault importieren|Import into the vault/ }))
+    expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join(' ')).toContain('Wähle zuerst')
+  })
+
+  it('fetches the newest phone-only images of a chat by itself, once', async () => {
+    const api = createApi()
+    api.getWhatsAppMessages.mockResolvedValue({ messages: [msg('p1', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true }), msg('p2', 1_600_000_100, { kind: 'document', text: '', mediaLoadable: true })], hasMore: false })
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await waitFor(() => expect(api.loadWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1'))
+    // Only images and stickers: the document keeps its button.
+    expect(api.loadWhatsAppMedia).not.toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p2')
+    expect(api.loadWhatsAppMedia).toHaveBeenCalledTimes(1)
+  })
+
   it('lists the chats, falls back to the number for an unnamed one, and filters', async () => {
     renderView(createApi())
     expect(await screen.findByText('Anna')).toBeTruthy()
@@ -58,7 +138,7 @@ describe('WhatsAppView', () => {
     fireEvent.click(await screen.findByText('Anna'))
     expect(await screen.findByText('m1')).toBeTruthy()
     expect(screen.getByText('Urlaub')).toBeTruthy()
-    expect(screen.getByText(/\[(Bild|Image)\]/)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Anna' })).getByText(/\[(Bild|Image)\]/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Ältere Nachrichten|older messages/i }))
     expect(await screen.findByText('old')).toBeTruthy()
     expect(api.getWhatsAppMessages).toHaveBeenLastCalledWith('4915111@s.whatsapp.net', 50, 1_700_000_000)
@@ -123,7 +203,7 @@ describe('WhatsAppView', () => {
     fireEvent.click(await screen.findByText('Anna'))
     expect(await screen.findByRole('img', { name: 'p1.png' })).toBeTruthy()
     expect(api.fetchWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1')
-    expect(screen.queryByText(/\[(Bild|Image)\]/)).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Anna' })).queryByText(/\[(Bild|Image)\]/)).toBeNull()
   })
 
   it('shows an unread badge, and opening the chat marks it read', async () => {
@@ -199,10 +279,10 @@ describe('WhatsAppView', () => {
 
   it('sends a file with the text as caption and clears the attachment', async () => {
     const api = createApi()
-    renderView(api)
+    const { container } = renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     await screen.findByText('m1')
-    const input = (await screen.findByLabelText(/Datei anhängen|Attach a file/)) as HTMLInputElement
+    const input = await fileInputOf(container)
     await waitFor(() => expect(input.disabled).toBe(false))
     const file = new File(['abc'], 'Foto.png', { type: 'image/png' })
     fireEvent.change(input, { target: { files: [file] } })
@@ -216,9 +296,9 @@ describe('WhatsAppView', () => {
 
   it('refuses a file over the limit before anything is sent', async () => {
     const api = createApi()
-    renderView(api)
+    const { container } = renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
-    const input = (await screen.findByLabelText(/Datei anhängen|Attach a file/)) as HTMLInputElement
+    const input = await fileInputOf(container)
     await waitFor(() => expect(input.disabled).toBe(false))
     const big = new File(['x'], 'gross.bin')
     Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 })
@@ -229,7 +309,7 @@ describe('WhatsAppView', () => {
 
   it('fetches the medium of an old message on request and shows it', async () => {
     const api = createApi()
-    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true })], hasMore: false })
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'audio', text: '', mediaLoadable: true })], hasMore: false })
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     renderView(api)
@@ -244,7 +324,7 @@ describe('WhatsAppView', () => {
 
   it('says why an old medium could not be fetched', async () => {
     const api = createApi()
-    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true })], hasMore: false })
+    api.getWhatsAppMessages.mockResolvedValueOnce({ messages: [msg('old', 1_600_000_000, { kind: 'audio', text: '', mediaLoadable: true })], hasMore: false })
     api.loadWhatsAppMedia.mockRejectedValueOnce(new Error('Das Medium ist nicht mehr abrufbar'))
     renderView(api)
     fireEvent.click(await screen.findByText('Anna'))

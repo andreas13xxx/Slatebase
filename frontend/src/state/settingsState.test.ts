@@ -45,6 +45,15 @@ describe('settingsState', () => {
       expect(result.section).toBe('plugins')
     })
 
+    it('opens git-sync under vault instead of falling back to the plugins page', () => {
+      const result = reducer(initialSettingsState, {
+        type: 'NAVIGATE',
+        payload: { category: 'vault', section: 'git-sync' },
+      })
+      expect(result.category).toBe('vault')
+      expect(result.section).toBe('git-sync')
+    })
+
     it('navigates to admin section when user is admin', () => {
       const result = adminReducer(initialSettingsState, {
         type: 'NAVIGATE',

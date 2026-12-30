@@ -10,9 +10,11 @@ import { readdir } from 'node:fs/promises'
 import path, { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
+import { guardedFetch } from '../shared/guarded-fetch.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, wipeAuthState } from './auth-store.js'
+import { AvatarStore } from './avatar-store.js'
 import { ChatStore } from './chat-store.js'
 import { MediaStore } from './media-store.js'
 import { DOWNLOAD_TYPE, mediaTypeFor } from './media.js'
@@ -53,11 +55,16 @@ export function cleanFileName(name: string): string {
   return base === '' || base === '.' || base === '..' ? 'datei' : base
 }
 
-interface Entry { session: WhatsAppSession; chats: ChatStore; media: MediaStore }
+/** WhatsApp's picture servers (`pps.whatsapp.net`, `mmg.whatsapp.net`, ...). */
+const AVATAR_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.whatsapp\.net$/
+const MAX_AVATAR_BYTES = 512 * 1024
+
+interface Entry { session: WhatsAppSession; chats: ChatStore; media: MediaStore; avatars: AvatarStore }
 
 export class WhatsAppService {
   private readonly entries = new Map<string, Entry>()
   private readonly importLocks = new KeyedMutex()
+  private readonly avatarLocks = new KeyedMutex()
   private readonly autoImportTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** What the user must still do after a logout (remove the device on the phone); shown until the next connect. */
   private readonly notices = new Map<string, string>()
@@ -68,6 +75,7 @@ export class WhatsAppService {
   private chatsDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'chats', userId) }
   private importedDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'imported', userId) }
   private mediaDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'media', userId) }
+  private avatarsDir(userId: string): string { return path.join(this.deps.dataDir, 'whatsapp', 'avatars', userId) }
 
   private entry(userId: string): Entry {
     const existing = this.entries.get(userId)
@@ -83,7 +91,7 @@ export class WhatsAppService {
       logger: this.deps.logger,
       onUpdate: (update) => this.handleUpdate(userId, update),
     })
-    const created = { session, chats, media }
+    const created = { session, chats, media, avatars: new AvatarStore(this.avatarsDir(userId)) }
     this.entries.set(userId, created)
     return created
   }
@@ -189,6 +197,7 @@ export class WhatsAppService {
     }
     await wipeImportMemory(this.importedDir(ownerId))
     await new MediaStore(this.mediaDir(ownerId)).destroy()
+    await new AvatarStore(this.avatarsDir(ownerId)).destroy()
     this.entries.delete(ownerId)
     return this.getStatus(ownerId)
   }
@@ -237,6 +246,7 @@ export class WhatsAppService {
     await new ChatStore(this.chatsDir(userId), this.deps.logger).destroy()
     await wipeImportMemory(this.importedDir(userId))
     await new MediaStore(this.mediaDir(userId)).destroy()
+    await new AvatarStore(this.avatarsDir(userId)).destroy()
     this.entries.delete(userId)
   }
 
@@ -262,6 +272,55 @@ export class WhatsAppService {
     if (data === null) throw new WhatsAppChatNotFoundError()
     const inline = message.media.mime !== DOWNLOAD_TYPE && message.media.mime !== 'application/pdf'
     return { data, mime: message.media.mime, inline, name: message.media.file }
+  }
+
+  /**
+   * The profile picture of a stored chat as JPEG bytes, or `null` when it has none or cannot be fetched
+   * now (no connection). Pictures are kept for a week; one WhatsApp lookup runs at a time per user.
+   */
+  async getAvatar(ownerId: string, chatId: string): Promise<Buffer | null> {
+    if (!(await this.chatsOf(ownerId).getChat(chatId))) throw new WhatsAppChatNotFoundError()
+    const { avatars, session } = this.entry(ownerId)
+    const known = await avatars.lookup(chatId)
+    if (known.kind === 'picture') return known.data
+    if (known.kind === 'none') return null
+    return this.avatarLocks.runExclusive(ownerId, async () => {
+      // Another request may have fetched it while this one waited.
+      const again = await avatars.lookup(chatId)
+      if (again.kind === 'picture') return again.data
+      if (again.kind === 'none') return null
+      let url: string | undefined
+      try {
+        url = await session.profilePictureUrl(chatId)
+      } catch (error) {
+        if (error instanceof WhatsAppNotConnectedError) return null
+        this.deps.logger.warn('A WhatsApp profile picture could not be looked up', { userId: ownerId, error: error instanceof Error ? error.message : String(error) })
+        return null
+      }
+      if (url === undefined) { await avatars.saveNone(chatId); return null }
+      let host: string
+      try {
+        host = new URL(url).host
+      } catch {
+        this.deps.logger.warn('WhatsApp sent a profile picture address that is not a URL', { userId: ownerId })
+        return null
+      }
+      if (!AVATAR_HOST.test(host)) {
+        this.deps.logger.warn('WhatsApp sent a profile picture address outside whatsapp.net; it was not fetched', { userId: ownerId, host })
+        return null
+      }
+      try {
+        const response = await guardedFetch(url, { allowedHosts: new Set([host]), maxBytes: MAX_AVATAR_BYTES, timeoutMs: 10_000 })
+        if (response.status !== 200 || !(await avatars.savePicture(chatId, response.body))) {
+          this.deps.logger.warn('A WhatsApp profile picture could not be stored', { userId: ownerId, status: response.status })
+          return null
+        }
+        return response.body
+      } catch (error) {
+        this.deps.logger.warn('A WhatsApp profile picture could not be downloaded', { userId: ownerId, error: error instanceof Error ? error.message : String(error) })
+        return null
+      }
+    })
   }
 
   /** The open session of a user, or a "not connected" error. A chat must be stored: nothing goes to a number nobody wrote with. */

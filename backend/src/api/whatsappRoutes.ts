@@ -9,6 +9,7 @@
  *   POST    /whatsapp/disconnect        — close the connection, keep the login keys
  *   POST    /whatsapp/logout            — unlink the phone, remove keys and stored chats
  *   GET     /whatsapp/chats             — the stored chats
+ *   GET     /whatsapp/chats/:chatId/avatar — the chat's profile picture (JPEG), 404 when there is none
  *   GET     /whatsapp/chats/:chatId/messages?limit&before — a page of messages, oldest first
  *   GET     /whatsapp/chats/:chatId/messages/:messageId/media — the stored medium of a message
  *   POST    /whatsapp/chats/:chatId/messages/:messageId/media — fetch the medium of an older message now
@@ -128,6 +129,20 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     const query = messagesQuerySchema.safeParse(c.req.query())
     if (!query.success) return c.json(createApiError('VALIDATION_ERROR', query.error.issues[0]?.message ?? 'Ungültige Anfrage'), 400)
     return c.json(await service.getMessages(userId, id.data.chatId, query.data.limit, query.data.before), 200)
+  }))
+
+  app.get('/whatsapp/chats/:chatId/avatar', handle('read the picture of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    const picture = await service.getAvatar(userId, chat.data.chatId)
+    if (picture === null) return c.json(createApiError('NOT_FOUND', 'Der Chat hat kein Profilbild'), 404)
+    return c.body(new Uint8Array(picture), 200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': String(picture.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, max-age=3600',
+    })
   }))
 
   app.get('/whatsapp/chats/:chatId/messages/:messageId/media', handle('read media of', async (c, userId) => {

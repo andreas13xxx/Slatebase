@@ -29,6 +29,29 @@ describe('ChatStore', () => {
     expect(older.hasMore).toBe(false)
   })
 
+  it('keeps a one-line preview of the newest message and ignores older ones that arrive later', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [msg('a', 10, 'first'), { ...msg('b', 20, 'line one\n\n  line   two'), fromMe: true }])
+    expect(await store.getChat(CHAT)).toMatchObject({ lastText: 'line one line two', lastKind: 'text', lastFromMe: true })
+    await store.addMessages(CHAT, [msg('old', 5, 'older history')])
+    expect((await store.getChat(CHAT))?.lastText).toBe('line one line two')
+    await store.addMessages(CHAT, [{ ...msg('pic', 30, ''), kind: 'image' }])
+    expect(await store.getChat(CHAT)).toMatchObject({ lastText: '', lastKind: 'image', lastFromMe: false })
+  })
+
+  it('lists pinned chats first, then by newest activity', async () => {
+    const store = new ChatStore(dir, logger)
+    const other = '4915199999999@s.whatsapp.net'
+    await store.addMessages(CHAT, [msg('a', 10)])
+    await store.addMessages(other, [{ ...msg('b', 50), sender: other }])
+    expect((await store.listChats()).map((c) => c.id)).toEqual([other, CHAT])
+    await store.setPinned(CHAT, true)
+    expect((await store.listChats()).map((c) => c.id)).toEqual([CHAT, other])
+    await store.setPinned(CHAT, false)
+    await store.setPinned('unknown@s.whatsapp.net', true)
+    expect((await store.listChats()).map((c) => c.id)).toEqual([other, CHAT])
+  })
+
   it('counts live incoming messages as unread, not the history nor own messages, until marked read', async () => {
     const store = new ChatStore(dir, logger)
     await store.addMessages(CHAT, [msg('h1', 10), msg('h2', 20)])
