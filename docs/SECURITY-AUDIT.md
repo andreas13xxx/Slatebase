@@ -304,7 +304,8 @@ Review of the MCP module, state `e828027`. Fixed in #519 (master `d0695f9`) and 
 | `default-src` | `'self'` | Restrictive fallback for anything unspecified |
 | `script-src` | `'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'` | `blob:` for plugin bundle execution (Blob URL + dynamic `import()` in `plugin-loader.ts`); `unsafe-eval`/`wasm-unsafe-eval` because plugins are trust-on-install (see A08) and several real, popular ones (Templater's WASM engine, Excalidraw, Kanban) use `eval`/`new Function`/WebAssembly internally |
 | `style-src` | `'self' 'unsafe-inline'` | Plugin CSS injection via `<style>` tags, inline styles in rendered content |
-| `img-src` | `'self' data: https:` | `data:` for base64 images in Markdown, `https:` for external images in notes |
+| `img-src` | `'self' data: blob: https:` | `data:` for base64 images in Markdown, `https:` for external images in notes, `blob:` for images the app fetched with the session itself (WhatsApp avatars and media) |
+| `media-src` | `'self' blob:` | Audio and video the WhatsApp view fetched with the session and plays from a Blob URL |
 | `font-src` | `'self' data: https:` | Plugins load webfonts from their own CDN of choice (e.g. Excalidraw pulls from unpkg.com) or embed one inline as a base64 `data:` URI (e.g. Excalidraw's bundled "Excalifont") |
 | `connect-src` | `'self'` | API and SSE are same-origin in production. The built-in update checker (`useVersionInfo.ts`, `useReleaseNotes.ts`) does not call GitHub from the browser: `releaseApi.ts` fetches the same-origin `/api/v1/releases`, and GitHub is reached only server-side in `release-info-service.ts` / `plugin-store/github-client.ts`. An earlier `https://api.github.com` entry was redundant and has been removed |
 | `frame-src` | `'self' https:` | Canvas link-node iframes load external URLs |

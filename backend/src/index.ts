@@ -788,7 +788,8 @@ app.use(
 //   WebAssembly internally. Blocking it via CSP breaks them without adding a real boundary:
 //   a plugin already has full same-origin DOM/fetch/storage access either way.
 // - `'unsafe-inline'` in styleSrc: plugin CSS injection uses <style> tags
-// - `data:` + `https:` in imgSrc: inline images and external images in notes
+// - `data:` + `https:` in imgSrc: inline images and external images in notes; `blob:` for images the
+//   app fetched with the session itself (WhatsApp avatars and media)
 // - `data:` + `https:` in fontSrc: plugins load webfonts from their own CDN of choice (e.g.
 //   the Excalidraw plugin pulls from unpkg.com) — same latitude already given to imgSrc;
 //   `data:` additionally covers a plugin embedding its own font inline as a base64 URI
@@ -808,7 +809,9 @@ app.use(
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:", "https:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      // blob: for audio/video the WhatsApp view fetched itself (an <audio>/<video> cannot send the session)
+      mediaSrc: ["'self'", "blob:"],
       fontSrc: ["'self'", "data:", "https:"],
       connectSrc: ["'self'"],
       frameSrc: ["'self'", "https:"],
