@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.127.0](https://github.com/andreas13xxx/Slatebase/compare/v0.126.0...v0.127.0) (2026-12-30)
+
+
+### Features
+
+* **whatsapp:** single-message import, media panel, pins, CSP blob fix ([#772](https://github.com/andreas13xxx/Slatebase/issues/772)) ([2dd1cd6](https://github.com/andreas13xxx/Slatebase/commit/2dd1cd61614f87ed4dedad85b9c94d2dd2cb31a7))
+
 ## [0.126.0](https://github.com/andreas13xxx/Slatebase/compare/v0.125.0...v0.126.0) (2026-12-30)
 
 
