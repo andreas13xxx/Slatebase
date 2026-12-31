@@ -45,7 +45,7 @@ const keyManager: IModuleSecretKeyManager = {
 }
 const logger: ILogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 const CHAT = '4915111@s.whatsapp.net'
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 /** Waits (real time) until a condition holds: the reconnect reads real files, so its duration is not fixed. */
 async function until(condition: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
   const start = Date.now()
@@ -241,16 +241,51 @@ describe('WhatsAppSession', () => {
     await small.stop()
   })
 
-  it('writes no preview file for a message that is already stored, and none for a view-once one', async () => {
+  it('adds the preview to a message that is stored already, once, and gives none to a view-once one', async () => {
     const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
     const video = (id: string, extra: object = {}) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1_700_000_000, message: { videoMessage: { mimetype: 'video/mp4', fileLength: 8, jpegThumbnail, ...extra } } })
-    await chats.addMessages(CHAT, [{ id: 'OLD', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
+    await chats.addMessages(CHAT, [{ id: 'OLD', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }, { id: 'ONCE', ts: 2, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
     await session.start()
     last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('OLD'), video('ONCE', { viewOnce: true })] })
     await settle()
-    expect(await media.has(CHAT, 'OLD.thb')).toBe(false)
+    expect(await media.read(CHAT, 'OLD.thb')).toEqual(jpegThumbnail)
+    expect((await chats.findMessage(CHAT, 'OLD'))?.thumb).toBe(true)
     expect(await media.has(CHAT, 'ONCE.thb')).toBe(false)
     expect((await chats.findMessage(CHAT, 'ONCE'))?.thumb).toBeUndefined()
+    // The same message again: no second file write, no duplicate message, no second flag line.
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('OLD')] })
+    await settle()
+    expect(await chats.counts()).toMatchObject({ messages: 2 })
+  })
+
+  it('repairs a message whose preview file is there but whose mark is missing, and counts a doubled arrival once', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    const video = (id: string) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1, message: { videoMessage: { mimetype: 'video/mp4', jpegThumbnail } } })
+    await chats.addMessages(CHAT, [{ id: 'CRASH', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }, { id: 'TWICE', ts: 2, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
+    await media.save(CHAT, 'CRASH.thb', jpegThumbnail) // a crash between the file and the mark
+    await session.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('CRASH')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'CRASH'))?.thumb).toBe(true)
+    // Two sets with the same message at once: one file, counted once.
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('TWICE')] })
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('TWICE')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'TWICE'))?.thumb).toBe(true)
+    expect(await (media as unknown as { usedBytes(): Promise<number> }).usedBytes()).toBe(jpegThumbnail.length * 2)
+  })
+
+  it('leaves a known message without preview when the quota is full, and leaves no file behind', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    await chats.addMessages(CHAT, [{ id: 'OLD', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
+    const tiny = new MediaStore(join(dir, 'media-small'), 4)
+    const small = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth2'), keyManager, chats, media: tiny, logger })
+    await small.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [{ key: { remoteJid: CHAT, id: 'OLD', fromMe: false }, messageTimestamp: 1, message: { videoMessage: { mimetype: 'video/mp4', jpegThumbnail } } }] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'OLD'))?.thumb).toBeUndefined()
+    expect(await tiny.has(CHAT, 'OLD.thb')).toBe(false)
+    await small.stop()
   })
 
   it('keeps the message and says so when the media quota is full', async () => {

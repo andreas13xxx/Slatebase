@@ -35,7 +35,7 @@
     "argon2": "0.45.3",
     "hono": "^5.0.6",
     "imapflow": "^2.15.2",
-    "nodemailer": "10.6.10",
+    "nodemailer": "11.4.1",
     "pino": "^10.4.0",
     "postal-mime": "^4.3.1",
     "re2": "1.28.0",

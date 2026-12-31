@@ -68,14 +68,33 @@ Verlaufs, zu großen oder wegen voller Quota nicht gespeicherten Videos. Die Nac
 werden beim Speichern und Ausliefern geprüft) mit `nosniff`, gleicher Anmeldung und Besitzerprüfung wie das Medium;
 ohne Vorschau antwortet sie mit 404. Im Chat und im Medienpanel erscheint ein Video mit Vorschau und Play-Symbol; das
 ganze Video wird erst beim Klick geladen. Nicht jede Nachricht hat ein Vorschaubild (alte oder weitergeleitete oft nicht);
-Nachrichten, die vor dieser Funktion gespeichert wurden, haben keins, weil es damals verworfen wurde. Beim Zusammenführen
+Nachrichten, die vor dieser Funktion gespeichert wurden, haben zunächst keins, weil es damals verworfen wurde (siehe
+„Vorschauen nachladen“ unten). Beim Zusammenführen
 zweier Chats ziehen die Vorschaubilder mit um, das Merkmal `thumb` bleibt erhalten. Ein Standbild per `ffmpeg` gibt es
 nicht. Der Import in den Vault legt das Vorschaubild nicht ab.
 
 Die Antwort trägt `Cache-Control: private, no-store` wie das Medium; der Browser hebt Vorschaubilder nicht auf. Das Bild
-wird nur für neue Nachrichten gespeichert: kommt eine bekannte Nachricht noch einmal (zweiter Verlauf), entsteht keine
-Datei. Ist das Bild nicht ladbar, zeigt der Chat `[Bild]` oder `[Video]`, das Medienpanel holt ersatzweise das Medium.
+wird auch für eine bekannte Nachricht ohne Vorschau gespeichert, wenn sie noch einmal mit Vorschaubild ankommt (zweiter
+Verlauf, Nachladen); hat sie schon eins, entsteht keine zweite Datei, und es gibt nie ein Vorschaubild ohne gespeicherte
+Nachricht. Ist das Bild nicht ladbar, zeigt der Chat `[Bild]` oder `[Video]`, das Medienpanel holt ersatzweise das Medium.
 **Einmal-ansehen-Medien** (`viewOnce`) bekommen kein Vorschaubild; ihr Medium wird wie bisher behandelt.
+
+**Vorschauen nachladen:** Der Knopf „Vorschauen nachladen“ im Chat-Kopf fragt das Telefon über Baileys
+(`fetchMessageHistory`, „On-Demand-Verlauf“) nach den älteren Nachrichten des Chats. Die Antwort kommt später als
+Verlaufspaket und enthält die Vorschaubilder; die schon gespeicherten Nachrichten bekommen sie nachträglich, es entstehen
+keine doppelten Nachrichten. Ein Durchlauf schickt höchstens 10 Anfragen zu je 50 Nachrichten, jeweils ab der ältesten
+eben erhaltenen Nachricht, und endet, wenn nichts mehr fehlt, WhatsApp nichts Älteres mehr liefert oder das Telefon
+60 Sekunden lang nicht antwortet. Die Oberfläche nennt den Grund („WhatsApp liefert keinen Verlauf mehr“, „Das Telefon hat
+nicht geantwortet“, „Verbindung beendet“, oder den Fehler der Anfrage). Die Routen: `POST` und `GET`
+`/api/v1/whatsapp/chats/:chatId/previews/reload` (Start beziehungsweise Stand). **Grenzen:** WhatsApp hält nur begrenzt
+alten Verlauf auf dem Telefon vor und liefert ihn nur, solange das Telefon online ist; sehr alte Nachrichten bleiben ohne
+Vorschau. Die neueste Nachricht eines Chats kann nicht als Anker dienen (die Antwort enthält nur Älteres). Das Nachladen
+braucht eine offene Verbindung. **Schutz des Kontos:** WhatsApp nennt keine Grenze für solche Anfragen, darum läuft je
+Konto nur ein Durchlauf gleichzeitig (ein zweiter Chat bekommt „Es läuft schon ein Nachladen“), nach einem Durchlauf ruht
+der Chat 10 Minuten (die Oberfläche nennt die Restzeit), und vor jeder Folgeanfrage liegt eine Pause von 5 Sekunden. Nur
+die Antwort auf eine On-Demand-Anfrage (Verlaufspaket ohne Fortschritt und ohne „latest“-Kennzeichen) schaltet einen
+Durchlauf weiter, nicht der normale Verlauf nach der Anmeldung. Ein Vorschaubild im Browser aus dem schon gespeicherten Video zu erzeugen (Canvas) gibt es
+bewusst nicht.
 
 ## Live-Ansicht, Ungelesen und automatischer Import
 

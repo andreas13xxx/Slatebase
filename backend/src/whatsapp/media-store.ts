@@ -72,6 +72,20 @@ export class MediaStore {
     }
   }
 
+  /** Removes one stored file (used to undo a save whose message turned out to be gone). */
+  async remove(chatId: string, file: string): Promise<void> {
+    const target = this.fileOf(chatId, file)
+    let size: number
+    try {
+      size = (await stat(target)).size
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') return
+      throw error
+    }
+    await rm(target, { force: true })
+    if (this.used !== null) this.used = Math.max(0, this.used - size)
+  }
+
   /** Removes every medium of the user. */
   async destroy(): Promise<void> {
     this.used = 0

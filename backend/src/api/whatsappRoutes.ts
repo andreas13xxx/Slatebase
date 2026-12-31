@@ -176,6 +176,19 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     })
   }))
 
+  // Reload the previews of a chat's older messages: starts a run (answered at once) and reports its state.
+  app.post('/whatsapp/chats/:chatId/previews/reload', handle('reload previews of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    return c.json(await service.reloadPreviews(userId, chat.data.chatId), 200)
+  }))
+
+  app.get('/whatsapp/chats/:chatId/previews/reload', handle('read the preview reload of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    return c.json(await service.previewReloadStatus(userId, chat.data.chatId), 200)
+  }))
+
   app.post('/whatsapp/chats/:chatId/read', handle('mark read in', async (c, userId) => {
     const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
     if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
