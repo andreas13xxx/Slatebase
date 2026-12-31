@@ -65,3 +65,10 @@ describe('reading Baileys data', () => {
     expect(stateOfReceipt({})).toBeNull()
   })
 })
+
+describe('applyStatus after an error', () => {
+  it('keeps the error against a late pending, and lets a real step up replace it', () => {
+    expect(applyStatus({ status: 'error', statusError: 'x' }, { s: 'pending' })).toBeNull()
+    expect(applyStatus({ status: 'error', statusError: 'x' }, { s: 'sent' })).toEqual({ status: 'sent' })
+  })
+})

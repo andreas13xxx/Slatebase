@@ -1,7 +1,8 @@
 /**
  * WhatsAppStatusIcon — the ticks next to the time of an own message: clock (sending), one grey tick (sent),
  * two grey (delivered), two blue (read, or played for a voice or video message), an alert (not delivered).
- * The colour is never the only information: the state is also a tooltip and an accessible name.
+ * The colour is never the only information: read and played are also drawn with a bolder stroke, and the state
+ * is a tooltip and an accessible name.
  *
  * @module components/whatsapp/WhatsAppStatusIcon
  */
@@ -27,7 +28,7 @@ export function WhatsAppStatusIcon({ status, error }: Props) {
   const Icon = ICONS[view.symbol]
   return (
     <span className={`whatsapp-status whatsapp-status--${view.tone}`} title={label} role="img" aria-label={label}>
-      <Icon size={14} aria-hidden="true" />
+      <Icon size={14} strokeWidth={view.tone === 'read' || view.tone === 'played' ? 3 : 2} aria-hidden="true" />
     </span>
   )
 }

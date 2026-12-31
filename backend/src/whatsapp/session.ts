@@ -163,6 +163,7 @@ export class WhatsAppSession {
     this.closeSocket()
     this.state = 'off'
     this.qr = null
+    await this.statusTracker.stop()
     await this.deps.chats.flush().catch((error: unknown) => this.deps.logger.error('Could not save the WhatsApp chat list on stop', { userId: this.deps.userId, error: String(error) }))
   }
 
@@ -185,6 +186,7 @@ export class WhatsAppSession {
       }
     }
     this.closeSocket()
+    await this.statusTracker.stop()
     await wipeAuthState(this.deps.authDir)
     await this.deps.chats.destroy()
     this.state = 'off'
@@ -334,6 +336,7 @@ export class WhatsAppSession {
   private async handleLoggedOut(): Promise<void> {
     this.wanted = false
     this.closeSocket()
+    await this.statusTracker.stop()
     try {
       await wipeAuthState(this.deps.authDir)
     } catch (error) {

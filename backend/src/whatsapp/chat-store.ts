@@ -507,7 +507,7 @@ export class ChatStore {
       await appendFile(file, fresh.map((m) => JSON.stringify(m)).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
       await this.applyPendingReactions(chatId, fresh)
       const cache = this.statuses.get(chatId)
-      if (cache) for (const m of fresh) if (m.fromMe && m.status) cache.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })
+      if (cache) for (const m of fresh) if (m.fromMe) cache.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })
       const total = (this.lines.get(chatId) ?? 0) + fresh.length
       this.lines.set(chatId, total)
       const chat = chats[chatId]!
@@ -699,23 +699,35 @@ export class ChatStore {
    * Returns true when something changed. The file is read at most once per chat, not once per event.
    */
   async setStatuses(rawChatId: string, changes: ReadonlyArray<{ id: string; change: StatusChange }>): Promise<boolean> {
-    if (changes.length === 0) return false
+    return (await this.applyStatuses(rawChatId, changes)).changed
+  }
+
+  /**
+   * Like {@link setStatuses}, and also names the ids that are not stored (yet): the caller may try them again
+   * once the message is written. The cache only follows after the file was written, so a failed write
+   * leaves cache and file the same.
+   */
+  async applyStatuses(rawChatId: string, changes: ReadonlyArray<{ id: string; change: StatusChange }>): Promise<{ changed: boolean; unknown: string[] }> {
+    if (changes.length === 0) return { changed: false, unknown: [] }
     const chatId = await this.resolve(rawChatId)
     return this.locks.runExclusive(chatId, async () => {
-      if (!(await this.idsOf(chatId)).size) return false
+      if (!(await this.idsOf(chatId)).size) return { changed: false, unknown: changes.map((c) => c.id) }
       const map = await this.statusesOf(chatId)
+      const working = new Map<string, StatusFields>()
+      const unknown: string[] = []
       const lines: string[] = []
       for (const { id, change } of changes) {
-        const current = map.get(id)
-        if (!current) continue
+        const current = working.get(id) ?? map.get(id)
+        if (!current) { unknown.push(id); continue }
         const next = applyStatus(current, change)
         if (!next) continue
-        map.set(id, next)
+        working.set(id, next)
         lines.push(JSON.stringify({ p: id, st: { s: next.status, ...(next.statusError ? { e: next.statusError } : {}) } }))
       }
-      if (lines.length === 0) return false
+      if (lines.length === 0) return { changed: false, unknown }
       await appendFile(this.messagesFile(chatId), lines.join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
-      return true
+      for (const [id, next] of working) map.set(id, next)
+      return { changed: true, unknown }
     })
   }
 

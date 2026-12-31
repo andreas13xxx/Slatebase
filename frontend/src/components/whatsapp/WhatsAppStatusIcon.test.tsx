@@ -37,6 +37,18 @@ describe('WhatsAppStatusIcon', () => {
     expect(screen.getByRole('img').getAttribute('title')).toBe('Nicht zugestellt: WhatsApp hat keinen Grund genannt')
   })
 
+  it('draws read and played bolder than delivered, so colour is not the only difference', () => {
+    const stroke = (status: 'delivered' | 'read' | 'played') => {
+      const { container, unmount } = render(<WhatsAppStatusIcon status={status} />)
+      const value = container.querySelector('svg')?.getAttribute('stroke-width')
+      unmount()
+      return value
+    }
+    expect(stroke('delivered')).toBe('2')
+    expect(stroke('read')).toBe('3')
+    expect(stroke('played')).toBe('3')
+  })
+
   it('shows nothing when the state is not known', () => {
     const { container } = render(<WhatsAppStatusIcon status={undefined} />)
     expect(container.firstChild).toBeNull()
