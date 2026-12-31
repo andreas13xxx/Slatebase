@@ -194,3 +194,35 @@ describe('frameDay', () => {
     expect(framed.places).toBe(1)
   })
 })
+
+describe('transport estimate on a way', () => {
+  /** Two stays 30 min each, with a way between them made of points every `step` minutes moving `dLat` degrees each. */
+  function wayWith(step: number, dLat: number, count: number) {
+    const pts: OwnTracksPoint[] = [at(0, 50.1, 8.5), at(30, 50.1, 8.5)]
+    for (let i = 1; i <= count; i++) pts.push(at(30 + i * step, 50.1 + i * dLat, 8.5))
+    const end = 30 + (count + 1) * step
+    pts.push(at(end, 50.1 + (count + 1) * dLat, 8.5), at(end + 30, 50.1 + (count + 1) * dLat, 8.5))
+    return analyzeDay(pts, MIN).segments.find((s) => s.type === 'leg')
+  }
+
+  it('says walking for about 5 km/h', () => {
+    // 0.0007 deg ≈ 78 m per minute ≈ 4.7 km/h
+    expect(wayWith(1, 0.0007, 12)).toMatchObject({ mode: 'walk' })
+  })
+  it('says bike for about 18 km/h', () => {
+    // 0.0027 deg ≈ 300 m per minute = 18 km/h
+    expect(wayWith(1, 0.0027, 12)).toMatchObject({ mode: 'bike' })
+  })
+  it('says car for about 60 km/h', () => {
+    expect(wayWith(1, 0.009, 12)).toMatchObject({ mode: 'car' })
+  })
+  it('says train for a long, fast way', () => {
+    expect(wayWith(5, 0.12, 6)).toMatchObject({ mode: 'train' })
+  })
+  it('says nothing for a very short way', () => {
+    const leg = analyzeDay([at(0, 50.1, 8.5), at(30, 50.1, 8.5), at(31, 50.1012, 8.5), at(61, 50.1012, 8.5)], MIN)
+      .segments.find((s) => s.type === 'leg')
+    expect(leg).toBeDefined()
+    expect(leg).not.toHaveProperty('mode')
+  })
+})

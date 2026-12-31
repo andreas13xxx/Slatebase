@@ -40,12 +40,17 @@ export interface TrackPoint {
   lon: number
 }
 
+/** Means of transport a way is estimated to have been made with (see `transport.ts`). */
+export type TransportMode = 'walk' | 'bike' | 'car' | 'transit' | 'train' | 'plane'
+
 /** The way between two stays (or from/to the edge of the day). Times in epoch ms. */
 export interface Leg {
   type: 'leg'
   start: number
   end: number
   distanceM: number
+  /** Estimated means of transport; absent when the way is too short or has no usable time. */
+  mode?: TransportMode | undefined
   /** The points of the way in order (thinned to {@link MAX_LEG_POINTS}), for drawing it on the map. */
   path?: Array<{ lat: number; lon: number }> | undefined
 }

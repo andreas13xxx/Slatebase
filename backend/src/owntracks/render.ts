@@ -7,6 +7,7 @@
 
 import { cleanText } from './parse.js'
 import { pinFilePath, pinType } from './marker-icons.js'
+import { TRANSPORT_ICON, TRANSPORT_LABEL } from './transport.js'
 import type { DaySegment, Leg, Stay } from './types.js'
 
 export const DAY_START = '<!--ot:start-->'
@@ -129,6 +130,11 @@ function legDetails(leg: Leg): string {
   return `${km} · ${parts.join(' → ')}`
 }
 
+/** "Weg", with the estimated means of transport when there is one ("Weg · 🚶 Zu Fuß (geschätzt)"). */
+function legLabel(leg: Leg): string {
+  return leg.mode === undefined ? 'Weg' : `Weg · ${TRANSPORT_ICON[leg.mode]} ${TRANSPORT_LABEL[leg.mode]} (geschätzt)`
+}
+
 /** The number a stay carries in the table and on its map marker, so a row and a marker are matched by eye. */
 export function stayMark(number: number): string {
   return `#${number}`
@@ -179,7 +185,7 @@ function renderRows(segments: DaySegment[], zone: string, colored: boolean, pinR
       rows.push(`| ${span} | ${stayCell(stayNo, pinRoot)} ${label} | ${duration} | ${coordinates(segment)} |`)
     } else {
       const dot = colored && hasTrack(segment) ? `${routeColor(track++).emoji} ` : ''
-      rows.push(`| ${span} | ${dot}Weg | ${duration} | ${legDetails(segment)} |`)
+      rows.push(`| ${span} | ${dot}${legLabel(segment)} | ${duration} | ${legDetails(segment)} |`)
     }
   }
   return rows
@@ -303,7 +309,7 @@ export function buildRoutes(segments: DaySegment[], zone: string): RoutesGeoJson
     features.push({
       type: 'Feature',
       properties: {
-        label: 'Weg',
+        label: legLabel(segment),
         km: Math.round(segment.distanceM / 100) / 10,
         stroke: color.stroke,
         'stroke-width': ROUTE_WIDTH,
