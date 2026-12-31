@@ -250,3 +250,21 @@ describe('account creation', () => {
     }
   })
 })
+
+describe('POST /mail-import', () => {
+  it('removes the new account again when its password could not be stored', async () => {
+    const ctx = build()
+    const created = { ...CONFIG, id: 'new1' }
+    ;(ctx.configStore as unknown as { create: unknown }).create = vi.fn().mockResolvedValue(created)
+    ctx.secretStore.setSecret.mockRejectedValueOnce(new Error('disk full'))
+
+    const res = await ctx.app.request('/api/v1/mail-import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vaultId: 'v1', name: 'N', host: 'h', port: 993, secure: true, username: 'u', password: 'p', intervalMinutes: 15 }),
+    })
+
+    expect(res.status).toBe(500)
+    expect(ctx.configStore.remove).toHaveBeenCalledWith('u1', 'new1')
+  })
+})

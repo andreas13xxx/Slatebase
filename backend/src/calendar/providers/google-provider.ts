@@ -2,6 +2,7 @@
 // The host is a constant; the calendar id is URL-encoded into the path, never used as a URL.
 
 import { CalendarProviderError } from '../errors.js'
+import { describeFetchFailure } from '../../mail-import/oauth/mail-oauth-service.js'
 import type { ProviderCalendar, ProviderEvent } from '../types.js'
 import type { ICalendarProvider } from './calendar-provider.js'
 
@@ -118,7 +119,7 @@ export class GoogleCalendarProvider implements ICalendarProvider {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
-      const reason = error instanceof Error && error.name === 'TimeoutError' ? 'the request timed out' : 'the server could not be reached'
+      const reason = describeFetchFailure(error)
       throw new CalendarProviderError(`Google Calendar could not be read: ${reason}`)
     }
     let body: unknown = {}

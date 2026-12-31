@@ -149,7 +149,15 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
 
     try {
       const config = await configStore.create(ownerId, parsed.data)
-      await secretStore.setSecret(ownerId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, parsed.data.password)
+      try {
+        await secretStore.setSecret(ownerId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, parsed.data.password)
+      } catch (error) {
+        // An account without a stored password could never sign in: do not leave it behind.
+        await configStore.remove(ownerId, config.id).catch((removeError: unknown) => {
+          logger.warn('Could not remove the mail-import account whose password was not stored', { ownerId, configId: config.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
+        })
+        throw error
+      }
       logger.info('Mail-import config created', { ownerId, vaultId: config.vaultId, configId: config.id })
       return c.json(toPublicConfig(config), 201)
     } catch (error) {

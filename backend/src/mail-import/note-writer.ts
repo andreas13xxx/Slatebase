@@ -39,6 +39,18 @@ function formatDateForFilename(date: Date): string {
   return `${yyyy}-${mm}-${dd} ${hh}${min}`
 }
 
+/**
+ * Attachment names come from the sender. A path separator, `..` or a control character would
+ * make the write fail (or leave the attachment folder), and the mail would then fail on every
+ * poll. Keep the plain name; a leading dot would hide the file, so it is replaced as well.
+ */
+export function safeAttachmentName(filename: string): string {
+  const base = filename.split(/[/\\]/).pop() ?? ''
+  // eslint-disable-next-line no-control-regex
+  const cleaned = base.replace(/[\u0000-\u001f\u007f:*?"<>|]/g, '_').trim().replace(/^\.+/, '').slice(0, 200)
+  return cleaned.length > 0 ? cleaned : 'attachment'
+}
+
 async function writeFileAtomic(absolutePath: string, content: string | Buffer): Promise<void> {
   const tmpPath = `${absolutePath}.${crypto.randomBytes(8).toString('hex')}.tmp`
   await fs.writeFile(tmpPath, content)
@@ -109,18 +121,35 @@ export class MailNoteWriter implements IMailNoteWriter {
       vaultId, notePath: noteRelativePath, attachments: mail.attachments.length,
     })
 
-    // Keep the link index in step with this (second) write path — otherwise an
-    // imported mail never appears in the graph/backlinks (L1). Markdown only.
-    if (noteRelativePath.endsWith('.md')) {
-      this.linkIndexHook?.(vaultId, noteRelativePath, noteMarkdown)
+    // The note exists now. A failing side effect must not fail the import: the caller would
+    // not remember the Message-ID and the next run would write the same mail a second time.
+    // Keep the link index in step with this (second) write path (L1). Markdown only.
+    this.runSideEffect('link index', vaultId, noteRelativePath, () => {
+      if (noteRelativePath.endsWith('.md')) this.linkIndexHook?.(vaultId, noteRelativePath, noteMarkdown)
+    })
+    // Record the import as a note.created timeline event (no-op unless activity-timeline is on).
+    this.runSideEffect('activity', vaultId, noteRelativePath, () => this.recordActivity?.(vaultId, noteRelativePath))
+    try {
+      await this.publishVaultChange(vaultId, noteRelativePath)
+    } catch (error) {
+      this.logSideEffectFailure('vault:change', vaultId, noteRelativePath, error)
     }
-    // Record the import as a note.created timeline event (origin set by the
-    // injected hook). Fire-and-forget; no-op unless activity-timeline is on.
-    this.recordActivity?.(vaultId, noteRelativePath)
-
-    await this.publishVaultChange(vaultId, noteRelativePath)
 
     return noteRelativePath
+  }
+
+  private runSideEffect(what: string, vaultId: string, notePath: string, fn: () => void): void {
+    try {
+      fn()
+    } catch (error) {
+      this.logSideEffectFailure(what, vaultId, notePath, error)
+    }
+  }
+
+  private logSideEffectFailure(what: string, vaultId: string, notePath: string, error: unknown): void {
+    this.logger.warn('Mail-import: note written, but a follow-up step failed', {
+      vaultId, notePath, step: what, reason: error instanceof Error ? error.message : String(error),
+    })
   }
 
   /**
@@ -157,7 +186,7 @@ export class MailNoteWriter implements IMailNoteWriter {
 
     const embedLinks: string[] = []
     for (const attachment of mail.attachments) {
-      const uniqueName = this.resolveUniqueName(attachment.filename, existingNames, vaultId, attachmentsRelativeDir)
+      const uniqueName = this.resolveUniqueName(safeAttachmentName(attachment.filename), existingNames, vaultId, attachmentsRelativeDir)
       existingNames.push(uniqueName)
 
       const attachmentAbsolutePath = validateFilePath(vaultPath, `${attachmentsRelativeDir}/${uniqueName}`)

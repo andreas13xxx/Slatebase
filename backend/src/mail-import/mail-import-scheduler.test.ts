@@ -89,4 +89,23 @@ describe('MailImportScheduler', () => {
     expect(runOne).toHaveBeenCalledWith('u1', 'c1')
     expect(runOne).toHaveBeenCalledWith('u1', 'c2')
   })
+
+  it('polls nothing while the mail-import feature is switched off', async () => {
+    const configStore = {
+      listOwnerIdsWithConfigs: async () => ['u1'],
+      listByOwner: async () => [makeConfig()],
+    } as unknown as IMailImportConfigStore
+    const statusStore = { getStatus: async () => null } as unknown as IMailImportStatusStore
+    const runOne = vi.fn()
+    const engine = { runOne } as unknown as IMailImportEngine
+    let enabled = false
+
+    const scheduler = new MailImportScheduler(configStore, statusStore, engine, createMockLogger(), 1000, () => enabled)
+    await scheduler.tick()
+    expect(runOne).not.toHaveBeenCalled()
+
+    enabled = true
+    await scheduler.tick()
+    expect(runOne).toHaveBeenCalledTimes(1)
+  })
 })

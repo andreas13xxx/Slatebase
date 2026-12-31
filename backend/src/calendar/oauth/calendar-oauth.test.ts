@@ -179,4 +179,22 @@ describe('CalendarOAuthService.getAccessToken', () => {
     t.advance(3_600_000)
     await expect(t.service.getAccessToken('u1', account)).rejects.toBeInstanceOf(CalendarAuthExpiredError)
   })
+
+  it('names the provider error code and why the provider could not be reached', async () => {
+    const t = await setup()
+    const a = await signIn(t)
+    t.fetchFn.mockReset().mockResolvedValueOnce(jsonResponse(401, { error: 'invalid_client', error_description: 'secret detail' }))
+    await expect(t.service.complete({ userId: 'u1', state: a.state, code: 'c' })).rejects.toThrow('The provider rejected the request (HTTP 401, invalid_client)')
+    const b = await signIn(t)
+    t.fetchFn.mockReset().mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }))
+    await expect(t.service.complete({ userId: 'u1', state: b.state, code: 'c' })).rejects.toThrow('The provider could not be reached: network error ECONNREFUSED')
+  })
+
+  it('does not leave an account without refresh token behind when storing it fails', async () => {
+    const t = await setup()
+    const a = await signIn(t)
+    t.secrets.setSecret = async () => { throw new Error('disk full') }
+    await expect(t.service.complete({ userId: 'u1', state: a.state, code: 'c' })).rejects.toThrow('disk full')
+    expect(await t.accounts.listByOwner('u1')).toEqual([])
+  })
 })

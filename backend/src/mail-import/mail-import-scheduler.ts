@@ -19,6 +19,8 @@ export class MailImportScheduler {
     private readonly importEngine: IMailImportEngine,
     private readonly logger: ILogger,
     private readonly tickIntervalMs: number = DEFAULT_TICK_INTERVAL_MS,
+    /** False while the `mail-import` feature is switched off: the routes are blocked then, so no account may be polled either. */
+    private readonly isFeatureEnabled: () => boolean = () => true,
   ) {}
 
   start(): void {
@@ -40,6 +42,7 @@ export class MailImportScheduler {
   }
 
   async tick(): Promise<void> {
+    if (!this.isFeatureEnabled()) return
     if (this.isRunning) {
       this.logger.warn('Mail-import tick skipped: previous tick still in progress')
       return
