@@ -1,6 +1,6 @@
 // TrashService — Unit tests
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -404,6 +404,103 @@ describe('TrashService', () => {
       const entry = await service.addFromContent('v1', 'a.md', Buffer.from('x'))
       const files = await fs.readdir(path.join(vaultDir, '.slatebase', 'trash', entry.id))
       expect(files).toEqual(['a.md'])
+    })
+  })
+
+  describe('data safety (audit 2a)', () => {
+    it('never overwrites a live file when all restore suffixes are taken', async () => {
+      await createFile('a.md', 'trashed')
+      const entry = await service.moveToTrash('v', 'a.md')
+      await createFile('a.md', 'live')
+      await createFile('a-restored.md', 'live-r')
+      for (let i = 2; i <= 99; i++) await createFile(`a-restored-${i}.md`, `live-${i}`)
+
+      await expect(service.restore('v', entry.id)).rejects.toBeInstanceOf(TrashRestoreError)
+
+      expect(await fs.readFile(path.join(vaultDir, 'a-restored-99.md'), 'utf-8')).toBe('live-99')
+      expect((await service.listTrash('v')).map((e) => e.id)).toEqual([entry.id])
+    })
+
+    it('leaves no orphan entry directory when the move fails', async () => {
+      await expect(service.moveToTrash('v', 'missing.md')).rejects.toThrow()
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      expect((await fs.readdir(trashDir)).filter((n) => n !== '_index.json')).toEqual([])
+    })
+
+    it('puts the file back when the index cannot be written', async () => {
+      await createFile('keep.md', 'content')
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      await fs.mkdir(path.join(trashDir, '_index.json'), { recursive: true })
+
+      await expect(service.moveToTrash('v', 'keep.md')).rejects.toThrow()
+
+      expect(await fs.readFile(path.join(vaultDir, 'keep.md'), 'utf-8')).toBe('content')
+    })
+
+    it('does not delete outside the trash directory for a tampered entry id', async () => {
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      await fs.mkdir(trashDir, { recursive: true })
+      await fs.writeFile(path.join(vaultDir, '.slatebase', 'precious.json'), '{}')
+      const old = new Date(Date.now() - 400 * 86_400_000).toISOString()
+      await fs.writeFile(
+        path.join(trashDir, '_index.json'),
+        JSON.stringify({ entries: [{ id: '..', originalPath: 'x.md', deletedAt: old, isDirectory: false }] }),
+      )
+
+      expect(await service.purgeExpired('v', 30)).toBe(0)
+      await expect(service.deletePermanently('v', '..')).rejects.toBeInstanceOf(TrashNotFoundError)
+      expect(await fileExists('.slatebase/precious.json')).toBe(true)
+      // the unusable row is not listed either
+      expect(await service.listTrash('v')).toEqual([])
+    })
+
+    it('keeps the index entry of an expired item whose directory cannot be removed', async () => {
+      await createFile('a.md')
+      await createFile('b.md')
+      const a = await service.moveToTrash('v', 'a.md')
+      const b = await service.moveToTrash('v', 'b.md')
+      const indexPath = path.join(vaultDir, '.slatebase', 'trash', '_index.json')
+      const index = JSON.parse(await fs.readFile(indexPath, 'utf-8')) as TrashIndex
+      const old = new Date(Date.now() - 400 * 86_400_000).toISOString()
+      for (const e of index.entries) e.deletedAt = old
+      await fs.writeFile(indexPath, JSON.stringify(index))
+
+      const realRm = fs.rm.bind(fs)
+      const spy = vi.spyOn(fs, 'rm').mockImplementation(async (target, opts) => {
+        if (String(target).endsWith(a.id)) throw new Error('EBUSY')
+        return realRm(target, opts)
+      })
+      try {
+        expect(await service.purgeExpired('v', 30)).toBe(1)
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect((await service.listTrash('v')).map((e) => e.id)).toEqual([a.id])
+      expect(await fileExists(`.slatebase/trash/${b.id}`)).toBe(false)
+      expect(await fileExists(`.slatebase/trash/${a.id}/a.md`)).toBe(true)
+    })
+
+    it('completes a restore and logs a warning when the entry directory cannot be removed', async () => {
+      const warn = vi.fn()
+      const svc = new TrashService(() => vaultDir, { ...createMockLogger(), warn })
+      await createFile('c.md', 'x')
+      const entry = await svc.moveToTrash('v', 'c.md')
+      const realRm = fs.rm.bind(fs)
+      const spy = vi.spyOn(fs, 'rm').mockImplementation(async (target, opts) => {
+        if (String(target).endsWith(entry.id)) throw new Error('EBUSY')
+        return realRm(target, opts)
+      })
+      try {
+        const res = await svc.restore('v', entry.id)
+        expect(res.restoredPath).toBe('c.md')
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(await fs.readFile(path.join(vaultDir, 'c.md'), 'utf-8')).toBe('x')
+      expect(await svc.listTrash('v')).toEqual([])
+      expect(warn).toHaveBeenCalledWith('Trash entry directory could not be removed after restore', expect.objectContaining({ entryId: entry.id }))
     })
   })
 })

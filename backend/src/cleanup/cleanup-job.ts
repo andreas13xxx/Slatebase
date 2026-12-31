@@ -12,6 +12,8 @@ import type { ILogger } from '../logger/index.js'
 import type { IActivityService } from '../activity/index.js'
 import type { IVaultConfigService } from '../vault-config/types.js'
 
+const MAX_INTERVAL_MS = 2_147_483_647
+
 /**
  * Periodic job that removes expired trash entries and prunes excess file versions.
  * Reads fresh configuration values on each run to support config changes without restart.
@@ -48,7 +50,8 @@ export class CleanupJob implements ICleanupJob {
 
     // Read interval from config
     const { intervalHours } = this.configService.getCleanupConfig()
-    const intervalMs = intervalHours * 60 * 60 * 1000
+    // setInterval treats delays above 2^31-1 ms (~24.8 days) as 1 ms, which would run the job in a loop.
+    const intervalMs = Math.min(intervalHours * 60 * 60 * 1000, MAX_INTERVAL_MS)
 
     this.intervalId = setInterval(() => {
       this.runOnce().catch((err) => {

@@ -331,6 +331,9 @@ function resolveOverridesPath(
 
 // --- Implementation ---
 
+/** Longest cleanup interval `setInterval` can honour (2^31-1 ms, rounded down to whole hours). */
+const MAX_CLEANUP_INTERVAL_HOURS = 596
+
 export class ConfigService implements IConfigService {
   private config: ServerConfig
   private readonly fileConfig: Record<string, unknown>
@@ -483,6 +486,12 @@ export class ConfigService implements IConfigService {
         `[config] cleanup.intervalHours value ${cleanup.intervalHours} is out of range (≥1), falling back to default 24`
       )
       ;(this.config.cleanup as { intervalHours: number }).intervalHours = 24
+    } else if (cleanup.intervalHours > MAX_CLEANUP_INTERVAL_HOURS) {
+      // setInterval cannot wait longer than 2^31-1 ms; without this bound the job would silently run every ~24.8 days.
+      console.warn(
+        `[config] cleanup.intervalHours value ${cleanup.intervalHours} is above the maximum (${MAX_CLEANUP_INTERVAL_HOURS}), using ${MAX_CLEANUP_INTERVAL_HOURS}`
+      )
+      ;(this.config.cleanup as { intervalHours: number }).intervalHours = MAX_CLEANUP_INTERVAL_HOURS
     }
   }
 

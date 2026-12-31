@@ -147,6 +147,22 @@ describe('LinkIndexService (extended v2)', () => {
       expect(service.getFilesByProperty('status')).toEqual(['Archiv/Projekte/Alpha/a.md'])
     })
 
+    it('re-indexes a folder in place (restore from trash) without duplicates', async () => {
+      await fs.mkdir(path.join(tempDir, 'Projekte'), { recursive: true })
+      await fs.writeFile(path.join(tempDir, 'Projekte', 'a.md'), '#alpha [[target]]')
+      await fs.writeFile(path.join(tempDir, 'target.md'), 'content')
+      await service.rebuild()
+      // the delete dropped the folder from the index, the restore brings it back
+      await service.removeFile('Projekte')
+      expect(service.getGraphMeta().tags).toEqual([])
+
+      await service.renameDirectory('Projekte', 'Projekte')
+      await service.renameDirectory('Projekte', 'Projekte')
+
+      expect(service.getGraphMeta().tags).toEqual([{ name: 'alpha', count: 1 }])
+      expect(service.getBacklinks('target.md')).toEqual(['Projekte/a.md'])
+    })
+
     it('rebuilds backlinks against the new source paths', async () => {
       await fs.mkdir(path.join(tempDir, 'Projekte'), { recursive: true })
       await fs.writeFile(path.join(tempDir, 'Projekte', 'a.md'), '[[target]]')

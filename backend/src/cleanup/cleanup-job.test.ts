@@ -182,6 +182,21 @@ describe('CleanupJob', () => {
       expect(configService.getTrashConfig).toHaveBeenCalled()
     })
 
+    it('clamps a huge interval so setInterval does not fire in a loop', async () => {
+      vaultManager = createMockVaultManager([])
+      configService = createMockConfigService({ intervalHours: 10_000 })
+      cleanupJob = new CleanupJob(trashService, versionService, vaultManager, configService, logger)
+
+      cleanupJob.start()
+      await vi.advanceTimersByTimeAsync(0)
+      vi.mocked(configService.getTrashConfig).mockClear()
+
+      // 10 000 h overflows setInterval's 32-bit delay (it then fires every 1 ms)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(configService.getTrashConfig).not.toHaveBeenCalled()
+    })
+
     it('should log start with interval info', () => {
       vaultManager = createMockVaultManager([])
       configService = createMockConfigService({ intervalHours: 12 })

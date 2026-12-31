@@ -392,4 +392,14 @@ describe('ConfigService — admin overrides', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('admin overrides in it are ignored'))
     warn.mockRestore()
   })
+
+  it('bounds a cleanup interval that setInterval cannot honour and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await writeFile(path.join(dataDir, 'server-config.json'), JSON.stringify({ cleanup: { intervalHours: 10_000 } }), 'utf-8')
+    const config = new ConfigService()
+    expect(config.getCleanupConfig().intervalHours).toBe(596)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cleanup.intervalHours'))
+    warn.mockRestore()
+  })
 })
+

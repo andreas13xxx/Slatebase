@@ -2,6 +2,7 @@
 // so status survives a server restart.
 
 import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
 import type { GitSyncRemoteStatus, GitSyncStatusMap } from './types.js'
 
@@ -14,14 +15,19 @@ export interface IGitSyncStatusStore {
   getStatus(vaultId: string, remoteId: string): Promise<GitSyncRemoteStatus | null>
   setStatus(vaultId: string, status: GitSyncRemoteStatus): Promise<void>
   removeStatus(vaultId: string, remoteId: string): Promise<void>
+  /** Deletes the vault's whole status file (used when the vault is deleted). */
+  removeVault(vaultId: string): Promise<void>
 }
 
 export class GitSyncStatusStore implements IGitSyncStatusStore {
   private readonly store: KeyedJsonFileStore<GitSyncStatusMap>
 
+  private readonly statusDir: string
+
   constructor(dataDir: string) {
+    this.statusDir = join(dataDir, 'git-sync', 'status')
     this.store = new KeyedJsonFileStore<GitSyncStatusMap>(
-      (vaultId) => join(dataDir, 'git-sync', 'status', `${vaultId}.json`),
+      (vaultId) => join(this.statusDir, `${vaultId}.json`),
       {},
       parseStatusMap,
     )
@@ -42,5 +48,9 @@ export class GitSyncStatusStore implements IGitSyncStatusStore {
       delete next[remoteId]
       return next
     })
+  }
+
+  async removeVault(vaultId: string): Promise<void> {
+    await rm(join(this.statusDir, `${vaultId}.json`), { force: true })
   }
 }
