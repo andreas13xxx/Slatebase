@@ -108,6 +108,11 @@ bewusst nicht.
 - **Ungelesen:** Live eingetroffene fremde Nachrichten zählen als ungelesen, bis du den Chat im Tab öffnest. Der
   Verlauf, den WhatsApp beim Verbinden nachliefert, und eigene Nachrichten zählen nicht. Das „gelesen“ gilt nur in
   Slatebase; WhatsApp bekommt keine Lesebestätigung.
+- **Chatliste filtern:** Über der Liste stehen Filter: Alle, Ungelesen, Favoriten (am Handy angepinnte Chats),
+  Gruppen und Einzelchats. Der Filter wirkt zusammen mit der Suche; ist nichts übrig, steht der Grund da („Keine
+  ungelesenen Chats“). Die Wahl merkt sich der Browser (`localStorage`, Schlüssel `slatebase.whatsapp.chatFilter`).
+- **Chat-Menü:** Jeder Chat hat einen Drei-Punkte-Knopf (auch per Rechtsklick, Menü-Taste oder Umschalt+F10) mit
+  „Als gelesen markieren“ und „In den Vault importieren“. Anpinnen geht nur am Handy; Slatebase ändert das nicht.
 - **Automatisch importieren** (Einstellung, aus): Neue Nachrichten werden etwa 30 Sekunden nach dem Eintreffen
   gesammelt in den Ziel-Vault geschrieben. Schlägt das fehl, steht der Grund im Verbindungsstatus.
 

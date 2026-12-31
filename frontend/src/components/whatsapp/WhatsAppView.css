@@ -330,3 +330,43 @@ button.whatsapp-preview { cursor: pointer; }
 .whatsapp-preview__img { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; }
 .whatsapp-message--flash { outline: 2px solid var(--accent); }
 .whatsapp-message__action svg { vertical-align: -1px; }
+
+/* Filter chips above the chat list */
+.whatsapp-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+.whatsapp-filter {
+  padding: 3px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+.whatsapp-filter:hover { background: var(--accent-light); }
+.whatsapp-filter--active { background: var(--accent-light); border-color: var(--accent); color: var(--text-primary); }
+
+/* One chat row: the row button plus its "…" menu button */
+.whatsapp-chats__item { display: flex; align-items: center; position: relative; border-bottom: 1px solid var(--border-subtle); }
+.whatsapp-chats__item .whatsapp-chat { border-bottom: none; flex: 1; min-width: 0; width: auto; }
+.whatsapp-chat__more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+}
+.whatsapp-chats__item:hover .whatsapp-chat__more,
+.whatsapp-chat__more:focus-visible,
+.whatsapp-chat__more[aria-expanded='true'] { opacity: 1; }
+.whatsapp-chat__more:hover { background: var(--accent-light); }
+@media (hover: none) { .whatsapp-chat__more { opacity: 1; } }
+@media (pointer: coarse) { .whatsapp-chat__more { width: 44px; height: 44px; } }
