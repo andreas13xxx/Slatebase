@@ -25,6 +25,7 @@ export class GitCommandFailedError extends Error {
   public readonly code = 'GIT_COMMAND_FAILED'
 
   constructor(
+    // Raw, unredacted: only `message` is safe to log or return. Never put these two in a log line or an API response.
     public readonly args: readonly string[],
     public readonly stderr: string,
   ) {

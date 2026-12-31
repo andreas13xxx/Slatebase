@@ -554,6 +554,20 @@ describe('GitSyncEngine — audit 9b regressions', () => {
     await rm(vaultPath, { recursive: true, force: true })
   })
 
+  it('refuses a stored URL with a token and tells the user what to do', async () => {
+    const vaultData: GitSyncVaultData = { branch: 'main', remotes: [makeRemote({ remoteUrl: 'https://me:secret-token@example.invalid/repo.git' })] }
+    configStore = {
+      getVaultData: async () => vaultData,
+      getRemote: async () => vaultData.remotes[0] ?? null,
+    } as unknown as IGitSyncConfigStore
+
+    const outcome = await makeEngine().runOne('vault-1', 'remote-1')
+
+    expect(outcome.result).toBe('error')
+    expect(outcome.error).toMatch(/without it and put the token in the credential field/)
+    expect(gitCli.calls).toEqual([])
+  })
+
   it('reports a fetch failure that is not "no such branch" instead of calling the run a success', async () => {
     gitCli.fetchShouldThrow = true
     gitCli.fetchError = "fatal: Authentication failed for 'https://example.invalid/repo.git/'"

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkGitRemoteUrl } from './remote-url.js'
+import { checkGitRemoteUrl, redactUrlCredentials } from './remote-url.js'
 import { GitCommandFailedError } from './errors.js'
 
 describe('checkGitRemoteUrl', () => {
@@ -72,6 +72,12 @@ describe('credentials inside the URL (audit 9b)', () => {
   it('still allows the ssh user part', () => {
     expect(checkGitRemoteUrl('ssh://git@github.com/me/notes.git')).toBeNull()
     expect(checkGitRemoteUrl('git@github.com:me/notes.git')).toBeNull()
+  })
+
+  it('redacts only http(s) credentials, up to the last @ before the path', () => {
+    expect(redactUrlCredentials('https://me:p@ss@h.invalid/r.git')).toBe('https://***@h.invalid/r.git')
+    expect(redactUrlCredentials('ssh://git@h.invalid/r.git')).toBe('ssh://git@h.invalid/r.git')
+    expect(redactUrlCredentials('https://h.invalid/me@x/r.git')).toBe('https://h.invalid/me@x/r.git')
   })
 
   it('redacts credentials in git error messages', () => {

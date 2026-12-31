@@ -44,6 +44,20 @@ function build(existing: GitSyncRemoteConfig) {
 }
 
 describe('git-sync remote URL in responses', () => {
+  it('leaves an ssh:// URL with a user untouched', async () => {
+    const ctx = build({ ...SSH_REMOTE, remoteUrl: 'ssh://git@git.example.invalid/me/notes.git' })
+    const res = await ctx.patch({ name: 'renamed' })
+    expect((await res.json() as { remoteUrl: string }).remoteUrl).toBe('ssh://git@git.example.invalid/me/notes.git')
+  })
+
+  it('treats a resubmitted redacted URL as unchanged, without asking for the credential', async () => {
+    const stored = 'https://me:secret-token@git.example.invalid/me/notes.git'
+    const ctx = build({ ...TOKEN_REMOTE, remoteUrl: stored })
+    const res = await ctx.patch({ name: 'renamed', remoteUrl: 'https://***@git.example.invalid/me/notes.git' })
+    expect(res.status).toBe(200)
+    expect(ctx.configStore.updateRemote.mock.calls[0]?.[2]).not.toHaveProperty('remoteUrl')
+  })
+
   it('does not return a user name or token stored in an old remote URL', async () => {
     const ctx = build({ ...TOKEN_REMOTE, remoteUrl: 'https://me:secret-token@git.example.invalid/me/notes.git' })
     const res = await ctx.patch({ name: 'renamed' })

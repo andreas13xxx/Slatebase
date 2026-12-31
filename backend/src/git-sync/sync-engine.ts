@@ -185,6 +185,10 @@ export class GitSyncEngine implements IGitSyncEngine {
 
       // The merge the user just finished by hand brought remote files onto disk in an earlier
       // run that stopped at the conflict. Give them the side effects now (HEAD was our side).
+      // Known limits: the diff also holds the user's own edits made since the conflict (they get a version
+      // and an event once more); no `sync.completed` summary is recorded for it; and a merge concluded in a
+      // terminal leaves no conflicted files, so `resumedMerge` stays false.
+      // shortcut: no pulled-file count here, upgrade if the timeline needs a summary for resumed merges.
       if (resumedMerge && preCommitHead && postCommitHead && postCommitHead !== preCommitHead) {
         await this.applySideEffects(vaultId, remoteId, cwd, preCommitHead, postCommitHead)
         await this.publishVaultChange(vaultId)
