@@ -79,6 +79,11 @@ export interface WhatsAppMessage {
    * for media that was not downloaded when the message arrived: the history sync, or a failed download.
    */
   mediaRef?: WhatsAppMediaRef | undefined
+  /**
+   * The addresses WhatsApp used for this message when they differ from `sender` and the chat (a LID where
+   * the app stores the number). Needed to build the message key for a later download or a quote; never shown to a client.
+   */
+  origin?: { chat?: string | undefined; sender?: string | undefined } | undefined
 }
 
 /** The media descriptor of a message as JSON text (binary fields in Baileys' `BufferJSON` form). */

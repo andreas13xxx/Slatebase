@@ -8,7 +8,8 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { appendFile, copyFile, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
@@ -51,12 +52,24 @@ function parseMessageLine(line: string): WhatsAppMessage | null {
 
 /** A message as a client sees it: the media reference stays on the server and shows as "can be fetched". */
 export function toView(message: WhatsAppMessage): WhatsAppMessageView {
-  const { mediaRef, ...rest } = message
+  const { mediaRef, origin: _origin, ...rest } = message
   return mediaRef && !message.media ? { ...rest, mediaLoadable: true } : rest
 }
 
+/** Folders next to the chat files that are keyed by chat id too; they move along when two chats are merged. */
+export interface ChatStoreSiblings { mediaDir?: string; avatarsDir?: string; importedDir?: string }
+
+/** A LID (`…@lid`) and a phone-number id (`…@s.whatsapp.net`) of the same person. */
+export interface LidPair { lid: string; pn: string }
+
+export const isLidJid = (jid: string): boolean => jid.endsWith('@lid')
+const isPnJid = (jid: string): boolean => jid.endsWith('@s.whatsapp.net')
+
 export class ChatStore {
   private chats: ChatMap | null = null
+  /** LID → phone-number id. A chat of a LID that is listed here is never kept: it is merged into the number's chat. */
+  private aliases: Record<string, string> = {}
+  private backupDir: string | null = null
   /** The first load, shared by everyone who asks while it runs: two loads would each build their own map. */
   private loading: Promise<ChatMap> | null = null
   private dirty = false
@@ -68,9 +81,10 @@ export class ChatStore {
   /** Pin changes that arrived before their chat was stored (the phone's settings sync comes first); applied when the chat appears. */
   private readonly pendingPins = new Map<string, boolean>()
 
-  constructor(private readonly dir: string, private readonly logger: ILogger) {}
+  constructor(private readonly dir: string, private readonly logger: ILogger, private readonly siblings: ChatStoreSiblings = {}) {}
 
   private get chatsFile(): string { return path.join(this.dir, 'chats.json') }
+  private get aliasFile(): string { return path.join(this.dir, 'aliases.json') }
   private messagesFile(chatId: string): string { return path.join(this.dir, 'messages', `${fileKey(chatId)}.jsonl`) }
 
   private load(): Promise<ChatMap> {
@@ -105,8 +119,231 @@ export class ChatStore {
       chat.lastKind = chat.lastKind ?? 'text'
       chat.lastFromMe = chat.lastFromMe ?? false
     }
+    await this.readAliases()
+    // Chats stored before the alias was known (one person, two ids) are merged now. The map is published
+    // only when this is done, so nobody works on a half-merged list. A merge that fails is logged and
+    // tried again at the next start; the chats stay as they were.
+    for (const [lid, pn] of Object.entries(this.aliases)) {
+      try {
+        if (chats[lid]) await this.mergeChat(chats, lid, pn)
+        // Also after a crash in the middle of an earlier merge: leftovers move over, nothing is lost.
+        else await this.finishMerge(lid, pn)
+      } catch (error) {
+        this.logger.error('Merging two WhatsApp chats of one person failed; it is tried again at the next start', { error: String(error) })
+      }
+    }
     this.chats = chats
     return chats
+  }
+
+  private async readAliases(): Promise<void> {
+    try {
+      const value = JSON.parse(await readFile(this.aliasFile, 'utf-8')) as Record<string, unknown>
+      for (const [lid, pn] of Object.entries(value)) {
+        if (typeof pn === 'string' && isLidJid(lid) && isPnJid(pn)) this.aliases[lid] = pn
+      }
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') return
+      // A damaged alias list only means the pairs are learned again from WhatsApp.
+      this.logger.warn('The WhatsApp alias list could not be read', { error: String(error) })
+    }
+  }
+
+  /** The id a chat is stored under: the phone-number id when the LID is known to belong to one. */
+  async resolve(jid: string): Promise<string> {
+    await this.load()
+    return this.aliases[jid] ?? jid
+  }
+
+  /** The same as {@link resolve}, as a plain function over the aliases known right now. */
+  async resolver(): Promise<(jid: string) => string> {
+    await this.load()
+    return (jid) => this.aliases[jid] ?? jid
+  }
+
+  /** The LIDs that have a chat but no known phone number yet. */
+  async unmappedLids(): Promise<string[]> {
+    return Object.keys(await this.load()).filter((id) => isLidJid(id) && !this.aliases[id])
+  }
+
+  /**
+   * Learns which phone number a LID belongs to. A chat already stored under the LID is merged into the
+   * number's chat (see {@link mergeChat}); later messages of either id land in one chat. Returns true
+   * when a stored chat was merged (its id is gone, clients must read the list again).
+   */
+  async learnAliases(pairs: LidPair[]): Promise<boolean> {
+    const chats = await this.load()
+    const fresh = pairs.filter(({ lid, pn }) => isLidJid(lid) && isPnJid(pn) && this.aliases[lid] !== pn)
+    if (fresh.length === 0) return false
+    // The pair is stored first: if the merge is cut short, the next start finishes it.
+    for (const { lid, pn } of fresh) this.aliases[lid] = pn
+    await writeJsonFileAtomic(this.aliasFile, this.aliases, 0o600)
+    let merged = false
+    for (const { lid, pn } of fresh) {
+      const pin = this.pendingPins.get(lid)
+      if (pin !== undefined) {
+        // A pin that came before any chat belongs to the person, not to the id it came under.
+        this.pendingPins.delete(lid)
+        if (chats[pn]) { if (pin && !chats[pn].pinned) { chats[pn].pinned = true; this.markDirty() } } else this.pendingPins.set(pn, pin)
+      }
+      if (chats[lid]) { await this.mergeChat(chats, lid, pn); merged = true } else await this.finishMerge(lid, pn)
+    }
+    return merged
+  }
+
+  /** Copies the files about to change into `<dir>.backup-<time>` once per run, so a merge never loses data. */
+  private async backup(from: string, to: string): Promise<void> {
+    if (!this.backupDir) {
+      this.backupDir = `${this.dir}.backup-${new Date().toISOString().replace(/[:.]/g, '-')}`
+      await mkdir(path.join(this.backupDir, 'messages'), { recursive: true, mode: 0o700 })
+      await this.copyIfThere(this.chatsFile, path.join(this.backupDir, 'chats.json'))
+    }
+    const keep = async (src: string | undefined, name: string): Promise<void> => {
+      if (src) await this.copyIfThere(src, path.join(this.backupDir!, name))
+    }
+    for (const id of [from, to]) {
+      await keep(this.messagesFile(id), path.join('messages', path.basename(this.messagesFile(id))))
+      const { avatarsDir } = this.siblings
+      await keep(avatarsDir && path.join(avatarsDir, `${fileKey(id)}.jpg`), `${fileKey(id)}.jpg`)
+      for (const memory of await this.importMemoryDirs()) {
+        for (const ext of ['ids', 'folder']) await keep(path.join(memory, `${fileKey(id)}.${ext}`), path.join('imported', path.basename(memory), `${fileKey(id)}.${ext}`))
+      }
+    }
+  }
+
+  /** The import memories of the user: one folder per target vault under `importedDir`. */
+  private async importMemoryDirs(): Promise<string[]> {
+    const { importedDir } = this.siblings
+    if (!importedDir) return []
+    try {
+      return (await readdir(importedDir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => path.join(importedDir, e.name))
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') return []
+      throw error
+    }
+  }
+
+  private async copyIfThere(src: string, dest: string): Promise<void> {
+    try {
+      await mkdir(path.dirname(dest), { recursive: true, mode: 0o700 })
+      // Never over an existing copy: a second merge must not replace the state saved before the first one.
+      await copyFile(src, dest, constants.COPYFILE_EXCL)
+    } catch (error) {
+      if (!(isNodeError(error) && (error.code === 'ENOENT' || error.code === 'EEXIST'))) throw error
+    }
+  }
+
+  /**
+   * Merges the chat of a LID into the chat of the same person's number: messages of both files without
+   * duplicates (by message id), the chat entry, stored media, the picture and what the import remembers.
+   * The old files are copied to a backup first; media is moved, not copied.
+   */
+  private async mergeChat(chats: ChatMap, from: string, to: string): Promise<boolean> {
+    return this.locks.runExclusive(from, () => this.locks.runExclusive(to, async () => {
+      const source = chats[from]
+      if (!source) return false
+      await this.backup(from, to)
+      const own = await this.readAll(to)
+      const other = await this.readAll(from)
+      const byId = new Map<string, WhatsAppMessage>()
+      for (const message of [...own, ...other]) {
+        const kept = byId.get(message.id)
+        // The record with a stored medium wins; otherwise the number's own record stays.
+        if (!kept || (!kept.media && message.media)) byId.set(message.id, { ...message, sender: this.aliases[message.sender] ?? message.sender })
+      }
+      const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-WHATSAPP_LIMITS.maxMessagesPerChat)
+      const file = this.messagesFile(to)
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+      const temp = `${file}.${randomBytes(8).toString('hex')}.tmp`
+      await writeFile(temp, merged.map((m) => JSON.stringify(m)).join('\n') + (merged.length ? '\n' : ''), { encoding: 'utf-8', mode: 0o600 })
+      await rename(temp, file)
+      this.ids.set(to, new Set(merged.map((m) => m.id)))
+      this.lines.set(to, merged.length)
+      this.ids.delete(from)
+      this.lines.delete(from)
+
+      const target = chats[to]
+      const newer = !target || source.lastTs > target.lastTs ? source : target
+      // Both chats counted an incoming message they both had; it is one unread message.
+      const ownIds = new Set(own.map((m) => m.id))
+      const twice = other.filter((m) => !m.fromMe && ownIds.has(m.id)).length
+      const incoming = merged.filter((m) => !m.fromMe).length
+      chats[to] = {
+        ...(target ?? source),
+        id: to,
+        name: target?.name || source.name,
+        isGroup: false,
+        count: merged.length,
+        unread: Math.min(incoming, Math.max(0, source.unread + (target?.unread ?? 0) - twice)),
+        pinned: source.pinned || (target?.pinned ?? false),
+        lastTs: Math.max(source.lastTs, target?.lastTs ?? 0),
+        lastText: newer.lastText,
+        lastKind: newer.lastKind,
+        lastFromMe: newer.lastFromMe,
+      }
+      delete chats[from]
+      // The list is saved before the old file goes: a crash in between leaves a stray file, never a chat without messages.
+      await writeJsonFileAtomic(this.chatsFile, chats, 0o600)
+      await this.finishMerge(from, to)
+      this.logger.info('Two WhatsApp chats of one person were merged', { messages: merged.length, backup: this.backupDir })
+      return true
+    }))
+  }
+
+  /**
+   * The second half of a merge, safe to repeat: the LID's message file goes (its messages are in the number's
+   * file already) and what other stores keep per chat moves over. Also run at start for every known pair,
+   * so a merge that was cut short by a crash is completed.
+   */
+  private async finishMerge(from: string, to: string): Promise<void> {
+    await rm(this.messagesFile(from), { force: true })
+    await this.moveSiblings(from, to)
+  }
+
+  /** Moves what other stores keep per chat from the LID's key to the number's key. Nothing is deleted that has no copy. */
+  private async moveSiblings(from: string, to: string): Promise<void> {
+    const { mediaDir, avatarsDir } = this.siblings
+    if (mediaDir) {
+      const src = path.join(mediaDir, fileKey(from))
+      const dest = path.join(mediaDir, fileKey(to))
+      let names: string[] = []
+      try { names = await readdir(src) } catch (error) { if (!(isNodeError(error) && error.code === 'ENOENT')) throw error }
+      if (names.length > 0) await mkdir(dest, { recursive: true, mode: 0o700 })
+      for (const name of names) {
+        try {
+          // A file with that name in the number's folder is the same message's medium: it stays, the copy goes
+          // only when it is the same size; otherwise both stay and the problem is logged.
+          const existing = await stat(path.join(dest, name)).catch(() => null)
+          if (!existing) await rename(path.join(src, name), path.join(dest, name))
+          else if (existing.size === (await stat(path.join(src, name))).size) await rm(path.join(src, name))
+          else this.logger.warn('Two different WhatsApp media with one name were found; the old one was left in place')
+        } catch (error) {
+          this.logger.warn('A WhatsApp medium could not be moved to the merged chat', { error: String(error) })
+        }
+      }
+      // Fails (and stays) when a file could not be moved: only an empty folder is removed.
+      await rmdir(src).catch(() => undefined)
+    }
+    if (avatarsDir) {
+      const picture = path.join(avatarsDir, `${fileKey(from)}.jpg`)
+      const target = path.join(avatarsDir, `${fileKey(to)}.jpg`)
+      if (!(await stat(target).catch(() => null))) await rename(picture, target).catch(() => undefined)
+      await rm(picture, { force: true })
+      await rm(path.join(avatarsDir, `${fileKey(from)}.none`), { force: true })
+    }
+    for (const memory of await this.importMemoryDirs()) {
+      const ids = (key: string): string => path.join(memory, `${key}.ids`)
+      const readIds = async (key: string): Promise<string[]> => {
+        try { return (await readFile(ids(key), 'utf-8')).split('\n').filter((l) => l !== '') } catch { return [] }
+      }
+      // What was imported under either id counts as imported: the merged chat must not write it again.
+      const union = [...new Set([...(await readIds(fileKey(to))), ...(await readIds(fileKey(from)))])]
+      if (union.length > 0) await writeFile(ids(fileKey(to)), union.join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+      await rm(ids(fileKey(from)), { force: true })
+      const folder = (key: string): string => path.join(memory, `${key}.folder`)
+      if (!(await stat(folder(fileKey(to))).catch(() => null))) await rename(folder(fileKey(from)), folder(fileKey(to))).catch(() => undefined)
+      await rm(folder(fileKey(from)), { force: true })
+    }
   }
 
   private markDirty(): void {
@@ -133,8 +370,9 @@ export class ChatStore {
   }
 
   /** Creates a chat or updates its name. A name never gets replaced by an empty one. */
-  async upsertChat(id: string, patch: { name?: string | undefined; isGroup?: boolean | undefined; onlyIfUnnamed?: boolean | undefined }): Promise<void> {
+  async upsertChat(rawId: string, patch: { name?: string | undefined; isGroup?: boolean | undefined; onlyIfUnnamed?: boolean | undefined }): Promise<void> {
     const chats = await this.load()
+    const id = this.aliases[rawId] ?? rawId
     const existing = chats[id]
     if (!existing) {
       if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) return
@@ -149,7 +387,8 @@ export class ChatStore {
   }
 
   /** Sets whether a chat is pinned on the phone. A chat that is not stored yet gets it when it appears. */
-  async setPinned(id: string, pinned: boolean): Promise<void> {
+  async setPinned(rawId: string, pinned: boolean): Promise<void> {
+    const id = await this.resolve(rawId)
     const chat = (await this.load())[id]
     if (!chat) {
       if (pinned) this.pendingPins.set(id, true)
@@ -173,15 +412,27 @@ export class ChatStore {
   }
 
   /** Gives an existing chat a name; a chat that is not stored stays unknown. */
-  async renameExisting(id: string, name: string): Promise<void> {
+  async renameExisting(rawId: string, name: string): Promise<void> {
     const chats = await this.load()
+    const id = this.aliases[rawId] ?? rawId
     if (chats[id]) await this.upsertChat(id, { name })
   }
 
   /** Stores messages of one chat; ones already stored are skipped. Returns how many were new. */
-  async addMessages(chatId: string, messages: WhatsAppMessage[], options: { countUnread?: boolean } = {}): Promise<number> {
+  async addMessages(rawChatId: string, messages: WhatsAppMessage[], options: { countUnread?: boolean } = {}): Promise<number> {
     if (messages.length === 0) return 0
+    for (;;) {
+      // A message that still arrives under a LID goes to the number's chat once the pair is known.
+      const chatId = await this.resolve(rawChatId)
+      const added = await this.addResolved(rawChatId, chatId, messages, options)
+      // null: the pair became known while this waited for the chat's lock; ask again with the new id.
+      if (added !== null) return added
+    }
+  }
+
+  private async addResolved(rawChatId: string, chatId: string, messages: WhatsAppMessage[], options: { countUnread?: boolean }): Promise<number | null> {
     return this.locks.runExclusive(chatId, async () => {
+      if ((this.aliases[rawChatId] ?? rawChatId) !== chatId) return null
       const chats = await this.load()
       if (!chats[chatId]) {
         await this.upsertChat(chatId, {})
@@ -327,6 +578,13 @@ export class ChatStore {
     this.loading = null
     this.ids.clear()
     this.lines.clear()
+    this.aliases = {}
     await rm(this.dir, { recursive: true, force: true })
+    // Merge backups hold the user's chats too: they go with them.
+    const parent = path.dirname(this.dir)
+    const prefix = `${path.basename(this.dir)}.backup-`
+    for (const name of await readdir(parent).catch(() => [] as string[])) {
+      if (name.startsWith(prefix)) await rm(path.join(parent, name), { recursive: true, force: true })
+    }
   }
 }

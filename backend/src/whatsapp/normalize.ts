@@ -40,13 +40,37 @@ export function timestampOf(value: unknown): number {
 }
 
 /**
+ * The LID/number pairs a message key names: `remoteJid` with `remoteJidAlt` (the chat) and
+ * `participant` with `participantAlt` (the sender in a group). Baileys 7 sets the Alt field to the
+ * other address of the same person.
+ */
+export function lidPairsOf(key: WAMessage['key']): Array<{ lid: string; pn: string }> {
+  const out: Array<{ lid: string; pn: string }> = []
+  for (const [a, b] of [[key.remoteJid, key.remoteJidAlt], [key.participant, key.participantAlt]] as const) {
+    if (!a || !b) continue
+    const [x, y] = [jidNormalizedUser(a), jidNormalizedUser(b)]
+    if (x.endsWith('@lid') && y.endsWith('@s.whatsapp.net')) out.push({ lid: x, pn: y })
+    else if (y.endsWith('@lid') && x.endsWith('@s.whatsapp.net')) out.push({ lid: y, pn: x })
+  }
+  return out
+}
+
+/** The id of a person or chat to store under: the number's id when the LID's number is known. */
+function canonicalJid(jid: string, alt: string | null | undefined, resolve: (jid: string) => string): string {
+  const id = jidNormalizedUser(jid)
+  if (id.endsWith('@lid') && alt && jidNormalizedUser(alt).endsWith('@s.whatsapp.net')) return jidNormalizedUser(alt)
+  return resolve(id)
+}
+
+/**
  * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
  * as a key distribution or a deletion notice, a reaction, the status feed).
  */
-export function normalizeMessage(message: WAMessage): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } | null {
-  const chatId = message.key.remoteJid
+export function normalizeMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } | null {
+  const rawChatId = message.key.remoteJid
   const id = message.key.id
-  if (!isConversationJid(chatId) || !id) return null
+  if (!isConversationJid(rawChatId) || !id) return null
+  const chatId = canonicalJid(rawChatId, message.key.remoteJidAlt, resolve)
 
   const content = extractMessageContent(message.message ?? undefined)
   if (!content) return null
@@ -61,14 +85,18 @@ export function normalizeMessage(message: WAMessage): { chatId: string; message:
   else if (body && typeof body === 'object') text = body.text ?? body.caption ?? body.name ?? body.displayName ?? ''
 
   const fromMe = message.key.fromMe === true
-  const sender = fromMe ? 'me' : jidNormalizedUser(message.key.participant ?? chatId)
+  const sender = fromMe ? 'me' : (message.key.participant ? canonicalJid(message.key.participant, message.key.participantAlt, resolve) : chatId)
   const ts = timestampOf(message.messageTimestamp)
   if (ts <= 0) return null
 
   const record: WhatsAppMessage = { id, ts, fromMe, sender, kind, text }
+  const origin: NonNullable<WhatsAppMessage['origin']> = {}
+  if (jidNormalizedUser(rawChatId) !== chatId) origin.chat = jidNormalizedUser(rawChatId)
+  if (message.key.participant && jidNormalizedUser(message.key.participant) !== sender) origin.sender = jidNormalizedUser(message.key.participant)
+  if (origin.chat || origin.sender) record.origin = origin
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
-  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId: jidNormalizedUser(chatId), message: record }
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId, message: record }
   if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
     const size = timestampOf(body.fileLength)
     result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
