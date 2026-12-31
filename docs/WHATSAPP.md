@@ -41,6 +41,10 @@ WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das G
   (`image/svg+xml` wird also ein Dokument, kein Bild); der Dateiname wird von Pfaden und Steuerzeichen befreit.
   Vorschaubilder erzeugt Baileys nur, wenn die optionalen Pakete `sharp` oder `jimp` da sind; ohne sie geht die Datei
   ohne Vorschau raus.
+- **Nachrichtenmenü:** Jede Nachricht hat unten rechts einen Dreipunkt-Knopf. Das Menü (Pfeiltasten, Enter, Esc)
+  enthält „Antworten“, „Importieren“ und, wenn das Medium nur auf dem Telefon liegt, „Medium laden“. Die Blase ist
+  so breit wie ihr Inhalt (höchstens 70 %). In Gruppen steht bei der letzten eingehenden Nachricht eines Absenders
+  ein Avatar; das Bild gibt es nur, wenn mit dem Absender auch ein Chat gespeichert ist, sonst Initiale und Farbe. Die Farbe kommt aus dem Anzeigenamen (sonst aus der ID); ist eine `@lid`-ID noch nicht einer Nummer zugeordnet, kann dieselbe Person kurzzeitig ohne Bild und als zwei Folgen erscheinen. Ein Rechtsklick auf die Nachricht öffnet dasselbe Menü an der Mausposition (Links und Textauswahl behalten das Browser-Menü).
 - **Antworten:** „Antworten“ an einer Nachricht zitiert sie. Zitiert wird der gespeicherte Text (oder `[image]`
   usw.), höchstens 200 Zeichen.
 - **Alte Medien laden:** Medien, die beim Eintreffen nicht geladen wurden (Verlauf beim Verbinden, fehlgeschlagener
