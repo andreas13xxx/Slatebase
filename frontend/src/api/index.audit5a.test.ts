@@ -132,4 +132,68 @@ describe('ApiClient audit 5a', () => {
       expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/vaults/v1/plugins/..%2Fx%3Fy')
     })
   })
+
+  describe('review follow-ups', () => {
+    it('rejects a README answer whose status is not a number', async () => {
+      client.setCsrfToken('c')
+      fetchMock.mockResolvedValue(new Response(JSON.stringify({ headers: {}, text: 'x' }), { status: 200 }))
+      await expect(client.getPluginReadme('a/b')).rejects.toMatchObject({
+        code: 'UPSTREAM_ERROR',
+        message: 'GitHub answered with status undefined for the README of a/b',
+      })
+    })
+
+    const file = new File(['x'], 'a.bin')
+    it.each([
+      ['uploadFiles', (c: ApiClient) => c.uploadFiles('v1', [file], ''), '/api/v1/vaults/v1/upload'],
+      ['uploadImagePaste', (c: ApiClient) => c.uploadImagePaste('v1', file, ''), '/api/v1/vaults/v1/upload?paste=true'],
+      ['transcribe', (c: ApiClient) => c.transcribe('v1', new Blob(['x'])), '/api/v1/vaults/v1/transcribe'],
+      ['uploadPlugin', (c: ApiClient) => c.uploadPlugin('v1', file), '/api/v1/vaults/v1/plugins'],
+      ['sendWhatsAppFile', (c: ApiClient) => c.sendWhatsAppFile('chat', file, ''), '/api/v1/whatsapp/chats/chat/send-file'],
+      ['importTimeline', (c: ApiClient) => c.importTimeline(file), '/api/v1/timeline/import'],
+    ])('%s repeats once with the restored CSRF token and sends X-Client-Id', async (_name, call, url) => {
+      fetchMock
+        .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'CSRF_INVALID', message: 'x' }), { status: 403 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ user: { userId: 'u' }, csrfToken: 'fresh', expiresAt: 'x' }), { status: 200 }))
+        .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      await call(client)
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      const first = fetchMock.mock.calls[0] as [string, RequestInit]
+      const retry = fetchMock.mock.calls[2] as [string, RequestInit]
+      expect(first[0]).toBe(url)
+      expect(retry[0]).toBe(url)
+      expect((retry[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('fresh')
+      expect((retry[1].headers as Record<string, string>)['X-Client-Id']).toBeTruthy()
+    })
+
+    it('passes an abort with another reason through unchanged', async () => {
+      const controller = new AbortController()
+      controller.abort('stop')
+      fetchMock.mockRejectedValue('stop')
+      await expect(client.searchVault('v1', { query: 'a' }, controller.signal)).rejects.toBe('stop')
+    })
+
+    it('surfaces an abort as AbortError through request()', async () => {
+      const controller = new AbortController()
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      }))
+      const pending = client.searchMultiVault({ query: 'a' }, controller.signal)
+      controller.abort()
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    })
+
+    it.each([
+      ['deletePlugin', (c: ApiClient) => c.deletePlugin('v1', '../x?y'), '/api/v1/vaults/v1/plugins/..%2Fx%3Fy'],
+      ['loadBundle', (c: ApiClient) => c.loadBundle('v1', '../x?y'), '/api/v1/vaults/v1/plugins/..%2Fx%3Fy/bundle'],
+      ['loadStyles', (c: ApiClient) => c.loadStyles('v1', '../x?y'), '/api/v1/vaults/v1/plugins/..%2Fx%3Fy/styles'],
+      ['loadSettings', (c: ApiClient) => c.loadSettings('v1', '../x?y'), '/api/v1/vaults/v1/plugins/..%2Fx%3Fy/settings'],
+      ['saveSettings', (c: ApiClient) => c.saveSettings('v1', '../x?y', {}), '/api/v1/vaults/v1/plugins/..%2Fx%3Fy/settings'],
+    ])('%s encodes the plugin id', async (_name, call, url) => {
+      client.setCsrfToken('c')
+      fetchMock.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })))
+      await call(client)
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(url)
+    })
+  })
 })

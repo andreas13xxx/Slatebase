@@ -2958,8 +2958,8 @@ export class ApiClient implements IApiClient {
       method: 'GET',
     })
     // The proxy answers 200 and reports the upstream status inside the body: a GitHub 404 page is not a README.
-    if (result.status < 200 || result.status >= 300) {
-      const error: AppError = { code: 'UPSTREAM_ERROR', message: `GitHub answered with status ${result.status} for the README of ${repo}` }
+    if (typeof result.status !== 'number' || result.status < 200 || result.status >= 300) {
+      const error: AppError = { code: 'UPSTREAM_ERROR', message: `GitHub answered with status ${String(result.status)} for the README of ${repo}` }
       throw error
     }
     return result.text
