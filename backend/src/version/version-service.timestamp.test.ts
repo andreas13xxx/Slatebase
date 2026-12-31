@@ -42,4 +42,15 @@ describe('VersionService timestamp validation', () => {
     const [entry] = await service.listVersions('v', 'a.md')
     expect((await service.getVersionContent('v', 'a.md', entry!.timestamp)).toString()).toBe('old')
   })
+
+  it('leaves the version list unchanged after a restore with a bad or unknown timestamp', async () => {
+    await fs.writeFile(path.join(vaultPath, 'a.md'), 'current', 'utf-8')
+    await service.createVersion('v', 'a.md', Buffer.from('old'))
+    const before = await service.listVersions('v', 'a.md')
+
+    await expect(service.restoreVersion('v', 'a.md', '../../../../secret')).rejects.toBeInstanceOf(VersionNotFoundError)
+    await expect(service.restoreVersion('v', 'a.md', '20200101T000000000')).rejects.toBeInstanceOf(VersionNotFoundError)
+
+    expect(await service.listVersions('v', 'a.md')).toEqual(before)
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, mkdir, writeFile, readFile, readdir } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { PreferencesStore } from './preferences-store.js'
@@ -39,12 +39,15 @@ describe('PreferencesStore vault deletion', () => {
     expect((await readdir(path.join(dataDir, 'users'))).sort()).toEqual(['u1-preferences.json'])
   })
 
-  it('continues with later users when one file cannot be read', async () => {
+  it('continues with later users when one removal fails, then reports the failed user', async () => {
+    await store.saveVaultSettings('u1', 'v1', { saveAudioAttachment: true })
     await store.saveVaultSettings('u2', 'v1', { saveAudioAttachment: true })
-    // a directory where the file should be: readFile fails with EISDIR (not "missing")
-    await mkdir(path.join(dataDir, 'users', 'u1-preferences.json'), { recursive: true })
-    await writeFile(path.join(dataDir, 'users', 'x.txt'), '')
-    await store.deleteVaultSettings('v1', ['u1', 'u2'])
+    const inner = (store as unknown as { store: { mutate: (key: string, fn: never) => Promise<unknown> } }).store
+    const real = inner.mutate.bind(inner)
+    inner.mutate = (key, fn) => (key === 'u1' ? Promise.reject(new Error('disk full')) : real(key, fn))
+
+    await expect(store.deleteVaultSettings('v1', ['u1', 'u2'])).rejects.toThrow(/u1: disk full/)
     expect((await store.getVaultSettings('u2', 'v1')).saveAudioAttachment).toBe(false)
+    expect((await store.getVaultSettings('u1', 'v1')).saveAudioAttachment).toBe(true)
   })
 })

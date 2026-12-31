@@ -447,6 +447,7 @@ export const en: TranslationShape = {
     welcomeVaultCreated: 'Tutorial vault "{name}" has been created.',
     welcomeVaultError: 'Failed to create tutorial vault.',
     welcomeVaultIncomplete: 'Tutorial vault "{name}" is incomplete: {count} files are missing. Reason: {reason}',
+    welcomeVaultIncompleteOne: 'Tutorial vault "{name}" is incomplete: 1 file is missing. Reason: {reason}',
     welcomeVaultIncompleteUnknown: 'Tutorial vault "{name}" is incomplete: files are missing. Reason: {reason}',
     avatar: {
       heading: 'Avatar',

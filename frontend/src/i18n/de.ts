@@ -441,6 +441,7 @@ export const de = {
     welcomeVaultCreated: 'Anleitungs-Vault „{name}" wurde erstellt.',
     welcomeVaultError: 'Fehler beim Erstellen des Anleitungs-Vaults.',
     welcomeVaultIncomplete: 'Anleitungs-Vault „{name}" ist unvollständig: {count} Dateien fehlen. Grund: {reason}',
+    welcomeVaultIncompleteOne: 'Anleitungs-Vault „{name}" ist unvollständig: 1 Datei fehlt. Grund: {reason}',
     welcomeVaultIncompleteUnknown: 'Anleitungs-Vault „{name}" ist unvollständig: Dateien fehlen. Grund: {reason}',
     avatar: {
       heading: 'Avatar',

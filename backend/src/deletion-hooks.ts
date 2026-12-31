@@ -30,7 +30,7 @@ export interface VaultDeletionCleanupDeps {
 
 /**
  * Resource cleanup after a vault was deleted (plugin data, secrets, mail accounts that wrote into it,
- * public links, link index). Snippets live in the vault itself and go with it. Every step is
+ * every user's per-vault settings, public links, link index). Snippets live in the vault itself and go with it. Every step is
  * fire-and-forget and independent: one failing step is logged and does not stop the others.
  */
 export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDeletionHook {
@@ -56,8 +56,9 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
       step(vaultId, 'Git-sync cleanup', () => deps.gitSyncVaultData.onVaultDeleted(vaultId))
       // Mail accounts belong to their user: only the ones writing into this vault are switched off
       step(vaultId, 'Mail-import cleanup', () => deps.mailImportOwnerData.onVaultDeleted(vaultId))
-      // Public links of the deleted vault must not linger in public-shares.json
+      // Per-user settings of the deleted vault (zoom, panels, companion, ...)
       step(vaultId, 'Preferences cleanup', () => deps.preferences.deleteVaultSettingsEverywhere(vaultId))
+      // Public links of the deleted vault must not linger in public-shares.json
       step(vaultId, 'Public share cleanup', () => deps.publicShareService.onVaultDeleted(vaultId))
       step(vaultId, 'Link index cache cleanup', () => { deps.linkIndexCache.delete(vaultId) })
     },

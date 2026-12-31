@@ -44,6 +44,15 @@ describe('WelcomeVaultSection toast', () => {
     expect(message).toContain('first failure a.md: EACCES')
   })
 
+  it('says "1 Datei fehlt" for one missing file', async () => {
+    renderWith({ vaultId: 'v', vaultName: 'Willkommen', incomplete: { missingFiles: 1, reason: 'a.md: EACCES', note: 'x' } })
+    fireEvent.click(screen.getByRole('button'))
+    await waitFor(() => expect(showToast).toHaveBeenCalled())
+    const message = String(vi.mocked(showToast).mock.calls[0]?.[1])
+    expect(message).toContain('1 Datei fehlt')
+    expect(message).not.toContain('1 Dateien')
+  })
+
   it('names the reason when the number of missing files is unknown', async () => {
     renderWith({ vaultId: 'v', vaultName: 'Willkommen', incomplete: { missingFiles: null, reason: 'template folder not available (ENOENT)', note: 'x' } })
     fireEvent.click(screen.getByRole('button'))

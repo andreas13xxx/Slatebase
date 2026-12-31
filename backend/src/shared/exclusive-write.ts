@@ -30,9 +30,13 @@ export async function writeFileExclusive(target: string, data: string | Buffer):
       const handle = await open(target, 'wx')
       try {
         await handle.writeFile(data)
-      } finally {
-        await handle.close()
+      } catch (writeError: unknown) {
+        // Do not leave a half file behind: every later create would report "exists"
+        await handle.close().catch(() => undefined)
+        await unlink(target).catch(() => undefined)
+        throw writeError
       }
+      await handle.close()
       return true
     } catch (fallbackError: unknown) {
       if (isNodeError(fallbackError) && fallbackError.code === 'EEXIST') return false

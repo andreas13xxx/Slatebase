@@ -127,15 +127,18 @@ export class WelcomeVaultService implements IWelcomeVaultService {
    * Each individual file copy is error-isolated.
    */
   private async copyTemplateFiles(vaultPath: string, templateDir: string): Promise<WelcomeVaultIncomplete | undefined> {
+    // Full text for the log; the client only gets the error code (an fs message holds absolute server paths)
     const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+    const codeOf = (error: unknown): string => (error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'unknown error')
     // Check if template directory exists
     try {
       await fs.access(templateDir)
     } catch (error) {
       this.logger.warn('Welcome vault template directory not found', {
         templateDir,
+        error: reasonOf(error),
       })
-      return describeIncomplete(null, `template folder not available (${reasonOf(error)})`)
+      return describeIncomplete(null, `template folder not available (${codeOf(error)})`)
     }
 
     // Read all entries recursively
@@ -144,14 +147,14 @@ export class WelcomeVaultService implements IWelcomeVaultService {
       entries = await this.readDirRecursive(templateDir)
     } catch (error) {
       this.logger.error('Welcome vault template directory could not be read', { templateDir, error: reasonOf(error) })
-      return describeIncomplete(null, `template folder not readable (${reasonOf(error)})`)
+      return describeIncomplete(null, `template folder not readable (${codeOf(error)})`)
     }
 
     if (entries.length === 0) {
       this.logger.warn('Welcome vault template directory is empty', {
         templateDir,
       })
-      return describeIncomplete(null, `template folder ${templateDir} is empty`)
+      return describeIncomplete(null, 'template folder is empty')
     }
 
     let missing = 0
@@ -171,7 +174,7 @@ export class WelcomeVaultService implements IWelcomeVaultService {
       } catch (error) {
         // Log but continue — partial copy is better than no copy
         missing++
-        if (firstFailure === '') firstFailure = `${relativePath}: ${reasonOf(error)}`
+        if (firstFailure === '') firstFailure = `${relativePath}: ${codeOf(error)}`
         this.logger.warn('Failed to copy template file', {
           relativePath,
           error: error instanceof Error ? error.message : String(error),

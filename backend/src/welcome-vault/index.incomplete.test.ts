@@ -29,7 +29,9 @@ describe('WelcomeVaultService incomplete copy', () => {
     const result = await service.createWelcomeVault('u', 'de')
     expect(result?.vaultId).toBe('v1')
     expect(result?.incomplete?.missingFiles).toBeNull()
-    expect(result?.incomplete?.note).toMatch(/^incomplete, files missing: template folder not available/)
+    expect(result?.incomplete?.note).toBe('incomplete, files missing: template folder not available (ENOENT)')
+    // no absolute server path in what the client gets
+    expect(JSON.stringify(result?.incomplete)).not.toContain(templates)
   })
 
   it('counts files that could not be copied and names the first failure', async () => {
@@ -41,7 +43,14 @@ describe('WelcomeVaultService incomplete copy', () => {
     await mkdir(path.join(vaultDir, 'b.md'))
     const result = await service.createWelcomeVault('u', 'de')
     expect(result?.incomplete?.missingFiles).toBe(1)
-    expect(result?.incomplete?.note).toMatch(/^incomplete, 1 file missing: first failure b\.md: /)
+    expect(result?.incomplete?.note).toMatch(/^incomplete, 1 file missing: first failure b\.md: [A-Z]+$/)
+    expect(JSON.stringify(result?.incomplete)).not.toContain(vaultDir)
+  })
+
+  it('names an empty template folder without its path', async () => {
+    await mkdir(path.join(templates, 'welcome-vault'), { recursive: true })
+    const result = await service.createWelcomeVault('u', 'de')
+    expect(result?.incomplete?.reason).toBe('template folder is empty')
   })
 
   it('has no incomplete note after a full copy', async () => {

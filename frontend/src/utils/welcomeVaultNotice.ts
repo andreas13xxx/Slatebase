@@ -9,9 +9,10 @@ import type { WelcomeVaultResult } from '../types'
 export function welcomeVaultIncompleteMessage(result: WelcomeVaultResult, t: TranslateFn): string | null {
   const incomplete = result.incomplete
   if (incomplete === undefined) return null
-  return incomplete.missingFiles === null
-    ? t('profile.welcomeVaultIncompleteUnknown', { name: result.vaultName, reason: incomplete.reason })
-    : t('profile.welcomeVaultIncomplete', { name: result.vaultName, count: incomplete.missingFiles, reason: incomplete.reason })
+  const params = { name: result.vaultName, reason: incomplete.reason }
+  if (incomplete.missingFiles === null) return t('profile.welcomeVaultIncompleteUnknown', params)
+  if (incomplete.missingFiles === 1) return t('profile.welcomeVaultIncompleteOne', params)
+  return t('profile.welcomeVaultIncomplete', { ...params, count: incomplete.missingFiles })
 }
 
 /** An incomplete vault is a warning the user must be able to read to the end. */

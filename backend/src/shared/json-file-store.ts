@@ -146,14 +146,14 @@ export async function readJsonFile<T>(
   parse?: JsonFileParser<T>,
   onError?: (error: unknown) => void,
 ): Promise<T> {
-  return valueOf(await loadJsonFile(filePath, parse), defaultValue, onError)
+  return valueOf(await loadJsonFile(filePath, parse), defaultValue, onError, filePath)
 }
 
-function valueOf<T>(result: LoadResult<T>, defaultValue: T, onError?: (error: unknown) => void): T {
+function valueOf<T>(result: LoadResult<T>, defaultValue: T, onError?: (error: unknown) => void, filePath?: string): T {
   if (result.status === 'ok') return result.value
   if (result.status === 'corrupt' && result.error === undefined) {
     // Valid JSON the parser rejected: still data that is about to be replaced by the default, so say so.
-    onError?.(new Error('File content rejected by validation; using the default value'))
+    onError?.(new Error(`${filePath ?? 'File'} content rejected by validation; using the default value`))
   } else if (result.status !== 'missing' && result.error !== undefined) {
     onError?.(result.error)
   }
@@ -173,7 +173,7 @@ class UnreadPaths {
     const result = await loadJsonFile(filePath, parse)
     if (result.status === 'unreadable') this.paths.add(filePath)
     else this.paths.delete(filePath)
-    return valueOf(result, defaultValue, onError)
+    return valueOf(result, defaultValue, onError, filePath)
   }
 
   async write<T>(filePath: string, value: T, defaultValue: T, parse?: JsonFileParser<T>, mode?: number): Promise<void> {
