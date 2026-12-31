@@ -42,6 +42,12 @@ describe('placeNumbers', () => {
 })
 
 describe('renderDayFile', () => {
+  it('names the estimated means of transport of a way', () => {
+    const segments = SEGMENTS.map((s) => (s.type === 'leg' ? { ...s, mode: 'bike' as const } : s))
+    const result = renderDayFile('2026-12-13', segments, STATS, ZONE, null)
+    expect(result.ok && result.text).toContain('| 17:30–17:50 | Weg · 🚲 Fahrrad (geschätzt) | 20 Min | 4.2 km |')
+  })
+
   it('writes a new file with header, table and map', () => {
     const result = renderDayFile('2026-12-13', SEGMENTS, STATS, ZONE, null)
     expect(result.ok).toBe(true)

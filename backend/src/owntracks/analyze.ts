@@ -5,6 +5,7 @@
  * lasts at least the minimum time. Everything between two stays is a way.
  */
 
+import { estimateTransport } from './transport.js'
 import { MAX_LEG_POINTS } from './types.js'
 import type { DaySegment, Leg, OwnTracksPoint, Stay, TrackPoint } from './types.js'
 
@@ -224,7 +225,12 @@ export function analyzeDay(points: OwnTracksPoint[], minStayMs: number): DayAnal
 
 function makeLeg(start: number, end: number, meters: number, points: OwnTracksPoint[]): Leg {
   // Keep the length at the precision the table shows, so a re-read day adds up to the same total.
-  return { type: 'leg', start, end, distanceM: Math.round(meters / 100) * 100, path: thin(points) }
+  const mode = estimateTransport(points, meters, end - start, (a, b) => haversineM(a.lat, a.lon, b.lat, b.lon))
+  return {
+    type: 'leg', start, end, distanceM: Math.round(meters / 100) * 100,
+    ...(mode !== undefined ? { mode } : {}),
+    path: thin(points),
+  }
 }
 
 /** At most {@link MAX_LEG_POINTS} points, spread evenly; the first and the last always stay. */
