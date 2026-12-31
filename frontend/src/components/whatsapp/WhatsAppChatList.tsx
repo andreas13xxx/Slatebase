@@ -118,7 +118,7 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
                 } else openMenu(c.id, e.clientX, e.clientY, e.currentTarget)
               }}
             >
-              <WhatsAppAvatar chatId={c.id} name={titleOf(c)} isGroup={c.isGroup} />
+              <WhatsAppAvatar chatId={c.id} name={c.name} isGroup={c.isGroup} />
               <span className="whatsapp-chat__body">
                 <span className="whatsapp-chat__row">
                   <span className="whatsapp-chat__name">{titleOf(c)}</span>

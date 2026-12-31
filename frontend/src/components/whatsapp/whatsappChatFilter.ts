@@ -1,5 +1,6 @@
 /** Filter of the WhatsApp chat list: which chats show, together with the search text. */
 import type { WhatsAppChatInfo } from '../../api'
+import { idDigitsMatch } from './chatTitle'
 
 export type WhatsAppChatFilter = 'all' | 'unread' | 'favorites' | 'groups' | 'direct'
 
@@ -53,5 +54,5 @@ export function filterWhatsAppChats(
   keepId: string | null = null,
 ): WhatsAppChatInfo[] {
   const needle = search.trim().toLowerCase()
-  return chats.filter((c) => (c.id === keepId || matchesWhatsAppChatFilter(c, filter)) && (needle === '' || titleOf(c).toLowerCase().includes(needle)))
+  return chats.filter((c) => (c.id === keepId || matchesWhatsAppChatFilter(c, filter)) && (needle === '' || titleOf(c).toLowerCase().includes(needle) || idDigitsMatch(c, needle)))
 }

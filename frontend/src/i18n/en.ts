@@ -3352,6 +3352,8 @@ export const en: TranslationShape = {
   whatsapp: {
     sectionTitle: 'WhatsApp',
     title: 'WhatsApp',
+    unknownContact: 'Unknown contact',
+    unknownGroup: 'Unknown group',
     desc: 'Link your phone the way WhatsApp Web does. The server reads along with your chats and can write them as notes into a vault of yours. Something is sent only when you press Send in a chat.',
     risk: 'Warning: there is no official interface for private numbers. This link is unofficial and against the rules of WhatsApp. WhatsApp can ban the number. The login key gives access to your WhatsApp and is stored encrypted on the server.',
     loadFailed: 'WhatsApp settings could not be loaded',

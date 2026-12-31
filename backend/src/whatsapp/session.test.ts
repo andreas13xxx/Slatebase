@@ -144,6 +144,118 @@ describe('WhatsAppSession', () => {
     expect((await chats.getChat(CHAT))?.name).toBe('Anna')
   })
 
+  describe('chat names', () => {
+    const LID = '99887766554433@lid'
+    const msg = (jid: string, id: string, extra: Record<string, unknown> = {}) => ({ key: { remoteJid: jid, id, fromMe: true }, messageTimestamp: 1_700_000_000, message: { conversation: 'x' }, ...extra })
+
+    it('hands a name known under the LID to the chat under the number once the pair is learned', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('')
+      last().ev.emit('contacts.upsert', [{ id: LID, name: 'Lena' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('')
+      last().ev.emit('contacts.upsert', [{ id: LID, lid: LID, phoneNumber: CHAT }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Lena')
+    })
+
+    it('keeps an address-book name when only a push name arrives later', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna' }])
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1')] })
+      await settle()
+      last().ev.emit('contacts.update', [{ id: CHAT, notify: 'anna_wa' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('names a chat from the contact when the chat event carries an empty name', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna' }])
+      await settle()
+      last().ev.emit('chats.upsert', [{ id: CHAT, name: '' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('names an existing group by its subject', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg('123-456@g.us', 'G1')] })
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('')
+      last().ev.emit('groups.update', [{ id: '123-456@g.us', subject: 'Familie' }])
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('Familie')
+    })
+
+    const incoming = (jid: string, id: string, pushName?: string) => msg(jid, id, { key: { remoteJid: jid, id, fromMe: false }, ...(pushName ? { pushName } : {}) })
+
+    it('names an unnamed chat by the push name of an incoming message and lets a newer push name replace it', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [incoming(CHAT, 'M1', 'anna_wa')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('anna_wa')
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [incoming(CHAT, 'M2', 'Anna W.')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna W.')
+    })
+
+    it('never replaces an address-book name by an incoming push name', async () => {
+      await session.start()
+      last().ev.emit('chats.upsert', [{ id: CHAT, name: 'Anna' }])
+      await settle()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [incoming(CHAT, 'M1', 'anna_wa')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna B.' }])
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [incoming(CHAT, 'M2', 'again')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna B.')
+    })
+
+    it('gives the address-book name to a chat that carries a push name, also when learning a LID pair', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, notify: 'anna_wa' }])
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [incoming(CHAT, 'M1')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('anna_wa')
+      last().ev.emit('contacts.upsert', [{ id: LID, name: 'Lena' }])
+      last().ev.emit('contacts.upsert', [{ id: LID, lid: LID, phoneNumber: CHAT }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Lena')
+    })
+
+    it('ignores an empty contact name', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: '' }])
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('')
+    })
+
+    it('applies a group subject that arrived before the chat existed', async () => {
+      await session.start()
+      last().ev.emit('groups.upsert', [{ id: '123-456@g.us', subject: 'Familie' }])
+      await settle()
+      expect(await chats.getChat('123-456@g.us')).toBeNull()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg('123-456@g.us', 'G1')] })
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('Familie')
+    })
+
+    it('leaves a group without a subject unnamed and ignores empty or unknown group updates', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg('123-456@g.us', 'G1')] })
+      await settle()
+      last().ev.emit('groups.update', [{ id: '123-456@g.us', subject: '' }, { id: '999-1@g.us', subject: 'Fremd' }, { subject: 'ohne id' }])
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('')
+      expect(await chats.getChat('999-1@g.us')).toBeNull()
+    })
+  })
+
   it('wipes the keys, tells the owner and shows the state when WhatsApp ends the link', async () => {
     await session.start()
     await pair(last())

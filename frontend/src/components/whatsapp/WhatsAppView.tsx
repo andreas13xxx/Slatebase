@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, FileInput, Images, ImageDown, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
+import { chatTitleOf } from './chatTitle'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
@@ -48,11 +49,6 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   other: 'whatsapp.media.other',
 }
 
-/** Name to show for a chat without one: the number part of its id. */
-function chatTitle(chat: WhatsAppChatInfo): string {
-  return chat.name !== '' ? chat.name : (chat.id.split('@')[0] ?? chat.id)
-}
-
 /** One line for the chat list: the newest message's text, or the name of its medium, with "Du: " for an own message. */
 function previewOf(chat: WhatsAppChatInfo, t: ReturnType<typeof useTranslation>['t']): string {
   if (chat.count === 0 && chat.lastText === '') return ''
@@ -76,6 +72,7 @@ function dayKey(ts: number): string {
 
 export function WhatsAppView() {
   const { t } = useTranslation()
+  const chatTitle = (c: WhatsAppChatInfo): string => chatTitleOf(c, t)
   const { apiClient } = useAppContext()
   const [chats, setChats] = useState<WhatsAppChatInfo[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -395,7 +392,7 @@ export function WhatsAppView() {
               <button type="button" className="whatsapp-back" onClick={() => setSelected(null)} aria-label={t('whatsapp.back')}>
                 <ArrowLeft size={16} aria-hidden="true" />
               </button>
-              <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chatTitle(chat)} isGroup={chat.isGroup} size={32} />
+              <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chat.name} isGroup={chat.isGroup} size={32} />
               <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
               <button type="button" className="whatsapp-header__import" onClick={() => setMediaPanel((open) => !open)} aria-expanded={mediaPanel} title={t('whatsapp.mediaPanelHint')}>
                 <Images size={14} aria-hidden="true" />
