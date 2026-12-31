@@ -141,7 +141,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Length': String(picture.length),
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': 'private, no-store',
     })
   }))
 
@@ -172,7 +172,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Length': String(data.length),
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': 'private, no-store',
     })
   }))
 

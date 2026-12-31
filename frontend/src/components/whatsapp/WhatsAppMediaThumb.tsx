@@ -24,12 +24,14 @@ interface Props {
 
 export function WhatsAppMediaThumb({ chatId, messageId, mime, name, onOpen, thumb = false, video = false }: Props) {
   const { apiClient } = useAppContext()
-  const previewUrl = useWhatsAppThumb(chatId, messageId, thumb)
+  const { url: previewUrl, failed: previewFailed } = useWhatsAppThumb(chatId, messageId, thumb)
+  // The stored preview is the way in; when it cannot be loaded, the medium itself is the fallback (if there is one).
+  const fetchMedium = !thumb || (previewFailed && mime !== '')
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!apiClient || thumb) return
+    if (!apiClient || !fetchMedium) return
     let cancelled = false
     let objectUrl: string | null = null
     apiClient.fetchWhatsAppMedia(chatId, messageId)
@@ -43,15 +45,15 @@ export function WhatsAppMediaThumb({ chatId, messageId, mime, name, onOpen, thum
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [apiClient, chatId, messageId, thumb])
+  }, [apiClient, chatId, messageId, fetchMedium])
 
   return (
-    <button type="button" className="whatsapp-thumb" onClick={onOpen} aria-label={translateNow('whatsapp.showInChat', { name })} title={error ?? name}>
+    <button type="button" className="whatsapp-thumb" onClick={onOpen} aria-label={translateNow(video ? 'whatsapp.showVideoInChat' : 'whatsapp.showInChat', { name })} title={error ?? name}>
       {thumb && previewUrl !== null && <img className="whatsapp-thumb__media" src={previewUrl} alt="" />}
       {thumb && video && <span className="whatsapp-thumb__play" aria-hidden="true"><Play size={16} /></span>}
       {url !== null && mime.startsWith('image/') && <img className="whatsapp-thumb__media" src={url} alt="" />}
       {url !== null && mime.startsWith('video/') && <video className="whatsapp-thumb__media" src={`${url}#t=0.1`} preload="metadata" muted aria-hidden="true" />}
-      {!thumb && url === null && <span className="whatsapp-thumb__wait" aria-hidden="true">{error !== null ? '!' : '…'}</span>}
+      {url === null && !(thumb && previewUrl !== null) && <span className="whatsapp-thumb__wait" aria-hidden="true">{error !== null || (previewFailed && mime === '') ? '!' : '…'}</span>}
     </button>
   )
 }

@@ -3440,6 +3440,8 @@ export const de = {
     mediaLoading: 'Lade …',
     playVideo: 'Video abspielen: {name}',
     videoPreview: 'Videovorschau',
+    imagePreview: 'Bildvorschau: {name}',
+    showVideoInChat: 'Video im Chat zeigen: {name}',
     mediaFailed: 'Das Medium konnte nicht geladen werden',
     download: 'Herunterladen',
     composeLabel: 'Nachricht schreiben',

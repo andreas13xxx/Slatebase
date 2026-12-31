@@ -278,9 +278,9 @@ export class WhatsAppService {
   /** The preview picture (JPEG) of an image or video message; same owner check as {@link getMedia}. */
   async getThumb(ownerId: string, rawChatId: string, messageId: string): Promise<Buffer> {
     const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
-    const message = await this.chatsOf(ownerId).findMessage(chatId, messageId)
-    if (!message?.thumb) throw new WhatsAppChatNotFoundError()
-    const data = await this.mediaOf(ownerId).read(chatId, thumbFileName(message.id))
+    // The file is looked up by name: no read of the whole message file per preview (a chat shows dozens).
+    // Only this user's own media folder is read, and a message that has no preview has no file.
+    const data = await this.mediaOf(ownerId).read(chatId, thumbFileName(messageId))
     // Only real JPEG bytes leave the server, whatever the file holds.
     if (data === null || !isJpeg(data)) throw new WhatsAppChatNotFoundError()
     return data

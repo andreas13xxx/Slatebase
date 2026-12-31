@@ -53,6 +53,33 @@ describe('WhatsApp video preview', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  it('shows [Video] or [Bild] when the preview cannot be loaded', async () => {
+    const fail = { fetchWhatsAppThumb: vi.fn(async () => { throw new Error('weg') }) }
+    const first = renderWith(<WhatsAppPreview chatId={CHAT} messageId="V7" name="clip.mp4" video />, fail)
+    expect(await screen.findByText('[Video]')).toBeTruthy()
+    first.unmount()
+    renderWith(<WhatsAppPreview chatId={CHAT} messageId="I1" name="pic.jpg" video={false} />, fail)
+    expect(await screen.findByText('[Bild]')).toBeTruthy()
+  })
+
+  it('names an image preview as an image, with its file name', async () => {
+    renderWith(<WhatsAppPreview chatId={CHAT} messageId="I2" name="pic.jpg" video={false} />)
+    expect(await screen.findByRole('img', { name: 'Bildvorschau: pic.jpg' })).toBeTruthy()
+  })
+
+  it('falls back to the medium in the panel when the preview is gone', async () => {
+    const { api, container } = renderWith(<WhatsAppMediaThumb chatId={CHAT} messageId="V8" mime="image/jpeg" name="p.jpg" onOpen={() => {}} thumb />, { fetchWhatsAppThumb: vi.fn(async () => { throw new Error('weg') }) })
+    await waitFor(() => expect(api.fetchWhatsAppMedia).toHaveBeenCalledWith(CHAT, 'V8'))
+    await waitFor(() => expect(container.querySelector('img.whatsapp-thumb__media')).not.toBeNull())
+  })
+
+  it('shows a mark instead of an empty tile in the panel when neither preview nor medium exist', async () => {
+    const { api, container } = renderWith(<WhatsAppMediaThumb chatId={CHAT} messageId="V9" mime="" name="c.mp4" onOpen={() => {}} thumb video />, { fetchWhatsAppThumb: vi.fn(async () => { throw new Error('weg') }) })
+    await waitFor(() => expect(container.querySelector('.whatsapp-thumb__wait')?.textContent).toBe('!'))
+    expect(api.fetchWhatsAppMedia).not.toHaveBeenCalled()
+    expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Video')
+  })
+
   it('uses the preview in the media panel instead of fetching the whole video', async () => {
     const { api, container } = renderWith(<WhatsAppMediaThumb chatId={CHAT} messageId="V5" mime="" name="clip.mp4" onOpen={() => {}} thumb video />)
     await waitFor(() => expect(container.querySelector('img.whatsapp-thumb__media')).not.toBeNull())

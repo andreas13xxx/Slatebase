@@ -72,6 +72,11 @@ Nachrichten, die vor dieser Funktion gespeichert wurden, haben keins, weil es da
 zweier Chats ziehen die Vorschaubilder mit um, das Merkmal `thumb` bleibt erhalten. Ein Standbild per `ffmpeg` gibt es
 nicht. Der Import in den Vault legt das Vorschaubild nicht ab.
 
+Die Antwort trägt `Cache-Control: private, no-store` wie das Medium; der Browser hebt Vorschaubilder nicht auf. Das Bild
+wird nur für neue Nachrichten gespeichert: kommt eine bekannte Nachricht noch einmal (zweiter Verlauf), entsteht keine
+Datei. Ist das Bild nicht ladbar, zeigt der Chat `[Bild]` oder `[Video]`, das Medienpanel holt ersatzweise das Medium.
+**Einmal-ansehen-Medien** (`viewOnce`) bekommen kein Vorschaubild; ihr Medium wird wie bisher behandelt.
+
 ## Live-Ansicht, Ungelesen und automatischer Import
 
 - Neue Nachrichten und Änderungen der Verbindung kommen sofort im Tab an: der Server meldet sie über die

@@ -287,6 +287,7 @@
 .whatsapp-thumb:hover { border-color: var(--accent); }
 .whatsapp-thumb__media { width: 100%; height: 100%; object-fit: cover; display: block; }
 .whatsapp-thumb__wait { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.whatsapp-preview__failed { display: block; padding: 8px 12px; color: var(--text-subtle); }
 .whatsapp-thumb__play, .whatsapp-preview__play {
   position: absolute;
   inset: 0;

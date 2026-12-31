@@ -20,10 +20,11 @@ interface Props {
 
 export function WhatsAppPreview({ chatId, messageId, name, video, onClick }: Props) {
   const { t } = useTranslation()
-  const url = useWhatsAppThumb(chatId, messageId, true)
+  const { url, failed } = useWhatsAppThumb(chatId, messageId, true)
   const body = (
     <>
-      {url !== null && <img className="whatsapp-preview__img" src={url} alt={onClick ? '' : t('whatsapp.videoPreview')} />}
+      {url !== null && <img className="whatsapp-preview__img" src={url} alt={onClick ? '' : video ? t('whatsapp.videoPreview') : t('whatsapp.imagePreview', { name })} />}
+      {failed && <span className="whatsapp-preview__failed">[{video ? t('whatsapp.media.video') : t('whatsapp.media.image')}]</span>}
       {video && <span className="whatsapp-preview__play" aria-hidden="true"><Play size={22} /></span>}
     </>
   )

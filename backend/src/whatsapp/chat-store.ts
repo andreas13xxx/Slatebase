@@ -563,6 +563,12 @@ export class ChatStore {
     })
   }
 
+  /** Whether a message id is already stored in the chat. */
+  async hasMessage(rawChatId: string, messageId: string): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => (await this.idsOf(chatId)).has(messageId))
+  }
+
   /** One stored message of a chat, or `null`. */
   async findMessage(chatId: string, messageId: string): Promise<WhatsAppMessage | null> {
     return (await this.readAll(chatId)).find((m) => m.id === messageId) ?? null

@@ -1,15 +1,16 @@
 /**
- * useWhatsAppThumb — the small preview picture of a message as an object URL (`null` while it loads or
- * when it cannot be fetched; the preview is a nicety, so a failure shows no error). Fetched with the session.
+ * useWhatsAppThumb — the small preview picture of a message as an object URL (`url` is `null` while it loads or
+ * when it cannot be fetched; then `failed` is true and the caller shows its fallback). Fetched with the session.
  *
  * @module components/whatsapp/useWhatsAppThumb
  */
 import { useEffect, useState } from 'react'
 import { useAppContext } from '../../state'
 
-export function useWhatsAppThumb(chatId: string, messageId: string, enabled: boolean): string | null {
+export function useWhatsAppThumb(chatId: string, messageId: string, enabled: boolean): { url: string | null; failed: boolean } {
   const { apiClient } = useAppContext()
   const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!apiClient || !enabled) return
@@ -21,13 +22,14 @@ export function useWhatsAppThumb(chatId: string, messageId: string, enabled: boo
         objectUrl = URL.createObjectURL(blob)
         setUrl(objectUrl)
       })
-      .catch(() => undefined)
+      .catch(() => { if (!cancelled) setFailed(true) })
     return () => {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       setUrl(null)
+      setFailed(false)
     }
   }, [apiClient, chatId, messageId, enabled])
 
-  return url
+  return { url, failed }
 }

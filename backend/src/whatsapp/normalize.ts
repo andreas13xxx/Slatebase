@@ -81,7 +81,7 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   if (contentType === 'protocolMessage' || contentType === 'reactionMessage' || contentType === 'senderKeyDistributionMessage') return null
 
   const kind = KIND_BY_CONTENT[contentType] ?? 'other'
-  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown; jpegThumbnail?: Uint8Array | null } | string | null | undefined
+  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown; jpegThumbnail?: Uint8Array | null; viewOnce?: boolean | null } | string | null | undefined
   let text = ''
   if (typeof body === 'string') text = body
   else if (body && typeof body === 'object') text = body.text ?? body.caption ?? body.name ?? body.displayName ?? ''
@@ -105,7 +105,9 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
     result.ref = { type: contentType, data: JSON.stringify(pickMediaFields(body), BufferJSON.replacer) }
   }
   const thumb = body && typeof body === 'object' ? body.jpegThumbnail : null
-  if ((kind === 'image' || kind === 'video') && thumb && thumb.length <= WHATSAPP_LIMITS.maxThumbBytes && isJpeg(thumb)) result.thumb = Buffer.from(thumb)
+  // View-once media keep no preview picture: it would stay readable after the medium is meant to be gone.
+  const viewOnce = body && typeof body === 'object' && body.viewOnce === true
+  if ((kind === 'image' || kind === 'video') && !viewOnce && thumb && thumb.length <= WHATSAPP_LIMITS.maxThumbBytes && isJpeg(thumb)) result.thumb = Buffer.from(thumb)
   return result
 }
 

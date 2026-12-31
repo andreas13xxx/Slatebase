@@ -3446,6 +3446,8 @@ export const en: TranslationShape = {
     mediaLoading: 'Loading …',
     playVideo: 'Play video: {name}',
     videoPreview: 'Video preview',
+    imagePreview: 'Image preview: {name}',
+    showVideoInChat: 'Show video in chat: {name}',
     mediaFailed: 'The medium could not be loaded',
     download: 'Download',
     composeLabel: 'Write a message',

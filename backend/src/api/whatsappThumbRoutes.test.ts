@@ -28,7 +28,7 @@ describe('whatsapp preview route', () => {
     expect(res.headers.get('content-type')).toBe('image/jpeg')
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
     expect(res.headers.get('content-security-policy')).toContain("default-src 'none'")
-    expect(res.headers.get('cache-control')).toContain('private')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
     expect(getThumb).toHaveBeenCalledWith('u1', CHAT, 'M1')
     expect((await app.request(url('M1'), { headers: { 'x-user': 'none' } })).status).toBeGreaterThanOrEqual(401)
   })

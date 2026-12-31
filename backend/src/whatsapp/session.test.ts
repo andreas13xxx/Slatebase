@@ -241,6 +241,18 @@ describe('WhatsAppSession', () => {
     await small.stop()
   })
 
+  it('writes no preview file for a message that is already stored, and none for a view-once one', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    const video = (id: string, extra: object = {}) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1_700_000_000, message: { videoMessage: { mimetype: 'video/mp4', fileLength: 8, jpegThumbnail, ...extra } } })
+    await chats.addMessages(CHAT, [{ id: 'OLD', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
+    await session.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('OLD'), video('ONCE', { viewOnce: true })] })
+    await settle()
+    expect(await media.has(CHAT, 'OLD.thb')).toBe(false)
+    expect(await media.has(CHAT, 'ONCE.thb')).toBe(false)
+    expect((await chats.findMessage(CHAT, 'ONCE'))?.thumb).toBeUndefined()
+  })
+
   it('keeps the message and says so when the media quota is full', async () => {
     const tiny = new MediaStore(join(dir, 'media-small'), 4)
     const small = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth2'), keyManager, chats, media: tiny, logger })

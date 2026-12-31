@@ -397,7 +397,8 @@ export class WhatsAppSession {
         // What was not fetched now can be fetched later, on request: keep what that takes.
         if (!stored && normalized.ref) normalized.message.mediaRef = normalized.ref
       }
-      if (normalized.thumb) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
+      // Only for a message that is new: a known one is dropped by addMessages, its file would stay behind unseen.
+      if (normalized.thumb && !(await this.deps.chats.hasMessage(normalized.chatId, normalized.message.id))) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
       byChat.set(normalized.chatId, list)
