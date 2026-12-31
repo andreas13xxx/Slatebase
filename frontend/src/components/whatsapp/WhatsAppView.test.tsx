@@ -213,6 +213,43 @@ describe('WhatsAppView', () => {
     expect(api.sendWhatsAppMessage).not.toHaveBeenCalled()
   })
 
+  it('does not put older messages of a chat into the chat opened meanwhile', async () => {
+    const api = createApi()
+    let release: (page: { messages: WhatsAppMessageInfo[]; hasMore: boolean }) => void = () => {}
+    const base = api.getWhatsAppMessages.getMockImplementation()!
+    api.getWhatsAppMessages.mockImplementation(async (chatId, limit, before) => {
+      if (before !== undefined) return new Promise((resolve) => { release = resolve })
+      return base(chatId, limit, before)
+    })
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    fireEvent.click(screen.getByRole('button', { name: /Ältere Nachrichten|older messages/i }))
+    fireEvent.click(screen.getByText('Familie'))
+    await screen.findByText('g1')
+    await act(async () => { release({ messages: [msg('old', 1_699_000_000)], hasMore: false }) })
+    expect(screen.queryByText('old')).toBeNull()
+  })
+
+  it('does not call a sent message failed when only the refresh afterwards fails', async () => {
+    const api = createApi()
+    const { container } = renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    const box = (await screen.findByLabelText(/Nachricht schreiben|Write a message/)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    const base = api.getWhatsAppMessages.getMockImplementation()!
+    api.getWhatsAppMessages.mockImplementation(async (chatId, limit, before) => {
+      if (api.sendWhatsAppMessage.mock.calls.length > 0) throw new Error('Netz weg')
+      return base(chatId, limit, before)
+    })
+    fireEvent.change(box, { target: { value: 'hallo' } })
+    fireEvent.click(screen.getByRole('button', { name: /^(Senden|Send)$/ }))
+    await waitFor(() => expect(api.sendWhatsAppMessage).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain('Netz weg'))
+    // The compose field (where a send error shows) stays free of it: the message went out.
+    expect(container.querySelector('.whatsapp-compose__hint[role="alert"]')).toBeNull()
+  })
+
   it('shows why a send failed', async () => {
     const api = createApi()
     api.sendWhatsAppMessage.mockRejectedValueOnce(new Error('WhatsApp ist nicht verbunden'))

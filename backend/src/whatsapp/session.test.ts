@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
@@ -291,6 +291,38 @@ describe('WhatsAppSession', () => {
     closeWith(last(), DisconnectReason.connectionLost)
     await until(() => sockets.length === 2)
     await fast.stop()
+  })
+
+  it('opens no socket when stop() runs while the keys are being read', async () => {
+    const starting = session.start()
+    await session.stop()
+    await starting
+    expect(sockets).toHaveLength(0)
+    expect((await session.getStatus()).state).toBe('off')
+  })
+
+  it('opens only one socket when stop() and start() both run while the keys are being read', async () => {
+    const first = session.start()
+    await session.stop()
+    const second = session.start()
+    await Promise.all([first, second])
+    expect(sockets).toHaveLength(1)
+  })
+
+  // A root user (some CI containers) and Windows can read a file with mode 000, so the setup cannot fail there.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('keeps retrying when the credentials cannot be read after a lost connection (unknown is not unlinked)', async () => {
+    await session.start()
+    await pair(last())
+    last().ev.emit('connection.update', { connection: 'open' })
+    const creds = join(dir, 'auth', 'creds.json')
+    await chmod(creds, 0o000)
+    try {
+      closeWith(last(), DisconnectReason.connectionLost)
+      await settle()
+    } finally {
+      await chmod(creds, 0o600)
+    }
+    expect(await session.getStatus()).toMatchObject({ state: 'closed' })
   })
 
   it('can start again after the first start failed', async () => {

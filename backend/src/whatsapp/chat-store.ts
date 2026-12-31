@@ -112,6 +112,7 @@ export class ChatStore {
   private backupDir: string | null = null
   /** The first load, shared by everyone who asks while it runs: two loads would each build their own map. */
   private loading: Promise<ChatMap> | null = null
+  private chatLimitWarned = false
   private dirty = false
   private timer: ReturnType<typeof setTimeout> | null = null
   /** Ids already stored per chat, built on first use. */
@@ -427,7 +428,13 @@ export class ChatStore {
     const id = this.aliases[rawId] ?? rawId
     const existing = chats[id]
     if (!existing) {
-      if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) return
+      if (Object.keys(chats).length >= WHATSAPP_LIMITS.maxChats) {
+        if (!this.chatLimitWarned) {
+          this.chatLimitWarned = true
+          this.logger.warn('The WhatsApp chat limit is reached; messages of new chats are not stored', { limit: WHATSAPP_LIMITS.maxChats })
+        }
+        return
+      }
       chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: this.pendingPins.get(id) ?? false, lastText: '', lastKind: 'text', lastFromMe: false }
       this.pendingPins.delete(id)
       this.markDirty()
@@ -503,8 +510,14 @@ export class ChatStore {
       }
       if (fresh.length === 0) return 0
       const file = this.messagesFile(chatId)
-      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-      await appendFile(file, fresh.map((m) => JSON.stringify(m)).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+      try {
+        await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+        await appendFile(file, fresh.map((m) => JSON.stringify(m)).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+      } catch (error) {
+        // Not written: the ids must not count as stored, or WhatsApp's next delivery of these messages would be skipped for good.
+        for (const message of fresh) known.delete(message.id)
+        throw error
+      }
       await this.applyPendingReactions(chatId, fresh)
       const cache = this.statuses.get(chatId)
       if (cache) for (const m of fresh) if (m.fromMe) cache.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })

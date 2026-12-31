@@ -164,5 +164,13 @@ export async function openEncryptedAuthState(dir: string, keyManager: IModuleSec
     },
   }
 
-  return { state, saveCreds: () => writeValue(credsFile, creds), linked }
+  // Baileys fires `creds.update` in bursts. Writes run one after the other, so an older snapshot can never land after a newer one.
+  let lastSave: Promise<unknown> = Promise.resolve()
+  const saveCreds = (): Promise<void> => {
+    const run = lastSave.then(() => writeValue(credsFile, creds))
+    lastSave = run.catch(() => undefined)
+    return run
+  }
+
+  return { state, saveCreds, linked }
 }
