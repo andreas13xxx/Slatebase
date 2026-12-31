@@ -9,6 +9,9 @@ import type { WhatsAppReactionInfo } from '../../api'
 /** The emojis of the quick bar in the message menu. */
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
 
+/** An emoji without its variation selector (U+FE0F): the phone sends ❤ with and without it, and both are one reaction. */
+export const baseEmoji = (emoji: string): string => emoji.replace(/\uFE0F/g, '')
+
 /** The sender id of the user's own reaction. */
 export const OWN_SENDER = 'me'
 
@@ -24,11 +27,12 @@ export interface ReactionChip {
 export function groupReactions(reactions: readonly WhatsAppReactionInfo[] | undefined): ReactionChip[] {
   const chips = new Map<string, ReactionChip>()
   for (const r of [...(reactions ?? [])].sort((a, b) => a.ts - b.ts)) {
-    const chip = chips.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false, senders: [] }
+    const key = baseEmoji(r.emoji)
+    const chip = chips.get(key) ?? { emoji: r.emoji, count: 0, mine: false, senders: [] }
     chip.count++
     chip.mine ||= r.sender === OWN_SENDER
     chip.senders.push(r.sender)
-    chips.set(r.emoji, chip)
+    chips.set(key, chip)
   }
   return [...chips.values()].sort((a, b) => b.count - a.count)
 }

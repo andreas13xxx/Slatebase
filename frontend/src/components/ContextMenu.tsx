@@ -182,7 +182,13 @@ export function ContextMenu({ x, y, items, onClose, onSelect, header }: ContextM
         break
 
       case 'ArrowDown': {
-        if (inHeader(e)) break
+        if (inHeader(e)) {
+          // Back from the header row into the list.
+          e.preventDefault()
+          ;(document.activeElement as HTMLElement | null)?.blur()
+          if (selectableIndices.length > 0) setFocusedIndex(selectableIndices[0]!)
+          break
+        }
         e.preventDefault()
         if (selectableIndices.length === 0) break
         const currentPos = selectableIndices.indexOf(focusedIndex)
@@ -196,6 +202,9 @@ export function ContextMenu({ x, y, items, onClose, onSelect, header }: ContextM
         e.preventDefault()
         if (selectableIndices.length === 0) break
         const currentPos = selectableIndices.indexOf(focusedIndex)
+        // From the first entry up into the header row (the quick buttons), when there is one.
+        const headerButton = currentPos <= 0 ? menuRef.current?.querySelector<HTMLElement>('[data-menu-header] button:not(:disabled)[tabindex="0"]') : null
+        if (headerButton) { headerButton.focus(); break }
         const prevPos = currentPos <= 0
           ? selectableIndices.length - 1
           : currentPos - 1
@@ -204,6 +213,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect, header }: ContextM
       }
 
       case 'ArrowRight': {
+        if (inHeader(e)) break
         const item = items[focusedIndex]
         if (item?.submenu) {
           e.preventDefault()

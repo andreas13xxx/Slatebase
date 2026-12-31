@@ -24,8 +24,9 @@ export function WhatsAppReactions({ reactions, nameOf }: Props) {
         const names = chip.senders.map((s) => (s === 'me' ? t('whatsapp.reactionYou') : nameOf(s))).join(', ')
         const label = t('whatsapp.reactionLabel', { emoji: chip.emoji, names })
         return (
-          <li key={chip.emoji} className={`whatsapp-reaction${chip.mine ? ' whatsapp-reaction--mine' : ''}`} title={names} aria-label={label}>
+          <li key={chip.emoji} className={`whatsapp-reaction${chip.mine ? ' whatsapp-reaction--mine' : ''}`} title={names}>
             <span aria-hidden="true">{chip.emoji}{chip.count > 1 ? ` ${chip.count}` : ''}</span>
+            <span className="whatsapp-reaction__names">{label}</span>
           </li>
         )
       })}

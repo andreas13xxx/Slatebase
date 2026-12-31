@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it, vi } from 'vitest'
 import type { ILogger } from '../logger/index.js'
-import { WhatsAppChatNotFoundError, WhatsAppNotConnectedError, WhatsAppRateLimitedError } from '../whatsapp/index.js'
+import { WhatsAppChatNotFoundError, WhatsAppMessageNotFoundError, WhatsAppNotConnectedError, WhatsAppRateLimitedError } from '../whatsapp/index.js'
 import type { WhatsAppService } from '../whatsapp/index.js'
 import { createWhatsAppRoutes } from './whatsappRoutes.js'
 
@@ -45,12 +45,12 @@ describe('PUT /whatsapp/chats/:chatId/messages/:messageId/reaction', () => {
   })
 
   it('maps the errors: unknown chat 404, not connected 409, too fast 429', async () => {
-    const cases: Array<[Error, number]> = [[new WhatsAppChatNotFoundError(), 404], [new WhatsAppNotConnectedError(), 409], [new WhatsAppRateLimitedError(), 429]]
+    const cases: Array<[Error, number]> = [[new WhatsAppChatNotFoundError(), 404], [new WhatsAppMessageNotFoundError(), 404], [new WhatsAppNotConnectedError(), 409], [new WhatsAppRateLimitedError(), 429]]
     for (const [error, status] of cases) {
       const { put } = setup(vi.fn(async () => { throw error }))
       const res = await put({ emoji: '👍' })
       expect(res.status).toBe(status)
-      expect(await res.json()).toMatchObject({ code: error instanceof WhatsAppChatNotFoundError ? 'CHAT_NOT_FOUND' : expect.any(String) })
+      expect(await res.json()).toMatchObject({ code: error instanceof WhatsAppMessageNotFoundError ? 'MESSAGE_NOT_FOUND' : error instanceof WhatsAppChatNotFoundError ? 'CHAT_NOT_FOUND' : expect.any(String) })
     }
   })
 })

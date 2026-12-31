@@ -27,6 +27,7 @@ import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import {
   WhatsAppChatNotFoundError,
+  WhatsAppMessageNotFoundError,
   WHATSAPP_LIMITS,
   WhatsAppConfigError,
   WhatsAppMediaUnavailableError,
@@ -69,7 +70,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
   }
 
   function handleError(c: Context, error: unknown, action: string, userId: string): Response {
-    if (error instanceof WhatsAppVaultNotFoundError || error instanceof WhatsAppChatNotFoundError) return c.json(createApiError(error.code, error.message), 404)
+    if (error instanceof WhatsAppVaultNotFoundError || error instanceof WhatsAppChatNotFoundError || error instanceof WhatsAppMessageNotFoundError) return c.json(createApiError(error.code, error.message), 404)
     if (error instanceof WhatsAppNotConnectedError) return c.json(createApiError(error.code, error.message), 409)
     if (error instanceof WhatsAppMediaUnavailableError) return c.json(createApiError(error.code, error.message), 502)
     if (error instanceof WhatsAppRateLimitedError) return c.json(createApiError(error.code, error.message), 429)

@@ -6,7 +6,7 @@ import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { ChatStore } from './chat-store.js'
 import { WhatsAppConfigStore } from './config-store.js'
-import { WhatsAppChatNotFoundError, WhatsAppNotConnectedError, WhatsAppRateLimitedError } from './errors.js'
+import { WhatsAppChatNotFoundError, WhatsAppMessageNotFoundError, WhatsAppNotConnectedError } from './errors.js'
 import { WhatsAppService } from './service.js'
 
 const logger: ILogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
@@ -50,10 +50,10 @@ describe('WhatsAppService.sendReaction', () => {
   it('refuses an unknown chat or message, and a flood of reactions', async () => {
     const { service, sendReaction } = await open()
     await expect(service.sendReaction(U, 'nobody@s.whatsapp.net', 'a', '👍')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
-    await expect(service.sendReaction(U, CHAT, 'zzz', '👍')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
-    for (const e of ['👍', '❤️', '😂']) await service.sendReaction(U, CHAT, 'a', e)
-    await expect(service.sendReaction(U, CHAT, 'a', '🙏')).rejects.toBeInstanceOf(WhatsAppRateLimitedError)
-    expect(sendReaction).toHaveBeenCalledTimes(3)
+    await expect(service.sendReaction(U, CHAT, 'zzz', '👍')).rejects.toBeInstanceOf(WhatsAppMessageNotFoundError)
+    for (let i = 0; i < 10; i++) await service.sendReaction(U, CHAT, 'a', i % 2 ? '😂' : '❤')
+    await expect(service.sendReaction(U, CHAT, 'a', '🙏')).rejects.toThrow(/höchstens 10 pro Minute/)
+    expect(sendReaction).toHaveBeenCalledTimes(10)
   })
 
   it('says so when the phone is not connected', async () => {

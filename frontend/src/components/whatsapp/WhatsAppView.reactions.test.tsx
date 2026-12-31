@@ -40,7 +40,7 @@ describe('WhatsAppView reactions', () => {
   it('shows the chips under the bubble with the name of the reactor', async () => {
     setup()
     fireEvent.click(await screen.findByText('Anna'))
-    const chip = await screen.findByRole('listitem', { name: /👍/ })
+    const chip = (await screen.findByText('👍')).closest('li')!
     expect(chip.getAttribute('title')).toBe('Anna')
   })
 
@@ -48,12 +48,12 @@ describe('WhatsAppView reactions', () => {
     const api = setup()
     fireEvent.click((await openMenu()).getByRole('button', { name: '❤️' }))
     await waitFor(() => expect(api.reactToWhatsAppMessage).toHaveBeenCalledWith(ANNA, 'm1', '❤️'))
-    await waitFor(() => expect(screen.getByRole('listitem', { name: /❤️/ }).className).toContain('whatsapp-reaction--mine'))
+    await waitFor(() => expect(document.querySelector('.whatsapp-reaction--mine')?.textContent).toContain('❤'))
     fireEvent.click(screen.getByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ }))
     await screen.findByRole('menu')
     fireEvent.click(screen.getByRole('button', { name: '❤️' }))
     await waitFor(() => expect(api.reactToWhatsAppMessage).toHaveBeenLastCalledWith(ANNA, 'm1', ''))
-    await waitFor(() => expect(screen.queryByRole('listitem', { name: /❤️/ })).toBeNull())
+    await waitFor(() => expect(document.querySelector('.whatsapp-reaction--mine')).toBeNull())
   })
 
   it('disables the bar with the reason while the phone is not connected', async () => {

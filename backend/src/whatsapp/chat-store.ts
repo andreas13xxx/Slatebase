@@ -15,7 +15,7 @@ import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
-import { applyReaction, mergeReactions } from './reactions.js'
+import { aliasReactionSenders, applyReaction, mergeReactions } from './reactions.js'
 import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppChat, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
 
@@ -51,6 +51,10 @@ function parseThumbPatchLine(line: string): ThumbPatch | null {
     return null
   }
 }
+
+/** How long a reaction waits for its message, and how many wait per chat. */
+const PENDING_REACTION_MS = 60_000
+const MAX_PENDING_REACTIONS = 200
 
 /** A reaction that came after the message was stored (`r.emoji` empty: taken back). */
 interface ReactionPatch { p: string; r: { sender: string; emoji: string; ts: number } }
@@ -106,6 +110,8 @@ export class ChatStore {
   private readonly locks = new KeyedMutex()
   /** Pin changes that arrived before their chat was stored (the phone's settings sync comes first); applied when the chat appears. */
   private readonly pendingPins = new Map<string, boolean>()
+  /** Reactions whose message is not stored yet (the events can come in either order), per chat; applied when the message is stored. */
+  private readonly pendingReactions = new Map<string, Array<{ messageId: string; change: { sender: string; emoji: string; ts: number }; at: number }>>()
 
   constructor(private readonly dir: string, private readonly logger: ILogger, private readonly siblings: ChatStoreSiblings = {}) {}
 
@@ -278,7 +284,7 @@ export class ChatStore {
         const next = !kept || (!kept.media && message.media) ? { ...message, sender: this.aliases[message.sender] ?? message.sender } : kept
         // The preview file moves along with the merge; the flag that points to it must not get lost with the losing record.
         if (kept?.thumb || message.thumb) next.thumb = true
-        const reactions = mergeReactions(kept?.reactions, message.reactions)
+        const reactions = mergeReactions(aliasReactionSenders(kept?.reactions, this.aliases), aliasReactionSenders(message.reactions, this.aliases))
         if (reactions) next.reactions = reactions
         byId.set(message.id, next)
       }
@@ -484,6 +490,7 @@ export class ChatStore {
       const file = this.messagesFile(chatId)
       await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
       await appendFile(file, fresh.map((m) => JSON.stringify(m)).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+      await this.applyPendingReactions(chatId, fresh)
       const total = (this.lines.get(chatId) ?? 0) + fresh.length
       this.lines.set(chatId, total)
       const chat = chats[chatId]!
@@ -557,6 +564,7 @@ export class ChatStore {
       else unreadable++
     }
     for (const message of out) {
+      if (message.reactions) message.reactions = aliasReactionSenders(message.reactions, this.aliases) ?? message.reactions
       const media = patches.get(message.id)
       if (media) { message.media = media; delete message.mediaRef }
       if (thumbs.has(message.id)) message.thumb = true
@@ -566,7 +574,7 @@ export class ChatStore {
       for (const { p, r } of reactions) {
         const message = byId.get(p)
         if (!message) continue
-        const list = applyReaction(message.reactions, r)
+        const list = applyReaction(message.reactions, { ...r, sender: this.aliases[r.sender] ?? r.sender }, true)
         if (list.length > 0) message.reactions = list
         else delete message.reactions
       }
@@ -625,19 +633,46 @@ export class ChatStore {
 
   /**
    * Records one sender's reaction to a stored message (an empty `emoji` takes it back). Returns false when the
-   * message is not stored (a reaction to an older, never-stored message is dropped) or nothing changed.
+   * message is not stored (it is held for a minute in case the message follows) or nothing changed.
    */
   async setReaction(rawChatId: string, messageId: string, change: { sender: string; emoji: string; ts: number }): Promise<boolean> {
     const chatId = await this.resolve(rawChatId)
     return this.locks.runExclusive(chatId, async () => {
-      if (!(await this.idsOf(chatId)).has(messageId)) return false
+      if (!(await this.idsOf(chatId)).has(messageId)) {
+        this.holdReaction(chatId, messageId, change)
+        return false
+      }
       const message = await this.findMessage(chatId, messageId)
       // The same reaction twice (two events carry it), or an older one: nothing to write.
-      if (JSON.stringify(applyReaction(message?.reactions, change)) === JSON.stringify(message?.reactions ?? [])) return false
+      if (JSON.stringify(applyReaction(message?.reactions, change, true)) === JSON.stringify(message?.reactions ?? [])) return false
       const patch: ReactionPatch = { p: messageId, r: change }
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
       return true
     })
+  }
+
+  /** Keeps a reaction for a message that is not stored yet: a short time, a few per chat. */
+  private holdReaction(chatId: string, messageId: string, change: { sender: string; emoji: string; ts: number }): void {
+    const now = Date.now()
+    const list = (this.pendingReactions.get(chatId) ?? []).filter((p) => now - p.at < PENDING_REACTION_MS)
+    list.push({ messageId, change, at: now })
+    this.pendingReactions.set(chatId, list.slice(-MAX_PENDING_REACTIONS))
+  }
+
+  /** Writes the reactions that waited for these messages. Call inside the chat's lock, after the messages are written. */
+  private async applyPendingReactions(chatId: string, stored: readonly WhatsAppMessage[]): Promise<void> {
+    const list = this.pendingReactions.get(chatId)
+    if (!list) return
+    const now = Date.now()
+    const ids = new Set(stored.map((m) => m.id))
+    const rest = list.filter((p) => !ids.has(p.messageId) && now - p.at < PENDING_REACTION_MS)
+    if (rest.length > 0) this.pendingReactions.set(chatId, rest)
+    else this.pendingReactions.delete(chatId)
+    for (const p of list) {
+      if (!ids.has(p.messageId) || now - p.at >= PENDING_REACTION_MS) continue
+      const patch: ReactionPatch = { p: p.messageId, r: p.change }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+    }
   }
 
   /** Whether a message id is already stored in the chat. */

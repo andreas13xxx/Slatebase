@@ -95,6 +95,9 @@ export function WhatsAppView() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  /** Messages with a reaction on its way (a second tap waits), and the last reaction error with the message it belongs to. */
+  const [reactPending, setReactPending] = useState<ReadonlySet<string>>(new Set())
+  const [reactError, setReactError] = useState<{ id: string; text: string } | null>(null)
   /** The message the next send answers. */
   const [replyTo, setReplyTo] = useState<WhatsAppMessageInfo | null>(null)
   const [attachment, setAttachment] = useState<File | null>(null)
@@ -265,8 +268,10 @@ export function WhatsAppView() {
   }, [apiClient, selected, draft, sending, attachment, replyTo])
 
   const handleReact = async (message: WhatsAppMessageInfo, emoji: string) => {
-    if (!apiClient || selected === null) return
+    if (!apiClient || selected === null || reactPending.has(message.id)) return
     const chatAtStart = selected
+    setReactError(null)
+    setReactPending((s) => new Set(s).add(message.id))
     try {
       await apiClient.reactToWhatsAppMessage(chatAtStart, message.id, emoji)
       if (selectedNow.current !== chatAtStart) return
@@ -277,16 +282,21 @@ export function WhatsAppView() {
         return reactions ? { ...rest, reactions } : rest
       }))
     } catch (err: unknown) {
-      setSendError(extractErrorMessage(err, translateNow('whatsapp.reactFailed')))
+      // The error belongs to the message that was reacted to, not to the compose field.
+      if (selectedNow.current === chatAtStart) setReactError({ id: message.id, text: extractErrorMessage(err, translateNow('whatsapp.reactFailed')) })
+    } finally {
+      setReactPending((s) => { const next = new Set(s); next.delete(message.id); return next })
     }
   }
 
   /** The name of a reaction's author: the chat's title in a 1:1 chat, else the name its messages carry or a known chat's. */
-  const reactorName = (sender: string): string => {
-    const known = (chats ?? []).find((c) => c.id === sender)
-    const seen = messages.find((x) => x.sender === sender && x.senderName)
-    return chatTitleOf({ id: sender, name: known?.name || seen?.senderName || '', isGroup: false }, t)
-  }
+  const reactorNames = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const x of messages) if (x.senderName && !names.has(x.sender)) names.set(x.sender, x.senderName)
+    for (const c of chats ?? []) if (c.name) names.set(c.id, c.name)
+    return names
+  }, [messages, chats])
+  const reactorName = (sender: string): string => chatTitleOf({ id: sender, name: reactorNames.get(sender) ?? '', isGroup: false }, t)
 
   const handleLoadMedia = async (message: WhatsAppMessageInfo) => {
     if (!apiClient || selected === null) return
@@ -485,6 +495,7 @@ export function WhatsAppView() {
                         )}
                         {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
                         <WhatsAppReactions reactions={m.reactions} nameOf={reactorName} />
+                        {reactError?.id === m.id && <p className="whatsapp-reaction-error" role="alert">{reactError.text}</p>}
                         <div className="whatsapp-message__foot">
                           <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           <WhatsAppMessageMenu

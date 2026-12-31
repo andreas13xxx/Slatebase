@@ -45,8 +45,18 @@ export class WhatsAppRateLimitedError extends Error {
   readonly code = 'RATE_LIMITED'
 
   constructor() {
-    super('Zu viele Reaktionen in kurzer Zeit. Warte einen Moment.')
+    super('Zu viele Reaktionen: höchstens 10 pro Minute, damit WhatsApp es nicht als Spam wertet. Warte einen Moment.')
     this.name = 'WhatsAppRateLimitedError'
+  }
+}
+
+/** The message is not stored in the chat. */
+export class WhatsAppMessageNotFoundError extends Error {
+  readonly code = 'MESSAGE_NOT_FOUND'
+
+  constructor() {
+    super('Nachricht nicht gefunden (sie ist nicht mehr gespeichert)')
+    this.name = 'WhatsAppMessageNotFoundError'
   }
 }
 

@@ -51,10 +51,16 @@ WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das G
   je Emoji mit Anzahl (Tooltip und Screenreader-Text nennen die Namen, die eigene Reaktion ist hervorgehoben). Fremde
   Reaktionen und Reaktionen vom Telefon kommen live (`messages.upsert` mit `reactionMessage` und `messages.reaction`).
   Eine Reaktion zählt nicht als Nachricht: kein Ungelesen, keine Vorschau in der Chatliste, kein Import in den Vault.
-  Senden geht nur bei offener Verbindung (sonst ist die Leiste gesperrt und nennt den Grund) und höchstens 3 Reaktionen
-  je 2 Sekunden und Nutzer (danach `429`). Der Schlüssel der Zielnachricht trägt die Original-Adresse der Nachricht
-  (`origin.chat`, bei Gruppen `origin.sender`), nicht die gespeicherte Nummer. Reaktionen auf Nachrichten, die Slatebase
-  nicht gespeichert hat, werden verworfen. Bei Live-Updates wird nur die neueste Seite der Nachrichten neu gelesen;
+  Senden geht nur bei offener Verbindung (sonst ist die Leiste gesperrt und nennt den Grund) und höchstens 10 Reaktionen
+  je Minute und Nutzer (danach `429` mit Grund; die Route selbst lässt 20 je Minute zu). Der Schlüssel der Zielnachricht trägt die Original-Adresse der Nachricht
+  (`origin.chat`, bei Gruppen `origin.sender`), nicht die gespeicherte Nummer. Eine Reaktion, deren Nachricht noch nicht
+  gespeichert ist (die Ereignisse können in beliebiger Reihenfolge kommen), wartet bis zu 60 Sekunden (höchstens 200 je
+  Chat, nur im Speicher) und wird beim Speichern der Nachricht übernommen; danach wird sie verworfen. Bekannte Grenzen:
+  bereits bestehende Reaktionen in der Verlaufs-Synchronisation (`WAMessage.reactions`) beim Koppeln werden nicht
+  gelesen; eine spät eintreffende ältere eigene Reaktion kann eine zurückgenommene wieder zeigen (kein Grabstein);
+  ob WhatsApp eine Reaktion mit LID-Adresse annimmt, ist nur gegen die Baileys-Typen geprüft, nicht mit einem echten
+  Konto. Als Reaktion gilt genau ein Emoji (ein Graphem); Ziffern, `#` und `*` nur als Keycap. Die Schreibweise mit und
+  ohne U+FE0F (❤) zählt als dieselbe Reaktion. Reaktionen von LID und Nummer derselben Person werden zu einer. Bei Live-Updates wird nur die neueste Seite der Nachrichten neu gelesen;
   die Reaktion auf eine weit zurückliegende, nachgeladene Nachricht erscheint nach erneutem Öffnen des Chats.
 - **Antworten:** „Antworten“ an einer Nachricht zitiert sie. Zitiert wird der gespeicherte Text (oder `[image]`
   usw.), höchstens 200 Zeichen.
@@ -65,8 +71,8 @@ WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das G
   abrufbar“.
 
 Route: `PUT /api/v1/whatsapp/chats/:chatId/messages/:messageId/reaction`, Body `{ "emoji": "👍" }`; der leere Text
-(`""`) nimmt die Reaktion zurück. Nur Emoji, höchstens 16 Zeichen; `204` bei Erfolg, `400` ungültig, `404` Chat oder
-Nachricht unbekannt, `409` nicht verbunden, `429` zu schnell. Gleiche Anmeldung und Besitzprüfung wie die anderen Routen
+(`""`) nimmt die Reaktion zurück. Nur Emoji, höchstens 32 Zeichen; `204` bei Erfolg, `400` ungültig, `404` Chat (`CHAT_NOT_FOUND`) oder
+Nachricht (`MESSAGE_NOT_FOUND`) unbekannt, `409` nicht verbunden, `429` zu schnell. Gleiche Anmeldung und Besitzprüfung wie die anderen Routen
 (alles gehört dem angemeldeten Nutzer).
 
 ## Medien und ihre Sicherheit

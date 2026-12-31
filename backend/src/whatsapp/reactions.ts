@@ -9,27 +9,42 @@ import type { WAMessage } from '@whiskeysockets/baileys'
 import { isConversationJid, timestampOf } from './normalize.js'
 import type { WhatsAppReaction } from './types.js'
 
-/** Longest reaction in UTF-16 units (a family emoji with skin tones is about 14). */
-export const MAX_REACTION_CHARS = 16
+/** Longest reaction in UTF-16 units. A family emoji with four skin tones has 19, so 32 leaves room; the one-grapheme rule is the real limit. */
+export const MAX_REACTION_CHARS = 32
 /** Most reactions kept on one message. */
 export const MAX_REACTIONS_PER_MESSAGE = 200
 
 const EMOJI_CHARS = /^[\p{Extended_Pictographic}\p{Emoji_Component}\p{Regional_Indicator}]+$/u
 const EMOJI_BASE = /[\p{Extended_Pictographic}\p{Regional_Indicator}]|\u20e3/u
 
-/** True for a short text made of emoji only: no letters, no spaces. The empty text is not valid (it means "remove"). */
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const PLAIN_KEY = /^[0-9#*]/
+const LOOSE_JOINER = /\u200d(?!\p{Extended_Pictographic})/u
+
+/** True for exactly one emoji: no letters, no spaces, no row of emoji. The empty text is not valid (it means "remove"). */
 export function isValidReactionEmoji(text: string): boolean {
-  return text.length > 0 && text.length <= MAX_REACTION_CHARS && EMOJI_CHARS.test(text) && EMOJI_BASE.test(text)
+  if (text.length === 0 || text.length > MAX_REACTION_CHARS || !EMOJI_CHARS.test(text) || !EMOJI_BASE.test(text)) return false
+  if (LOOSE_JOINER.test(text)) return false
+  if ([...GRAPHEMES.segment(text)].length !== 1) return false
+  // A digit, # or * is an emoji only as a keycap (1️⃣).
+  return !PLAIN_KEY.test(text) || text.includes('\u20e3')
+}
+
+/** The reactions with their senders put on the number's id (a LID that is known by now). */
+export function aliasReactionSenders(list: readonly WhatsAppReaction[] | undefined, aliases: Readonly<Record<string, string>>): WhatsAppReaction[] | undefined {
+  return list?.map((r) => ({ ...r, sender: aliases[r.sender] ?? r.sender }))
 }
 
 /**
  * The list after one sender reacted. An empty `emoji` removes the sender's reaction; otherwise it replaces
  * it. A change older than the one stored is ignored (the same reaction can arrive by two events).
  */
-export function applyReaction(list: readonly WhatsAppReaction[] | undefined, change: { sender: string; emoji: string; ts: number }): WhatsAppReaction[] {
+export function applyReaction(list: readonly WhatsAppReaction[] | undefined, change: { sender: string; emoji: string; ts: number }, lastOwnWins = false): WhatsAppReaction[] {
   const current = list ?? []
   const old = current.find((r) => r.sender === change.sender)
-  if (old && old.ts > change.ts) return [...current]
+  // The own reaction has two clocks (this server, the phone): with `lastOwnWins` the order of arrival decides, not the stamp.
+  // shortcut: a late, older own event can bring back a withdrawn reaction; fine until events carry a sequence number.
+  if (old && old.ts > change.ts && !(lastOwnWins && change.sender === 'me')) return [...current]
   const rest = current.filter((r) => r.sender !== change.sender)
   if (change.emoji === '') return rest
   if (!old && rest.length >= MAX_REACTIONS_PER_MESSAGE) return rest
