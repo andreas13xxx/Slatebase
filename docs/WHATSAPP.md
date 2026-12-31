@@ -88,7 +88,9 @@ LID (`…@lid`). Slatebase speichert beides unter der Nummer. Die Zuordnung komm
 zusammengeführt (Nachrichten nach ID ohne Dubletten, dazu Medien, Profilbild und Import-Merker). Vorher kopiert
 Slatebase die alten Chatdateien nach `data/whatsapp/chats/<userId>.backup-<Zeit>/`. Dieses Backup wird beim Löschen der
 Daten des Nutzers mit entfernt; wer die Zusammenführung rückgängig machen will, stellt `chats.json` und `messages/`
-von dort wieder her. Ein LID-Kontakt, dessen Nummer WhatsApp nicht preisgibt, bleibt ein Chat unter der LID.
+von dort wieder her. Ein LID-Kontakt, dessen Nummer WhatsApp nicht preisgibt, bleibt ein Chat unter der LID. Wird ein Zusammenführen
+unterbrochen, setzt Slatebase es beim nächsten Start fort. Bekannte Grenze: alte Gruppennachrichten behalten die
+Absender-ID, unter der sie gespeichert wurden (LID oder Nummer); neue tragen die Nummer.
 
 Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
 und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz

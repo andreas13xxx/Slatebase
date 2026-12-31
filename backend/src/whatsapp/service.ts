@@ -265,7 +265,8 @@ export class WhatsAppService {
    * A stored medium of a message, ready to serve. The type is the one this module stored (from an
    * allowlist); anything that is not safe to show inline is served as a download.
    */
-  async getMedia(ownerId: string, chatId: string, messageId: string): Promise<{ data: Buffer; mime: string; inline: boolean; name: string }> {
+  async getMedia(ownerId: string, rawChatId: string, messageId: string): Promise<{ data: Buffer; mime: string; inline: boolean; name: string }> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const message = await this.chatsOf(ownerId).findMessage(chatId, messageId)
     if (!message?.media) throw new WhatsAppChatNotFoundError()
     const data = await this.mediaOf(ownerId).read(chatId, message.media.file)
@@ -278,7 +279,8 @@ export class WhatsAppService {
    * The profile picture of a stored chat as JPEG bytes, or `null` when it has none or cannot be fetched
    * now (no connection). Pictures are kept for a week; one WhatsApp lookup runs at a time per user.
    */
-  async getAvatar(ownerId: string, chatId: string): Promise<Buffer | null> {
+  async getAvatar(ownerId: string, rawChatId: string): Promise<Buffer | null> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     if (!(await this.chatsOf(ownerId).getChat(chatId))) throw new WhatsAppChatNotFoundError()
     const { avatars, session } = this.entry(ownerId)
     const known = await avatars.lookup(chatId)
@@ -337,11 +339,12 @@ export class WhatsAppService {
     const original = await this.chatsOf(ownerId).findMessage(chatId, replyTo)
     if (!original) throw new WhatsAppChatNotFoundError()
     const label = original.text !== '' ? original.text : `[${original.kind}]`
-    return { id: original.id, fromMe: original.fromMe, sender: original.sender, preview: label.slice(0, 200) }
+    return { id: original.id, fromMe: original.fromMe, sender: original.origin?.sender ?? original.sender, preview: label.slice(0, 200) }
   }
 
   /** Sends a text into a stored chat, as an answer to `replyTo` when given. */
-  async sendText(ownerId: string, chatId: string, text: string, replyTo?: string): Promise<void> {
+  async sendText(ownerId: string, rawChatId: string, text: string, replyTo?: string): Promise<void> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const trimmed = text.trim()
     if (trimmed === '') throw new WhatsAppConfigError('Der Text darf nicht leer sein')
     if (trimmed.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
@@ -354,7 +357,8 @@ export class WhatsAppService {
    * document otherwise. The name is cleaned and the type comes from the allowlist, never from the claim
    * of the browser alone.
    */
-  async sendFile(ownerId: string, chatId: string, file: { data: Buffer; name: string; mime: string }, caption: string, replyTo?: string): Promise<void> {
+  async sendFile(ownerId: string, rawChatId: string, file: { data: Buffer; name: string; mime: string }, caption: string, replyTo?: string): Promise<void> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     if (file.data.length === 0) throw new WhatsAppConfigError('Die Datei ist leer')
     if (file.data.length > WHATSAPP_LIMITS.maxMediaBytes) throw new WhatsAppConfigError(`Die Datei ist größer als ${Math.round(WHATSAPP_LIMITS.maxMediaBytes / 1024 / 1024)} MB`)
     const text = caption.trim()
@@ -370,7 +374,8 @@ export class WhatsAppService {
   }
 
   /** Fetches the medium of an older message now (its reference was kept when the message came in). */
-  async loadMedia(ownerId: string, chatId: string, messageId: string): Promise<WhatsAppMedia> {
+  async loadMedia(ownerId: string, rawChatId: string, messageId: string): Promise<WhatsAppMedia> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const store = this.chatsOf(ownerId)
     const message = await store.findMessage(chatId, messageId)
     if (!message) throw new WhatsAppChatNotFoundError()
@@ -383,7 +388,8 @@ export class WhatsAppService {
   }
 
   /** Marks a chat read in Slatebase. WhatsApp is not told, so the phone's own unread marks stay. */
-  async markRead(ownerId: string, chatId: string): Promise<void> {
+  async markRead(ownerId: string, rawChatId: string): Promise<void> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     if (!(await this.chatsOf(ownerId).markRead(chatId))) throw new WhatsAppChatNotFoundError()
   }
 
@@ -391,7 +397,8 @@ export class WhatsAppService {
     return this.chatsOf(ownerId).listChats()
   }
 
-  async getMessages(ownerId: string, chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {
+  async getMessages(ownerId: string, rawChatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const chats = this.chatsOf(ownerId)
     if (!(await chats.getChat(chatId))) throw new WhatsAppChatNotFoundError()
     return chats.getMessages(chatId, Math.min(Math.max(limit, 1), MAX_PAGE), before)
@@ -404,7 +411,8 @@ export class WhatsAppService {
    * Writes the messages that are not in a note yet into the user's own vault. With `chatId` only that
    * chat is imported; with `messageIds` (and a `chatId`) only those messages. Runs one at a time per user.
    */
-  async importNow(ownerId: string, chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResult> {
+  async importNow(ownerId: string, rawChatId?: string, messageIds?: string[]): Promise<WhatsAppImportResult> {
+    const chatId = rawChatId === undefined ? undefined : await this.chatsOf(ownerId).resolve(rawChatId)
     return this.importLocks.runExclusive(ownerId, async () => {
       const { vaultId, config } = await this.targetOf(ownerId)
       const store = this.chatsOf(ownerId)

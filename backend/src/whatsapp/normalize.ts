@@ -90,6 +90,10 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   if (ts <= 0) return null
 
   const record: WhatsAppMessage = { id, ts, fromMe, sender, kind, text }
+  const origin: NonNullable<WhatsAppMessage['origin']> = {}
+  if (jidNormalizedUser(rawChatId) !== chatId) origin.chat = jidNormalizedUser(rawChatId)
+  if (message.key.participant && jidNormalizedUser(message.key.participant) !== sender) origin.sender = jidNormalizedUser(message.key.participant)
+  if (origin.chat || origin.sender) record.origin = origin
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
   const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId, message: record }

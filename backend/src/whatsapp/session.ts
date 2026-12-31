@@ -342,10 +342,8 @@ export class WhatsAppSession {
   private async learnPairs(pairs: LidPair[]): Promise<void> {
     const clean = pairs.filter((p) => p.lid && p.pn).map((p) => ({ lid: jidNormalizedUser(p.lid), pn: jidNormalizedUser(p.pn) }))
     if (clean.length === 0) return
-    const before = (await this.deps.chats.listChats()).length
-    await this.deps.chats.learnAliases(clean)
-    // Chats that were merged: clients read the list again.
-    if ((await this.deps.chats.listChats()).length !== before) this.deps.onUpdate?.({ kind: 'status' })
+    // A merged chat has a new id: clients read the list again.
+    if (await this.deps.chats.learnAliases(clean)) this.deps.onUpdate?.({ kind: 'status' })
   }
 
   /** Asks WhatsApp for the number of every stored LID chat that has none yet (chats stored before pairs were kept). */
@@ -462,7 +460,7 @@ export class WhatsAppSession {
     try {
       const body = JSON.parse(ref.data, BufferJSON.reviver) as { mimetype?: string; fileLength?: unknown }
       const raw = {
-        key: { remoteJid: chatId, id: message.id, fromMe: message.fromMe, ...(message.fromMe ? {} : { participant: message.sender }) },
+        key: { remoteJid: message.origin?.chat ?? chatId, id: message.id, fromMe: message.fromMe, ...(message.fromMe ? {} : { participant: message.origin?.sender ?? message.sender }) },
         message: { [ref.type]: body },
       } as unknown as WAMessage
       const data = await downloadMediaMessage(raw, 'buffer', {}, { logger: this.baileysLogger, reuploadRequest: socket.updateMediaMessage })
