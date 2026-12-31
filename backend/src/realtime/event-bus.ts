@@ -20,6 +20,12 @@ export interface EventBusConfig {
 }
 
 /**
+ * Event types the per-user drop limit never applies to: a client must always hear that the server
+ * stops or that a notice was sent, whatever came before in the same second.
+ */
+const UNLIMITED_TYPES: ReadonlySet<string> = new Set(['server:shutdown', 'notification:toast'])
+
+/**
  * Central pub/sub system that routes events from backend services
  * to appropriate SSE clients. Handles authorization, rate limiting,
  * replay buffering, and dispatch via the ConnectionManager.
@@ -70,7 +76,7 @@ export class EventBus implements IEventBus {
     // Every target kind goes through the same per-user path, so the rate limit and the replay
     // buffer apply to a broadcast as well (it used to skip the limit and reach limited users anyway).
     for (const userId of targetUserIds) {
-      if (!this.checkRateLimit(userId, type)) {
+      if (!UNLIMITED_TYPES.has(type) && !this.checkRateLimit(userId, type)) {
         continue
       }
       this.replayBuffer.push(userId, event)

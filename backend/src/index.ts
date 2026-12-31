@@ -78,7 +78,7 @@ import { createPluginStoreRoutes, createVaultPluginStoreRoutes } from './api/plu
 import { versionRoutes } from './api/versionRoutes.js'
 import { createHealthRoutes } from './api/healthRoutes.js'
 import { SearchService, ReplaceService } from './search/index.js'
-import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, ConnectionLimitError } from './realtime/index.js'
+import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, ConnectionLimitError, createUserActivityCheck, publishPresenceChange } from './realtime/index.js'
 import type { SseEvent } from './realtime/index.js'
 import { createSseRoutes } from './api/sseRoutes.js'
 import { createSearchRoutes } from './api/searchRoutes.js'
@@ -609,10 +609,14 @@ const realtimeConnectionManager = new ConnectionManager(
     maxPerUser: sseConfig.maxPerUser,
     heartbeatInterval: sseConfig.heartbeatInterval,
     // A deleted or suspended account must not keep receiving chat messages on a stream it opened earlier.
-    isUserActive: async (userId: string) => {
-      const user = await userRepository.findById(userId)
-      return user !== null && !user.suspended
-    },
+    isUserActive: createUserActivityCheck(userRepository, async (userId: string) => {
+      try {
+        await fs.access(path.join(serverConfig.dataDir, 'users', `${userId}.json`))
+        return false
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'ENOENT'
+      }
+    }),
   },
   logger,
 )
@@ -655,21 +659,7 @@ realtimeConnectionManager.onUserConnected((userId) => presenceService.markOnline
 realtimeConnectionManager.onUserDisconnected((userId) => presenceService.startGracePeriod(userId))
 
 // Publish presence:update events on status changes
-presenceService.onStatusChange((userId, status) => {
-  // Only people who share a conversation with the user may learn when they come and go
-  // (the same audience as presence:init); a broadcast told every account on the server.
-  presenceService.getObservers(userId).then((observerIds) => {
-    if (observerIds.length === 0) return
-    eventBus.publish({
-      type: 'presence:update',
-      payload: { userId, status },
-      target: { kind: 'users', userIds: observerIds },
-      excludeUserId: userId,
-    })
-  }).catch((error: unknown) => {
-    logger.warn('Could not publish a presence change', { userId, error: error instanceof Error ? error.message : String(error) })
-  })
-})
+presenceService.onStatusChange((userId, status) => { void publishPresenceChange(presenceService, eventBus, logger, userId, status) })
 
 // Start heartbeat
 realtimeConnectionManager.startHeartbeat()

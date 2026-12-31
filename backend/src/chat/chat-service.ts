@@ -287,24 +287,32 @@ export class ChatService implements IChatService {
     return message
   }
 
-  /** Counts the message as unread for everyone but the sender and pushes the realtime events. */
+  /**
+   * Counts the message as unread for everyone but the sender and pushes the realtime events.
+   * Each recipient has its own try, and `chat:message` its own, so one failure never silences the rest.
+   */
   private async notifyRecipients(conversation: Conversation, message: Message, senderId: string): Promise<void> {
     for (const participantId of conversation.participants) {
       if (participantId === senderId) continue
-      await this.unreadStore.increment(participantId, conversation.id)
-      if (this.eventBus) {
-        const newTotal = await this.unreadStore.getTotal(participantId)
-        this.eventBus.publish({
-          type: 'chat:unread',
-          payload: { totalUnread: newTotal },
-          target: { kind: 'user', userId: participantId },
-        })
+      try {
+        await this.unreadStore.increment(participantId, conversation.id)
+        if (this.eventBus) {
+          const newTotal = await this.unreadStore.getTotal(participantId)
+          this.eventBus.publish({
+            type: 'chat:unread',
+            payload: { totalUnread: newTotal },
+            target: { kind: 'user', userId: participantId },
+          })
+        }
+      } catch (error) {
+        this.logger.error('Unread notification failed', { messageId: message.id, participantId, error: String(error) })
       }
     }
 
     this.logger.debug('Message sent', { messageId: message.id, conversationId: conversation.id, senderId })
 
-    if (this.eventBus) {
+    if (!this.eventBus) return
+    try {
       const sender = await this.userRepository.findById(senderId)
       const senderName = sender ? (sender.displayName || sender.username) : senderId
       this.eventBus.publish({
@@ -320,6 +328,8 @@ export class ChatService implements IChatService {
         target: { kind: 'users', userIds: conversation.participants.filter((p) => p !== senderId) },
         excludeUserId: senderId,
       })
+    } catch (error) {
+      this.logger.error('Message event failed', { messageId: message.id, error: String(error) })
     }
   }
 

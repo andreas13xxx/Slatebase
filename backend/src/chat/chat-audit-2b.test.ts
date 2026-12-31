@@ -73,6 +73,21 @@ describe('chat audit 2b', () => {
     expect((await messages.findByConversation(conv.id, 1, 50)).messages).toHaveLength(1)
   })
 
+  it('still sends chat:message and the other unread counts when one recipient fails', async () => {
+    const conv = await service.createConversation('alice', ['bob', 'carol'])
+    const real = unread.increment.bind(unread)
+    vi.spyOn(unread, 'increment').mockImplementation(async (userId, id) => {
+      if (userId === 'bob') throw new Error('locked')
+      return real(userId, id)
+    })
+    published.length = 0
+
+    await service.sendMessage('alice', conv.id, 'hi')
+
+    expect(await unread.getCount('carol', conv.id)).toBe(1)
+    expect(published.map((p) => p.type)).toEqual(['chat:unread', 'chat:message'])
+  })
+
   it('pushes the new unread total to the reader when reading clears a badge', async () => {
     const conv = await service.createConversation('alice', ['bob'])
     await service.sendMessage('alice', conv.id, 'hi')

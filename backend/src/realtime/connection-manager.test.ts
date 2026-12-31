@@ -74,4 +74,21 @@ describe('ConnectionManager', () => {
     await manager.shutdown()
     vi.useRealTimers()
   })
+
+  it('does not start a second user check while one is still running', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const manager = new ConnectionManager({ heartbeatInterval: 1000, isUserActive: async () => { calls++; await gate; return true } }, logger)
+    manager.register('u1', fakeStream())
+    manager.startHeartbeat()
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(calls).toBe(1)
+    release()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls).toBe(2)
+    await manager.shutdown()
+    vi.useRealTimers()
+  })
 })

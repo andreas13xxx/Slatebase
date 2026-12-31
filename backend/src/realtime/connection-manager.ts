@@ -30,6 +30,8 @@ export class ConnectionManager implements IConnectionManager {
   private readonly maxPerUser: number
   private readonly heartbeatIntervalMs: number
   private readonly isUserActive: ((userId: string) => Promise<boolean>) | undefined
+  /** True while a user check runs, so slow passes never overlap. */
+  private checkingUsers = false
   private heartbeatTimer: NodeJS.Timeout | null = null
   private readonly disconnectedCallbacks: Array<(userId: string) => void> = []
   private readonly connectedCallbacks: Array<(userId: string) => void> = []
@@ -369,7 +371,13 @@ export class ConnectionManager implements IConnectionManager {
         this.remove(entry.connectionId)
       }
     }
-    void this.disconnectInactiveUsers()
+    if (this.checkingUsers) {
+      return
+    }
+    this.checkingUsers = true
+    this.disconnectInactiveUsers()
+      .catch((err: unknown) => this.logger.error('Checking SSE users failed', { error: String(err) }))
+      .finally(() => { this.checkingUsers = false })
   }
 
   /** Ends the streams of users the `isUserActive` check no longer accepts. */

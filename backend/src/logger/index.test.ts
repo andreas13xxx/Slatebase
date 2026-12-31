@@ -51,6 +51,16 @@ describe('AppLogger', () => {
     expect(logStore.entries.map(e => e.message)).toEqual(['i'])
   })
 
+  it('writes nothing to the log store for a debug line at level info', () => {
+    const logger = new AppLogger(createMockConfigService('info'))
+    const logStore = createMockLogStore()
+    logger.setLogStore(logStore)
+
+    logger.debug('only debug')
+
+    expect(logStore.append).not.toHaveBeenCalled()
+  })
+
   it('includes meta in the persisted entry when provided', () => {
     const logger = new AppLogger(createMockConfigService())
     const logStore = createMockLogStore()

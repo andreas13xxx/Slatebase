@@ -37,4 +37,15 @@ describe('EventBus broadcast', () => {
     expect(replayBuffer.getBufferSize('a')).toBe(0)
     destroy()
   })
+
+  it('never drops server:shutdown or notification:toast for the rate limit', () => {
+    const { bus, sent, destroy } = setup(1)
+    for (let i = 0; i < 3; i++) {
+      bus.publish({ type: 'notification:toast', payload: {}, target: { kind: 'broadcast' } })
+      bus.publish({ type: 'server:shutdown', payload: {}, target: { kind: 'broadcast' } })
+    }
+    expect(sent.filter((s) => s.userId === 'a' && s.type === 'notification:toast')).toHaveLength(3)
+    expect(sent.filter((s) => s.userId === 'a' && s.type === 'server:shutdown')).toHaveLength(3)
+    destroy()
+  })
 })
