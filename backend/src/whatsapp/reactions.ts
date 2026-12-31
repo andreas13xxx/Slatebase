@@ -14,8 +14,8 @@ export const MAX_REACTION_CHARS = 16
 /** Most reactions kept on one message. */
 export const MAX_REACTIONS_PER_MESSAGE = 200
 
-const EMOJI_CHARS = /^[\p{Extended_Pictographic}\p{Emoji_Component}\p{Regional_Indicator}\u200d\ufe0f\u20e3]+$/u
-const EMOJI_BASE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u
+const EMOJI_CHARS = /^[\p{Extended_Pictographic}\p{Emoji_Component}\p{Regional_Indicator}]+$/u
+const EMOJI_BASE = /[\p{Extended_Pictographic}\p{Regional_Indicator}]|\u20e3/u
 
 /** True for a short text made of emoji only: no letters, no spaces. The empty text is not valid (it means "remove"). */
 export function isValidReactionEmoji(text: string): boolean {
