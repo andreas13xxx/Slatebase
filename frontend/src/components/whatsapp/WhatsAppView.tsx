@@ -20,6 +20,8 @@ import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMessageMenu } from './WhatsAppMessageMenu'
+import { WhatsAppReactions } from './WhatsAppReactions'
+import { ownReaction, withOwnReaction } from './reactions'
 import { avatarSlot, senderColorKey } from './message-layout'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import { WhatsAppPreview } from './WhatsAppPreview'
@@ -252,6 +254,30 @@ export function WhatsAppView() {
     }
   }, [apiClient, selected, draft, sending, attachment, replyTo])
 
+  const handleReact = async (message: WhatsAppMessageInfo, emoji: string) => {
+    if (!apiClient || selected === null) return
+    const chatAtStart = selected
+    try {
+      await apiClient.reactToWhatsAppMessage(chatAtStart, message.id, emoji)
+      if (selectedNow.current !== chatAtStart) return
+      const reactions = withOwnReaction(message.reactions, emoji, Math.floor(Date.now() / 1000))
+      setMessages((current) => current.map((m) => {
+        if (m.id !== message.id) return m
+        const { reactions: _old, ...rest } = m
+        return reactions ? { ...rest, reactions } : rest
+      }))
+    } catch (err: unknown) {
+      setSendError(extractErrorMessage(err, translateNow('whatsapp.reactFailed')))
+    }
+  }
+
+  /** The name of a reaction's author: the chat's title in a 1:1 chat, else the name its messages carry or a known chat's. */
+  const reactorName = (sender: string): string => {
+    const known = (chats ?? []).find((c) => c.id === sender)
+    const seen = messages.find((x) => x.sender === sender && x.senderName)
+    return chatTitleOf({ id: sender, name: known?.name || seen?.senderName || '', isGroup: false }, t)
+  }
+
   const handleLoadMedia = async (message: WhatsAppMessageInfo) => {
     if (!apiClient || selected === null) return
     const chatAtStart = selected
@@ -471,6 +497,7 @@ export function WhatsAppView() {
                           </button>
                         )}
                         {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
+                        <WhatsAppReactions reactions={m.reactions} nameOf={reactorName} />
                         <div className="whatsapp-message__foot">
                           <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           <WhatsAppMessageMenu
@@ -478,6 +505,8 @@ export function WhatsAppView() {
                             importing={importing}
                             mediaLoadable={m.mediaLoadable === true && !m.media}
                             loadingMedia={loadingMedia === m.id}
+                            ownReaction={ownReaction(m.reactions)}
+                            onReact={(emoji) => void handleReact(m, emoji)}
                             onAction={(action) => {
                               if (action === 'reply') setReplyTo(m)
                               else if (action === 'import') void handleImport(m.id)

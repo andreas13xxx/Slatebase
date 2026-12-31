@@ -86,6 +86,17 @@ export interface WhatsAppMessage {
    * the app stores the number). Needed to build the message key for a later download or a quote; never shown to a client.
    */
   origin?: { chat?: string | undefined; sender?: string | undefined } | undefined
+  /** Emoji reactions, one per sender. Absent when there are none (and in chat files written before reactions were kept). */
+  reactions?: WhatsAppReaction[] | undefined
+}
+
+/** One person's emoji reaction to a message. */
+export interface WhatsAppReaction {
+  /** `me` for the user's own reaction, otherwise the person's id (number id where known). */
+  sender: string
+  emoji: string
+  /** Epoch seconds. */
+  ts: number
 }
 
 /** The media descriptor of a message as JSON text (binary fields in Baileys' `BufferJSON` form). */

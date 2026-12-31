@@ -45,6 +45,17 @@ WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das G
   enthält „Antworten“, „Importieren“ und, wenn das Medium nur auf dem Telefon liegt, „Medium laden“. Die Blase ist
   so breit wie ihr Inhalt (höchstens 70 %). In Gruppen steht bei der letzten eingehenden Nachricht eines Absenders
   ein Avatar; das Bild gibt es nur, wenn mit dem Absender auch ein Chat gespeichert ist, sonst Initiale und Farbe. Die Farbe kommt aus dem Anzeigenamen (sonst aus der ID); ist eine `@lid`-ID noch nicht einer Nummer zugeordnet, kann dieselbe Person kurzzeitig ohne Bild und als zwei Folgen erscheinen. Ein Rechtsklick auf die Nachricht öffnet dasselbe Menü an der Mausposition (Links und Textauswahl behalten das Browser-Menü).
+- **Emoji-Reaktionen:** Oben im Nachrichtenmenü steht eine Leiste mit sechs Schnell-Emojis (👍 ❤️ 😂 😮 😢 🙏) und
+  „Mehr“ (dasselbe Emoji-Feld wie im Nachrichtenfeld). Ein Klick sendet die Reaktion; derselbe Emoji noch einmal nimmt
+  sie zurück. Eine Person hat je Nachricht eine Reaktion, eine neue ersetzt die alte. Unter der Blase stehen kleine Chips
+  je Emoji mit Anzahl (Tooltip und Screenreader-Text nennen die Namen, die eigene Reaktion ist hervorgehoben). Fremde
+  Reaktionen und Reaktionen vom Telefon kommen live (`messages.upsert` mit `reactionMessage` und `messages.reaction`).
+  Eine Reaktion zählt nicht als Nachricht: kein Ungelesen, keine Vorschau in der Chatliste, kein Import in den Vault.
+  Senden geht nur bei offener Verbindung (sonst ist die Leiste gesperrt und nennt den Grund) und höchstens 3 Reaktionen
+  je 2 Sekunden und Nutzer (danach `429`). Der Schlüssel der Zielnachricht trägt die Original-Adresse der Nachricht
+  (`origin.chat`, bei Gruppen `origin.sender`), nicht die gespeicherte Nummer. Reaktionen auf Nachrichten, die Slatebase
+  nicht gespeichert hat, werden verworfen. Bei Live-Updates wird nur die neueste Seite der Nachrichten neu gelesen;
+  die Reaktion auf eine weit zurückliegende, nachgeladene Nachricht erscheint nach erneutem Öffnen des Chats.
 - **Antworten:** „Antworten“ an einer Nachricht zitiert sie. Zitiert wird der gespeicherte Text (oder `[image]`
   usw.), höchstens 200 Zeichen.
 - **Alte Medien laden:** Medien, die beim Eintreffen nicht geladen wurden (Verlauf beim Verbinden, fehlgeschlagener
@@ -52,6 +63,11 @@ WhatsApp nicht benachrichtigt werden, und die Einstellungen sagen, dass du das G
   Verweis bereit (Medienschlüssel und Pfad, nie im Client sichtbar). WhatsApp-Links laufen ab; dann bittet der
   Server das Telefon, die Datei neu hochzuladen, das klappt nur, wenn es online ist. Sonst kommt „nicht mehr
   abrufbar“.
+
+Route: `PUT /api/v1/whatsapp/chats/:chatId/messages/:messageId/reaction`, Body `{ "emoji": "👍" }`; der leere Text
+(`""`) nimmt die Reaktion zurück. Nur Emoji, höchstens 16 Zeichen; `204` bei Erfolg, `400` ungültig, `404` Chat oder
+Nachricht unbekannt, `409` nicht verbunden, `429` zu schnell. Gleiche Anmeldung und Besitzprüfung wie die anderen Routen
+(alles gehört dem angemeldeten Nutzer).
 
 ## Medien und ihre Sicherheit
 
@@ -118,6 +134,7 @@ bewusst nicht.
 | Einstellungen | `data/whatsapp/config/<userId>.json` | inkl. Ziel-Vault |
 | Login-Schlüssel | `data/whatsapp/auth/<userId>/` | je Schlüssel eine verschlüsselte Datei, Modus 0600 |
 | Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats |
+| Reaktionen | in der Chatdatei, je Änderung eine Zeile `{"p":"<Nachrichten-ID>","r":{"sender","emoji","ts"}}` | `sender` ist `me` oder die Absender-ID; leeres `emoji` = zurückgenommen; beim Lesen auf die Nachricht gefaltet, beim Kürzen und Zusammenführen in die Nachricht übernommen |
 | Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
 | Was schon importiert ist | `data/whatsapp/imported/<userId>/<vaultId>/` | eine ID je Zeile; je Ziel-Vault getrennt, ein neuer Ziel-Vault bekommt also alles von Anfang an |
 
@@ -183,7 +200,7 @@ seltenen Fall, dass die Datei schon geschrieben, der Merker aber nicht, kann ein
 
 ## Grenzen
 
-- Kein Weiterleiten, keine Reaktionen, kein Bearbeiten oder Löschen, keine Sprachnachrichten-Aufnahme. Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
+- Kein Weiterleiten, kein Bearbeiten oder Löschen, keine Sprachnachrichten-Aufnahme. Keine Gruppenmitglieder-Namen aus dem Adressbuch (es
   zählt der Anzeigename, den jemand selbst gesetzt hat, sonst die Nummer).
 - Eine Nachricht, die WhatsApp erst später entschlüsseln lässt, kann fehlen, bis der Absender sie erneut sendet.
 - Ein Schlüsselspeicher mit Tausenden Dateien (viele Chats/Gruppen) ist langsamer beim Start; ein

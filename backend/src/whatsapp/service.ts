@@ -10,6 +10,7 @@ import { readdir } from 'node:fs/promises'
 import path, { join } from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
+import { SlidingWindowRateLimiter } from '../shared/sliding-window-rate-limiter.js'
 import { guardedFetch } from '../shared/guarded-fetch.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
@@ -19,7 +20,7 @@ import { ChatStore } from './chat-store.js'
 import { MediaStore } from './media-store.js'
 import { DOWNLOAD_TYPE, isJpeg, mediaTypeFor, thumbFileName } from './media.js'
 import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
-import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppRateLimitedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
 import { WHATSAPP_LIMITS } from './types.js'
@@ -65,6 +66,8 @@ export class WhatsAppService {
   private readonly entries = new Map<string, Entry>()
   private readonly importLocks = new KeyedMutex()
   private readonly avatarLocks = new KeyedMutex()
+  /** At most 3 reactions per 2 seconds per user: a tap-flood would look like spam to WhatsApp. */
+  private readonly reactionLimiter = new SlidingWindowRateLimiter(3, 2_000)
   private readonly autoImportTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** What the user must still do after a logout (remove the device on the phone); shown until the next connect. */
   private readonly notices = new Map<string, string>()
@@ -361,6 +364,22 @@ export class WhatsAppService {
     if (trimmed.length > WHATSAPP_LIMITS.maxSendChars) throw new WhatsAppConfigError(`Der Text ist länger als ${WHATSAPP_LIMITS.maxSendChars} Zeichen`)
     const session = await this.sessionForSend(ownerId, chatId)
     await session.sendText(chatId, trimmed, await this.quoteOf(ownerId, chatId, replyTo))
+  }
+
+  /**
+   * Reacts to a stored message with one emoji; an empty `emoji` takes the reaction back. Needs an open
+   * connection and is limited to a few reactions per second per user. The own reaction is stored at once.
+   */
+  async sendReaction(ownerId: string, rawChatId: string, messageId: string, emoji: string): Promise<void> {
+    const store = this.chatsOf(ownerId)
+    const chatId = await store.resolve(rawChatId)
+    const session = await this.sessionForSend(ownerId, chatId)
+    const target = await store.findMessage(chatId, messageId)
+    if (!target) throw new WhatsAppChatNotFoundError()
+    if (!this.reactionLimiter.checkLimit(ownerId).allowed) throw new WhatsAppRateLimitedError()
+    this.reactionLimiter.recordRequest(ownerId)
+    await session.sendReaction(chatId, target, emoji)
+    if (await store.setReaction(chatId, messageId, { sender: 'me', emoji, ts: Math.floor(Date.now() / 1000) })) this.handleUpdate(ownerId, { kind: 'message', chatId })
   }
 
   /**

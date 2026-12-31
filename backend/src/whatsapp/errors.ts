@@ -40,6 +40,16 @@ export class WhatsAppMediaUnavailableError extends Error {
   }
 }
 
+/** Too many reactions in a short time. */
+export class WhatsAppRateLimitedError extends Error {
+  readonly code = 'RATE_LIMITED'
+
+  constructor() {
+    super('Zu viele Reaktionen in kurzer Zeit. Warte einen Moment.')
+    this.name = 'WhatsAppRateLimitedError'
+  }
+}
+
 /** The chat is not known. */
 export class WhatsAppChatNotFoundError extends Error {
   readonly code = 'CHAT_NOT_FOUND'

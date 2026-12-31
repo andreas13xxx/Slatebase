@@ -151,6 +151,14 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     windowMs: MINUTE,
   },
   {
+    // Each reaction is a message in the user's name; the service also holds a per-second limit.
+    name: 'whatsapp-reaction',
+    methods: ['PUT'],
+    pattern: /^\/api\/v1\/whatsapp\/chats\/[^/]+\/messages\/[^/]+\/reaction$/,
+    limit: 60,
+    windowMs: MINUTE,
+  },
+  {
     // Asks WhatsApp (and maybe the phone) to hand over an old file; a burst is a pattern WhatsApp may not like.
     name: 'whatsapp-media-load',
     methods: ['POST'],

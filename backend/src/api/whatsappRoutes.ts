@@ -14,6 +14,7 @@
  *   GET     /whatsapp/chats/:chatId/messages/:messageId/media — the stored medium of a message
  *   POST    /whatsapp/chats/:chatId/messages/:messageId/media — fetch the medium of an older message now
  *   POST    /whatsapp/chats/:chatId/send-file — send a file (multipart: file, caption, replyTo) into a stored chat
+ *   PUT     /whatsapp/chats/:chatId/messages/:messageId/reaction — react with one emoji (body `{ emoji }`; empty text takes it back)
  *   POST    /whatsapp/chats/:chatId/read — mark a chat read in Slatebase (WhatsApp is not told)
  *   POST    /whatsapp/chats/:chatId/send — send a text into a stored chat (needs an open connection)
  *   POST    /whatsapp/import            — write new messages into notes of the target vault (all, one chat, or chosen messages of one chat)
@@ -30,11 +31,13 @@ import {
   WhatsAppConfigError,
   WhatsAppMediaUnavailableError,
   WhatsAppNotConnectedError,
+  WhatsAppRateLimitedError,
   WhatsAppVaultNotFoundError,
   chatIdParamSchema,
   importBodySchema,
   messageIdParamSchema,
   messagesQuerySchema,
+  reactionBodySchema,
   sendBodySchema,
   updateWhatsAppConfigSchema,
 } from '../whatsapp/index.js'
@@ -69,6 +72,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     if (error instanceof WhatsAppVaultNotFoundError || error instanceof WhatsAppChatNotFoundError) return c.json(createApiError(error.code, error.message), 404)
     if (error instanceof WhatsAppNotConnectedError) return c.json(createApiError(error.code, error.message), 409)
     if (error instanceof WhatsAppMediaUnavailableError) return c.json(createApiError(error.code, error.message), 502)
+    if (error instanceof WhatsAppRateLimitedError) return c.json(createApiError(error.code, error.message), 429)
     if (error instanceof WhatsAppConfigError) return c.json(createApiError(error.code, error.message), 400)
     logger.error(`Failed to ${action} WhatsApp`, { userId, error: String(error) })
     return c.json(createApiError('INTERNAL_ERROR', 'Internal server error'), 500)
@@ -237,6 +241,22 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       return c.body(null, 204)
     }),
   )
+
+  app.put('/whatsapp/chats/:chatId/messages/:messageId/reaction', handle('react in', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    const message = messageIdParamSchema.safeParse({ messageId: c.req.param('messageId') })
+    if (!chat.success || !message.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Anfrage'), 400)
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json(createApiError('VALIDATION_ERROR', 'Der Body ist kein gültiges JSON'), 400)
+    }
+    const parsed = reactionBodySchema.safeParse(body)
+    if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültige Reaktion'), 400)
+    await service.sendReaction(userId, chat.data.chatId, message.data.messageId, parsed.data.emoji)
+    return c.body(null, 204)
+  }))
 
   app.post('/whatsapp/chats/:chatId/messages/:messageId/media', handle('fetch media of', async (c, userId) => {
     const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })

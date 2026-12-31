@@ -18,6 +18,8 @@ import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './erro
 import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
+import { reactionOfEvent, reactionOfMessage } from './reactions.js'
+import type { IncomingReaction } from './reactions.js'
 import { PreviewReloader } from './preview-reload.js'
 import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppConnectionState, WhatsAppMedia, WhatsAppMessage, WhatsAppPreviewReload, WhatsAppStatus, WhatsAppUpdate } from './types.js'
@@ -239,6 +241,7 @@ export class WhatsAppSession {
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
+    socket.ev.on('messages.reaction', (events) => { void this.safe('reactions', () => this.storeEventReactions(events)) })
     socket.ev.on('messages.upsert', ({ messages, type }) => { void this.safe('messages', async () => { await this.storeMessages(messages, type === 'notify' ? socket : null) }) })
   }
 
@@ -475,7 +478,11 @@ export class WhatsAppSession {
     // One person has a LID and a number; the pair on the message keys is learned before anything is stored.
     await this.learnPairs((messages ?? []).flatMap((m) => lidPairsOf(m.key)))
     const resolve = await this.deps.chats.resolver()
+    const reactions: IncomingReaction[] = []
     for (const raw of messages ?? []) {
+      // A reaction is no message of its own: it goes onto the message it belongs to.
+      const reaction = reactionOfMessage(raw, resolve)
+      if (reaction) { reactions.push(reaction); continue }
       const normalized = normalizeMessage(raw, resolve)
       if (!normalized) continue
       if (normalized.claim && isMediaKind(normalized.message.kind)) {
@@ -512,7 +519,21 @@ export class WhatsAppSession {
       if (added > 0 || refreshed.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
     }
     for (const chatId of refreshed) if (!byChat.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
+    await this.applyReactions(reactions)
     return { oldest, filled }
+  }
+
+  private async storeEventReactions(events: Array<Parameters<typeof reactionOfEvent>[0]>): Promise<void> {
+    await this.learnPairs(events.flatMap((e) => lidPairsOf(e.key)))
+    const resolve = await this.deps.chats.resolver()
+    await this.applyReactions(events.map((e) => reactionOfEvent(e, resolve)).filter((r): r is IncomingReaction => r !== null))
+  }
+
+  /** Puts reactions onto their messages. No unread count, no chat preview: a reaction is not news in the list. */
+  private async applyReactions(reactions: IncomingReaction[]): Promise<void> {
+    for (const { chatId, targetId, change } of reactions) {
+      if (await this.deps.chats.setReaction(chatId, targetId, change)) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
+    }
   }
 
   /**
@@ -680,6 +701,19 @@ export class WhatsAppSession {
       message: { conversation: quoted.preview },
     } as unknown as WAMessage
     await socket.sendMessage(chatId, content, { quoted: original })
+  }
+
+  /**
+   * Reacts to a stored message (an empty `emoji` takes the reaction back). The key must name the message the
+   * way WhatsApp addressed it: the original chat address (`origin.chat`, a LID where the app stores the number)
+   * and, in a group, the original sender. Needs an open connection.
+   */
+  async sendReaction(chatId: string, target: { id: string; fromMe: boolean; sender: string; origin?: { chat?: string | undefined; sender?: string | undefined } | undefined }, emoji: string): Promise<void> {
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    const remoteJid = target.origin?.chat ?? chatId
+    const participant = target.fromMe || !chatId.endsWith('@g.us') ? undefined : (target.origin?.sender ?? target.sender)
+    await socket.sendMessage(remoteJid, { react: { text: emoji, key: { remoteJid, id: target.id, fromMe: target.fromMe, ...(participant ? { participant } : {}) } } })
   }
 
   /** Sends a text to a chat. Needs an open connection. */

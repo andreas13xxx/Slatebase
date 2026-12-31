@@ -15,6 +15,7 @@ import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
+import { applyReaction, mergeReactions } from './reactions.js'
 import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppChat, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
 
@@ -46,6 +47,20 @@ function parseThumbPatchLine(line: string): ThumbPatch | null {
   try {
     const value = JSON.parse(line) as Partial<ThumbPatch>
     return typeof value.p === 'string' && value.thumb === true ? (value as ThumbPatch) : null
+  } catch {
+    return null
+  }
+}
+
+/** A reaction that came after the message was stored (`r.emoji` empty: taken back). */
+interface ReactionPatch { p: string; r: { sender: string; emoji: string; ts: number } }
+
+function parseReactionPatchLine(line: string): ReactionPatch | null {
+  try {
+    const value = JSON.parse(line) as Partial<ReactionPatch>
+    const r = value.r
+    if (typeof value.p !== 'string' || !r || typeof r.sender !== 'string' || typeof r.emoji !== 'string' || typeof r.ts !== 'number') return null
+    return value as ReactionPatch
   } catch {
     return null
   }
@@ -263,6 +278,8 @@ export class ChatStore {
         const next = !kept || (!kept.media && message.media) ? { ...message, sender: this.aliases[message.sender] ?? message.sender } : kept
         // The preview file moves along with the merge; the flag that points to it must not get lost with the losing record.
         if (kept?.thumb || message.thumb) next.thumb = true
+        const reactions = mergeReactions(kept?.reactions, message.reactions)
+        if (reactions) next.reactions = reactions
         byId.set(message.id, next)
       }
       const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-WHATSAPP_LIMITS.maxMessagesPerChat)
@@ -525,6 +542,7 @@ export class ChatStore {
     const out: WhatsAppMessage[] = []
     const patches = new Map<string, WhatsAppMedia>()
     const thumbs = new Set<string>()
+    const reactions: ReactionPatch[] = []
     let unreadable = 0
     for (const line of text.split('\n')) {
       if (line === '') continue
@@ -533,13 +551,25 @@ export class ChatStore {
       const patch = parsePatchLine(line)
       if (patch) { patches.set(patch.p, patch.media); continue }
       const thumbPatch = parseThumbPatchLine(line)
-      if (thumbPatch) thumbs.add(thumbPatch.p)
+      if (thumbPatch) { thumbs.add(thumbPatch.p); continue }
+      const reactionPatch = parseReactionPatchLine(line)
+      if (reactionPatch) reactions.push(reactionPatch)
       else unreadable++
     }
     for (const message of out) {
       const media = patches.get(message.id)
       if (media) { message.media = media; delete message.mediaRef }
       if (thumbs.has(message.id)) message.thumb = true
+    }
+    if (reactions.length > 0) {
+      const byId = new Map(out.map((m) => [m.id, m]))
+      for (const { p, r } of reactions) {
+        const message = byId.get(p)
+        if (!message) continue
+        const list = applyReaction(message.reactions, r)
+        if (list.length > 0) message.reactions = list
+        else delete message.reactions
+      }
     }
     if (unreadable > 0) this.logger.warn('Unreadable lines in a WhatsApp chat file were skipped', { unreadable })
     return out
@@ -588,6 +618,23 @@ export class ChatStore {
     return this.locks.runExclusive(chatId, async () => {
       if (!(await this.idsOf(chatId)).has(messageId)) return false
       const patch: ThumbPatch = { p: messageId, thumb: true }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      return true
+    })
+  }
+
+  /**
+   * Records one sender's reaction to a stored message (an empty `emoji` takes it back). Returns false when the
+   * message is not stored (a reaction to an older, never-stored message is dropped) or nothing changed.
+   */
+  async setReaction(rawChatId: string, messageId: string, change: { sender: string; emoji: string; ts: number }): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      if (!(await this.idsOf(chatId)).has(messageId)) return false
+      const message = await this.findMessage(chatId, messageId)
+      // The same reaction twice (two events carry it), or an older one: nothing to write.
+      if (JSON.stringify(applyReaction(message?.reactions, change)) === JSON.stringify(message?.reactions ?? [])) return false
+      const patch: ReactionPatch = { p: messageId, r: change }
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
       return true
     })
