@@ -44,6 +44,15 @@ describe('PluginService.saveSettings', () => {
     expect(store.saveSettings).toHaveBeenCalledWith('vault-1', 'plugin-a', '{"x":1}')
   })
 
+  it('sends nothing when the access list is unknown (never a broadcast)', async () => {
+    const eventBus = makeEventBus()
+    const service = new PluginService(makeStore(), makeInstaller(), eventBus)
+
+    await service.saveSettings('vault-1', 'plugin-a', '{}')
+
+    expect(eventBus.publish).not.toHaveBeenCalled()
+  })
+
   it('works without an eventBus (optional dependency)', async () => {
     const store = makeStore()
     const service = new PluginService(store, makeInstaller())
@@ -51,17 +60,17 @@ describe('PluginService.saveSettings', () => {
     await expect(service.saveSettings('vault-1', 'plugin-a', '{}')).resolves.toBeUndefined()
   })
 
-  it('publishes a plugin-settings:change broadcast event when an eventBus is provided', async () => {
+  it('sends plugin-settings:change only to the users who can access the vault', async () => {
     const store = makeStore()
     const eventBus = makeEventBus()
-    const service = new PluginService(store, makeInstaller(), eventBus)
+    const service = new PluginService(store, makeInstaller(), eventBus, async () => ['u1', 'u2'])
 
     await service.saveSettings('vault-1', 'plugin-a', '{"x":1}')
 
     expect(eventBus.publish).toHaveBeenCalledWith({
       type: 'plugin-settings:change',
       payload: { vaultId: 'vault-1', pluginId: 'plugin-a' },
-      target: { kind: 'broadcast' },
+      target: { kind: 'users', userIds: ['u1', 'u2'] },
     } satisfies PublishOptions)
   })
 
@@ -73,7 +82,7 @@ describe('PluginService.saveSettings', () => {
       order.push('store')
     })
     eventBus.publish.mockImplementation(() => { order.push('publish') })
-    const service = new PluginService(store, makeInstaller(), eventBus)
+    const service = new PluginService(store, makeInstaller(), eventBus, async () => ['u1'])
 
     await service.saveSettings('vault-1', 'plugin-a', '{}')
 

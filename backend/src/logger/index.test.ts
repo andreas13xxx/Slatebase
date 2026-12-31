@@ -27,7 +27,7 @@ describe('AppLogger', () => {
   })
 
   it('persists debug/info/warn/error entries once a log store is attached', () => {
-    const logger = new AppLogger(createMockConfigService())
+    const logger = new AppLogger(createMockConfigService('debug'))
     const logStore = createMockLogStore()
     logger.setLogStore(logStore)
 
@@ -38,6 +38,27 @@ describe('AppLogger', () => {
 
     expect(logStore.entries.map(e => e.level)).toEqual(['debug', 'info', 'warn', 'error'])
     expect(logStore.entries.map(e => e.message)).toEqual(['d', 'i', 'w', 'e'])
+  })
+
+  it('does not persist lines below the configured log level', () => {
+    const logger = new AppLogger(createMockConfigService('info'))
+    const logStore = createMockLogStore()
+    logger.setLogStore(logStore)
+
+    logger.debug('d')
+    logger.info('i')
+
+    expect(logStore.entries.map(e => e.message)).toEqual(['i'])
+  })
+
+  it('writes nothing to the log store for a debug line at level info', () => {
+    const logger = new AppLogger(createMockConfigService('info'))
+    const logStore = createMockLogStore()
+    logger.setLogStore(logStore)
+
+    logger.debug('only debug')
+
+    expect(logStore.append).not.toHaveBeenCalled()
   })
 
   it('includes meta in the persisted entry when provided', () => {

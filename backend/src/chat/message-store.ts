@@ -63,7 +63,9 @@ export class MessageStore implements IMessageStore {
     let content: string
     try {
       content = await readFile(filePath, 'utf-8')
-    } catch {
+    } catch (error) {
+      // Only a missing file is an empty chat; a locked or unreadable one must not look like lost messages.
+      if (!isMissing(error)) throw error
       return { messages: [], total: 0, page, pageSize, hasMore: false }
     }
 

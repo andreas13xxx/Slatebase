@@ -76,21 +76,25 @@ export class ChatService implements IChatService {
       throw new NotParticipantError(userId, conversationId)
     }
 
-    // 3. Remove user from participants array
-    conversation.participants = conversation.participants.filter((id) => id !== userId)
+    // 3. Build the changed copy. The store hands out its cached object, so editing it in place
+    //    would change memory even when the write fails and hide the old participants from the store.
+    const updated: Conversation = {
+      ...conversation,
+      participants: conversation.participants.filter((id) => id !== userId),
+    }
 
     // 4. If remaining participants < 2: set archived = true
-    if (conversation.participants.length < 2) {
-      conversation.archived = true
+    if (updated.participants.length < 2) {
+      updated.archived = true
     }
 
     // 5. Update conversation via conversationStore.update()
-    await this.conversationStore.update(conversation)
+    await this.conversationStore.update(updated)
 
     // 6. Remove unread entry via unreadStore.remove(userId, conversationId)
     await this.unreadStore.remove(userId, conversationId)
 
-    this.logger.info('User left conversation', { userId, conversationId, archived: conversation.archived ?? false })
+    this.logger.info('User left conversation', { userId, conversationId, archived: updated.archived ?? false })
   }
 
   /**
@@ -271,12 +275,27 @@ export class ChatService implements IChatService {
     // 7. Persist
     await this.messageStore.append(message)
 
-    // 8. Increment unread counts for all participants except sender
-    for (const participantId of conversation.participants) {
-      if (participantId !== senderId) {
-        await this.unreadStore.increment(participantId, conversationId)
+    // 8-9. The message is stored. A failing unread counter or event must not turn the send into
+    //      an error, or the client retries and the message appears twice.
+    try {
+      await this.notifyRecipients(conversation, message, senderId)
+    } catch (error) {
+      this.logger.error('Message stored but the notification failed', { messageId: id, conversationId, error: String(error) })
+    }
 
-        // Publish chat:unread event to affected user
+    // 10. Return
+    return message
+  }
+
+  /**
+   * Counts the message as unread for everyone but the sender and pushes the realtime events.
+   * Each recipient has its own try, and `chat:message` its own, so one failure never silences the rest.
+   */
+  private async notifyRecipients(conversation: Conversation, message: Message, senderId: string): Promise<void> {
+    for (const participantId of conversation.participants) {
+      if (participantId === senderId) continue
+      try {
+        await this.unreadStore.increment(participantId, conversation.id)
         if (this.eventBus) {
           const newTotal = await this.unreadStore.getTotal(participantId)
           this.eventBus.publish({
@@ -285,34 +304,33 @@ export class ChatService implements IChatService {
             target: { kind: 'user', userId: participantId },
           })
         }
+      } catch (error) {
+        this.logger.error('Unread notification failed', { messageId: message.id, participantId, error: String(error) })
       }
     }
 
-    this.logger.debug('Message sent', { messageId: id, conversationId, senderId })
+    this.logger.debug('Message sent', { messageId: message.id, conversationId: conversation.id, senderId })
 
-    // 9. Publish chat:message event to conversation participants (exclude sender)
-    if (this.eventBus) {
+    if (!this.eventBus) return
+    try {
       const sender = await this.userRepository.findById(senderId)
       const senderName = sender ? (sender.displayName || sender.username) : senderId
-      const participantIds = conversation.participants.filter((p) => p !== senderId)
-
       this.eventBus.publish({
         type: 'chat:message',
         payload: {
-          conversationId,
+          conversationId: conversation.id,
           messageId: message.id,
           senderId,
           senderName,
           content: message.content,
           timestamp: message.timestamp,
         },
-        target: { kind: 'users', userIds: participantIds },
+        target: { kind: 'users', userIds: conversation.participants.filter((p) => p !== senderId) },
         excludeUserId: senderId,
       })
+    } catch (error) {
+      this.logger.error('Message event failed', { messageId: message.id, error: String(error) })
     }
-
-    // 10. Return
-    return message
   }
 
   /**
@@ -343,8 +361,17 @@ export class ChatService implements IChatService {
 
     const result = await this.messageStore.findByConversation(conversationId, effectivePage, pageSize)
 
-    // 4. Reset unread count for this user and conversation
+    // 4. Reset unread count for this user and conversation. Other tabs of the user keep the old
+    //    badge unless told, so push the new total when the reset changed it.
+    const before = await this.unreadStore.getCount(userId, conversationId)
     await this.unreadStore.reset(userId, conversationId)
+    if (before > 0 && this.eventBus) {
+      this.eventBus.publish({
+        type: 'chat:unread',
+        payload: { totalUnread: await this.unreadStore.getTotal(userId) },
+        target: { kind: 'user', userId },
+      })
+    }
 
     return result
   }

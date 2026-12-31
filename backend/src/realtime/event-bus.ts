@@ -20,6 +20,12 @@ export interface EventBusConfig {
 }
 
 /**
+ * Event types the per-user drop limit never applies to: a client must always hear that the server
+ * stops or that a notice was sent, whatever came before in the same second.
+ */
+const UNLIMITED_TYPES: ReadonlySet<string> = new Set(['server:shutdown', 'notification:toast'])
+
+/**
  * Central pub/sub system that routes events from backend services
  * to appropriate SSE clients. Handles authorization, rate limiting,
  * replay buffering, and dispatch via the ConnectionManager.
@@ -67,33 +73,14 @@ export class EventBus implements IEventBus {
     // Resolve target user IDs
     const targetUserIds = this.resolveTargetUsers(target, excludeUserId)
 
-    if (target.kind === 'broadcast') {
-      // For broadcast: store in replay buffer for each connected user, then broadcast
-      for (const userId of targetUserIds) {
-        if (!this.checkRateLimit(userId, type)) {
-          continue
-        }
-        this.replayBuffer.push(userId, event)
+    // Every target kind goes through the same per-user path, so the rate limit and the replay
+    // buffer apply to a broadcast as well (it used to skip the limit and reach limited users anyway).
+    for (const userId of targetUserIds) {
+      if (!UNLIMITED_TYPES.has(type) && !this.checkRateLimit(userId, type)) {
+        continue
       }
-      // Broadcast via ConnectionManager (it skips draining connections internally)
-      // We need to handle excludeUserId manually for broadcast
-      if (excludeUserId) {
-        // Send to all users except the excluded one
-        for (const userId of targetUserIds) {
-          this.connectionManager.sendToUser(userId, event)
-        }
-      } else {
-        this.connectionManager.broadcast(event)
-      }
-    } else {
-      // For user/users targets: send to each user individually
-      for (const userId of targetUserIds) {
-        if (!this.checkRateLimit(userId, type)) {
-          continue
-        }
-        this.replayBuffer.push(userId, event)
-        this.connectionManager.sendToUser(userId, event)
-      }
+      this.replayBuffer.push(userId, event)
+      this.connectionManager.sendToUser(userId, event)
     }
 
     this.logger.debug('Event published', { type, id, target: target.kind, targetCount: targetUserIds.length })

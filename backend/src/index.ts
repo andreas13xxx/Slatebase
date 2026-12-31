@@ -78,7 +78,7 @@ import { createPluginStoreRoutes, createVaultPluginStoreRoutes } from './api/plu
 import { versionRoutes } from './api/versionRoutes.js'
 import { createHealthRoutes } from './api/healthRoutes.js'
 import { SearchService, ReplaceService } from './search/index.js'
-import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, ConnectionLimitError } from './realtime/index.js'
+import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, ConnectionLimitError, createUserActivityCheck, publishPresenceChange } from './realtime/index.js'
 import type { SseEvent } from './realtime/index.js'
 import { createSseRoutes } from './api/sseRoutes.js'
 import { createSearchRoutes } from './api/searchRoutes.js'
@@ -607,7 +607,20 @@ const sseConfig = config.getSseConfig()
 const replayBuffer = new EventReplayBuffer({ bufferSize: sseConfig.replayBufferSize, ttlMs: sseConfig.replayTtl })
 const sseRateLimiter = new SseRateLimiter({ maxPerSecond: 10 })
 const realtimeConnectionManager = new ConnectionManager(
-  { maxConnections: sseConfig.maxConnections, maxPerUser: sseConfig.maxPerUser, heartbeatInterval: sseConfig.heartbeatInterval },
+  {
+    maxConnections: sseConfig.maxConnections,
+    maxPerUser: sseConfig.maxPerUser,
+    heartbeatInterval: sseConfig.heartbeatInterval,
+    // A deleted or suspended account must not keep receiving chat messages on a stream it opened earlier.
+    isUserActive: createUserActivityCheck(userRepository, async (userId: string) => {
+      try {
+        await fs.access(path.join(serverConfig.dataDir, 'users', `${userId}.json`))
+        return false
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'ENOENT'
+      }
+    }),
+  },
   logger,
 )
 
@@ -649,14 +662,7 @@ realtimeConnectionManager.onUserConnected((userId) => presenceService.markOnline
 realtimeConnectionManager.onUserDisconnected((userId) => presenceService.startGracePeriod(userId))
 
 // Publish presence:update events on status changes
-presenceService.onStatusChange((userId, status) => {
-  eventBus.publish({
-    type: 'presence:update',
-    payload: { userId, status },
-    target: { kind: 'broadcast' },
-    excludeUserId: userId,
-  })
-})
+presenceService.onStatusChange((userId, status) => { void publishPresenceChange(presenceService, eventBus, logger, userId, status) })
 
 // Start heartbeat
 realtimeConnectionManager.startHeartbeat()
@@ -977,7 +983,7 @@ app.route('', versionRoutes)
 app.route('', createHealthRoutes({ isReady }))
 
 // Plugin route registration (auth middleware applies via /api/v1/* pattern)
-const pluginService = new PluginService(pluginStore, pluginInstaller, eventBus)
+const pluginService = new PluginService(pluginStore, pluginInstaller, eventBus, (vaultId) => vaultAccessControl.getUsersWithAccess(vaultId))
 const pluginRoutes = createPluginRoutes({
   pluginService,
   accessControl: vaultAccessControl,

@@ -97,6 +97,9 @@ export class AppLogger implements ILogger {
    */
   private persistEntry(level: LogLevel, message: string, meta?: object): void {
     if (!this.logStore) return
+    // The files are for what the configured level lets through; debug lines used to be written
+    // regardless and grew the log without bound.
+    if (!this.logger.isLevelEnabled(level)) return
 
     const entry: { timestamp: string; level: LogLevel; message: string; meta?: Record<string, unknown> } = {
       timestamp: new Date().toISOString(),

@@ -109,18 +109,14 @@ export class ConversationStore implements IConversationStore {
 
   /**
    * Update an existing conversation with atomic write (temp → rename).
-   * Diffs old vs new participants to update the participantIndex correctly.
+   * Rebuilds this conversation's participantIndex entries from the new participants.
    * Serialized via mutex so that two concurrent updates to the same conversation
-   * can't both diff against the same stale `oldConversation` snapshot — which
-   * would corrupt the participantIndex (entries removed twice, or not at all).
+   * cannot interleave their index changes.
    */
   async update(conversation: Conversation): Promise<void> {
     await this.ensureDirectory()
 
     await this.mutex.runExclusive(async () => {
-      // Read the "old" snapshot inside the lock so it reflects the latest
-      // committed state, not a value captured before waiting in the queue.
-      const oldConversation = this.conversationCache.get(conversation.id)
       const filePath = path.join(this.conversationsDir, `${conversation.id}.json`)
       const tempPath = `${filePath}.${crypto.randomBytes(8).toString('hex')}.tmp`
       const content = JSON.stringify(conversation, null, 2)
@@ -138,16 +134,12 @@ export class ConversationStore implements IConversationStore {
         throw renameError
       }
 
-      // Remove conversation from old participants' index entries
-      if (oldConversation) {
-        for (const participantId of oldConversation.participants) {
-          const set = this.participantIndex.get(participantId)
-          if (set) {
-            set.delete(conversation.id)
-            if (set.size === 0) {
-              this.participantIndex.delete(participantId)
-            }
-          }
+      // Drop the conversation from every index entry first. The caller may have edited the cached
+      // object itself, so its "old" participants cannot be trusted to name who left.
+      for (const [participantId, set] of this.participantIndex) {
+        set.delete(conversation.id)
+        if (set.size === 0) {
+          this.participantIndex.delete(participantId)
         }
       }
 

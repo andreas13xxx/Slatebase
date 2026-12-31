@@ -45,6 +45,8 @@ export class PluginService implements IPluginService {
     private readonly pluginStore: IInstalledPluginStore,
     private readonly pluginInstaller: IPluginInstaller,
     private readonly eventBus?: IEventBus,
+    /** Users who may see the vault; without it the change event is not sent (it used to go to everyone). */
+    private readonly getUsersWithAccess?: (vaultId: string) => Promise<string[]>,
   ) {}
 
   async installFromZip(vaultId: string, zipBuffer: Buffer): Promise<PluginInstallResult> {
@@ -154,10 +156,16 @@ export class PluginService implements IPluginService {
     // reload its settings instead of silently drifting from what was just
     // saved — the frontend's own recent-write tracker (settings-manager.ts)
     // suppresses this for the tab that made the write itself.
-    this.eventBus?.publish({
-      type: 'plugin-settings:change',
-      payload: { vaultId, pluginId },
-      target: { kind: 'broadcast' },
-    })
+    if (this.eventBus === undefined || this.getUsersWithAccess === undefined) return
+    try {
+      const userIds = await this.getUsersWithAccess(vaultId)
+      this.eventBus.publish({
+        type: 'plugin-settings:change',
+        payload: { vaultId, pluginId },
+        target: { kind: 'users', userIds },
+      })
+    } catch {
+      // The settings are saved; only the live hint to other tabs is lost.
+    }
   }
 }
