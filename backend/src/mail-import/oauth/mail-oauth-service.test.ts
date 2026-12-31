@@ -134,6 +134,34 @@ describe('MailOAuthService.complete', () => {
   })
 })
 
+describe('failure reasons', () => {
+  it('names the provider error code and HTTP status when the token request is rejected', async () => {
+    const t = await setup()
+    const { url } = await signIn(t)
+    t.fetchFn.mockReset().mockResolvedValueOnce(jsonResponse(401, { error: 'invalid_client', error_description: 'secret detail' }))
+    const error = await t.service.complete({ userId: 'u1', state: url.searchParams.get('state')!, code: 'C' }).catch((e: unknown) => e)
+    expect((error as Error).message).toBe('The provider rejected the request (HTTP 401, invalid_client)')
+  })
+
+  it('names why the provider could not be reached', async () => {
+    const t = await setup()
+    const { url } = await signIn(t)
+    t.fetchFn.mockReset().mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }))
+    const error = await t.service.complete({ userId: 'u1', state: url.searchParams.get('state')!, code: 'C' }).catch((e: unknown) => e)
+    expect((error as Error).message).toBe('The provider could not be reached: network error ENOTFOUND')
+  })
+})
+
+describe('storing the sign-in fails', () => {
+  it('does not leave an account without refresh token behind', async () => {
+    const t = await setup()
+    const { state } = await signIn(t)
+    t.secrets.setSecret = async () => { throw new Error('disk full') }
+    await expect(t.service.complete({ userId: 'u1', state, code: 'C' })).rejects.toThrow(/could not be stored.*disk full/)
+    expect(await t.configStore.listByOwner('u1')).toEqual([])
+  })
+})
+
 describe('access tokens and re-sign-in', () => {
   let t: Awaited<ReturnType<typeof setup>>
   beforeEach(async () => { t = await setup() })

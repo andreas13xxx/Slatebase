@@ -1242,7 +1242,10 @@ const mailImportEngine = new MailImportEngine(
   (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
 )
 const mailImportOwnerData = new MailImportOwnerData(mailImportConfigStore, mailImportStatusStore, mailImportedStore, mailOAuthProviders, moduleSecretStore, logger)
-const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
+const mailImportScheduler = new MailImportScheduler(
+  mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger, undefined,
+  () => featureToggleService.isEnabled('mail-import'),
+)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
   statusStore: mailImportStatusStore,

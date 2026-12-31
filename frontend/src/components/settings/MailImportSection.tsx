@@ -95,6 +95,7 @@ export function MailImportSection() {
   const [mailboxTreeLoading, setMailboxTreeLoading] = useState(false)
   const [mailboxTreeError, setMailboxTreeError] = useState<string | null>(null)
   const [apps, setApps] = useState<OAuthAppsInfo<MailOAuthProviderId> | null>(null)
+  const [appsError, setAppsError] = useState<string | null>(null)
   const [signInVaultChoice, setSignInVaultChoice] = useState('')
   const [signingIn, setSigningIn] = useState(false)
 
@@ -139,13 +140,13 @@ export function MailImportSection() {
   }, [apiClient, fetchData, applyLoaded])
 
   // The user's own OAuth apps decide which "sign in with ..." buttons work. If the lookup fails the sign-in
-  // and app settings stay hidden (the password setup is unaffected).
+  // and app settings stay hidden (the password setup is unaffected) and the reason is shown.
   useEffect(() => {
     if (!apiClient) return
     let cancelled = false
     apiClient.getMailOAuthApps()
-      .then((loaded) => { if (!cancelled) setApps(loaded) })
-      .catch(() => { if (!cancelled) setApps(null) })
+      .then((loaded) => { if (!cancelled) { setApps(loaded); setAppsError(null) } })
+      .catch((err: unknown) => { if (!cancelled) { setApps(null); setAppsError(extractErrorMessage(err, translateNow('oauthApp.loadFailed'))) } })
     return () => { cancelled = true }
   }, [apiClient])
 
@@ -358,6 +359,7 @@ export function MailImportSection() {
   return (
     <div className="appearance-section">
       {error && <p className="st-message st-message--error" role="alert">{error}</p>}
+      {appsError && <p className="st-message st-message--error" role="alert">{appsError}</p>}
 
       <SettingSection title={t('settingsUi.mailboxes')} description={t('settingsUi.mailboxesDesc')}>
         <div className="st-actions">

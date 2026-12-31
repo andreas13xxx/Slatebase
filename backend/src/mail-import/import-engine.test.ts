@@ -214,4 +214,19 @@ describe('MailImportEngine', () => {
     expect(setStatus).toHaveBeenCalled()
     await expect(engine.importMessages('user-1', 'config-1', 'INBOX', [1], { markSeen: false, force: false })).rejects.toThrow(MailImportTargetVaultError)
   })
+
+  it('keeps a successful run successful when closing the IMAP connection fails', async () => {
+    const { connection } = makeFakeConnection({ 11: makeRawMail('First') })
+    connection.close = async () => { throw new Error('socket hang up') }
+    const configStore = { get: async () => makeConfig() } as unknown as IMailImportConfigStore
+    const statusStore = { setStatus: async () => {} } as unknown as IMailImportStatusStore
+    const secretStore = { getSecret: async () => 'imap-password' } as unknown as IModuleSecretStore
+    const imapClient = { connect: vi.fn(async () => connection) } as unknown as IImapClient
+    const noteWriter = { writeMail: vi.fn(async () => 'Mail/note.md') } as unknown as IMailNoteWriter
+
+    const engine = new MailImportEngine(configStore, statusStore, new MailCredentialResolver(secretStore), imapClient, noteWriter, createMockLogger())
+    const outcome = await engine.runOne('vault-1', 'config-1')
+
+    expect(outcome).toEqual({ result: 'success', importedCount: 1, foundCount: 1 })
+  })
 })

@@ -85,6 +85,8 @@ describe('MailImportSection OAuth', () => {
     renderSection(createApi([], [], new Error('Forbidden')))
     await screen.findByText('Postfach hinzufügen', { exact: false })
     expect(screen.queryByRole('button', { name: /anmelden/ })).not.toBeInTheDocument()
+    // The reason is shown, not swallowed.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Forbidden')
   })
 
   it('never navigates to a non-http sign-in address', async () => {

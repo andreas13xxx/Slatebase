@@ -73,6 +73,15 @@ export function readIdTokenEmail(idToken: string | undefined): string | null {
   }
 }
 
+/** Why a `fetch` failed, in words a user can act on: timeout, DNS, refused connection, TLS. Network errors give a code; any other message is shortened to 200 characters. */
+export function describeFetchFailure(error: unknown): string {
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'the request timed out'
+  const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined
+  const code = (cause as { code?: unknown } | undefined)?.code
+  if (typeof code === 'string' && code) return `network error ${code}`
+  return error instanceof Error && error.message ? error.message.slice(0, 200) : 'network error'
+}
+
 function parseStoredRefreshToken(raw: string | null): string | null {
   if (raw === null) return null
   try {
@@ -197,7 +206,15 @@ export class MailOAuthService implements IMailOAuthService {
       host: def.imap.host, port: def.imap.port, secure: def.imap.secure,
       targetFolder: TARGET_FOLDER_DEFAULT, intervalMinutes: DEFAULT_INTERVAL_MINUTES,
     })
-    await this.deps.secretStore.setSecret(pending.userId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, secret)
+    try {
+      await this.deps.secretStore.setSecret(pending.userId, MAIL_IMPORT_SECRET_MODULE_ID, config.id, secret)
+    } catch (error) {
+      // An account without its refresh token would only ever show "sign in again": do not leave it behind.
+      await this.deps.configStore.remove(pending.userId, config.id).catch((removeError: unknown) => {
+        this.deps.logger.warn('Could not remove the mail account whose sign-in was not stored', { configId: config.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
+      })
+      throw new MailOAuthError('MAIL_OAUTH_FAILED', `The sign-in could not be stored, the account was not created: ${error instanceof Error ? error.message : String(error)}`)
+    }
     this.remember(pending.userId, config.id, tokens)
     return config
   }
@@ -265,8 +282,9 @@ export class MailOAuthService implements IMailOAuthService {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
-      this.deps.logger.warn('Mail OAuth token request failed', { message: error instanceof Error ? error.message : String(error) })
-      throw new MailOAuthError('MAIL_OAUTH_FAILED', 'The provider could not be reached')
+      const reason = describeFetchFailure(error)
+      this.deps.logger.warn('Mail OAuth token request failed', { reason })
+      throw new MailOAuthError('MAIL_OAUTH_FAILED', `The provider could not be reached: ${reason}`)
     }
     let body: TokenResponse = {}
     try {
@@ -278,7 +296,9 @@ export class MailOAuthService implements IMailOAuthService {
       if (body.error === 'invalid_grant') throw new MailAuthExpiredError()
       // Provider error codes are short identifiers; log only that, never the request.
       this.deps.logger.warn('Mail OAuth token request rejected', { status: response.status, error: body.error })
-      throw new MailOAuthError('MAIL_OAUTH_FAILED', 'The provider rejected the request')
+      // Only the short error code (e.g. invalid_client = wrong client secret); the free-text description stays out of responses.
+      const detail = typeof body.error === 'string' ? body.error.replace(/[^\w.-]/g, '').slice(0, 60) : ''
+      throw new MailOAuthError('MAIL_OAUTH_FAILED', `The provider rejected the request (HTTP ${response.status}${detail ? `, ${detail}` : ''})`)
     }
     return body
   }
