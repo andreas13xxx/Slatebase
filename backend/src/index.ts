@@ -1485,6 +1485,7 @@ const ownTracksService = new OwnTracksService({
       })
     },
   },
+  onWarn: (vaultId, message) => { logger.warn(message, { vaultId }) },
   onError: (vaultId, error) => { logger.error('OwnTracks day write failed', { vaultId, error: String(error) }) },
 })
 app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }))

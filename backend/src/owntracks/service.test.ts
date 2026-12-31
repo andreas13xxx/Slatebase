@@ -16,7 +16,7 @@ const OWNER = '3f2b1c4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b'
 // 2026-03-10 12:00:00 UTC
 const T0 = Date.UTC(2026, 2, 10, 12, 0, 0) / 1000
 
-function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number; numberedPins?: (vaultId: string) => Promise<void> } = {}) {
+function setup(opts: { files?: Record<string, string>; readFails?: string[]; config?: Partial<OwnTracksConfig>; names?: ServiceNames; places?: IKnownPlaceStore; dates?: string[]; now?: () => number; active?: () => boolean; debounceMs?: number; numberedPins?: (vaultId: string) => Promise<void>; onWarn?: (vaultId: string, message: string) => void } = {}) {
   let config: OwnTracksConfig = { ...DEFAULT_OWNTRACKS_CONFIG, vaultId: V, timezone: 'UTC', ...opts.config }
   const configStore: IOwnTracksConfigStore = {
     get: async () => config,
@@ -73,6 +73,7 @@ function setup(opts: { files?: Record<string, string>; readFails?: string[]; con
     now: opts.now ?? (() => (T0 + 3600) * 1000),
     ...(opts.active ? { isActive: opts.active } : {}),
     ...(opts.numberedPins ? { numberedPins: opts.numberedPins } : {}),
+    ...(opts.onWarn ? { onWarn: opts.onWarn } : {}),
     debounceMs: opts.debounceMs ?? 10_000_000,
   })
   return { service, files, writes, changed, days }
@@ -625,6 +626,38 @@ describe('feature switched off', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('OwnTracksService: flush, error cap and foreign pins', () => {
+  it('does not write on shutdown while the feature is off', async () => {
+    const { service, writes } = setup({ active: () => false })
+    await service.ingest(V, loc(T0 + 10), 'ph')
+    await service.flush()
+    expect(writes).toHaveLength(0)
+  })
+
+  it('shows at most the three newest failing days', async () => {
+    const files: Record<string, string> = {}
+    for (const d of ['05', '06', '07', '08', '09']) files[`OwnTracks/2026/03/2026-03-${d}.md`] = '# Meine Notiz\n'
+    const { service } = setup({ files })
+    for (const d of ['05', '06', '07', '08', '09']) {
+      await service.ingest(V, loc(Date.UTC(2026, 2, Number(d), 12) / 1000), 'ph')
+      await service.writeDay(V, `2026-03-${d}`)
+    }
+    const error = (await service.getStatus(V)).lastError ?? ''
+    expect(error.match(/eigene Notiz/g)).toHaveLength(3)
+    expect(error).toContain('2026-03-09.md')
+    expect(error).not.toContain('2026-03-05.md')
+  })
+
+  it('warns when a file that is not one of our pins is replaced', async () => {
+    const onWarn = vi.fn()
+    const { service, files } = setup({ files: { 'OwnTracks/pins/pin-1.svg': '<svg>mine</svg>' }, onWarn })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.writeDay(V, '2026-03-10')
+    expect(onWarn).toHaveBeenCalledWith(V, expect.stringContaining('pin-1.svg'))
+    expect(files.get('OwnTracks/pins/pin-1.svg')).toContain('#2563eb')
   })
 })
 

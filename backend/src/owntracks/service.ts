@@ -16,7 +16,7 @@ import { findKnownPlace } from './place-store.js'
 import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError, OwnTracksVaultNotFoundError } from './errors.js'
 import { parseMessage } from './parse.js'
-import { MAX_NUMBERED_PIN, pinFilePath, pinFileText } from './marker-icons.js'
+import { MAX_NUMBERED_PIN, PIN_MARK, pinFilePath, pinFileText } from './marker-icons.js'
 import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
 import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, renderOverviewBlock, summarizeDay } from './overview.js'
 import type { DaySummary, Period } from './overview.js'
@@ -94,6 +94,8 @@ export interface OwnTracksServiceDeps {
   numberedPins?: (vaultId: string) => Promise<void>
   /** False while the feature is switched off: waiting timers then write nothing. Without it the module is always on. */
   isActive?: () => boolean
+  /** Called for something the module did that the owner may not expect (not an error). */
+  onWarn?: (vaultId: string, message: string) => void
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
   onError?: (vaultId: string, error: unknown) => void
 }
@@ -488,6 +490,7 @@ export class OwnTracksService implements IOwnTracksService {
     const timer = setTimeout(() => {
       this.timers.delete(key)
       // Switched off: the day is not lost, the timer is armed again and writes once the feature is back on.
+      // shortcut: one idle timer per pending day while the feature stays off (unref'd, cheap); upgrade to a single wake-up on re-enable if that ever matters.
       if (this.deps.isActive?.() === false) {
         this.schedule(vaultId, date)
         return
@@ -506,12 +509,15 @@ export class OwnTracksService implements IOwnTracksService {
       if (timer) clearTimeout(timer)
       this.timers.delete(key)
       const [vaultId, date] = key.split('|')
+      // Switched off: the points stay on disk, the day is written when the feature is on again.
+      if (this.deps.isActive?.() === false) continue
       if (vaultId !== undefined && date !== undefined) await this.writeDay(vaultId, date)
     }
     // Overviews that wait for their hour or day are written now too.
     for (const [key, pendingOverview] of [...this.overviewPending]) {
       clearTimeout(pendingOverview.timer)
       this.overviewPending.delete(key)
+      if (this.deps.isActive?.() === false) continue
       const vaultId = key.split('|')[0]
       if (vaultId !== undefined) await this.writeOverviewsNow(vaultId, [pendingOverview.period])
     }
@@ -753,6 +759,7 @@ export class OwnTracksService implements IOwnTracksService {
       } else if (!this.overviewPending.has(key)) {
         const timer = setTimeout(() => {
           this.overviewPending.delete(key)
+          // Dropped while off on purpose: the next writeDay plans the overviews again.
           if (this.deps.isActive?.() === false) return
           void this.writeOverviewsNow(vaultId, [period])
         }, waitMs)
@@ -885,7 +892,11 @@ export class OwnTracksService implements IOwnTracksService {
         complete = false
         continue
       }
-      if (existing !== text) await this.write(vaultId, file, text, written)
+      if (existing !== text) {
+        // A file there that is not one of our pins is the user's: it is replaced as before, but not silently.
+        if (existing !== null && !existing.includes(PIN_MARK)) this.deps.onWarn?.(vaultId, `Eine fremde Datei wird durch ein Pin-Bild ersetzt: ${file}`)
+        await this.write(vaultId, file, text, written)
+      }
     }
     if (complete) this.pinImagesChecked.set(key, count)
   }
@@ -906,9 +917,21 @@ export class OwnTracksService implements IOwnTracksService {
   }
 }
 
+/** Most failing days kept (and shown) at once; older ones drop out, the points are not affected. */
+const MAX_DAY_ERRORS = 3
+
 function setError(state: StatusState, key: string, message: string | null): void {
-  if (message === null) state.errors.delete(key)
-  else state.errors.set(key, message)
+  if (message === null) {
+    state.errors.delete(key)
+    return
+  }
+  // Re-inserted, so the newest failure is last.
+  state.errors.delete(key)
+  state.errors.set(key, message)
+  if (key.startsWith('day:')) {
+    const days = [...state.errors.keys()].filter((k) => k.startsWith('day:'))
+    for (const old of days.slice(0, Math.max(0, days.length - MAX_DAY_ERRORS))) state.errors.delete(old)
+  }
 }
 
 function reasonOf(error: unknown): string {

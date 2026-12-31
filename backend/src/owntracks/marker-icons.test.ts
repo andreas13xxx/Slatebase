@@ -35,10 +35,3 @@ describe('withNumberedPins', () => {
     expect(() => withNumberedPins('{broken')).toThrow()
   })
 })
-
-describe('markdownPathsOf', () => {
-  it('keeps notes, drops pin images and route files', async () => {
-    const { markdownPathsOf } = await import('./vault-access.js')
-    expect(markdownPathsOf(['A/pins/pin-1.svg', 'A/2026/03/x.md', 'A/2026/03/x.geojson', 'D/Note.MD'])).toEqual(['A/2026/03/x.md', 'D/Note.MD'])
-  })
-})

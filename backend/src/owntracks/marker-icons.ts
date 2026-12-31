@@ -19,6 +19,9 @@ export function pinType(number: number): string {
 
 const PIN_COLOR = '#2563eb'
 
+/** Text every pin image of ours contains; a file without it at a pin path is not ours. */
+export const PIN_MARK = PIN_COLOR
+
 /**
  * The pin of one number: a round head with the number and a short tip, as SVG. The plugin
  * draws every pin into a 25 px square with its tip at the bottom centre; the SVG keeps its own aspect
