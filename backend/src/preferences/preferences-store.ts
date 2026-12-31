@@ -4,6 +4,7 @@
  * Uses atomic writes (temp → rename) for crash safety.
  */
 
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { ILogger } from '../logger/index.js'
 import type {
@@ -155,12 +156,14 @@ function sanitizePreferences(raw: unknown): UserPreferences {
 
 export class PreferencesStore implements IPreferencesService {
   private readonly store: KeyedJsonFileStore<UserPreferences>
+  private readonly usersDir: string
 
   constructor(
     dataDir: string,
     private readonly logger: ILogger,
   ) {
     const usersDir = path.join(dataDir, 'users')
+    this.usersDir = usersDir
     this.store = new KeyedJsonFileStore<UserPreferences>(
       (userId) => path.join(usersDir, `${userId}-preferences.json`),
       EMPTY_PREFERENCES,
@@ -236,12 +239,37 @@ export class PreferencesStore implements IPreferencesService {
   }
 
   async deleteVaultSettings(vaultId: string, userIds: string[]): Promise<void> {
+    const failures: string[] = []
     for (const userId of userIds) {
-      await this.store.mutate(userId, (prefs) => {
-        if (!(vaultId in prefs.vaultSettings)) return prefs
-        const { [vaultId]: _removed, ...rest } = prefs.vaultSettings
-        return { ...prefs, vaultSettings: rest }
-      })
+      try {
+        // Read first: a user without an entry must not get a file written (or rewritten) for nothing
+        if (!(vaultId in (await this.store.read(userId)).vaultSettings)) continue
+        await this.store.mutate(userId, (prefs) => {
+          const { [vaultId]: _removed, ...rest } = prefs.vaultSettings
+          return { ...prefs, vaultSettings: rest }
+        })
+      } catch (error) {
+        // One unreadable file must not leave the settings of every later user behind
+        failures.push(`${userId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
+    if (failures.length > 0) throw new Error(`Vault settings of ${failures.length} user(s) not removed: ${failures.join('; ')}`)
+  }
+
+  /**
+   * Removes a deleted vault's settings from every user's preferences file. Finds the users by their
+   * files, because the vault's users are no longer known once it is gone (shares are deleted with it).
+   */
+  async deleteVaultSettingsEverywhere(vaultId: string): Promise<void> {
+    let names: string[]
+    try {
+      names = await fs.readdir(this.usersDir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    const suffix = '-preferences.json'
+    const userIds = names.filter((name) => name.endsWith(suffix)).map((name) => name.slice(0, -suffix.length))
+    await this.deleteVaultSettings(vaultId, userIds)
   }
 }

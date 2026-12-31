@@ -98,7 +98,8 @@ describe('WelcomeVaultService', () => {
     const logger = createMockLogger()
     const result = await service(logger).createWelcomeVault('user-1', 'de')
 
-    expect(result).toEqual({ vaultId: 'vault-1', storagePath: vaultsRoot, vaultName: 'Willkommen' })
+    expect(result).toMatchObject({ vaultId: 'vault-1', storagePath: vaultsRoot, vaultName: 'Willkommen' })
+    expect(result?.incomplete?.note).toContain('incomplete, files missing')
     expect(logger.warnCalls[0]?.[0]).toBe('Welcome vault template directory not found')
   })
 

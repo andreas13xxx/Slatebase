@@ -21,6 +21,8 @@ export interface VaultDeletionCleanupDeps {
   ownTracksOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   /** A user who chose the deleted vault as WhatsApp target loses that choice. */
   whatsAppOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
+  /** Every user's per-vault settings (zoom, panels, companion, ...) for the deleted vault are removed. */
+  preferences: { deleteVaultSettingsEverywhere(vaultId: string): Promise<void> }
   /** Git remotes, their credentials and status of the vault are removed. */
   gitSyncVaultData: { onVaultDeleted(vaultId: string): Promise<void> }
   logger: ILogger
@@ -55,6 +57,7 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
       // Mail accounts belong to their user: only the ones writing into this vault are switched off
       step(vaultId, 'Mail-import cleanup', () => deps.mailImportOwnerData.onVaultDeleted(vaultId))
       // Public links of the deleted vault must not linger in public-shares.json
+      step(vaultId, 'Preferences cleanup', () => deps.preferences.deleteVaultSettingsEverywhere(vaultId))
       step(vaultId, 'Public share cleanup', () => deps.publicShareService.onVaultDeleted(vaultId))
       step(vaultId, 'Link index cache cleanup', () => { deps.linkIndexCache.delete(vaultId) })
     },
