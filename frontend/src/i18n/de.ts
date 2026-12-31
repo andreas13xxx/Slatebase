@@ -3438,6 +3438,8 @@ export const de = {
     loadingMedia: 'Lade …',
     loadMediaFailed: 'Das Medium konnte nicht geladen werden',
     mediaLoading: 'Lade …',
+    playVideo: 'Video abspielen: {name}',
+    videoPreview: 'Videovorschau',
     mediaFailed: 'Das Medium konnte nicht geladen werden',
     download: 'Herunterladen',
     composeLabel: 'Nachricht schreiben',

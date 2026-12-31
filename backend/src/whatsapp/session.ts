@@ -15,7 +15,7 @@ import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
 import type { ChatStore, LidPair } from './chat-store.js'
 import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './errors.js'
-import { isMediaKind, mediaTypeFor, safeIdPart } from './media.js'
+import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
 import { WHATSAPP_LIMITS } from './types.js'
@@ -397,6 +397,7 @@ export class WhatsAppSession {
         // What was not fetched now can be fetched later, on request: keep what that takes.
         if (!stored && normalized.ref) normalized.message.mediaRef = normalized.ref
       }
+      if (normalized.thumb) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
       byChat.set(normalized.chatId, list)
@@ -411,6 +412,16 @@ export class WhatsAppSession {
       // Only live messages count as unread; the history a new link brings is not news.
       const added = await this.deps.chats.addMessages(chatId, list, { countUnread: mediaSocket !== null })
       if (added > 0) this.deps.onUpdate?.({ kind: 'message', chatId })
+    }
+  }
+
+  /** Keeps the preview picture that came with the message, also when the medium itself is not stored. A full quota just skips it. */
+  private async storeThumb(chatId: string, message: WhatsAppMessage, thumb: Buffer): Promise<void> {
+    try {
+      const file = thumbFileName(message.id)
+      if ((await this.deps.media.has(chatId, file)) || (await this.deps.media.save(chatId, file, thumb))) message.thumb = true
+    } catch (error) {
+      this.deps.logger.warn('A WhatsApp preview picture could not be stored', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
     }
   }
 

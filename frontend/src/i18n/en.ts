@@ -3444,6 +3444,8 @@ export const en: TranslationShape = {
     loadingMedia: 'Loading …',
     loadMediaFailed: 'The medium could not be loaded',
     mediaLoading: 'Loading …',
+    playVideo: 'Play video: {name}',
+    videoPreview: 'Video preview',
     mediaFailed: 'The medium could not be loaded',
     download: 'Download',
     composeLabel: 'Write a message',

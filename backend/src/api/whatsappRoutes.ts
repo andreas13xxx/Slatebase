@@ -162,6 +162,20 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     })
   }))
 
+  app.get('/whatsapp/chats/:chatId/messages/:messageId/thumb', handle('read the preview of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    const message = messageIdParamSchema.safeParse({ messageId: c.req.param('messageId') })
+    if (!chat.success || !message.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Anfrage'), 400)
+    const data = await service.getThumb(userId, chat.data.chatId, message.data.messageId)
+    return c.body(new Uint8Array(data), 200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': String(data.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, max-age=3600',
+    })
+  }))
+
   app.post('/whatsapp/chats/:chatId/read', handle('mark read in', async (c, userId) => {
     const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
     if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)

@@ -17,7 +17,7 @@ import { isAccountLinked, wipeAuthState } from './auth-store.js'
 import { AvatarStore } from './avatar-store.js'
 import { ChatStore } from './chat-store.js'
 import { MediaStore } from './media-store.js'
-import { DOWNLOAD_TYPE, mediaTypeFor } from './media.js'
+import { DOWNLOAD_TYPE, isJpeg, mediaTypeFor, thumbFileName } from './media.js'
 import { checkWhatsAppFolder, isKnownTimeZone } from './config-store.js'
 import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { importChat, wipeImportMemory } from './importer.js'
@@ -273,6 +273,17 @@ export class WhatsAppService {
     if (data === null) throw new WhatsAppChatNotFoundError()
     const inline = message.media.mime !== DOWNLOAD_TYPE && message.media.mime !== 'application/pdf'
     return { data, mime: message.media.mime, inline, name: message.media.file }
+  }
+
+  /** The preview picture (JPEG) of an image or video message; same owner check as {@link getMedia}. */
+  async getThumb(ownerId: string, rawChatId: string, messageId: string): Promise<Buffer> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
+    const message = await this.chatsOf(ownerId).findMessage(chatId, messageId)
+    if (!message?.thumb) throw new WhatsAppChatNotFoundError()
+    const data = await this.mediaOf(ownerId).read(chatId, thumbFileName(message.id))
+    // Only real JPEG bytes leave the server, whatever the file holds.
+    if (data === null || !isJpeg(data)) throw new WhatsAppChatNotFoundError()
+    return data
   }
 
   /**

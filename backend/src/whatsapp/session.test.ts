@@ -222,6 +222,25 @@ describe('WhatsAppSession', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('could not be downloaded'), expect.anything())
   })
 
+  it('keeps the preview picture of a history video that was not downloaded, and skips it when the quota is full', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    const video = (id: string) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1_700_000_000, message: { videoMessage: { mimetype: 'video/mp4', fileLength: 8, jpegThumbnail } } })
+    await session.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('V1')] })
+    await settle()
+    const stored = await chats.findMessage(CHAT, 'V1')
+    expect(stored).toMatchObject({ thumb: true })
+    expect(stored?.media).toBeUndefined()
+    expect(await media.read(CHAT, 'V1.thb')).toEqual(jpegThumbnail)
+    const tiny = new MediaStore(join(dir, 'media-small'), 4)
+    const small = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth2'), keyManager, chats, media: tiny, logger })
+    await small.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('V2')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'V2'))?.thumb).toBeUndefined()
+    await small.stop()
+  })
+
   it('keeps the message and says so when the media quota is full', async () => {
     const tiny = new MediaStore(join(dir, 'media-small'), 4)
     const small = new WhatsAppSession({ userId: 'u1', authDir: join(dir, 'auth2'), keyManager, chats, media: tiny, logger })

@@ -19,6 +19,7 @@ import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
+import { WhatsAppPreview } from './WhatsAppPreview'
 import './WhatsAppView.css'
 
 const PAGE = 50
@@ -325,7 +326,7 @@ export function WhatsAppView() {
 
   /** The newest images and videos that are stored, for the media panel. */
   const galleryItems = useMemo(
-    () => messages.filter((m) => m.media !== undefined && (m.media.mime.startsWith('image/') || m.media.mime.startsWith('video/'))).slice(-PANEL_MAX).reverse(),
+    () => messages.filter((m) => (m.media !== undefined && (m.media.mime.startsWith('image/') || m.media.mime.startsWith('video/'))) || (m.thumb && (m.kind === 'image' || m.kind === 'video'))).slice(-PANEL_MAX).reverse(),
     [messages],
   )
 
@@ -402,7 +403,7 @@ export function WhatsAppView() {
               <div className="whatsapp-gallery" role="group" aria-label={t('whatsapp.mediaPanel')}>
                 {galleryItems.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.mediaPanelEmpty')}</p>}
                 {galleryItems.map((m) => (
-                  <WhatsAppMediaThumb key={m.id} chatId={chat.id} messageId={m.id} mime={m.media?.mime ?? ''} name={m.fileName ?? m.media?.file ?? m.id} onOpen={() => showMessage(m.id)} />
+                  <WhatsAppMediaThumb key={m.id} chatId={chat.id} messageId={m.id} mime={m.media?.mime ?? ''} name={m.fileName ?? m.media?.file ?? m.id} onOpen={() => showMessage(m.id)} thumb={m.thumb === true} video={m.kind === 'video'} />
                 ))}
               </div>
             )}
@@ -423,8 +424,10 @@ export function WhatsAppView() {
                     <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
                       {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{m.senderName ?? m.sender.split('@')[0]}</div>}
                       {m.media && selected !== null
-                        ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} />
-                        : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
+                        ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} thumb={m.thumb === true} />
+                        : m.thumb && selected !== null && (m.kind === 'image' || m.kind === 'video')
+                          ? <WhatsAppPreview chatId={selected} messageId={m.id} name={m.fileName ?? m.id} video={m.kind === 'video'} />
+                          : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
                       {m.mediaLoadable && !m.media && (
                         <button type="button" className="whatsapp-message__action" onClick={() => void handleLoadMedia(m)} disabled={loadingMedia === m.id || status?.state !== 'open'}>
                           {loadingMedia === m.id ? t('whatsapp.loadingMedia') : t('whatsapp.loadMedia')}

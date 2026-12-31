@@ -460,6 +460,8 @@ export interface WhatsAppMessageInfo {
   media?: { file: string; mime: string; size: number }
   /** The medium was not kept when the message came in, but can be fetched on request. */
   mediaLoadable?: boolean
+  /** A small preview picture (JPEG) of an image or video is stored; see `fetchWhatsAppThumb`. */
+  thumb?: boolean
 }
 
 export interface WhatsAppMessagePageInfo {
@@ -1551,6 +1553,8 @@ export interface IApiClient {
   importWhatsApp(chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResultInfo>
   /** The stored medium of a message (needs the session, so no plain link). */
   fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob>
+  /** The small preview picture (JPEG) of an image or video message; works without the medium itself. */
+  fetchWhatsAppThumb(chatId: string, messageId: string): Promise<Blob>
   /** Profile picture of a chat (JPEG), or `null` when it has none or cannot be fetched now. */
   fetchWhatsAppAvatar(chatId: string): Promise<Blob | null>
   /** Marks a chat read in Slatebase (WhatsApp is not told). */
@@ -2068,6 +2072,18 @@ export class ApiClient implements IApiClient {
 
   async fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob> {
     const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`
+    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    if (response.status === 401) {
+      await this.handleAuthFailure()
+    }
+    if (!response.ok) {
+      await handleErrorResponse(response)
+    }
+    return response.blob()
+  }
+
+  async fetchWhatsAppThumb(chatId: string, messageId: string): Promise<Blob> {
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/thumb`
     const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()

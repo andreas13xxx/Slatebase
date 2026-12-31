@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { extractErrorMessage } from '../../utils/error'
+import { WhatsAppPreview } from './WhatsAppPreview'
 
 interface Props {
   chatId: string
@@ -16,9 +17,19 @@ interface Props {
   mime: string
   /** Name offered for a download. */
   name: string
+  /** A preview picture is stored: a video then shows it first and is fetched only on a click. */
+  thumb?: boolean
 }
 
-export function WhatsAppMedia({ chatId, messageId, mime, name }: Props) {
+export function WhatsAppMedia({ chatId, messageId, mime, name, thumb = false }: Props) {
+  const [started, setStarted] = useState(false)
+  if (thumb && mime.startsWith('video/') && !started) {
+    return <WhatsAppPreview chatId={chatId} messageId={messageId} name={name} video onClick={() => setStarted(true)} />
+  }
+  return <WhatsAppMediaBody chatId={chatId} messageId={messageId} mime={mime} name={name} autoPlay={started} />
+}
+
+function WhatsAppMediaBody({ chatId, messageId, mime, name, autoPlay }: Omit<Props, 'thumb'> & { autoPlay: boolean }) {
   const { t } = useTranslation()
   const { apiClient } = useAppContext()
   const [url, setUrl] = useState<string | null>(null)
@@ -48,6 +59,6 @@ export function WhatsAppMedia({ chatId, messageId, mime, name }: Props) {
   // eslint-disable-next-line jsx-a11y-x/media-has-caption
   if (mime.startsWith('audio/')) return <audio className="whatsapp-media" src={url} controls preload="none" aria-label={name} />
   // eslint-disable-next-line jsx-a11y-x/media-has-caption
-  if (mime.startsWith('video/')) return <video className="whatsapp-media whatsapp-media--video" src={url} controls preload="none" aria-label={name} />
+  if (mime.startsWith('video/')) return <video className="whatsapp-media whatsapp-media--video" src={url} controls autoPlay={autoPlay} preload="none" aria-label={name} />
   return <a className="whatsapp-media whatsapp-media--file" href={url} download={name}>{t('whatsapp.download')}: {name}</a>
 }
