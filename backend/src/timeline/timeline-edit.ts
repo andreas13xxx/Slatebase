@@ -153,6 +153,9 @@ export class TimelineEditor {
     return this.change(ownerId, date, etag, actor, (day) => {
       const entry = day.entries.find((e) => entryKey(e) === key)
       if (!entry) throw new TimelineNotFoundError('Diesen Eintrag gibt es nicht mehr.')
+      if (entry.kind === 'visit' && patch.name !== undefined && entry.semantic !== undefined && entry.semantic !== 'other') {
+        throw new TimelineConfigError('Zuhause und Arbeit haben feste Namen und lassen sich nicht umbenennen. Ändere den Ort oder lege einen neuen Aufenthalt an.')
+      }
       if (!patchEntry(entry, patch)) throw new TimelineConfigError('Diese Änderung passt nicht zu dieser Art von Eintrag.')
     })
   }

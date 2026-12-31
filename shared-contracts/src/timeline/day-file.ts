@@ -413,6 +413,8 @@ export interface EntryPatch {
 export function patchEntry(entry: TimelineEntry, patch: EntryPatch): boolean {
   if (entry.kind === 'visit') {
     if (patch.mode !== undefined) return false
+    // Home and work are shown by their fixed label, so a name would be dropped and the row only marked ✎.
+    if (patch.name !== undefined && entry.semantic !== undefined && entry.semantic !== 'other') return false
     if (patch.name !== undefined) entry.name = sanitizeLabel(patch.name)
     if (patch.point !== undefined) entry.point = patch.point
   } else {

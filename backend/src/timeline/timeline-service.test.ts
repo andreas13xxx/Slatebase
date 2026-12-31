@@ -123,7 +123,7 @@ describe('TimelineService', () => {
     expect(vault.writes).toEqual([])
   })
 
-  it('a locked day file does not fail the overview: 200 result, day skipped, overview rebuilt', async () => {
+  it('a locked day file does not fail the import: day skipped, overview left alone and says why', async () => {
     await service.importExport(VAULT, exportRows('2026-09-01'), ACTOR)
     const locked = dayPath('Timeline', '2026-09-01')
     const read = vault.readText
@@ -131,7 +131,61 @@ describe('TimelineService', () => {
     const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
     expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht lesen: EBUSY' }])
     expect(r.daysCreated).toBe(1)
-    expect(vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)).toContain('[[Timeline/2026/09/2026-09-02|')
+    // Rebuilding from the readable days would silently drop the locked day from the overview.
+    expect(r.overviewSkipped).toContain('1 Tag(e) lassen sich nicht lesen')
+    const overview = vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`) ?? ''
+    expect(overview).toContain('[[Timeline/2026/09/2026-09-01|')
+    expect(overview).not.toContain('2026-09-02')
+  })
+
+  it('a failed route file is reported once, apart from the days, and written by the next import', async () => {
+    const routed = new TimelineService(createMockConfigStore({ routes: true }), vault)
+    const geo = dayPath('Timeline', '2026-09-01').replace(/\.md$/, '.geojson')
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p === geo) throw new Error('EPERM'); return write(v, p, c) }
+    const first = await routed.importExport(VAULT, exportRows(), ACTOR)
+    expect(first.daysCreated).toBe(1)
+    expect(first.daysSkipped).toEqual([])
+    expect(first.routesSkipped).toHaveLength(1)
+    expect(first.routesSkipped?.[0]?.reason).toContain('EPERM')
+    expect(vault.files.has(geo)).toBe(false)
+    vault.writeText = write
+    const second = await routed.importExport(VAULT, exportRows(), ACTOR)
+    expect(second.daysUnchanged).toBe(1)
+    expect(second.routesSkipped).toBeUndefined()
+    expect(vault.files.has(geo)).toBe(true)
+  })
+
+  it('reports a route file that still cannot be written on an unchanged day', async () => {
+    const routed = new TimelineService(createMockConfigStore({ routes: true }), vault)
+    const geo = dayPath('Timeline', '2026-09-01').replace(/\.md$/, '.geojson')
+    await routed.importExport(VAULT, exportRows(), ACTOR)
+    vault.files.delete(geo)
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p === geo) throw new Error('EBUSY'); return write(v, p, c) }
+    const r = await routed.importExport(VAULT, exportRows(), ACTOR)
+    expect(r.daysUnchanged).toBe(1)
+    expect(r.routesSkipped?.[0]?.reason).toContain('EBUSY')
+  })
+
+  it('a day that cannot be written is skipped; the other days and the hooks still run', async () => {
+    const bad = dayPath('Timeline', '2026-09-01')
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p === bad) throw new Error('EPERM'); return write(v, p, c) }
+    const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht schreiben: EPERM' }])
+    expect(r.daysCreated).toBe(1)
+    expect(r.entriesAdded).toBe(2)
+    expect(imported).toHaveLength(1)
+  })
+
+  it('a failing overview write does not turn a finished import into an error', async () => {
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p.endsWith(OVERVIEW_FILE_NAME)) throw new Error('EPERM'); return write(v, p, c) }
+    const r = await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(r.daysCreated).toBe(1)
+    expect(r.overviewSkipped).toContain('EPERM')
+    expect(imported).toHaveLength(1)
   })
 
   it('never overwrites an own note at the overview path, and says so', async () => {

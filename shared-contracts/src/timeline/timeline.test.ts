@@ -353,6 +353,13 @@ describe('editing a day', () => {
     expect(trip.edited).toBe(false)
   })
 
+  it('refuses a name for home or work instead of silently dropping it', () => {
+    const parsed = entries()
+    const home = parsed.entries.find((e) => e.semantic === 'home') as TimelineEntry
+    expect(patchEntry(home, { name: 'Bei Oma' })).toBe(false)
+    expect(home.edited).toBe(false)
+  })
+
   it('removes an entry and leaves a tombstone an import respects', () => {
     const parsed = entries()
     const trip = parsed.entries.find((e) => e.kind === 'trip') as TimelineEntry

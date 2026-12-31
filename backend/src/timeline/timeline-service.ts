@@ -75,6 +75,8 @@ const DEFAULT_DELAY_MS: Record<TimelineGeocoder, number> = { none: 0, osm: 1100,
 /** Where the test lookup for a new Google key happens. */
 const KEY_TEST_POINT: TimelinePoint = { lat: 52.52, lon: 13.405 }
 const MAX_KEY_LENGTH = 300
+/** Failed lookups in a row after which a naming run gives up. */
+const MAX_TRANSIENT_STREAK = 5
 const IDLE_STATUS: NamingStatus = { state: 'idle', done: 0, total: 0, failed: 0, filesChanged: 0 }
 
 /**
@@ -97,6 +99,11 @@ function paced(kind: TimelineGeocoder, geocoder: IGeocoder, delay: number, sleep
     reverse: async (point) => { await waitTurn(); return geocoder.reverse(point) },
     nearby: async (point, query) => { await waitTurn(); return geocoder.nearby(point, query) },
   }
+}
+
+/** Message of a caught value, for a reason shown to the user. */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : 'unbekannter Fehler'
 }
 
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -318,7 +325,7 @@ export class TimelineService implements ITimelineService {
     // 1. Which places want a name (home and work never do).
     const wanted = new Map<string, TimelinePoint>()
     await this.locks.runExclusive(vaultId, async () => {
-      for (const { day } of await this.readDays(vaultId, cfg.targetFolder)) {
+      for (const { day } of (await this.readDays(vaultId, cfg.targetFolder)).days) {
         for (const e of day.entries) if (needsName(e) && e.point) wanted.set(placeKey(e.point), e.point)
       }
     })
@@ -327,6 +334,7 @@ export class TimelineService implements ITimelineService {
     // 2. Look them up, outside the lock: this is the slow part.
     const known = await deps.cache.load(vaultId)
     let pending: Record<string, string> = {}
+    let transientStreak = 0
     for (const [key, point] of [...wanted].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (known[prefix + key] !== undefined) {
         status.done += 1
@@ -338,6 +346,7 @@ export class TimelineService implements ITimelineService {
         known[prefix + key] = name
         pending[prefix + key] = name
         status.done += 1
+        transientStreak = 0
         if (Object.keys(pending).length >= 10) {
           await deps.cache.merge(vaultId, pending)
           pending = {}
@@ -349,6 +358,12 @@ export class TimelineService implements ITimelineService {
         }
         if (!(error instanceof GeocoderTransientError)) throw error
         status.failed += 1
+        transientStreak += 1
+        if (transientStreak >= MAX_TRANSIENT_STREAK) {
+          // The service is down or unreachable: going on would take the timeout per remaining place.
+          status.error = 'Der Dienst ist nicht erreichbar. Der Lauf wurde abgebrochen, versuche es später noch einmal.'
+          break
+        }
       }
     }
     await deps.cache.merge(vaultId, pending)
@@ -359,15 +374,29 @@ export class TimelineService implements ITimelineService {
       return name === undefined || name === '' ? undefined : name
     }
     await this.locks.runExclusive(vaultId, async () => {
-      for (const { file, day } of await this.readDays(vaultId, cfg.targetFolder)) {
+      for (const { file, day } of (await this.readDays(vaultId, cfg.targetFolder)).days) {
         if (applyNames(day.entries, lookup) === 0) continue
         const markdown = renderDay(day, cfg.routes ? routesPathFor(file) : undefined)
-        await this.vault.writeText(vaultId, file, markdown)
+        try {
+          await this.vault.writeText(vaultId, file, markdown)
+        } catch (error) {
+          // A day that cannot be written must not keep the names from all the others.
+          status.failed += 1
+          status.error ??= `Eine Tagesdatei lässt sich nicht schreiben (${file}): ${errorText(error)}`
+          continue
+        }
         this.hooks.fileWritten?.(vaultId, file, markdown)
-        await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
         status.filesChanged += 1
+        try {
+          await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
+        } catch (error) {
+          status.error ??= `Die Routen-Datei zu ${file} lässt sich nicht schreiben: ${errorText(error)}`
+        }
       }
-      if (status.filesChanged > 0) await this.writeOverview(vaultId, cfg.targetFolder)
+      if (status.filesChanged > 0) {
+        const skipped = await this.writeOverview(vaultId, cfg.targetFolder)
+        if (skipped !== null) status.error ??= skipped
+      }
     })
     if (status.filesChanged > 0) this.hooks.namesApplied?.(vaultId, cfg.targetFolder, status.filesChanged)
     status.state = status.error === undefined ? 'done' : 'error'
@@ -389,7 +418,7 @@ export class TimelineService implements ITimelineService {
     } catch (error) {
       // A file that cannot be read (locked, too large, a folder with that name) is not a missing file:
       // the day is left alone and the reason is told. The other days go on.
-      result.daysSkipped.push({ date, reason: `Die Datei lässt sich nicht lesen: ${error instanceof Error ? error.message : 'unbekannter Fehler'}` })
+      result.daysSkipped.push({ date, reason: `Die Datei lässt sich nicht lesen: ${errorText(error)}` })
       return
     }
 
@@ -409,25 +438,54 @@ export class TimelineService implements ITimelineService {
     }
 
     const merged = mergeEntries(day.entries, entries, day.tombstones)
-    result.entriesAdded += merged.added
     result.entriesSkipped += merged.skipped
     if (existing !== null && merged.added === 0) {
       result.daysUnchanged += 1
+      // A route file that failed last time is not made by the merge any more: write it now if it is missing.
+      if (cfg.routes) await this.retryRoutes(vaultId, file, day.entries, date, result)
       return
     }
 
     day.entries = merged.entries
     const markdown = renderDay(day, cfg.routes ? routesPathFor(file) : undefined)
-    await this.vault.writeText(vaultId, file, markdown)
+    try {
+      await this.vault.writeText(vaultId, file, markdown)
+    } catch (error) {
+      // One day that cannot be written (locked, a folder in the way) must not stop the other days,
+      // and the days already written still have to reach the hooks (link index, activity).
+      result.daysSkipped.push({ date, reason: `Die Datei lässt sich nicht schreiben: ${errorText(error)}` })
+      return
+    }
     this.hooks.fileWritten?.(vaultId, file, markdown)
-    await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
+    result.entriesAdded += merged.added
     if (existing === null) result.daysCreated += 1
     else result.daysUpdated += 1
+    try {
+      await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
+    } catch (error) {
+      (result.routesSkipped ??= []).push({ date, reason: `Der Tag ist geschrieben, die Routen-Datei nicht: ${errorText(error)}. Der nächste Import schreibt sie nach.` })
+    }
   }
 
-  /** Every readable day file below the folder, parsed. A file that is not a timeline day is skipped. */
-  private async readDays(vaultId: string, folder: string): Promise<DayFile[]> {
-    const out: DayFile[] = []
+  /** Writes the route file of an unchanged day when it is missing. A failure is reported, never thrown. */
+  private async retryRoutes(vaultId: string, file: string, entries: TimelineEntry[], date: string, result: TimelineImportResult): Promise<void> {
+    try {
+      if ((await this.vault.readText(vaultId, routesPathFor(file))) === null) {
+        await writeRoutesFile(this.vault, vaultId, file, entries, true)
+      }
+    } catch (error) {
+      (result.routesSkipped ??= []).push({ date, reason: `Die Routen-Datei lässt sich nicht schreiben: ${errorText(error)}. Der nächste Import versucht es noch einmal.` })
+    }
+  }
+
+  /**
+   * Every readable day file below the folder, parsed. A file that is not a timeline day is skipped.
+   * A day file that exists but could not be read (locked, too large) is listed in `unreadable`:
+   * it is not the same as a file that is not there.
+   */
+  private async readDays(vaultId: string, folder: string): Promise<{ days: DayFile[]; unreadable: string[] }> {
+    const days: DayFile[] = []
+    const unreadable: string[] = []
     for (const file of await this.vault.listFiles(vaultId, folder)) {
       const m = DAY_FILE.exec(file.slice(folder.length + 1))
       if (!m?.[3]) continue
@@ -435,18 +493,17 @@ export class TimelineService implements ITimelineService {
       try {
         text = await this.vault.readText(vaultId, file)
       } catch {
-        // Locked, too large or a folder: left out, like a file that is not a timeline day.
-        // The import reports such a day itself (importDay); here it must not fail the whole call.
+        unreadable.push(file)
         continue
       }
       if (text === null) continue
       try {
-        out.push({ file, day: parseDay(text, m[3]) })
+        days.push({ file, day: parseDay(text, m[3]) })
       } catch (error) {
         if (!(error instanceof TimelineDayUnreadableError)) throw error
       }
     }
-    return out
+    return { days, unreadable }
   }
 
   /**
@@ -480,20 +537,30 @@ export class TimelineService implements ITimelineService {
    */
   private async writeOverview(vaultId: string, folder: string): Promise<string | null> {
     const target = `${folder}/${OVERVIEW_FILE_NAME}`
-    let existing: string | null
     try {
-      existing = await this.vault.readText(vaultId, target)
+      let existing: string | null
+      try {
+        existing = await this.vault.readText(vaultId, target)
+      } catch (error) {
+        return `${OVERVIEW_FILE_NAME} lässt sich nicht lesen und bleibt unverändert: ${errorText(error)}`
+      }
+      if (existing !== null && !isTimelineOverview(existing)) {
+        return `${OVERVIEW_FILE_NAME} ist eine eigene Notiz (ohne "timeline-overview: true") und bleibt unverändert.`
+      }
+      const { days, unreadable } = await this.readDays(vaultId, folder)
+      if (unreadable.length > 0) {
+        // Rebuilding from the readable days would drop the others from the overview without a word.
+        return `${OVERVIEW_FILE_NAME} bleibt unverändert: ${unreadable.length} Tag(e) lassen sich nicht lesen (z. B. ${unreadable[0]}).`
+      }
+      const summaries: DaySummary[] = days.map(({ day }) => summarizeDay(day.date, day.entries))
+      const markdown = renderOverview(summaries, (date) => dayPath(folder, date).replace(/\.md$/, ''))
+      await this.vault.writeText(vaultId, target, markdown)
+      this.hooks.fileWritten?.(vaultId, target, markdown)
+      return null
     } catch (error) {
-      return `${OVERVIEW_FILE_NAME} lässt sich nicht lesen und bleibt unverändert: ${error instanceof Error ? error.message : 'unbekannter Fehler'}`
+      // The day files are already written; a failing overview must not turn that into an error.
+      return `${OVERVIEW_FILE_NAME} konnte nicht geschrieben werden: ${errorText(error)}`
     }
-    if (existing !== null && !isTimelineOverview(existing)) {
-      return `${OVERVIEW_FILE_NAME} ist eine eigene Notiz (ohne "timeline-overview: true") und bleibt unverändert.`
-    }
-    const summaries: DaySummary[] = (await this.readDays(vaultId, folder)).map(({ day }) => summarizeDay(day.date, day.entries))
-    const markdown = renderOverview(summaries, (date) => dayPath(folder, date).replace(/\.md$/, ''))
-    await this.vault.writeText(vaultId, target, markdown)
-    this.hooks.fileWritten?.(vaultId, target, markdown)
-    return null
   }
 }
 
