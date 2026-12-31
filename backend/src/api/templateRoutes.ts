@@ -10,7 +10,8 @@ import type { IVaultRegistry } from '../vault/registry.js'
 import type { IEventBus } from '../realtime/types.js'
 import type { ITemplateService } from '../template/index.js'
 import { TemplateNotFoundError, TemplateConflictError } from '../template/index.js'
-import { clientOriginOf } from './vaultChangeEvents.js'
+import type { IActivityService } from '../activity/index.js'
+import { publishVaultChange } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -53,6 +54,10 @@ export interface TemplateRouteDependencies {
   vaultRegistry: IVaultRegistry
   eventBus: IEventBus
   logger: ILogger
+  /** Puts the new note into the link index (graph, backlinks, tags). */
+  linkIndexHook?: { onFileSaved(vaultId: string, filePath: string, content: string): void }
+  /** Records `note.created` in the activity timeline (no-op when the feature is off). */
+  activityService?: Pick<IActivityService, 'record'> | undefined
 }
 
 // --- Template Route Factory ---
@@ -67,7 +72,7 @@ export interface TemplateRouteDependencies {
  * @returns A Hono instance with template routes registered.
  */
 export function createTemplateRoutes(deps: TemplateRouteDependencies): Hono {
-  const { templateService, accessControl, vaultRegistry, eventBus, logger } = deps
+  const { templateService, accessControl, vaultRegistry, eventBus, logger, linkIndexHook, activityService } = deps
   const app = new Hono()
 
   /**
@@ -160,19 +165,10 @@ export function createTemplateRoutes(deps: TemplateRouteDependencies): Hono {
     try {
       const result = await templateService.createFromTemplate(vaultId, templateName, targetDir, fileName)
 
-      // 5. Publish vault:change event, scoped to the vault's owner and shared users
-      eventBus.publish({
-        type: 'vault:change',
-        payload: {
-          vaultId,
-          action: 'saved',
-          path: result.path,
-          userId: session.userId,
-          username: session.username,
-          originId: clientOriginOf(c),
-        },
-        target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-      })
+      // 5. A new note is a write like any other: index it, log it, tell the other clients
+      linkIndexHook?.onFileSaved(vaultId, result.path, result.content)
+      void activityService?.record(vaultId, { type: 'note.created', path: result.path, user: session.username, origin: 'web' })
+      await publishVaultChange({ eventBus, accessControl, logger }, c, vaultId, result.path, 'saved')
 
       logger.info('File created from template', { vaultId, templateName, path: result.path })
 

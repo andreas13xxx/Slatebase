@@ -99,6 +99,9 @@ export class VersionService implements IVersionService {
    * Throws VersionNotFoundError if the version file does not exist.
    */
   async getVersionContent(vaultId: string, relativePath: string, timestamp: string): Promise<Buffer> {
+    // The timestamp becomes part of a file name: anything but the version format (`../x`, `/`, `\`)
+    // would read a file outside this file's version folder, in another vault included.
+    if (!this.isValidTimestamp(timestamp)) throw new VersionNotFoundError(relativePath, timestamp)
     const versionDir = this.getVersionDir(vaultId, relativePath)
     const ext = path.extname(relativePath)
     const versionFile = path.join(versionDir, `${timestamp}${ext}`)

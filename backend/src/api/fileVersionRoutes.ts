@@ -11,7 +11,8 @@ import type { ILogger } from '../logger/index.js'
 import type { SessionContext } from '../auth/index.js'
 import type { IEventBus } from '../realtime/types.js'
 import { VersionNotFoundError } from '../version/errors.js'
-import { clientOriginOf } from './vaultChangeEvents.js'
+import type { IActivityService } from '../activity/index.js'
+import { publishVaultChange } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -68,6 +69,10 @@ export interface FileVersionRouteDependencies {
   vaultRegistry: IVaultRegistry
   eventBus: IEventBus
   logger: ILogger
+  /** Keeps the link index in step with a restored note; without it the index keeps the pre-restore links. */
+  linkIndexHook?: { onFileSaved(vaultId: string, filePath: string, content: string): void }
+  /** Records the restore in the activity timeline (no-op when the feature is off). */
+  activityService?: Pick<IActivityService, 'record'> | undefined
 }
 
 // --- File Version Route Factory ---
@@ -83,7 +88,7 @@ export interface FileVersionRouteDependencies {
  * @returns A Hono instance with file versioning routes registered.
  */
 export function createFileVersionRoutes(deps: FileVersionRouteDependencies): Hono {
-  const { versionService, accessControl, vaultRegistry, eventBus, logger } = deps
+  const { versionService, accessControl, vaultRegistry, eventBus, logger, linkIndexHook, activityService } = deps
   const app = new Hono()
 
   /**
@@ -283,19 +288,19 @@ export function createFileVersionRoutes(deps: FileVersionRouteDependencies): Hon
     try {
       await versionService.restoreVersion(vaultId, filePath, timestamp)
 
-      // Publish vault:change event (file was modified by restore), scoped to the vault's owner and shared users
-      eventBus.publish({
-        type: 'vault:change',
-        payload: {
-          vaultId,
-          action: 'saved',
-          path: filePath,
-          userId: session.userId,
-          username: session.username,
-          originId: clientOriginOf(c),
-        },
-        target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-      })
+      // A restore is a write like a save: the link index and the timeline must hear about it too.
+      if (linkIndexHook !== undefined && filePath.toLowerCase().endsWith('.md')) {
+        try {
+          const restored = await versionService.getVersionContent(vaultId, filePath, timestamp)
+          linkIndexHook.onFileSaved(vaultId, filePath, restored.toString('utf-8'))
+        } catch (error) {
+          logger.warn('Link index not updated after version restore', { vaultId, filePath, message: error instanceof Error ? error.message : String(error) })
+        }
+      }
+      void activityService?.record(vaultId, { type: 'note.edited', path: filePath, user: session.username, origin: 'web' })
+
+      // Best effort: the file is restored, a failed notification must not turn that into a 500.
+      await publishVaultChange({ eventBus, accessControl, logger }, c, vaultId, filePath, 'saved')
 
       logger.info('Version restored via API', { vaultId, filePath, timestamp, userId: session.userId })
 

@@ -100,8 +100,16 @@ export class MarkdownContentService implements IMarkdownContentService {
     const results: Array<MarkdownFileEntry | null> = new Array<MarkdownFileEntry | null>(paths.length).fill(null)
     let skipped = 0
     let next = 0
+    // Bytes read so far. Once the byte limit is passed no further note is started: the final cut is
+    // made in path order below, and every note before it was started earlier, so the result is the same
+    // while a vault of 10 000 large notes is no longer held in memory in full.
+    let bytesRead = 0
     const worker = async (): Promise<void> => {
       while (next < paths.length) {
+        if (bytesRead > this.limits.maxTotalBytes) {
+          truncated = true
+          return
+        }
         const index = next++
         const filePath = paths[index]!
         try {
@@ -110,6 +118,7 @@ export class MarkdownContentService implements IMarkdownContentService {
             skipped++
             continue
           }
+          bytesRead += Buffer.byteLength(file.content, 'utf-8')
           results[index] = { path: filePath, content: file.content }
         } catch (error) {
           skipped++

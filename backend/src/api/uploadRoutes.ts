@@ -1,6 +1,5 @@
 // Upload Routes — Route module for file upload endpoints
 
-import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Context } from 'hono'
@@ -15,7 +14,9 @@ import type { IEventBus } from '../realtime/types.js'
 import type { UploadConfig } from '../config/index.js'
 import { UploadTooLargeError, UploadLimitExceededError } from '../upload/errors.js'
 import { generateUniqueFilename } from '../business/unique-filename.js'
-import { clientOriginOf } from './vaultChangeEvents.js'
+import { writeFileExclusive } from '../shared/exclusive-write.js'
+import type { IActivityService } from '../activity/index.js'
+import { publishVaultChange } from './vaultChangeEvents.js'
 
 // --- Helper: API Error Response ---
 
@@ -94,6 +95,10 @@ export interface UploadRouteDependencies {
   uploadConfig: UploadConfig
   eventBus: IEventBus
   logger: ILogger
+  /** Puts uploaded Markdown notes into the link index. */
+  linkIndexHook?: { onFileSaved(vaultId: string, filePath: string, content: string): void }
+  /** Records `note.created` in the activity timeline (no-op when the feature is off). */
+  activityService?: Pick<IActivityService, 'record'> | undefined
 }
 
 // --- Upload Route Factory ---
@@ -105,7 +110,7 @@ export interface UploadRouteDependencies {
  * @returns A Hono instance with upload routes registered.
  */
 export function createUploadRoutes(deps: UploadRouteDependencies): Hono {
-  const { accessControl, vaultRegistry, uploadConfig, eventBus, logger } = deps
+  const { accessControl, vaultRegistry, uploadConfig, eventBus, logger, linkIndexHook, activityService } = deps
   const app = new Hono()
 
   /**
@@ -240,15 +245,17 @@ export function createUploadRoutes(deps: UploadRouteDependencies): Hono {
         // Directory doesn't exist yet — no conflicts possible
       }
 
+      // 7a. Validate every size before the first byte is written: a 413 must not leave half a batch behind
       for (const file of files) {
-        // 7a. Validate file size
         if (file.size > maxFileSize) {
           const err = new UploadTooLargeError(file.name, maxFileSize)
           logger.warn('File too large', { fileName: file.name, size: file.size, max: maxFileSize })
           const apiError = createApiError(err.code, err.message)
           return c.json(apiError, 413)
         }
+      }
 
+      for (const file of files) {
         // 7b. Determine filename
         let desiredName: string
         if (isPaste) {
@@ -257,36 +264,37 @@ export function createUploadRoutes(deps: UploadRouteDependencies): Hono {
           desiredName = file.name
         }
 
-        // 7c. Apply unique filename logic
-        const uniqueName = generateUniqueFilename(desiredName, existingNames)
-
-        // 7d. Validate the full file path
-        const relativePath = targetDir ? `${targetDir}/${uniqueName}` : uniqueName
-        let absolutePath: string
-        try {
-          absolutePath = validateFilePath(vaultPath, relativePath)
-          // Symlink-aware: a link inside the vault must not lead the write (or mkdir) outside
-          await assertRealPathInsideVault(vaultPath, absolutePath, { vaultId, requestedPath: relativePath, logger })
-        } catch (error) {
-          if (error instanceof PathTraversalError) {
-            const apiError = createApiError('PATH_TRAVERSAL', error.message)
-            return c.json(apiError, 400)
-          }
-          throw error
-        }
-
-        // 7e. Ensure target directory exists
-        await fs.mkdir(path.dirname(absolutePath), { recursive: true })
-
-        // 7f. Write atomically (temp → rename)
-        const tmpFile = `${absolutePath}.${crypto.randomBytes(8).toString('hex')}.tmp`
+        // 7c-7f. Pick a free name and create the file exclusively. Another request may take the name
+        // between the directory listing and the write; then the next free name is tried.
         const buffer = Buffer.from(await file.arrayBuffer())
-        await fs.writeFile(tmpFile, buffer)
-        await fs.rename(tmpFile, absolutePath)
-
-        // Track the uploaded file (update existingNames for subsequent files in same batch)
-        existingNames.push(uniqueName)
-        uploaded.push({ fileName: uniqueName, path: relativePath })
+        let created = false
+        for (let attempt = 0; attempt < 20 && !created; attempt++) {
+          const uniqueName = generateUniqueFilename(desiredName, existingNames)
+          const relativePath = targetDir ? `${targetDir}/${uniqueName}` : uniqueName
+          let absolutePath: string
+          try {
+            absolutePath = validateFilePath(vaultPath, relativePath)
+            // Symlink-aware: a link inside the vault must not lead the write (or mkdir) outside
+            await assertRealPathInsideVault(vaultPath, absolutePath, { vaultId, requestedPath: relativePath, logger })
+          } catch (error) {
+            if (error instanceof PathTraversalError) {
+              const apiError = createApiError('PATH_TRAVERSAL', error.message)
+              return c.json(apiError, 400)
+            }
+            throw error
+          }
+          await fs.mkdir(path.dirname(absolutePath), { recursive: true })
+          created = await writeFileExclusive(absolutePath, buffer)
+          existingNames.push(uniqueName)
+          if (created) {
+            uploaded.push({ fileName: uniqueName, path: relativePath })
+            if (linkIndexHook !== undefined && uniqueName.toLowerCase().endsWith('.md')) {
+              linkIndexHook.onFileSaved(vaultId, relativePath, buffer.toString('utf-8'))
+            }
+            void activityService?.record(vaultId, { type: 'note.created', path: relativePath, user: session.username, origin: 'web' })
+          }
+        }
+        if (!created) throw new Error(`No free file name for ${desiredName}`)
       }
     } catch (error) {
       // Unexpected error during file processing
@@ -294,23 +302,19 @@ export function createUploadRoutes(deps: UploadRouteDependencies): Hono {
         vaultId,
         message: error instanceof Error ? error.message : String(error),
       })
+      // Files written before the failure exist: tell the other clients, or their tree stays stale
+      if (uploaded.length > 0) {
+        await publishVaultChange({ eventBus, accessControl, logger }, c, vaultId, targetDir || '/', 'saved')
+      }
       const apiError = createApiError('INTERNAL_ERROR', 'Upload failed')
       return c.json(apiError, 500)
     }
 
-    // 8. Publish vault:change event, scoped to the vault's owner and shared users
-    eventBus.publish({
-      type: 'vault:change',
-      payload: {
-        vaultId,
-        action: 'saved',
-        path: uploaded.length === 1 ? uploaded[0]!.path : targetDir || '/',
-        userId: session.userId,
-        username: session.username,
-        originId: clientOriginOf(c),
-      },
-      target: { kind: 'users', userIds: await accessControl.getUsersWithAccess(vaultId) },
-    })
+    // 8. Publish vault:change event, scoped to the vault's owner and shared users (best effort: the files are written)
+    await publishVaultChange(
+      { eventBus, accessControl, logger }, c, vaultId,
+      uploaded.length === 1 ? uploaded[0]!.path : targetDir || '/', 'saved',
+    )
 
     logger.info('Files uploaded', { vaultId, count: uploaded.length, isPaste })
 
