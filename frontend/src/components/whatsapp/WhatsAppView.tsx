@@ -22,6 +22,7 @@ import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMessageMenu } from './WhatsAppMessageMenu'
+import { WhatsAppStatusIcon } from './WhatsAppStatusIcon'
 import { WhatsAppReactions } from './WhatsAppReactions'
 import { ownReaction, withOwnReaction } from './reactions'
 import { avatarSlot, senderColorKey } from './message-layout'
@@ -498,6 +499,7 @@ export function WhatsAppView() {
                         {reactError?.id === m.id && <p className="whatsapp-reaction-error" role="alert">{reactError.text}</p>}
                         <div className="whatsapp-message__foot">
                           <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          {m.fromMe && <WhatsAppStatusIcon status={m.status} error={m.statusError} />}
                           <WhatsAppMessageMenu
                             canSend={status?.state === 'open'}
                             importing={importing}

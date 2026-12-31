@@ -464,7 +464,14 @@ export interface WhatsAppMessageInfo {
   thumb?: boolean
   /** Emoji reactions, one per sender (`me` is the user). */
   reactions?: WhatsAppReactionInfo[]
+  /** Delivery state of the user's own message (the ticks). */
+  status?: WhatsAppMessageStatusInfo
+  /** Why the state is `error`: WhatsApp's text, or the code word `not_delivered`. */
+  statusError?: string
 }
+
+/** Delivery state of an own message, in the order it moves (`error` is outside it). */
+export type WhatsAppMessageStatusInfo = 'pending' | 'sent' | 'delivered' | 'read' | 'played' | 'error'
 
 /** One person's emoji reaction to a message. */
 export interface WhatsAppReactionInfo {

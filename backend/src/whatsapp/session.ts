@@ -18,6 +18,9 @@ import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './erro
 import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
+import { statusOfMessage } from './message-status.js'
+import type { StatusChange } from './message-status.js'
+import { StatusTracker } from './status-tracker.js'
 import { reactionOfEvent, reactionOfMessage } from './reactions.js'
 import type { IncomingReaction } from './reactions.js'
 import { PreviewReloader } from './preview-reload.js'
@@ -87,6 +90,8 @@ export class WhatsAppSession {
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
   private readonly previews: PreviewReloader
+  /** Collects the ticks of own messages and writes them in bursts. */
+  private readonly statusTracker: StatusTracker
   /** Serializes {@link fillThumb}. */
   private fillQueue: Promise<unknown> = Promise.resolve()
 
@@ -96,6 +101,13 @@ export class WhatsAppSession {
       chats: deps.chats,
       socket: () => (this.state === 'open' ? this.socket : null),
       onUpdate: (chatId) => deps.onUpdate?.({ kind: 'message', chatId }),
+    })
+    this.statusTracker = new StatusTracker({
+      chats: deps.chats,
+      socket: () => (this.state === 'open' ? this.socket : null),
+      resolve: (jid) => deps.chats.resolve(jid),
+      onUpdate: (chatId) => deps.onUpdate?.({ kind: 'message', chatId }),
+      logger: deps.logger,
     })
   }
 
@@ -193,6 +205,7 @@ export class WhatsAppSession {
     const socket = this.socket
     this.socket = null
     this.previews.abortAll()
+    void this.statusTracker.flush()
     if (!socket) return
     try {
       socket.ev.removeAllListeners('connection.update')
@@ -242,6 +255,8 @@ export class WhatsAppSession {
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
     socket.ev.on('messages.reaction', (events) => { void this.safe('reactions', () => this.storeEventReactions(events)) })
+    socket.ev.on('messages.update', (updates) => { void this.safe('message states', () => this.statusTracker.onUpdates(updates)) })
+    socket.ev.on('message-receipt.update', (receipts) => { void this.safe('message receipts', () => this.statusTracker.onReceipts(receipts)) })
     socket.ev.on('messages.upsert', ({ messages, type }) => { void this.safe('messages', async () => { await this.storeMessages(messages, type === 'notify' ? socket : null) }) })
   }
 
@@ -479,6 +494,7 @@ export class WhatsAppSession {
     await this.learnPairs((messages ?? []).flatMap((m) => lidPairsOf(m.key)))
     const resolve = await this.deps.chats.resolver()
     const reactions: IncomingReaction[] = []
+    const states = new Map<string, Array<{ id: string; change: StatusChange }>>()
     for (const raw of messages ?? []) {
       // A reaction is no message of its own: it goes onto the message it belongs to.
       const reaction = reactionOfMessage(raw, resolve)
@@ -489,6 +505,16 @@ export class WhatsAppSession {
         const stored = mediaSocket ? await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim) : false
         // What was not fetched now can be fetched later, on request: keep what that takes.
         if (!stored && normalized.ref) normalized.message.mediaRef = normalized.ref
+      }
+      // A message that is stored already keeps its record, so a newer state of it goes in as a change.
+      const state = statusOfMessage(raw, mediaSocket !== null)
+      if (state && normalized.message.fromMe) {
+        if (await this.deps.chats.hasMessage(normalized.chatId, normalized.message.id)) {
+          states.set(normalized.chatId, [...(states.get(normalized.chatId) ?? []), { id: normalized.message.id, change: state }])
+        } else {
+          normalized.message.status = state.s
+          if (state.e) normalized.message.statusError = state.e
+        }
       }
       oldest.set(normalized.chatId, Math.min(oldest.get(normalized.chatId) ?? Infinity, normalized.message.ts))
       if (normalized.thumb) {
@@ -519,6 +545,9 @@ export class WhatsAppSession {
       if (added > 0 || refreshed.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
     }
     for (const chatId of refreshed) if (!byChat.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
+    for (const [chatId, changes] of states) {
+      if (await this.deps.chats.setStatuses(chatId, changes)) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
+    }
     await this.applyReactions(reactions)
     return { oldest, filled }
   }
