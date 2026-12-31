@@ -8,13 +8,14 @@
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, FileInput, Images, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
+import { ArrowLeft, Download, FileInput, Images, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
 import { WhatsAppAvatar } from './WhatsAppAvatar'
+import { WhatsAppChatList } from './WhatsAppChatList'
 import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
@@ -78,7 +79,6 @@ export function WhatsAppView() {
   const [selected, setSelected] = useState<string | null>(null)
   const [messages, setMessages] = useState<WhatsAppMessageInfo[]>([])
   const [hasMore, setHasMore] = useState(false)
-  const [filter, setFilter] = useState('')
   const [error, setError] = useState<string | null>(null)
   /** Chat whose first page has arrived (or failed); the pane is loading until it is the selected one. */
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
@@ -195,6 +195,12 @@ export function WhatsAppView() {
     apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
   }
 
+  /** Marks a chat read from its menu: the badge goes at once, a failure is shown. */
+  const handleMarkRead = (chatId: string) => {
+    setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
+    apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
+  }
+
   const handleOlder = useCallback(async () => {
     const oldest = messages[0]
     if (!apiClient || selected === null || !oldest) return
@@ -273,9 +279,9 @@ export function WhatsAppView() {
   }, [apiClient, selected, loadedFor, status?.state, messages])
 
   /** Imports the open chat, or only the message `messageId` when given. */
-  const handleImport = async (messageId?: string) => {
-    if (!apiClient || selected === null || importing) return
-    const chatAtStart = selected
+  const handleImport = async (messageId?: string, chatId?: string) => {
+    const chatAtStart = chatId ?? selected
+    if (!apiClient || chatAtStart === null || importing) return
     setImporting(true)
     setImportNote(null)
     try {
@@ -317,11 +323,6 @@ export function WhatsAppView() {
     setAttachment(file)
   }
 
-  const visible = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
-    return (chats ?? []).filter((c) => needle === '' || chatTitle(c).toLowerCase().includes(needle))
-  }, [chats, filter])
-
   const chat = chats?.find((c) => c.id === selected) ?? null
 
   /** The newest images and videos that are stored, for the media panel. */
@@ -342,42 +343,22 @@ export function WhatsAppView() {
   return (
     <div className={`whatsapp-view${selected !== null ? ' whatsapp-view--chat' : ''}`}>
       <section className="whatsapp-pane whatsapp-pane--list" aria-label={t('whatsapp.chatList')}>
-        <input
-          type="search"
-          className="whatsapp-search"
-          value={filter}
-          placeholder={t('whatsapp.search')}
-          aria-label={t('whatsapp.search')}
-          onChange={(e) => setFilter(e.target.value)}
-        />
         {error && <p className="whatsapp-pane__status" role="alert">{error}</p>}
         {chats === null && !error && <p className="whatsapp-pane__status" role="status">{t('common.loading')}</p>}
         {chats !== null && chats.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.noChats')}</p>}
-        <ul className="whatsapp-chats">
-          {visible.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                className={`whatsapp-chat${c.id === selected ? ' whatsapp-chat--active' : ''}`}
-                aria-current={c.id === selected ? 'true' : undefined}
-                onClick={() => { openChat(c.id) }}
-              >
-                <WhatsAppAvatar chatId={c.id} name={chatTitle(c)} isGroup={c.isGroup} />
-                <span className="whatsapp-chat__body">
-                  <span className="whatsapp-chat__row">
-                    <span className="whatsapp-chat__name">{chatTitle(c)}</span>
-                    <span className="whatsapp-chat__meta">{c.lastTs > 0 ? dayKey(c.lastTs) : ''}</span>
-                  </span>
-                  <span className="whatsapp-chat__row">
-                    <span className="whatsapp-chat__preview">{previewOf(c, t)}</span>
-                    {c.pinned && <Pin size={12} className="whatsapp-chat__pin" role="img" aria-label={t('whatsapp.pinned')} />}
-                    {c.unread > 0 && <span className="whatsapp-chat__badge" aria-label={t('whatsapp.unread', { n: c.unread })}>{c.unread}</span>}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {chats !== null && (
+          <WhatsAppChatList
+            chats={chats}
+            selected={selected}
+            importing={importing}
+            titleOf={chatTitle}
+            previewOf={(c) => previewOf(c, t)}
+            dayOf={dayKey}
+            onOpen={openChat}
+            onMarkRead={handleMarkRead}
+            onImport={(chatId) => { openChat(chatId); void handleImport(undefined, chatId) }}
+          />
+        )}
       </section>
 
       <section className="whatsapp-pane whatsapp-pane--messages" aria-label={chat ? chatTitle(chat) : t('whatsapp.messages')}>
