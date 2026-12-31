@@ -28,3 +28,8 @@ export function senderHue(sender: string): number {
   for (const ch of sender) hash = (hash * 31 + ch.codePointAt(0)!) % 360
   return hash
 }
+
+/** The key a sender's colour is derived from: the display name when known (stable across LID and number), else the id. */
+export function senderColorKey(sender: string, senderName?: string): string {
+  return senderName !== undefined && senderName !== '' ? senderName : sender
+}

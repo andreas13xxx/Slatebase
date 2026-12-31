@@ -131,6 +131,8 @@
 .whatsapp-message__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .whatsapp-message__time { font-size: 10px; color: var(--text-subtle); white-space: nowrap; margin-inline-start: auto; }
 .whatsapp-message__menu { display: inline-flex; align-items: center; padding: 0 2px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-subtle); cursor: pointer; }
+@media (pointer: coarse) { .whatsapp-message__menu { min-width: 32px; min-height: 32px; justify-content: center; margin: -9px -4px; } }
+.whatsapp-message--media { min-width: min(220px, 100%); }
 .whatsapp-message__menu:hover, .whatsapp-message__menu:focus-visible { color: var(--text-primary); background: var(--accent-light); }
 .whatsapp-message__action {
   padding: 0 4px;
@@ -205,6 +207,7 @@
   font-weight: 600;
   user-select: none;
 }
+.whatsapp-avatar--colored { background: hsl(var(--avatar-hue) 45% 40%); color: #fff; /* fixed lightness in both themes, so the initial is always white */ }
 .whatsapp-avatar__img { width: 100%; height: 100%; object-fit: cover; }
 
 .whatsapp-chat { flex-direction: row; align-items: center; gap: 10px; }

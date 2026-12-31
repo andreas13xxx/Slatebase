@@ -20,7 +20,7 @@ import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMessageMenu } from './WhatsAppMessageMenu'
-import { avatarSlot } from './message-layout'
+import { avatarSlot, senderColorKey } from './message-layout'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import { WhatsAppPreview } from './WhatsAppPreview'
 import { previewReloadText, usePreviewReload } from './usePreviewReload'
@@ -455,10 +455,10 @@ export function WhatsAppView() {
                     <div className={`whatsapp-message-row${m.fromMe ? ' whatsapp-message-row--mine' : ''}`}>
                       {slot !== 'none' && (
                         slot === 'avatar'
-                          ? <WhatsAppAvatar key={m.sender} chatId={m.sender} name={senderName} isGroup={false} size={28} picture={knownChatIds.has(m.sender)} />
+                          ? <WhatsAppAvatar key={m.sender} chatId={m.sender} name={senderName} isGroup={false} size={28} picture={knownChatIds.has(m.sender)} colorKey={senderColorKey(m.sender, m.senderName)} />
                           : <span className="whatsapp-message-row__spacer" aria-hidden="true" />
                       )}
-                      <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
+                      <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}${m.media || m.thumb ? ' whatsapp-message--media' : ''}`}>
                         {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{senderName}</div>}
                         {m.media && selected !== null
                           ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} thumb={m.thumb === true} />

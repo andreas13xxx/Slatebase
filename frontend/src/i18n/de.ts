@@ -3431,7 +3431,6 @@ export const de = {
     },
     importMessage: 'Importieren',
     messageMenu: 'Nachrichtenmenü',
-    importMessageHint: 'Diese Nachricht (mit Medium) in den Ziel-Vault importieren',
     mediaPanel: 'Medien',
     mediaPanelHint: 'Vorschau der Bilder und Videos dieses Chats',
     mediaPanelEmpty: 'In den geladenen Nachrichten sind keine Bilder oder Videos.',
