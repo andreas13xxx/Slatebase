@@ -1,5 +1,7 @@
 // Git-Sync Errors
 
+import { redactUrlCredentials } from './remote-url.js'
+
 export class GitSyncRemoteNotFoundError extends Error {
   public readonly code = 'GIT_SYNC_REMOTE_NOT_FOUND'
 
@@ -26,7 +28,8 @@ export class GitCommandFailedError extends Error {
     public readonly args: readonly string[],
     public readonly stderr: string,
   ) {
-    super(`git ${args.join(' ')} failed: ${stderr.slice(0, 2000)}`)
+    // The message reaches logs, the status file and API responses: no credentials from a URL in it.
+    super(redactUrlCredentials(`git ${args.join(' ')} failed: ${stderr.slice(0, 2000)}`))
     this.name = 'GitCommandFailedError'
   }
 }

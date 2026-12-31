@@ -40,6 +40,7 @@ class FakeGitCli implements IGitCli {
   public isRepoValue = false
   public mergeResult: 'merged' | 'up-to-date' | 'conflict' = 'merged'
   public fetchShouldThrow = false
+  public fetchError = "fatal: couldn't find remote ref main"
   public conflicted: string[] = []
   public hasCommitsValue = true
   public calls: string[] = []
@@ -58,10 +59,12 @@ class FakeGitCli implements IGitCli {
   async commitAll(): Promise<void> { this.calls.push('commitAll') }
   async fetch(): Promise<void> {
     this.calls.push('fetch')
-    if (this.fetchShouldThrow) throw new Error('fetch failed: repository not found')
+    if (this.fetchShouldThrow) throw new Error(this.fetchError)
   }
   async mergeNoEdit(): Promise<'merged' | 'up-to-date' | 'conflict'> { this.calls.push('merge'); return this.mergeResult }
-  async conflictedFiles(): Promise<string[]> { return this.conflicted }
+  /** When set, conflicts only exist once the merge ran (a fresh conflict, not one left by an earlier run). */
+  public conflictsOnlyAfterMerge = false
+  async conflictedFiles(): Promise<string[]> { return this.conflictsOnlyAfterMerge && !this.calls.includes('merge') ? [] : this.conflicted }
   async push(): Promise<void> { this.calls.push('push') }
   async getHead(): Promise<string | null> {
     this.calls.push('getHead')
@@ -502,6 +505,7 @@ describe('GitSyncEngine — side effects of a pull (trash, versions, per-file ac
     gitCli.isRepoValue = true
     gitCli.mergeResult = 'conflict'
     gitCli.conflicted = ['x.md']
+    gitCli.conflictsOnlyAfterMerge = true
     await makeEngine(recording).runOne('vault-1', 'remote-1')
     expect(applyCalls).toHaveLength(0)
   })
@@ -509,5 +513,79 @@ describe('GitSyncEngine — side effects of a pull (trash, versions, per-file ac
   it('does not fail the sync when the side effects throw', async () => {
     const outcome = await makeEngine({ apply: async () => { throw new Error('boom') } }).runOne('vault-1', 'remote-1')
     expect(outcome.result).toBe('success')
+  })
+})
+
+describe('GitSyncEngine — audit 9b regressions', () => {
+  let vaultPath: string
+  let gitCli: FakeGitCli
+  let vaultRegistry: IVaultRegistry
+  let configStore: IGitSyncConfigStore
+  let statusStore: IGitSyncStatusStore
+  let secretStore: IModuleSecretStore
+  let applyCalls: Array<{ fromRef: string | null; toRef: string }>
+  let published: unknown[]
+
+  function makeEngine(): GitSyncEngine {
+    const sideEffects = { apply: async (_v: string, _c: string, fromRef: string | null, toRef: string): Promise<unknown> => { applyCalls.push({ fromRef, toRef }); return {} } }
+    const eventBus = { publish: (event: unknown) => { published.push(event) } } as unknown as import('../realtime/types.js').IEventBus
+    return new GitSyncEngine(gitCli, vaultRegistry, configStore, statusStore, secretStore, vaultPath, createMockLogger(), eventBus, undefined, undefined, sideEffects)
+  }
+
+  beforeEach(async () => {
+    vaultPath = await mkdtemp(join(tmpdir(), 'git-sync-9b-'))
+    gitCli = new FakeGitCli()
+    gitCli.isRepoValue = true
+    applyCalls = []
+    published = []
+    vaultRegistry = {
+      findById: (id: string) => (id === 'vault-1' ? ({ id: 'vault-1', storagePath: vaultPath } as VaultRegistryEntry) : null),
+    } as unknown as IVaultRegistry
+    const vaultData: GitSyncVaultData = { branch: 'main', remotes: [makeRemote()] }
+    configStore = {
+      getVaultData: async () => vaultData,
+      getRemote: async (_v: string, remoteId: string) => vaultData.remotes.find((r) => r.id === remoteId) ?? null,
+    } as unknown as IGitSyncConfigStore
+    statusStore = { setStatus: async () => {} } as unknown as IGitSyncStatusStore
+    secretStore = { getSecret: async () => 'dummy-token' } as unknown as IModuleSecretStore
+  })
+
+  afterEach(async () => {
+    await rm(vaultPath, { recursive: true, force: true })
+  })
+
+  it('reports a fetch failure that is not "no such branch" instead of calling the run a success', async () => {
+    gitCli.fetchShouldThrow = true
+    gitCli.fetchError = "fatal: Authentication failed for 'https://example.invalid/repo.git/'"
+
+    const outcome = await makeEngine().runOne('vault-1', 'remote-1')
+
+    expect(outcome.result).toBe('error')
+    expect(outcome.error).toMatch(/Authentication failed/)
+    expect(gitCli.calls).not.toContain('push')
+  })
+
+  it('applies the pull side effects when the user finishes a conflicted merge by hand', async () => {
+    gitCli.conflicted = ['notes/a.md']
+    gitCli.mergeResult = 'up-to-date'
+    gitCli.headSequence = ['head-ours', 'head-merge-commit', 'head-merge-commit']
+    await mkdir(join(vaultPath, 'notes'), { recursive: true })
+    await writeFile(join(vaultPath, 'notes', 'a.md'), 'resolved\n')
+
+    const outcome = await makeEngine().runOne('vault-1', 'remote-1')
+
+    expect(outcome.result).toBe('success')
+    expect(applyCalls).toEqual([{ fromRef: 'head-ours', toRef: 'head-merge-commit' }])
+  })
+
+  it('refreshes open file trees when a merge stops on a conflict (the clean part is already on disk)', async () => {
+    gitCli.mergeResult = 'conflict'
+    gitCli.conflicted = ['notes/a.md']
+    gitCli.conflictsOnlyAfterMerge = true
+
+    const outcome = await makeEngine().runOne('vault-1', 'remote-1')
+
+    expect(outcome.result).toBe('conflict')
+    expect(published).toHaveLength(1)
   })
 })

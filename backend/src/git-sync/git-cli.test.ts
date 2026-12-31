@@ -359,3 +359,64 @@ describe('GitCli — symlinks from a remote', { timeout: 30000 }, () => {
     })
   })
 })
+
+describe('GitCli — audit 9b regressions', { timeout: 30000 }, () => {
+  let workDir: string
+  let remoteDir: string
+  const cli = new GitCli()
+
+  beforeEach(async () => {
+    workDir = await mkWorkDir('git-cli-9b-')
+    remoteDir = await mkWorkDir('git-cli-9b-remote-')
+    await rm(remoteDir, { recursive: true, force: true })
+    await initBareRemote(remoteDir)
+  })
+
+  afterEach(async () => {
+    await rm(workDir, { recursive: true, force: true })
+    await rm(remoteDir, { recursive: true, force: true })
+  })
+
+  it('lists a conflicted file with a space in its name without quotes', async () => {
+    await cli.init(workDir, 'main')
+    await cli.configureIdentity(workDir)
+    await writeFile(join(workDir, 'my note.md'), 'base')
+    await cli.commitAll(workDir, 'base')
+    await cli.remoteAddOrSetUrl(workDir, 'origin', remoteDir)
+    await cli.push(workDir, 'origin', 'main', DUMMY_AUTH)
+
+    const other = await mkWorkDir('git-cli-9b-other-')
+    try {
+      await cli.init(other, 'main')
+      await cli.configureIdentity(other)
+      await cli.remoteAddOrSetUrl(other, 'origin', remoteDir)
+      await cli.fetch(other, 'origin', 'main', DUMMY_AUTH)
+      await cli.mergeNoEdit(other, 'origin', 'main')
+      await writeFile(join(other, 'my note.md'), 'theirs')
+      await cli.commitAll(other, 'theirs')
+      await cli.push(other, 'origin', 'main', DUMMY_AUTH)
+    } finally {
+      await rm(other, { recursive: true, force: true })
+    }
+
+    await writeFile(join(workDir, 'my note.md'), 'ours')
+    await cli.commitAll(workDir, 'ours')
+    await cli.fetch(workDir, 'origin', 'main', DUMMY_AUTH)
+    expect(await cli.mergeNoEdit(workDir, 'origin', 'main')).toBe('conflict')
+
+    expect(await cli.conflictedFiles(workDir)).toEqual(['my note.md'])
+  })
+
+  it('pushes to the configured branch even when the local branch has another name', async () => {
+    await cli.init(workDir, 'main')
+    await cli.configureIdentity(workDir)
+    await writeFile(join(workDir, 'a.md'), 'a')
+    await cli.commitAll(workDir, 'a')
+    await cli.remoteAddOrSetUrl(workDir, 'origin', remoteDir)
+
+    await cli.push(workDir, 'origin', 'other-branch', DUMMY_AUTH)
+
+    const { stdout } = await execFileAsync('git', ['--git-dir', remoteDir, 'branch', '--list', 'other-branch'])
+    expect(stdout).toContain('other-branch')
+  })
+})

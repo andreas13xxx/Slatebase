@@ -123,6 +123,9 @@ export class SyncSideEffects {
           await trashService.addFromContent(vaultId, change.path, previous)
           result.trashed++
         })
+      } else if (fromRef !== null) {
+        // showFileAt() answers null for "unreadable" too (e.g. over its 16 MB limit): say so, the file is gone from disk.
+        this.warn('A file deleted by the sync could not be read back, so it is not in the trash (it is still in git history)', vaultId, new Error('previous content unavailable'), change.path)
       }
       await this.guard(vaultId, change.path, async () => { await linkIndexHook?.onFileDeleted(vaultId, change.path) })
       this.record(result, vaultId, { type: eventTypeFor('D', change.path), path: change.path })

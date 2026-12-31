@@ -43,6 +43,16 @@ function build(existing: GitSyncRemoteConfig) {
   return { patch, configStore, secretStore }
 }
 
+describe('git-sync remote URL in responses', () => {
+  it('does not return a user name or token stored in an old remote URL', async () => {
+    const ctx = build({ ...TOKEN_REMOTE, remoteUrl: 'https://me:secret-token@git.example.invalid/me/notes.git' })
+    const res = await ctx.patch({ name: 'renamed' })
+    const text = await res.text()
+    expect(text).not.toContain('secret-token')
+    expect(text).toContain('https://***@git.example.invalid/me/notes.git')
+  })
+})
+
 describe('git-sync remote update', () => {
   describe('https-token remote', () => {
     let ctx: ReturnType<typeof build>

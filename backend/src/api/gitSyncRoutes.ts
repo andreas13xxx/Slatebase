@@ -18,7 +18,7 @@ import {
 } from '../git-sync/index.js'
 import type { IGitSyncConfigStore, IGitSyncStatusStore, IGitSyncEngine, GitSyncRemoteConfig } from '../git-sync/index.js'
 import type { ISshKeyGenerator } from '../git-sync/index.js'
-import { GitCommandFailedError } from '../git-sync/index.js'
+import { GitCommandFailedError, redactUrlCredentials } from '../git-sync/index.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 
 // --- Helper: API Error Response ---
@@ -34,8 +34,9 @@ function createApiError(code: string, message: string): ApiError {
 }
 
 /** Never send the credential itself back to the client — it's write-only. */
-function toPublicRemote(remote: GitSyncRemoteConfig) {
-  return remote
+function toPublicRemote(remote: GitSyncRemoteConfig): GitSyncRemoteConfig {
+  // Remotes saved before the URL policy may carry `user:token@` in the URL; readers must not see it.
+  return { ...remote, remoteUrl: redactUrlCredentials(remote.remoteUrl) }
 }
 
 // --- GitSyncRouteDependencies ---

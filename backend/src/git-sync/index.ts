@@ -33,3 +33,4 @@ export { GitSyncEngine, gitRemoteNameFor, GIT_SYNC_SECRET_MODULE_ID } from './sy
 export type { IGitSyncEngine, GitSyncRunOutcome } from './sync-engine.js'
 
 export { GitSyncScheduler } from './git-sync-scheduler.js'
+export { redactUrlCredentials } from './remote-url.js'
