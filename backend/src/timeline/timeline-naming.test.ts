@@ -140,6 +140,20 @@ describe('naming places', () => {
     expect(vault.files.get(good)).toContain('Ort 50.2')
   })
 
+  it('tells when the overview could not be rebuilt after a naming run', async () => {
+    const service = build()
+    await service.importExport(VAULT, exportRows(), ACTOR)
+    await waitFor(service)
+    vault.files.set('Timeline/Übersicht.md', 'Meine eigene Notiz')
+    const day = dayPath('Timeline', '2026-09-01')
+    vault.files.set(day, (vault.files.get(day) ?? '').replace(/📍 Ort [^|]*\|/g, '📍 Ort |'))
+    await service.startNaming(VAULT)
+    const status = await waitFor(service)
+    expect(status.filesChanged).toBe(1)
+    expect(status.error).toContain('eigene Notiz')
+    expect(vault.files.get('Timeline/Übersicht.md')).toBe('Meine eigene Notiz')
+  })
+
   it('gives up after five failed lookups in a row', async () => {
     const service = build()
     reverse = async () => { throw new GeocoderTransientError('down') }

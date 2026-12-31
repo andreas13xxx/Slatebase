@@ -393,7 +393,10 @@ export class TimelineService implements ITimelineService {
           status.error ??= `Die Routen-Datei zu ${file} lässt sich nicht schreiben: ${errorText(error)}`
         }
       }
-      if (status.filesChanged > 0) await this.writeOverview(vaultId, cfg.targetFolder)
+      if (status.filesChanged > 0) {
+        const skipped = await this.writeOverview(vaultId, cfg.targetFolder)
+        if (skipped !== null) status.error ??= skipped
+      }
     })
     if (status.filesChanged > 0) this.hooks.namesApplied?.(vaultId, cfg.targetFolder, status.filesChanged)
     status.state = status.error === undefined ? 'done' : 'error'
@@ -438,6 +441,8 @@ export class TimelineService implements ITimelineService {
     result.entriesSkipped += merged.skipped
     if (existing !== null && merged.added === 0) {
       result.daysUnchanged += 1
+      // A route file that failed last time is not made by the merge any more: write it now if it is missing.
+      if (cfg.routes) await this.retryRoutes(vaultId, file, day.entries, date, result)
       return
     }
 
@@ -458,7 +463,18 @@ export class TimelineService implements ITimelineService {
     try {
       await writeRoutesFile(this.vault, vaultId, file, day.entries, cfg.routes)
     } catch (error) {
-      result.daysSkipped.push({ date, reason: `Der Tag ist geschrieben, die Routen-Datei nicht: ${errorText(error)}` })
+      (result.routesSkipped ??= []).push({ date, reason: `Der Tag ist geschrieben, die Routen-Datei nicht: ${errorText(error)}. Der nächste Import schreibt sie nach.` })
+    }
+  }
+
+  /** Writes the route file of an unchanged day when it is missing. A failure is reported, never thrown. */
+  private async retryRoutes(vaultId: string, file: string, entries: TimelineEntry[], date: string, result: TimelineImportResult): Promise<void> {
+    try {
+      if ((await this.vault.readText(vaultId, routesPathFor(file))) === null) {
+        await writeRoutesFile(this.vault, vaultId, file, entries, true)
+      }
+    } catch (error) {
+      (result.routesSkipped ??= []).push({ date, reason: `Die Routen-Datei lässt sich nicht schreiben: ${errorText(error)}. Der nächste Import versucht es noch einmal.` })
     }
   }
 

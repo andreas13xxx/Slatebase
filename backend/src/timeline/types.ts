@@ -41,6 +41,8 @@ export interface TimelineImportResult {
   rowsInvalidTotal: number
   /** `timelinePath` rows, left out on purpose. */
   rowsIgnored: number
+  /** Days whose route file could not be written (the day file itself is fine). Retried by the next import. */
+  routesSkipped?: SkippedDay[] | undefined
   /** Set when the overview was not written, with the reason (e.g. a note of the user's own is there). */
   overviewSkipped?: string | undefined
 }

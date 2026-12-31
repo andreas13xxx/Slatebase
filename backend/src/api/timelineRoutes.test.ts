@@ -8,6 +8,8 @@ import type { ILogger } from '../logger/index.js'
 import { DEFAULT_TIMELINE_CONFIG as BASE_CONFIG, TimelineConfigError, TimelineTooManyDaysError, TimelineVaultNotFoundError } from '../timeline/index.js'
 import { GeocoderAuthError, GeocoderQuotaError, GeocoderTransientError, TimelineConflictError, TimelineNotFoundError } from '../timeline/index.js'
 import type { ITimelineEditor, ITimelineService, TimelineDayView, TimelineImportResult } from '../timeline/index.js'
+import { TimelineEditor, TimelineService } from '../timeline/index.js'
+import type { ITimelineVaultAccess, TimelineConfig } from '../timeline/index.js'
 import { createTimelineRoutes } from './timelineRoutes.js'
 
 const DEFAULT_TIMELINE_CONFIG = { ...BASE_CONFIG, googleKeySet: false }
@@ -325,6 +327,35 @@ describe('timelineRoutes — editing a day', () => {
     expect(((await conflict.json()) as { message: string }).message).toContain('geändert')
     expect((await app({ patch: async () => { throw new TimelineNotFoundError('Diesen Eintrag gibt es nicht mehr.') } }).request(entry, body)).status).toBe(404)
     expect((await app({ patch: async () => { throw new TimelineConfigError('passt nicht') } }).request(entry, body)).status).toBe(400)
+  })
+
+  it('refuses a name for a home stay with a 400 that says why (real service and editor)', async () => {
+    const files = new Map<string, string>()
+    const vault: ITimelineVaultAccess = {
+      readText: async (_v, p) => files.get(p) ?? null,
+      writeText: async (_v, p, c) => { files.set(p, c) },
+      listFiles: async (_v, folder) => [...files.keys()].filter((k) => k.startsWith(`${folder}/`)).sort(),
+    }
+    const cfg: TimelineConfig = { ...BASE_CONFIG, vaultId: VAULT }
+    const store = {
+      listOwnerIds: async () => [], clearVault: async () => 0, removeOwner: async () => {}, importIfAbsent: async () => false,
+      get: async () => cfg, patch: async () => cfg,
+    }
+    const svc = new TimelineService(store, vault)
+    const ed = new TimelineEditor({
+      target: (o) => svc.target(o), vault, withLock: (v, fn) => svc.withLock(v, fn),
+      rebuildOverview: (v, f) => svc.rebuildOverview(v, f), getGeocoder: async () => null, hooks: {},
+    })
+    await svc.importExport('u1', [{
+      startTime: '2026-09-01T19:00:00.000+02:00', endTime: '2026-09-02T07:00:00.000+02:00',
+      visit: { topCandidate: { semanticType: 'Home', placeID: 'h', placeLocation: 'geo:50.1464,8.4936' } },
+    }], { userId: 'u1', username: 'andreas' })
+    const day = await ed.getDay('u1', '2026-09-01')
+    const key = day.entries[0]?.key ?? ''
+    const a = createTestApp(createMockService(), undefined, ed)
+    const res = await a.request(`${base}/days/2026-09-01/entries/${encodeURIComponent(key)}`, json('PATCH', { etag: day.etag, name: 'Bei Oma' }))
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { message: string }).message).toContain('Zuhause und Arbeit')
   })
 
   it('searches near a point', async () => {
