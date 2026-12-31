@@ -119,4 +119,15 @@ describe('GitSyncConfigStore', () => {
     const reloaded = await store.getRemote('vault-1', remote.id)
     expect(reloaded?.publicKey).toBeNull()
   })
+
+  it('removeVault deletes the vault file so the scheduler no longer lists it', async () => {
+    await store.createRemote('vault-1', makeInput(), null)
+    expect(await store.listVaultIdsWithRemotes()).toEqual(['vault-1'])
+
+    await store.removeVault('vault-1')
+
+    expect(await store.listVaultIdsWithRemotes()).toEqual([])
+    await expect(store.removeVault('vault-1')).resolves.toBeUndefined()
+  })
 })
+

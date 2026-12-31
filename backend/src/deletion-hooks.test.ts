@@ -68,24 +68,27 @@ describe('vault deletion robustness', () => {
 })
 
 describe('createGitSyncVaultCleanup', () => {
-  it('removes secret, status and config of every remote, even after a failure', async () => {
+  it('removes credentials, status and config of the vault, even after a failure', async () => {
     const calls: string[] = []
     const cleanup = createGitSyncVaultCleanup({
-      configStore: {
-        listRemotes: async () => [{ id: 'r1' }, { id: 'r2' }],
-        removeRemote: async (_v, id) => { calls.push(`config:${id}`) },
-      },
-      statusStore: { removeStatus: async (_v, id) => { calls.push(`status:${id}`) } },
-      secretStore: {
-        deleteSecret: async (_v, module, id) => {
-          if (id === 'r1') throw new Error('locked')
-          calls.push(`secret:${module}/${id}`)
-        },
-      },
+      configStore: { removeVault: async (v) => { calls.push(`config:${v}`) } },
+      statusStore: { removeVault: async (v) => { calls.push(`status:${v}`) } },
+      secretStore: { deleteAll: async () => { throw new Error('locked') } },
       secretModuleId: 'git-sync',
     })
-    await expect(cleanup.onVaultDeleted('v1')).rejects.toThrow('secret of remote r1: locked')
-    expect(calls).toEqual(['status:r1', 'config:r1', 'secret:git-sync/r2', 'status:r2', 'config:r2'])
+    await expect(cleanup.onVaultDeleted('v1')).rejects.toThrow('credentials: locked')
+    expect(calls).toEqual(['status:v1', 'config:v1'])
+  })
+
+  it('deletes the secrets of the whole module without needing the remote list', async () => {
+    const deleteAll = vi.fn(async () => {})
+    await createGitSyncVaultCleanup({
+      configStore: { removeVault: async () => {} },
+      statusStore: { removeVault: async () => {} },
+      secretStore: { deleteAll },
+      secretModuleId: 'git-sync',
+    }).onVaultDeleted('v1')
+    expect(deleteAll).toHaveBeenCalledWith('v1', 'git-sync')
   })
 })
 

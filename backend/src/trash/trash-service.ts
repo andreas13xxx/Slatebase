@@ -90,6 +90,8 @@ export class TrashService implements ITrashService {
         })
       } catch (error) {
         try {
+          // shortcut: this rename can replace a file created at sourcePath in the meantime (the file API
+          // does not take the trash lock); needs a no-clobber move if that window ever matters.
           await fs.rename(destPath, sourcePath)
           await fs.rm(entryDir, { recursive: true, force: true })
         } catch (rollbackError) {
@@ -280,10 +282,6 @@ export class TrashService implements ITrashService {
       // next run instead of becoming an untracked orphan.
       const removedIds: string[] = []
       for (const id of expiredIds) {
-        if (!isValidEntryId(id)) {
-          this.logger.error('Trash index holds an invalid entry id; it is not purged', { vaultId, entryId: id })
-          continue
-        }
         try {
           await fs.rm(path.join(trashDir, id), { recursive: true, force: true })
           removedIds.push(id)
@@ -333,7 +331,14 @@ export class TrashService implements ITrashService {
       const raw = await fs.readFile(indexPath, 'utf-8')
       const data: unknown = JSON.parse(raw)
       if (data && typeof data === 'object' && 'entries' in data && Array.isArray((data as TrashIndex).entries)) {
-        return data as TrashIndex
+        const index = data as TrashIndex
+        // The index is writable through the vault: rows whose id cannot be one of ours are dropped
+        // (in memory; the next index write persists it) instead of becoming rows nobody can remove.
+        const valid = index.entries.filter((e) => isValidEntryId(e?.id))
+        if (valid.length !== index.entries.length) {
+          this.logger.warn('Trash index rows with an invalid entry id are ignored', { indexPath, dropped: index.entries.length - valid.length })
+        }
+        return { ...index, entries: valid }
       }
       return { entries: [] }
     } catch (error: unknown) {

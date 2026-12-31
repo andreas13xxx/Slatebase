@@ -6,7 +6,7 @@
 
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { KeyedJsonFileStore } from '../shared/json-file-store.js'
 import { GitSyncRemoteNotFoundError, GitSyncRemoteLimitExceededError } from './errors.js'
 import type { GitSyncRemoteConfig, GitSyncVaultData } from './types.js'
@@ -37,6 +37,8 @@ export interface IGitSyncConfigStore {
   removeRemote(vaultId: string, remoteId: string): Promise<void>
   /** All vaults that have at least one git-sync remote configured — used by the scheduler. */
   listVaultIdsWithRemotes(): Promise<string[]>
+  /** Deletes the vault's whole config file (used when the vault is deleted). */
+  removeVault(vaultId: string): Promise<void>
 }
 
 export class GitSyncConfigStore implements IGitSyncConfigStore {
@@ -130,6 +132,10 @@ export class GitSyncConfigStore implements IGitSyncConfigStore {
       }
       return { ...current, remotes: current.remotes.filter((r) => r.id !== remoteId) }
     })
+  }
+
+  async removeVault(vaultId: string): Promise<void> {
+    await rm(join(this.baseDir, `${vaultId}.json`), { force: true })
   }
 
   async listVaultIdsWithRemotes(): Promise<string[]> {

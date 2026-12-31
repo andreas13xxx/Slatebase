@@ -1,6 +1,6 @@
 // TrashService — Unit tests
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -450,6 +450,57 @@ describe('TrashService', () => {
       expect(await service.purgeExpired('v', 30)).toBe(0)
       await expect(service.deletePermanently('v', '..')).rejects.toBeInstanceOf(TrashNotFoundError)
       expect(await fileExists('.slatebase/precious.json')).toBe(true)
+      // the unusable row is not listed either
+      expect(await service.listTrash('v')).toEqual([])
+    })
+
+    it('keeps the index entry of an expired item whose directory cannot be removed', async () => {
+      await createFile('a.md')
+      await createFile('b.md')
+      const a = await service.moveToTrash('v', 'a.md')
+      const b = await service.moveToTrash('v', 'b.md')
+      const indexPath = path.join(vaultDir, '.slatebase', 'trash', '_index.json')
+      const index = JSON.parse(await fs.readFile(indexPath, 'utf-8')) as TrashIndex
+      const old = new Date(Date.now() - 400 * 86_400_000).toISOString()
+      for (const e of index.entries) e.deletedAt = old
+      await fs.writeFile(indexPath, JSON.stringify(index))
+
+      const realRm = fs.rm.bind(fs)
+      const spy = vi.spyOn(fs, 'rm').mockImplementation(async (target, opts) => {
+        if (String(target).endsWith(a.id)) throw new Error('EBUSY')
+        return realRm(target, opts)
+      })
+      try {
+        expect(await service.purgeExpired('v', 30)).toBe(1)
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect((await service.listTrash('v')).map((e) => e.id)).toEqual([a.id])
+      expect(await fileExists(`.slatebase/trash/${b.id}`)).toBe(false)
+      expect(await fileExists(`.slatebase/trash/${a.id}/a.md`)).toBe(true)
+    })
+
+    it('completes a restore and logs a warning when the entry directory cannot be removed', async () => {
+      const warn = vi.fn()
+      const svc = new TrashService(() => vaultDir, { ...createMockLogger(), warn })
+      await createFile('c.md', 'x')
+      const entry = await svc.moveToTrash('v', 'c.md')
+      const realRm = fs.rm.bind(fs)
+      const spy = vi.spyOn(fs, 'rm').mockImplementation(async (target, opts) => {
+        if (String(target).endsWith(entry.id)) throw new Error('EBUSY')
+        return realRm(target, opts)
+      })
+      try {
+        const res = await svc.restore('v', entry.id)
+        expect(res.restoredPath).toBe('c.md')
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(await fs.readFile(path.join(vaultDir, 'c.md'), 'utf-8')).toBe('x')
+      expect(await svc.listTrash('v')).toEqual([])
+      expect(warn).toHaveBeenCalledWith('Trash entry directory could not be removed after restore', expect.objectContaining({ entryId: entry.id }))
     })
   })
 })

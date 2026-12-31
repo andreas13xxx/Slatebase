@@ -63,39 +63,34 @@ export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDe
 
 /** The stores {@link createGitSyncVaultCleanup} empties, reduced to the calls it makes. */
 export interface GitSyncVaultCleanupDeps {
-  configStore: {
-    listRemotes(vaultId: string): Promise<Array<{ id: string }>>
-    removeRemote(vaultId: string, remoteId: string): Promise<void>
-  }
-  statusStore: { removeStatus(vaultId: string, remoteId: string): Promise<void> }
-  secretStore: { deleteSecret(vaultId: string, moduleId: string, entryId: string): Promise<void> }
+  configStore: { removeVault(vaultId: string): Promise<void> }
+  statusStore: { removeVault(vaultId: string): Promise<void> }
+  secretStore: { deleteAll(vaultId: string, moduleId: string): Promise<void> }
   /** Module id the remote credentials are stored under. */
   secretModuleId: string
 }
 
 /**
- * Removes everything git-sync keeps about a deleted vault outside the vault: its remotes, the
- * encrypted credentials of each remote and the sync status. Without this the access tokens and
- * SSH private keys stay on disk and the scheduler keeps trying to sync a vault that is gone.
- * Every remote is cleaned even when an earlier one failed; failures are thrown together.
+ * Removes everything git-sync keeps about a deleted vault outside the vault: the credentials of
+ * all its remotes (HTTPS tokens, SSH private keys), the config file and the status file. Driven by
+ * the vault, not by the remote list, so a secret whose remote is already gone (a failed earlier
+ * delete, a half-created remote, a corrupt config) is removed too. The credentials go first; the
+ * config and status files are removed even if that failed, and the failure is thrown afterwards.
  */
 export function createGitSyncVaultCleanup(deps: GitSyncVaultCleanupDeps): { onVaultDeleted(vaultId: string): Promise<void> } {
   return {
     async onVaultDeleted(vaultId) {
-      const remotes = await deps.configStore.listRemotes(vaultId)
       const failures: string[] = []
-      for (const { id } of remotes) {
-        // Credentials first: a leftover config entry is harmless, a leftover secret is not.
-        for (const [name, run] of [
-          ['secret', () => deps.secretStore.deleteSecret(vaultId, deps.secretModuleId, id)],
-          ['status', () => deps.statusStore.removeStatus(vaultId, id)],
-          ['config', () => deps.configStore.removeRemote(vaultId, id)],
-        ] as Array<[string, () => Promise<void>]>) {
-          try {
-            await run()
-          } catch (error) {
-            failures.push(`${name} of remote ${id}: ${error instanceof Error ? error.message : String(error)}`)
-          }
+      const steps: Array<[string, () => Promise<void>]> = [
+        ['credentials', () => deps.secretStore.deleteAll(vaultId, deps.secretModuleId)],
+        ['status', () => deps.statusStore.removeVault(vaultId)],
+        ['config', () => deps.configStore.removeVault(vaultId)],
+      ]
+      for (const [name, run] of steps) {
+        try {
+          await run()
+        } catch (error) {
+          failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
       if (failures.length > 0) throw new Error(failures.join('; '))
