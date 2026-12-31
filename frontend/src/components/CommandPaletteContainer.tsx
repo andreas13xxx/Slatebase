@@ -42,6 +42,7 @@ import { useTranslation } from '../i18n'
 import { buildSettingsNavCommands } from './settingsNavCommands'
 import { showToast } from './ToastNotification'
 import { extractErrorMessage } from '../utils/error'
+import { notifyWelcomeVaultCreated } from '../utils/welcomeVaultNotice'
 import type { Command } from '../plugins/compat/command-registry'
 import type { IApiClient } from '../api'
 import type { SettingsCategory, SettingsSection } from '../state/settingsState'
@@ -737,7 +738,7 @@ export function CommandPaletteContainer({
     if (!apiClient) return
     try {
       const result = await apiClient.createWelcomeVault()
-      showToast('success', t('profile.welcomeVaultCreated', { name: result.vaultName }))
+      notifyWelcomeVaultCreated(result, t)
       await loadVaults(appDispatch, apiClient)
     } catch (err: unknown) {
       showToast('error', extractErrorMessage(err, t('profile.welcomeVaultError')))
@@ -751,7 +752,7 @@ export function CommandPaletteContainer({
     if (!target) {
       try {
         const result = await apiClient.createWelcomeVault()
-        showToast('success', t('profile.welcomeVaultCreated', { name: result.vaultName }))
+        notifyWelcomeVaultCreated(result, t)
         await loadVaults(appDispatch, apiClient)
         target = { vault: { id: result.vaultId, name: result.vaultName }, language: helpVaultLanguage(result.vaultName) ?? (locale === 'de' ? 'de' : 'en') }
       } catch (err: unknown) {
