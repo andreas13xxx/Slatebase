@@ -80,7 +80,7 @@ export class WhatsAppService {
   private entry(userId: string): Entry {
     const existing = this.entries.get(userId)
     if (existing) return existing
-    const chats = new ChatStore(this.chatsDir(userId), this.deps.logger)
+    const chats = new ChatStore(this.chatsDir(userId), this.deps.logger, { mediaDir: this.mediaDir(userId), avatarsDir: this.avatarsDir(userId), importedDir: this.importedDir(userId) })
     const media = new MediaStore(this.mediaDir(userId))
     const session = new WhatsAppSession({
       userId,
@@ -243,7 +243,7 @@ export class WhatsAppService {
     })
     if (wasLinked && !told) this.deps.logger.warn('A deleted user was not logged out of WhatsApp: the device may still be listed on their phone', { userId })
     await wipeAuthState(this.authDir(userId))
-    await new ChatStore(this.chatsDir(userId), this.deps.logger).destroy()
+    await new ChatStore(this.chatsDir(userId), this.deps.logger, { mediaDir: this.mediaDir(userId), avatarsDir: this.avatarsDir(userId), importedDir: this.importedDir(userId) }).destroy()
     await wipeImportMemory(this.importedDir(userId))
     await new MediaStore(this.mediaDir(userId)).destroy()
     await new AvatarStore(this.avatarsDir(userId)).destroy()

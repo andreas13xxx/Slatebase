@@ -13,11 +13,11 @@ import type { AnyMessageContent, Chat, Contact, WAMessage, WASocket } from '@whi
 import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { isAccountLinked, openEncryptedAuthState, wipeAuthState } from './auth-store.js'
-import type { ChatStore } from './chat-store.js'
+import type { ChatStore, LidPair } from './chat-store.js'
 import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './errors.js'
 import { isMediaKind, mediaTypeFor, safeIdPart } from './media.js'
 import type { MediaStore } from './media-store.js'
-import { isConversationJid, nameFromJid, normalizeMessage } from './normalize.js'
+import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
 import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppConnectionState, WhatsAppMedia, WhatsAppMessage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
@@ -200,6 +200,7 @@ export class WhatsAppSession {
     socket.ev.on('messaging-history.set', (set) => {
       this.historyProgress = set.progress ?? this.historyProgress
       void this.safe('history', async () => {
+        await this.learnPairs([...(set.lidPnMappings ?? []), ...this.contactPairs(set.contacts)])
         this.rememberContacts(set.contacts)
         await this.storeChats(set.chats)
         await this.storeMessages(set.messages)
@@ -207,6 +208,7 @@ export class WhatsAppSession {
     })
     socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
     socket.ev.on('chats.update', (updates) => { void this.safe('chat updates', () => this.storeChats(updates as Chat[])) })
+    socket.ev.on('lid-mapping.update', (pair) => { void this.safe('lid mapping', () => this.learnPairs([pair])) })
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
@@ -228,6 +230,7 @@ export class WhatsAppSession {
       this.account = socket.user?.id ? nameFromJid(jidNormalizedUser(socket.user.id)) : null
       this.deps.onUpdate?.({ kind: 'status' })
       void this.safe('pinned chats', () => this.syncPins(socket))
+      void this.safe('lid mapping', () => this.mapStoredLids(socket))
       return
     }
     if (update.connection !== 'close') return
@@ -325,7 +328,36 @@ export class WhatsAppSession {
     }
   }
 
+  /** Pairs of a person's LID and phone-number id that contacts carry (`lid` and `phoneNumber`). */
+  private contactPairs(contacts: Contact[] | undefined): LidPair[] {
+    const out: LidPair[] = []
+    for (const c of contacts ?? []) {
+      const lid = c.lid ?? (c.id.endsWith('@lid') ? c.id : undefined)
+      const pn = c.phoneNumber ?? (c.id.endsWith('@s.whatsapp.net') ? c.id : undefined)
+      if (lid && pn) out.push({ lid, pn })
+    }
+    return out
+  }
+
+  private async learnPairs(pairs: LidPair[]): Promise<void> {
+    const clean = pairs.filter((p) => p.lid && p.pn).map((p) => ({ lid: jidNormalizedUser(p.lid), pn: jidNormalizedUser(p.pn) }))
+    if (clean.length === 0) return
+    const before = (await this.deps.chats.listChats()).length
+    await this.deps.chats.learnAliases(clean)
+    // Chats that were merged: clients read the list again.
+    if ((await this.deps.chats.listChats()).length !== before) this.deps.onUpdate?.({ kind: 'status' })
+  }
+
+  /** Asks WhatsApp for the number of every stored LID chat that has none yet (chats stored before pairs were kept). */
+  private async mapStoredLids(socket: WASocket): Promise<void> {
+    const lids = await this.deps.chats.unmappedLids()
+    if (lids.length === 0) return
+    const found = await socket.signalRepository.lidMapping.getPNsForLIDs(lids)
+    await this.learnPairs(found ?? [])
+  }
+
   private async applyContacts(contacts: Contact[]): Promise<void> {
+    await this.learnPairs(this.contactPairs(contacts))
     this.rememberContacts(contacts)
     for (const contact of contacts) {
       const name = contact.name ?? contact.notify
@@ -340,7 +372,7 @@ export class WhatsAppSession {
     let pinChanged = false
     for (const chat of chats ?? []) {
       if (!isConversationJid(chat.id)) continue
-      const id = jidNormalizedUser(chat.id)
+      const id = await this.deps.chats.resolve(jidNormalizedUser(chat.id))
       const name = chat.name ?? chat.displayName ?? this.contactNames.get(id)
       await this.deps.chats.upsertChat(id, { name: name ?? undefined })
       // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
@@ -356,8 +388,11 @@ export class WhatsAppSession {
 
   private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<void> {
     const byChat = new Map<string, WhatsAppMessage[]>()
+    // One person has a LID and a number; the pair on the message keys is learned before anything is stored.
+    await this.learnPairs((messages ?? []).flatMap((m) => lidPairsOf(m.key)))
+    const resolve = await this.deps.chats.resolver()
     for (const raw of messages ?? []) {
-      const normalized = normalizeMessage(raw)
+      const normalized = normalizeMessage(raw, resolve)
       if (!normalized) continue
       if (normalized.claim && isMediaKind(normalized.message.kind)) {
         const stored = mediaSocket ? await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim) : false

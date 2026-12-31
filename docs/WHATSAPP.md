@@ -81,6 +81,15 @@ Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/htm
 | Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
 | Was schon importiert ist | `data/whatsapp/imported/<userId>/<vaultId>/` | eine ID je Zeile; je Ziel-Vault getrennt, ein neuer Ziel-Vault bekommt also alles von Anfang an |
 
+**Eine Person, ein Chat:** WhatsApp kennt dieselbe Person unter der Telefonnummer (`…@s.whatsapp.net`) und unter einer
+LID (`…@lid`). Slatebase speichert beides unter der Nummer. Die Zuordnung kommt aus den Nachrichten
+(`remoteJidAlt`, `participantAlt`), aus den Kontakten, aus dem Verlauf und aus `lid-mapping.update`; sie liegt in
+`data/whatsapp/chats/<userId>/aliases.json`. Ältere Chats, die als zwei Chats gespeichert waren, werden beim Laden
+zusammengeführt (Nachrichten nach ID ohne Dubletten, dazu Medien, Profilbild und Import-Merker). Vorher kopiert
+Slatebase die alten Chatdateien nach `data/whatsapp/chats/<userId>.backup-<Zeit>/`. Dieses Backup wird beim Löschen der
+Daten des Nutzers mit entfernt; wer die Zusammenführung rückgängig machen will, stellt `chats.json` und `messages/`
+von dort wieder her. Ein LID-Kontakt, dessen Nummer WhatsApp nicht preisgibt, bleibt ein Chat unter der LID.
+
 Medien (Bilder, Sprachnachrichten, Videos, Dokumente, Sticker) werden bei **neuen** Nachrichten sofort geladen
 und unter `data/whatsapp/media/<userId>/` abgelegt: höchstens 25 MB je Datei und 1 GB je Nutzer. Ist der Platz
 voll, wird die Nachricht gespeichert, das Medium nicht (der Status sagt es). Medien des Verlaufs, den WhatsApp
