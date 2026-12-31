@@ -42,9 +42,10 @@ describe('parseQueryExpression', () => {
 
   it('parses /regex/ and validates it', () => {
     expect(parseQueryExpression('/\\d{4}-\\d{2}/')).toEqual({ kind: 'regex', source: '\\d{4}-\\d{2}', flags: '' })
-    // A nested quantifier the ReDoS guard rejects. `(ab+)+` is not exponential itself (every
-    // repetition starts with "a"), so the test carries no dangerous pattern for code scanning.
-    expect(() => parseQueryExpression('/(ab+)+/')).toThrow(RegexValidationError)
+    // The server's linear-time engine has no lookahead: such a pattern is refused with a reason.
+    expect(() => parseQueryExpression('/a(?=b)/')).toThrow(RegexValidationError)
+    // A nested quantifier is fine: it cannot backtrack on that engine.
+    expect(() => parseQueryExpression('/(ab+)+/')).not.toThrow()
   })
 
   it('treats a path-like word without closing slash as text', () => {

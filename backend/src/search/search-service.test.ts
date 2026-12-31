@@ -206,14 +206,12 @@ describe('SearchService', () => {
         .rejects.toThrow(RegexTooLongError)
     })
 
-    it('throws RegexValidationError for a catastrophic-backtracking (nested quantifier) pattern', async () => {
-      // Regression test: search() and searchMultiVault() both delegate regex
-      // validation to the shared validateRegexPattern(), which must reject
-      // patterns like (a+)+ before they are ever compiled against real content.
+    it('accepts a nested quantifier: it runs on a linear-time engine', async () => {
       const vaultService = createMockVaultService({ files: {} })
       const service = new SearchService(vaultService, accessControl, logger)
 
-      await expect(service.search('vault1', defaultOptions({ query: '(a+)+', regex: true })))
+      await expect(service.search('vault1', defaultOptions({ query: '(a+)+', regex: true }))).resolves.toBeDefined()
+      await expect(service.search('vault1', defaultOptions({ query: 'a(?=b)', regex: true })))
         .rejects.toThrow(RegexValidationError)
     })
   })
@@ -233,12 +231,12 @@ describe('SearchService', () => {
   })
 
   describe('searchMultiVault() — regex validation', () => {
-    it('throws RegexValidationError for a catastrophic-backtracking pattern before touching any vault', async () => {
+    it('throws RegexValidationError for a pattern the safe engine cannot run, before touching any vault', async () => {
       const vaultService = createMockVaultService({ files: {} })
       const service = new SearchService(vaultService, accessControl, logger)
 
       await expect(
-        service.searchMultiVault('user-1', [], defaultOptions({ query: '(a+)+', regex: true })),
+        service.searchMultiVault('user-1', [], defaultOptions({ query: 'a(?=b)', regex: true })),
       ).rejects.toThrow(RegexValidationError)
     })
   })

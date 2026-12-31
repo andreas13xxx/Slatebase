@@ -25,6 +25,7 @@ import {
 } from './query-expression.js'
 import { evaluateMeta, evaluateContent, type FileFacts, type LineHits, type MatchRange } from './query-evaluator.js'
 import { globMatch } from './glob-match.js'
+import { compileUserRegex } from './regex-safety.js'
 import type { ILinkIndex } from '../link-index/types.js'
 import { foldForSearch, foldQuery } from '@slatebase/shared-contracts'
 import type { UserIgnoreResolver } from '../obsidian-config/user-ignore.js'
@@ -327,7 +328,7 @@ export class SearchService implements ISearchService {
     const regexes = new Map<FileNode, RegExp>()
     for (const node of fileNodes) {
       if (node.op === 'tag' || node.op === 'property') sets.set(node, linkIndex ? resolveIndexSet(node, linkIndex) : null)
-      if (node.regex) regexes.set(node, new RegExp(node.regex.source, 'i'))
+      if (node.regex) regexes.set(node, compileUserRegex(node.regex.source, 'i'))
     }
 
     return (file) => {

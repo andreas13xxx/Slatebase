@@ -12,6 +12,7 @@
 import { foldForSearch, foldQuery, toOriginalRange } from '@slatebase/shared-contracts'
 import type { QueryNode } from './query-expression.js'
 import { lineAllowed, ranges } from './scoped-match.js'
+import { compileUserRegex } from './regex-safety.js'
 
 /** A match inside a line: `[start, end)` offsets into the original line. */
 export interface MatchRange {
@@ -230,7 +231,7 @@ function compile(source: string, flags: string, cs: boolean): RegExp {
   let re = compiled.get(key)
   if (!re) {
     if (compiled.size > 500) compiled.clear()
-    re = new RegExp(source, f)
+    re = compileUserRegex(source, f)
     compiled.set(key, re)
   }
   return re

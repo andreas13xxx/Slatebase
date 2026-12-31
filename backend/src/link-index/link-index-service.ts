@@ -17,6 +17,7 @@ import { extractTags } from './tag-extractor.js'
 import { extractPropertiesDetailed } from './property-extractor.js'
 import { extractCanvasFileRefs } from './canvas-parser.js'
 import { globMatch } from '../search/glob-match.js'
+import { AsyncMutex } from '../shared/async-mutex.js'
 
 /** Most properties one Bases row carries when a base asks for all of them (`file.properties`). */
 const MAX_PROPERTIES_PER_ROW = 200
@@ -134,6 +135,8 @@ export class LinkIndexService implements ILinkIndex {
    */
   private observedListKeysCache: readonly string[] | null = null
   private ready = false
+  /** Serializes `persist()` so an older snapshot never overtakes a newer one. */
+  private readonly persistMutex = new AsyncMutex()
   private readonly persistPath: string
 
   constructor(
@@ -1427,7 +1430,8 @@ export class LinkIndexService implements ILinkIndex {
    */
   private async reconcileWithDisk(): Promise<{ pruned: number; added: number }> {
     const existing = new Map<string, string>()
-    for (const absoluteFilePath of await this.findMarkdownFiles(this.vaultPath)) {
+    const unreadableDirs: string[] = []
+    for (const absoluteFilePath of await this.findMarkdownFiles(this.vaultPath, unreadableDirs)) {
       existing.set(normalizeLinkPath(this.toRelativePath(absoluteFilePath)), absoluteFilePath)
     }
 
@@ -1442,7 +1446,9 @@ export class LinkIndexService implements ILinkIndex {
       ...this.fileTags.keys(),
       ...this.fileProperties.keys(),
     ]) {
-      if (!existing.has(indexedPath)) {
+      // A folder that could not be listed (EPERM/EBUSY from a virus scanner or sync client) says
+      // nothing about its files: only a readable folder proves a note is gone.
+      if (!existing.has(indexedPath) && !unreadableDirs.some((dir) => dir === '' || indexedPath.startsWith(`${dir}/`))) {
         stale.add(indexedPath)
       }
     }
@@ -1477,7 +1483,7 @@ export class LinkIndexService implements ILinkIndex {
    * Recursively finds all .md and .canvas files in the given directory.
    * Skips unreadable directories (logs warning, continues).
    */
-  private async findMarkdownFiles(dirPath: string): Promise<string[]> {
+  private async findMarkdownFiles(dirPath: string, unreadableDirs?: string[]): Promise<string[]> {
     const results: string[] = []
 
     try {
@@ -1489,7 +1495,7 @@ export class LinkIndexService implements ILinkIndex {
         if (entry.isDirectory()) {
           // Skip hidden directories (.obsidian, .slatebase, etc.) — like Obsidian
           if (entry.name.startsWith('.')) continue
-          const subFiles = await this.findMarkdownFiles(fullPath)
+          const subFiles = await this.findMarkdownFiles(fullPath, unreadableDirs)
           results.push(...subFiles)
         } else if (entry.isFile() && (entry.name.endsWith('.md') || entry.name.endsWith('.canvas'))) {
           // Skip hidden files (dot-prefixed)
@@ -1498,6 +1504,7 @@ export class LinkIndexService implements ILinkIndex {
         }
       }
     } catch (error) {
+      unreadableDirs?.push(this.toRelativePath(dirPath))
       const message = error instanceof Error ? error.message : String(error)
       this.logger.warn('Failed to read directory during rebuild', {
         directory: dirPath,
@@ -1638,6 +1645,13 @@ export class LinkIndexService implements ILinkIndex {
    * On failure, logs error and keeps in-memory index intact.
    */
   private async persist(): Promise<void> {
+    // One write at a time, snapshot taken inside the lock: two overlapping saves could otherwise
+    // rename an older snapshot over a newer one and lose the newer state on disk.
+    await this.persistMutex.runExclusive(() => this.persistNow())
+  }
+
+  private async persistNow(): Promise<void> {
+    let tempPath: string | undefined
     try {
       const data: LinkIndexJsonV2 = {
         version: 2,
@@ -1661,10 +1675,11 @@ export class LinkIndexService implements ILinkIndex {
       await fs.mkdir(dir, { recursive: true })
 
       // Atomic write: temp file → rename
-      const tempPath = `${this.persistPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
+      tempPath = `${this.persistPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
       await fs.writeFile(tempPath, json, 'utf-8')
       await fs.rename(tempPath, this.persistPath)
     } catch (error) {
+      if (tempPath !== undefined) await fs.rm(tempPath, { force: true }).catch(() => undefined)
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to persist link index', {
         vaultId: this.vaultId,
