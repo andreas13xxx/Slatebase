@@ -59,15 +59,20 @@ export class TrashService implements ITrashService {
       const entryDir = path.join(trashDir, entryId)
       await fs.mkdir(entryDir)
 
-      // 3. Determine source path and check if it's a directory
+      // 3-4. Move the file into its entry directory. On failure the (still empty) entry
+      // directory is removed again, so a failed delete leaves no orphan behind.
       const sourcePath = path.join(vaultDir, relativePath)
-      const stat = await fs.stat(sourcePath)
-      const isDirectory = stat.isDirectory()
-
-      // 4. Move file/folder to .slatebase/trash/<id>/<originalFilename>
       const fileName = path.basename(relativePath)
       const destPath = path.join(entryDir, fileName)
-      await fs.rename(sourcePath, destPath)
+      let isDirectory: boolean
+      try {
+        const stat = await fs.stat(sourcePath)
+        isDirectory = stat.isDirectory()
+        await fs.rename(sourcePath, destPath)
+      } catch (error) {
+        await fs.rm(entryDir, { recursive: true, force: true }).catch(() => undefined)
+        throw error
+      }
 
       // 5. Create entry metadata
       const entry: TrashEntry = {
@@ -77,10 +82,24 @@ export class TrashService implements ITrashService {
         isDirectory,
       }
 
-      // 6. Update _index.json atomically
-      await this.updateIndex(trashDir, (index) => {
-        index.entries.push(entry)
-      })
+      // 6. Update _index.json atomically. If that fails the file would sit in the trash
+      // without an index entry (invisible, never purged): put it back where it was.
+      try {
+        await this.updateIndex(trashDir, (index) => {
+          index.entries.push(entry)
+        })
+      } catch (error) {
+        try {
+          await fs.rename(destPath, sourcePath)
+          await fs.rm(entryDir, { recursive: true, force: true })
+        } catch (rollbackError) {
+          this.logger.error('Trash index write failed and the file could not be put back', {
+            vaultId, path: relativePath, entryId,
+            error: rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+          })
+        }
+        throw error
+      }
 
       this.logger.info('Moved to trash', { vaultId, path: relativePath, entryId })
       return entry
@@ -148,7 +167,7 @@ export class TrashService implements ITrashService {
       const index = await this.readIndex(trashDir)
 
       const entry = index.entries.find((e) => e.id === entryId)
-      if (!entry) {
+      if (!entry || !isValidEntryId(entry.id)) {
         throw new TrashNotFoundError(entryId)
       }
 
@@ -166,7 +185,7 @@ export class TrashService implements ITrashService {
       const sourcePath = path.join(entryDir, fileName)
 
       // Determine restore target path (with suffix if occupied)
-      const restoredPath = await this.findAvailablePath(vaultDir, entry.originalPath)
+      const restoredPath = await this.findAvailablePath(vaultDir, entry.originalPath, entryId)
       const absoluteRestorePath = path.join(vaultDir, restoredPath)
 
       try {
@@ -176,13 +195,18 @@ export class TrashService implements ITrashService {
 
         // Move file back to original (or suffixed) location
         await fs.rename(sourcePath, absoluteRestorePath)
-
-        // Clean up the entry directory (should be empty now)
-        await fs.rm(entryDir, { recursive: true, force: true })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         throw new TrashRestoreError(entryId, message)
       }
+
+      // The file is back. A leftover entry directory must not fail the restore (the index entry
+      // would stay and every retry would fail with ENOENT); it is empty and harmless.
+      await fs.rm(entryDir, { recursive: true, force: true }).catch((error: unknown) => {
+        this.logger.warn('Trash entry directory could not be removed after restore', {
+          vaultId, entryId, error: error instanceof Error ? error.message : String(error),
+        })
+      })
 
       // Remove entry from index atomically
       await this.updateIndex(trashDir, (idx) => {
@@ -205,7 +229,7 @@ export class TrashService implements ITrashService {
       const index = await this.readIndex(trashDir)
 
       const entry = index.entries.find((e) => e.id === entryId)
-      if (!entry) {
+      if (!entry || !isValidEntryId(entry.id)) {
         throw new TrashNotFoundError(entryId)
       }
 
@@ -251,24 +275,35 @@ export class TrashService implements ITrashService {
         return 0
       }
 
-      // Remove expired entry directories (isolated per entry — one failure doesn't stop others)
+      // Remove expired entry directories (isolated per entry — one failure doesn't stop others).
+      // Only entries whose directory is really gone leave the index; a failed one stays for the
+      // next run instead of becoming an untracked orphan.
+      const removedIds: string[] = []
       for (const id of expiredIds) {
-        const entryDir = path.join(trashDir, id)
+        if (!isValidEntryId(id)) {
+          this.logger.error('Trash index holds an invalid entry id; it is not purged', { vaultId, entryId: id })
+          continue
+        }
         try {
-          await fs.rm(entryDir, { recursive: true, force: true })
+          await fs.rm(path.join(trashDir, id), { recursive: true, force: true })
+          removedIds.push(id)
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           this.logger.error('Failed to purge trash entry', { vaultId, entryId: id, error: message })
         }
       }
 
-      // Remove expired entries from index atomically
+      if (removedIds.length === 0) {
+        return 0
+      }
+
+      // Remove purged entries from index atomically
       await this.updateIndex(trashDir, (idx) => {
-        idx.entries = idx.entries.filter((e) => !expiredIds.includes(e.id))
+        idx.entries = idx.entries.filter((e) => !removedIds.includes(e.id))
       })
 
-      this.logger.info('Purged expired trash entries', { vaultId, count: expiredIds.length })
-      return expiredIds.length
+      this.logger.info('Purged expired trash entries', { vaultId, count: removedIds.length })
+      return removedIds.length
     })
   }
 
@@ -327,7 +362,7 @@ export class TrashService implements ITrashService {
    * If the original path is free, returns it.
    * Otherwise appends `-restored`, `-restored-2`, ..., `-restored-99` before the extension.
    */
-  private async findAvailablePath(vaultDir: string, originalPath: string): Promise<string> {
+  private async findAvailablePath(vaultDir: string, originalPath: string, entryId: string): Promise<string> {
     const absolutePath = path.join(vaultDir, originalPath)
 
     if (!(await this.pathExists(absolutePath))) {
@@ -351,8 +386,8 @@ export class TrashService implements ITrashService {
       }
     }
 
-    // Exhausted all suffixes — use -restored-99 (will overwrite if exists, but spec says max 99)
-    return `${base}-restored-99${ext}`
+    // Exhausted all suffixes: never overwrite a live file (rename would replace it silently).
+    throw new TrashRestoreError(entryId, `No free restore path for ${originalPath} (-restored to -restored-99 are taken)`)
   }
 
   /**
@@ -369,4 +404,12 @@ export class TrashService implements ITrashService {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Entry ids are 12 hex characters (`crypto.randomBytes(6)`). `_index.json` is writable through the
+ * vault, so an id read from it is untrusted: `..` would make `rm -r` leave the trash directory.
+ */
+function isValidEntryId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9a-f]{12}$/.test(id)
+}
 

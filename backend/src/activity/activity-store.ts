@@ -37,6 +37,9 @@ const TIMESTAMP_PATTERN = /"timestamp":"([^"]+)"/
  */
 const OWNTRACKS_EDIT_COALESCE_WINDOW_MS = 30 * 60_000
 
+/** Open coalescing windows tolerated before expired ones are swept out. */
+const MAX_OPEN_EDIT_WINDOWS = 500
+
 /** Default page size cap for reads. */
 const MAX_QUERY_LIMIT = 1000
 
@@ -330,6 +333,7 @@ export class ActivityStore implements IActivityService {
     }
 
     const event = await this.appendNew(activityDir, input)
+    this.sweepEditWindows(nowMs)
     this.openEditWindows.set(key, {
       eventId: event.id,
       dateStr: event.timestamp.slice(0, 10),
@@ -337,6 +341,18 @@ export class ActivityStore implements IActivityService {
       lastEditMs: nowMs,
       origin: input.origin,
     })
+  }
+
+  /**
+   * Drops coalescing windows that can no longer be extended. Without it the map gains one entry
+   * per edited path for the whole life of the process. Cheap check first: it only sweeps once
+   * the map has grown past {@link MAX_OPEN_EDIT_WINDOWS}.
+   */
+  private sweepEditWindows(nowMs: number): void {
+    if (this.openEditWindows.size < MAX_OPEN_EDIT_WINDOWS) return
+    for (const [key, w] of this.openEditWindows) {
+      if (nowMs - w.lastEditMs > OWNTRACKS_EDIT_COALESCE_WINDOW_MS) this.openEditWindows.delete(key)
+    }
   }
 
   /**

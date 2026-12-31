@@ -21,6 +21,8 @@ export interface VaultDeletionCleanupDeps {
   ownTracksOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
   /** A user who chose the deleted vault as WhatsApp target loses that choice. */
   whatsAppOwnerData: { onVaultDeleted(vaultId: string): Promise<void> }
+  /** Git remotes, their credentials and status of the vault are removed. */
+  gitSyncVaultData: { onVaultDeleted(vaultId: string): Promise<void> }
   logger: ILogger
 }
 
@@ -32,40 +34,71 @@ export interface VaultDeletionCleanupDeps {
 export function createVaultDeletionHook(deps: VaultDeletionCleanupDeps): VaultDeletionHook {
   const { logger } = deps
   const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+  /** Runs one step; a synchronous throw counts like a rejection, so no step can stop the others or fail the delete response. */
+  const step = (vaultId: string, text: string, run: () => Promise<unknown> | void): void => {
+    Promise.resolve()
+      .then(run)
+      .catch((error: unknown) => {
+        logger.error(`${text} failed after vault deletion`, { vaultId, error: message(error) })
+      })
+  }
   return {
     onVaultDeleted(vaultId: string): void {
-      deps.pluginStore.deleteAllForVault(vaultId).catch((error: unknown) => {
-        logger.error('Plugin cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
+      step(vaultId, 'Plugin cleanup', () => deps.pluginStore.deleteAllForVault(vaultId))
       // The timeline belongs to a user: only the ones writing into this vault lose their target
-      deps.timelineOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
-        logger.error('Timeline cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
-      deps.ownTracksOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
-        logger.error('OwnTracks cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
-      deps.whatsAppOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
-        logger.error('WhatsApp cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
-      deps.keychainService.deleteAllForVault(vaultId).catch((error: unknown) => {
-        logger.error('Keychain cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
+      step(vaultId, 'Timeline cleanup', () => deps.timelineOwnerData.onVaultDeleted(vaultId))
+      step(vaultId, 'OwnTracks cleanup', () => deps.ownTracksOwnerData.onVaultDeleted(vaultId))
+      step(vaultId, 'WhatsApp cleanup', () => deps.whatsAppOwnerData.onVaultDeleted(vaultId))
+      step(vaultId, 'Keychain cleanup', () => deps.keychainService.deleteAllForVault(vaultId))
+      // Git remotes, their encrypted credentials (token / SSH key) and sync status
+      step(vaultId, 'Git-sync cleanup', () => deps.gitSyncVaultData.onVaultDeleted(vaultId))
       // Mail accounts belong to their user: only the ones writing into this vault are switched off
-      deps.mailImportOwnerData.onVaultDeleted(vaultId).catch((error: unknown) => {
-        logger.error('Mail-import cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
-
+      step(vaultId, 'Mail-import cleanup', () => deps.mailImportOwnerData.onVaultDeleted(vaultId))
       // Public links of the deleted vault must not linger in public-shares.json
-      deps.publicShareService.onVaultDeleted(vaultId).catch((error: unknown) => {
-        logger.error('Public share cleanup failed after vault deletion', { vaultId, error: message(error) })
-      })
+      step(vaultId, 'Public share cleanup', () => deps.publicShareService.onVaultDeleted(vaultId))
+      step(vaultId, 'Link index cache cleanup', () => { deps.linkIndexCache.delete(vaultId) })
+    },
+  }
+}
 
-      deps.linkIndexCache.delete(vaultId)
+/** The stores {@link createGitSyncVaultCleanup} empties, reduced to the calls it makes. */
+export interface GitSyncVaultCleanupDeps {
+  configStore: {
+    listRemotes(vaultId: string): Promise<Array<{ id: string }>>
+    removeRemote(vaultId: string, remoteId: string): Promise<void>
+  }
+  statusStore: { removeStatus(vaultId: string, remoteId: string): Promise<void> }
+  secretStore: { deleteSecret(vaultId: string, moduleId: string, entryId: string): Promise<void> }
+  /** Module id the remote credentials are stored under. */
+  secretModuleId: string
+}
+
+/**
+ * Removes everything git-sync keeps about a deleted vault outside the vault: its remotes, the
+ * encrypted credentials of each remote and the sync status. Without this the access tokens and
+ * SSH private keys stay on disk and the scheduler keeps trying to sync a vault that is gone.
+ * Every remote is cleaned even when an earlier one failed; failures are thrown together.
+ */
+export function createGitSyncVaultCleanup(deps: GitSyncVaultCleanupDeps): { onVaultDeleted(vaultId: string): Promise<void> } {
+  return {
+    async onVaultDeleted(vaultId) {
+      const remotes = await deps.configStore.listRemotes(vaultId)
+      const failures: string[] = []
+      for (const { id } of remotes) {
+        // Credentials first: a leftover config entry is harmless, a leftover secret is not.
+        for (const [name, run] of [
+          ['secret', () => deps.secretStore.deleteSecret(vaultId, deps.secretModuleId, id)],
+          ['status', () => deps.statusStore.removeStatus(vaultId, id)],
+          ['config', () => deps.configStore.removeRemote(vaultId, id)],
+        ] as Array<[string, () => Promise<void>]>) {
+          try {
+            await run()
+          } catch (error) {
+            failures.push(`${name} of remote ${id}: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+      }
+      if (failures.length > 0) throw new Error(failures.join('; '))
     },
   }
 }

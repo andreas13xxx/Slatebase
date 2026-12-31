@@ -406,4 +406,50 @@ describe('TrashService', () => {
       expect(files).toEqual(['a.md'])
     })
   })
+
+  describe('data safety (audit 2a)', () => {
+    it('never overwrites a live file when all restore suffixes are taken', async () => {
+      await createFile('a.md', 'trashed')
+      const entry = await service.moveToTrash('v', 'a.md')
+      await createFile('a.md', 'live')
+      await createFile('a-restored.md', 'live-r')
+      for (let i = 2; i <= 99; i++) await createFile(`a-restored-${i}.md`, `live-${i}`)
+
+      await expect(service.restore('v', entry.id)).rejects.toBeInstanceOf(TrashRestoreError)
+
+      expect(await fs.readFile(path.join(vaultDir, 'a-restored-99.md'), 'utf-8')).toBe('live-99')
+      expect((await service.listTrash('v')).map((e) => e.id)).toEqual([entry.id])
+    })
+
+    it('leaves no orphan entry directory when the move fails', async () => {
+      await expect(service.moveToTrash('v', 'missing.md')).rejects.toThrow()
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      expect((await fs.readdir(trashDir)).filter((n) => n !== '_index.json')).toEqual([])
+    })
+
+    it('puts the file back when the index cannot be written', async () => {
+      await createFile('keep.md', 'content')
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      await fs.mkdir(path.join(trashDir, '_index.json'), { recursive: true })
+
+      await expect(service.moveToTrash('v', 'keep.md')).rejects.toThrow()
+
+      expect(await fs.readFile(path.join(vaultDir, 'keep.md'), 'utf-8')).toBe('content')
+    })
+
+    it('does not delete outside the trash directory for a tampered entry id', async () => {
+      const trashDir = path.join(vaultDir, '.slatebase', 'trash')
+      await fs.mkdir(trashDir, { recursive: true })
+      await fs.writeFile(path.join(vaultDir, '.slatebase', 'precious.json'), '{}')
+      const old = new Date(Date.now() - 400 * 86_400_000).toISOString()
+      await fs.writeFile(
+        path.join(trashDir, '_index.json'),
+        JSON.stringify({ entries: [{ id: '..', originalPath: 'x.md', deletedAt: old, isDirectory: false }] }),
+      )
+
+      expect(await service.purgeExpired('v', 30)).toBe(0)
+      await expect(service.deletePermanently('v', '..')).rejects.toBeInstanceOf(TrashNotFoundError)
+      expect(await fileExists('.slatebase/precious.json')).toBe(true)
+    })
+  })
 })
