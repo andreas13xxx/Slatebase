@@ -37,8 +37,22 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
   const [menu, setMenu] = useState<MenuState | null>(null)
   /** Whether this chat's menu was open when the button was pressed: the press closes it, the click must not reopen it. */
   const openOnPress = useRef<string | null>(null)
+  /** The element that had the focus when the menu opened; it gets the focus back on close. */
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const searchInput = useRef<HTMLInputElement | null>(null)
 
-  const visible = useMemo(() => filterWhatsAppChats(chats, filter, search, titleOf), [chats, filter, search, titleOf])
+  const openMenu = (chatId: string, x: number, y: number, from: HTMLElement) => {
+    returnFocus.current = from
+    setMenu({ chatId, x, y })
+  }
+  const closeMenu = () => {
+    setMenu(null)
+    const el = returnFocus.current
+    returnFocus.current = null
+    ;(el?.isConnected ? el : searchInput.current)?.focus()
+  }
+
+  const visible = useMemo(() => filterWhatsAppChats(chats, filter, search, titleOf, selected), [chats, filter, search, titleOf, selected])
 
   const chooseFilter = (next: WhatsAppChatFilter) => {
     setFilter(next)
@@ -58,13 +72,14 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
   }
 
   const emptyText = chats.length === 0 ? null
-    : search.trim() !== '' ? t('whatsapp.noMatches')
+    : search.trim() !== '' ? (filter === 'all' ? t('whatsapp.noMatches') : t('whatsapp.noMatchesIn', { filter: t(`whatsapp.filter.${filter}` as 'whatsapp.filter.all') }))
     : filter === 'all' ? null
     : t(`whatsapp.filterEmpty.${filter}` as 'whatsapp.filterEmpty.unread')
 
   return (
     <>
       <input
+        ref={searchInput}
         type="search"
         className="whatsapp-search"
         value={search}
@@ -94,13 +109,13 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
               className={`whatsapp-chat${c.id === selected ? ' whatsapp-chat--active' : ''}`}
               aria-current={c.id === selected ? 'true' : undefined}
               onClick={() => { onOpen(c.id) }}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ chatId: c.id, x: e.clientX, y: e.clientY }) }}
-              onKeyDown={(e) => {
-                if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-                  e.preventDefault()
+              onContextMenu={(e) => {
+                e.preventDefault()
+                // detail 0 = opened by keyboard (Menu key, Shift+F10): the pointer position is meaningless, anchor at the row.
+                if (e.detail === 0) {
                   const r = e.currentTarget.getBoundingClientRect()
-                  setMenu({ chatId: c.id, x: r.left, y: r.bottom })
-                }
+                  openMenu(c.id, r.left, r.bottom, e.currentTarget)
+                } else openMenu(c.id, e.clientX, e.clientY, e.currentTarget)
               }}
             >
               <WhatsAppAvatar chatId={c.id} name={titleOf(c)} isGroup={c.isGroup} />
@@ -127,9 +142,9 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
               onClick={(e) => {
                 const wasOpen = openOnPress.current === c.id
                 openOnPress.current = null
-                if (wasOpen) { setMenu(null); return }
+                if (wasOpen) { closeMenu(); return }
                 const r = e.currentTarget.getBoundingClientRect()
-                setMenu({ chatId: c.id, x: r.right, y: r.bottom })
+                openMenu(c.id, r.right, r.bottom, e.currentTarget)
               }}
             >
               <MoreHorizontal size={16} aria-hidden="true" />
@@ -138,7 +153,7 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
         ))}
       </ul>
       {menu !== null && menuChat !== null && (
-        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} onSelect={handleSelect} />
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={closeMenu} onSelect={handleSelect} />
       )}
     </>
   )

@@ -3418,6 +3418,7 @@ export const de = {
     chatMenu: { markRead: 'Als gelesen markieren', open: 'Chat-Menü für {name}' },
     filterLabel: 'Chats filtern',
     noMatches: 'Keine Chats passen zur Suche.',
+    noMatchesIn: 'Keine Chats in „{filter}“ passen zur Suche.',
     filter: { all: 'Alle', unread: 'Ungelesen', favorites: 'Favoriten', groups: 'Gruppen', direct: 'Einzelchats' },
     filterEmpty: { unread: 'Keine ungelesenen Chats', favorites: 'Keine Favoriten. Pinne Chats am Handy an, dann erscheinen sie hier.', groups: 'Keine Gruppenchats', direct: 'Keine Einzelchats' },
     pinned: 'Angepinnt',

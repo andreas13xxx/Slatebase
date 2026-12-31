@@ -358,3 +358,4 @@ button.whatsapp-preview { cursor: pointer; }
 .whatsapp-chat__more[aria-expanded='true'] { opacity: 1; }
 .whatsapp-chat__more:hover { background: var(--accent-light); }
 @media (hover: none) { .whatsapp-chat__more { opacity: 1; } }
+@media (pointer: coarse) { .whatsapp-chat__more { width: 44px; height: 44px; } }

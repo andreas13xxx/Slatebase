@@ -14,6 +14,7 @@ import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
+import { showToast } from '../ToastNotification'
 import { WhatsAppAvatar } from './WhatsAppAvatar'
 import { WhatsAppChatList } from './WhatsAppChatList'
 import { resetWhatsAppAvatars } from './avatar-cache'
@@ -191,14 +192,17 @@ export function WhatsAppView() {
     setEmojiOpen(false)
     setMediaPanel(false)
     setImportNote(null)
-    setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
-    apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
+    handleMarkRead(chatId)
   }
 
-  /** Marks a chat read from its menu: the badge goes at once, a failure is shown. */
+  /** Marks a chat read: the badge goes at once; on a failure it comes back and the reason is shown. */
   const handleMarkRead = (chatId: string) => {
+    const before = chats?.find((c) => c.id === chatId)?.unread ?? 0
     setChats((list) => list?.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)) ?? null)
-    apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed'))))
+    apiClient?.markWhatsAppChatRead(chatId).catch((err: unknown) => {
+      setChats((list) => list?.map((c) => (c.id === chatId && c.unread === 0 ? { ...c, unread: before } : c)) ?? null)
+      setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed')))
+    })
   }
 
   const handleOlder = useCallback(async () => {
@@ -283,16 +287,18 @@ export function WhatsAppView() {
     const chatAtStart = chatId ?? selected
     if (!apiClient || chatAtStart === null || importing) return
     setImporting(true)
-    setImportNote(null)
+    // From the chat list the chat is not opened (and not marked read): the result is a toast, not a note under the header.
+    const fromList = chatId !== undefined && chatId !== selected
+    if (!fromList) setImportNote(null)
     try {
       const result = await apiClient.importWhatsApp(chatAtStart, messageId === undefined ? undefined : [messageId])
-      if (selectedNow.current !== chatAtStart) return
-      setImportNote({
-        text: result.messages === 0 ? translateNow('whatsapp.importNothing') : translateNow('whatsapp.importDone', { messages: result.messages, chats: result.chats, files: result.files }),
-        failed: false,
-      })
+      const text = result.messages === 0 ? translateNow('whatsapp.importNothing') : translateNow('whatsapp.importDone', { messages: result.messages, chats: result.chats, files: result.files })
+      if (fromList) showToast('success', text)
+      else if (selectedNow.current === chatAtStart) setImportNote({ text, failed: false })
     } catch (err: unknown) {
-      if (selectedNow.current === chatAtStart) setImportNote({ text: extractErrorMessage(err, translateNow('whatsapp.importFailed')), failed: true })
+      const text = extractErrorMessage(err, translateNow('whatsapp.importFailed'))
+      if (fromList) showToast('error', text)
+      else if (selectedNow.current === chatAtStart) setImportNote({ text, failed: true })
     } finally {
       setImporting(false)
     }
@@ -356,7 +362,7 @@ export function WhatsAppView() {
             dayOf={dayKey}
             onOpen={openChat}
             onMarkRead={handleMarkRead}
-            onImport={(chatId) => { openChat(chatId); void handleImport(undefined, chatId) }}
+            onImport={(chatId) => { void handleImport(undefined, chatId) }}
           />
         )}
       </section>

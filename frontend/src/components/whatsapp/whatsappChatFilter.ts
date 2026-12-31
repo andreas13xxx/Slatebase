@@ -41,13 +41,17 @@ export function matchesWhatsAppChatFilter(chat: WhatsAppChatInfo, filter: WhatsA
   }
 }
 
-/** Chats that pass the chip filter and whose title contains the search text (case-insensitive). */
+/**
+ * Chats that pass the chip filter and whose title contains the search text (case-insensitive).
+ * The chat `keepId` (the open one) always passes the chip filter, so reading it does not drop it from the list.
+ */
 export function filterWhatsAppChats(
   chats: readonly WhatsAppChatInfo[],
   filter: WhatsAppChatFilter,
   search: string,
   titleOf: (chat: WhatsAppChatInfo) => string,
+  keepId: string | null = null,
 ): WhatsAppChatInfo[] {
   const needle = search.trim().toLowerCase()
-  return chats.filter((c) => matchesWhatsAppChatFilter(c, filter) && (needle === '' || titleOf(c).toLowerCase().includes(needle)))
+  return chats.filter((c) => (c.id === keepId || matchesWhatsAppChatFilter(c, filter)) && (needle === '' || titleOf(c).toLowerCase().includes(needle)))
 }

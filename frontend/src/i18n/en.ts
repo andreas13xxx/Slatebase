@@ -3424,6 +3424,7 @@ export const en: TranslationShape = {
     chatMenu: { markRead: 'Mark as read', open: 'Chat menu for {name}' },
     filterLabel: 'Filter chats',
     noMatches: 'No chats match the search.',
+    noMatchesIn: 'No chats in “{filter}” match the search.',
     filter: { all: 'All', unread: 'Unread', favorites: 'Favorites', groups: 'Groups', direct: 'Direct chats' },
     filterEmpty: { unread: 'No unread chats', favorites: 'No favorites. Pin chats on the phone to see them here.', groups: 'No group chats', direct: 'No direct chats' },
     pinned: 'Pinned',
