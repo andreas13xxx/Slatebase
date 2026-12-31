@@ -8,7 +8,7 @@
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, FileInput, Images, Pin, Plus, Smile } from 'lucide-react'
+import { ArrowLeft, Download, FileInput, Images, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
@@ -484,8 +484,8 @@ export function WhatsAppView() {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void handleSend() }
                   }}
                 />
-                <button type="submit" className="whatsapp-compose__send" disabled={status?.state !== 'open' || sending || (draft.trim() === '' && attachment === null)}>
-                  {sending ? t('whatsapp.sending') : t('whatsapp.send')}
+                <button type="submit" className="whatsapp-compose__send" aria-label={sending ? t('whatsapp.sending') : t('whatsapp.send')} title={sending ? t('whatsapp.sending') : t('whatsapp.send')} disabled={status?.state !== 'open' || sending || (draft.trim() === '' && attachment === null)}>
+                  <SendHorizontal size={18} aria-hidden="true" />
                 </button>
               </div>
               <p className="whatsapp-compose__hint">{t('whatsapp.composeHint')}</p>
