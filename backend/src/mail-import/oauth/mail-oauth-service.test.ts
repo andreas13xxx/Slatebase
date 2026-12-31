@@ -157,7 +157,7 @@ describe('storing the sign-in fails', () => {
     const t = await setup()
     const { state } = await signIn(t)
     t.secrets.setSecret = async () => { throw new Error('disk full') }
-    await expect(t.service.complete({ userId: 'u1', state, code: 'C' })).rejects.toThrow('disk full')
+    await expect(t.service.complete({ userId: 'u1', state, code: 'C' })).rejects.toThrow(/could not be stored.*disk full/)
     expect(await t.configStore.listByOwner('u1')).toEqual([])
   })
 })

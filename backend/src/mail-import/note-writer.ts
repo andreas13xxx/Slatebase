@@ -39,16 +39,28 @@ function formatDateForFilename(date: Date): string {
   return `${yyyy}-${mm}-${dd} ${hh}${min}`
 }
 
+const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+const MAX_ATTACHMENT_NAME = 200
+
 /**
  * Attachment names come from the sender. A path separator, `..` or a control character would
  * make the write fail (or leave the attachment folder), and the mail would then fail on every
- * poll. Keep the plain name; a leading dot would hide the file, so it is replaced as well.
+ * poll. Keep the plain name; a leading dot would hide the file, Windows rejects trailing dots,
+ * spaces and device names (CON, NUL, ...), bidi controls fake the extension in a file list.
+ * A too long name is shortened in the stem so the extension survives.
  */
 export function safeAttachmentName(filename: string): string {
   const base = filename.split(/[/\\]/).pop() ?? ''
   // eslint-disable-next-line no-control-regex
-  const cleaned = base.replace(/[\u0000-\u001f\u007f:*?"<>|]/g, '_').trim().replace(/^\.+/, '').slice(0, 200)
-  return cleaned.length > 0 ? cleaned : 'attachment'
+  let name = base.replace(/[\u0000-\u001f\u007f:*?"<>|\u202a-\u202e\u2066-\u2069]/g, '_').trim().replace(/^\.+/, '').replace(/[. ]+$/, '')
+  if (name.length > MAX_ATTACHMENT_NAME) {
+    const dot = name.lastIndexOf('.')
+    const ext = dot > 0 && name.length - dot <= 20 ? name.slice(dot) : ''
+    name = name.slice(0, MAX_ATTACHMENT_NAME - ext.length) + ext
+  }
+  if (name === '') return 'attachment'
+  const stem = name.includes('.') ? name.slice(0, name.indexOf('.')) : name
+  return WINDOWS_RESERVED_RE.test(stem) ? `_${name}` : name
 }
 
 async function writeFileAtomic(absolutePath: string, content: string | Buffer): Promise<void> {
@@ -138,9 +150,13 @@ export class MailNoteWriter implements IMailNoteWriter {
     return noteRelativePath
   }
 
-  private runSideEffect(what: string, vaultId: string, notePath: string, fn: () => void): void {
+  private runSideEffect(what: string, vaultId: string, notePath: string, fn: () => void | Promise<void>): void {
     try {
-      fn()
+      // A hook may be async (fire-and-forget): a rejected promise must not become an unhandled rejection.
+      const result: unknown = fn()
+      if (result instanceof Promise) {
+        result.catch((error: unknown) => this.logSideEffectFailure(what, vaultId, notePath, error))
+      }
     } catch (error) {
       this.logSideEffectFailure(what, vaultId, notePath, error)
     }

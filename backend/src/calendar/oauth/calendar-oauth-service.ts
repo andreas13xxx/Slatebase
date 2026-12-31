@@ -176,7 +176,7 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       await this.deps.accounts.remove(pending.userId, account.id).catch((removeError: unknown) => {
         this.deps.logger.warn('Could not remove the calendar account whose sign-in was not stored', { accountId: account.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
       })
-      throw error
+      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', `The sign-in could not be stored, the account was not created: ${error instanceof Error ? error.message : String(error)}`)
     }
     this.remember(pending.userId, account.id, tokens)
     return account

@@ -156,7 +156,9 @@ export function createMailImportRoutes(deps: MailImportRouteDependencies): Hono 
         await configStore.remove(ownerId, config.id).catch((removeError: unknown) => {
           logger.warn('Could not remove the mail-import account whose password was not stored', { ownerId, configId: config.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
         })
-        throw error
+        const reason = error instanceof Error ? error.message : String(error)
+        logger.error('Mail-import account not created: its password could not be stored', { ownerId, configId: config.id, reason })
+        return c.json(createApiError('SECRET_STORE_FAILED', `The password could not be stored, the account was not created: ${reason}`), 500)
       }
       logger.info('Mail-import config created', { ownerId, vaultId: config.vaultId, configId: config.id })
       return c.json(toPublicConfig(config), 201)

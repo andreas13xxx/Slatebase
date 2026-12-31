@@ -88,6 +88,15 @@ describe('GoogleCalendarProvider', () => {
     expect(page.events).toHaveLength(4)
   })
 
+  it('names why Google could not be reached', async () => {
+    const timeout = Object.assign(new Error('aborted'), { name: 'TimeoutError' })
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
+    await expect(new GoogleCalendarProvider((async () => { throw timeout }) as typeof fetch).listCalendars('t'))
+      .rejects.toThrow('Google Calendar could not be read: the request timed out')
+    await expect(new GoogleCalendarProvider((async () => { throw refused }) as typeof fetch).listCalendars('t'))
+      .rejects.toThrow('Google Calendar could not be read: network error ECONNREFUSED')
+  })
+
   it('names the reason when Google refuses', async () => {
     const provider = new GoogleCalendarProvider((async () => jsonResponse({ error: { message: 'Calendar API has not been used' } }, 403)) as typeof fetch)
     await expect(provider.listCalendars('t')).rejects.toThrow(/Calendar API has not been used/)

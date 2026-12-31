@@ -73,7 +73,7 @@ export function readIdTokenEmail(idToken: string | undefined): string | null {
   }
 }
 
-/** Why a `fetch` failed, in words a user can act on: timeout, DNS, refused connection, TLS. Never includes the URL or body. */
+/** Why a `fetch` failed, in words a user can act on: timeout, DNS, refused connection, TLS. Network errors give a code; any other message is shortened to 200 characters. */
 export function describeFetchFailure(error: unknown): string {
   if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'the request timed out'
   const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined
@@ -213,7 +213,7 @@ export class MailOAuthService implements IMailOAuthService {
       await this.deps.configStore.remove(pending.userId, config.id).catch((removeError: unknown) => {
         this.deps.logger.warn('Could not remove the mail account whose sign-in was not stored', { configId: config.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
       })
-      throw error
+      throw new MailOAuthError('MAIL_OAUTH_FAILED', `The sign-in could not be stored, the account was not created: ${error instanceof Error ? error.message : String(error)}`)
     }
     this.remember(pending.userId, config.id, tokens)
     return config

@@ -201,6 +201,10 @@ describe('MailNoteWriter — activity + link-index hooks (L1)', () => {
     )
     expect(logger.warn).toHaveBeenCalledWith(
       'Mail-import: note written, but a follow-up step failed',
+      expect.objectContaining({ step: 'activity', reason: 'hook failed' }),
+    )
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Mail-import: note written, but a follow-up step failed',
       expect.objectContaining({ step: 'vault:change', reason: 'bus down' }),
     )
   })
@@ -218,5 +222,30 @@ describe('MailNoteWriter — activity + link-index hooks (L1)', () => {
     const folder = join(vaultPath, relativePath.slice(0, -'.md'.length))
     expect((await readdir(folder)).sort()).toEqual(['attachment', 'evil.txt', 'report.pdf'])
     expect(safeAttachmentName('a\u0000b:c.txt')).toBe('a_b_c.txt')
+  })
+
+  it('logs a rejected promise from an async activity hook instead of leaving it unhandled', async () => {
+    const logger = createMockLogger()
+    const asyncHook = (async () => { throw new Error('store full') }) as unknown as () => void
+    const w = new MailNoteWriter(vaultManager, logger, undefined, undefined, asyncHook)
+    await w.writeMail('vault-1', 'Mail', makeMail())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Mail-import: note written, but a follow-up step failed',
+      expect.objectContaining({ step: 'activity', reason: 'store full' }),
+    )
+  })
+
+  it('makes attachment names safe for Windows and keeps the extension of long names', () => {
+    expect(safeAttachmentName('report.')).toBe('report')
+    expect(safeAttachmentName('name . ')).toBe('name')
+    expect(safeAttachmentName('CON')).toBe('_CON')
+    expect(safeAttachmentName('nul.txt')).toBe('_nul.txt')
+    expect(safeAttachmentName('console.txt')).toBe('console.txt')
+    expect(safeAttachmentName('invoice\u202Egnp.exe')).toBe('invoice_gnp.exe')
+    const long = `${'a'.repeat(300)}.pdf`
+    const shortened = safeAttachmentName(long)
+    expect(shortened).toHaveLength(200)
+    expect(shortened.endsWith('.pdf')).toBe(true)
   })
 })

@@ -145,7 +145,7 @@ export function MailImportSection() {
     if (!apiClient) return
     let cancelled = false
     apiClient.getMailOAuthApps()
-      .then((loaded) => { if (!cancelled) setApps(loaded) })
+      .then((loaded) => { if (!cancelled) { setApps(loaded); setAppsError(null) } })
       .catch((err: unknown) => { if (!cancelled) { setApps(null); setAppsError(extractErrorMessage(err, translateNow('oauthApp.loadFailed'))) } })
     return () => { cancelled = true }
   }, [apiClient])

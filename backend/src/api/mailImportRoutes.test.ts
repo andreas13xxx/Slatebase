@@ -265,6 +265,7 @@ describe('POST /mail-import', () => {
     })
 
     expect(res.status).toBe(500)
+    expect((await res.json() as { code: string; message: string })).toMatchObject({ code: 'SECRET_STORE_FAILED', message: expect.stringContaining('disk full') })
     expect(ctx.configStore.remove).toHaveBeenCalledWith('u1', 'new1')
   })
 })

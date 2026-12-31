@@ -194,7 +194,7 @@ describe('CalendarOAuthService.getAccessToken', () => {
     const t = await setup()
     const a = await signIn(t)
     t.secrets.setSecret = async () => { throw new Error('disk full') }
-    await expect(t.service.complete({ userId: 'u1', state: a.state, code: 'c' })).rejects.toThrow('disk full')
+    await expect(t.service.complete({ userId: 'u1', state: a.state, code: 'c' })).rejects.toThrow(/could not be stored.*disk full/)
     expect(await t.accounts.listByOwner('u1')).toEqual([])
   })
 })
