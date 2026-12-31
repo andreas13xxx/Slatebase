@@ -29,12 +29,23 @@ const fileKey = (chatId: string): string => createHash('sha256').update(chatId).
 
 /** A later change to a stored message: its medium was fetched afterwards. Lines are only ever appended. */
 interface MessagePatch { p: string; media: WhatsAppMedia }
+/** The same for a preview picture that was stored afterwards. */
+interface ThumbPatch { p: string; thumb: true }
 
 function parsePatchLine(line: string): MessagePatch | null {
   try {
     const value = JSON.parse(line) as Partial<MessagePatch>
     if (typeof value.p !== 'string' || !value.media || typeof value.media.file !== 'string') return null
     return value as MessagePatch
+  } catch {
+    return null
+  }
+}
+
+function parseThumbPatchLine(line: string): ThumbPatch | null {
+  try {
+    const value = JSON.parse(line) as Partial<ThumbPatch>
+    return typeof value.p === 'string' && value.thumb === true ? (value as ThumbPatch) : null
   } catch {
     return null
   }
@@ -509,18 +520,22 @@ export class ChatStore {
     }
     const out: WhatsAppMessage[] = []
     const patches = new Map<string, WhatsAppMedia>()
+    const thumbs = new Set<string>()
     let unreadable = 0
     for (const line of text.split('\n')) {
       if (line === '') continue
       const message = parseMessageLine(line)
       if (message) { out.push(message); continue }
       const patch = parsePatchLine(line)
-      if (patch) patches.set(patch.p, patch.media)
+      if (patch) { patches.set(patch.p, patch.media); continue }
+      const thumbPatch = parseThumbPatchLine(line)
+      if (thumbPatch) thumbs.add(thumbPatch.p)
       else unreadable++
     }
     for (const message of out) {
       const media = patches.get(message.id)
       if (media) { message.media = media; delete message.mediaRef }
+      if (thumbs.has(message.id)) message.thumb = true
     }
     if (unreadable > 0) this.logger.warn('Unreadable lines in a WhatsApp chat file were skipped', { unreadable })
     return out
@@ -558,6 +573,17 @@ export class ChatStore {
     return this.locks.runExclusive(chatId, async () => {
       if (!(await this.idsOf(chatId)).has(messageId)) return false
       const patch: MessagePatch = { p: messageId, media }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      return true
+    })
+  }
+
+  /** Marks a stored message as having a preview picture. Returns false when the message is not stored. */
+  async attachThumb(rawChatId: string, messageId: string): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      if (!(await this.idsOf(chatId)).has(messageId)) return false
+      const patch: ThumbPatch = { p: messageId, thumb: true }
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
       return true
     })

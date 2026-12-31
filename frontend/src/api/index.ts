@@ -469,6 +469,21 @@ export interface WhatsAppMessagePageInfo {
   hasMore: boolean
 }
 
+/** Why a preview reload ended without every preview (the client shows a concrete text for each). */
+export type WhatsAppPreviewReloadReasonInfo = 'none_missing' | 'all_filled' | 'no_more_history' | 'phone_silent' | 'not_connected' | 'request_failed' | 'busy' | 'cooldown'
+
+/** State of the "reload previews" run of one chat. */
+export interface WhatsAppPreviewReloadInfo {
+  state: 'idle' | 'running' | 'done'
+  /** Messages without a preview when the run began. */
+  missing: number
+  /** Previews filled so far. */
+  filled: number
+  reason: WhatsAppPreviewReloadReasonInfo | null
+  /** The concrete cause for `request_failed`. */
+  detail?: string
+}
+
 export interface WhatsAppImportResultInfo {
   chats: number
   messages: number
@@ -1565,6 +1580,10 @@ export interface IApiClient {
   sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void>
   /** Fetches the medium of an older message now; needs an open connection. */
   loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }>
+  /** Asks the phone again for older messages so their previews can be stored; answers at once, the run goes on. */
+  reloadWhatsAppPreviews(chatId: string): Promise<WhatsAppPreviewReloadInfo>
+  /** Where the preview reload of a chat stands. */
+  getWhatsAppPreviewReload(chatId: string): Promise<WhatsAppPreviewReloadInfo>
 
   // --- OwnTracks methods ---
   /** OwnTracks settings of the signed-in user. */
@@ -2129,6 +2148,14 @@ export class ApiClient implements IApiClient {
 
   async loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }> {
     return this.request<{ mime: string; size: number }>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`)
+  }
+
+  async reloadWhatsAppPreviews(chatId: string): Promise<WhatsAppPreviewReloadInfo> {
+    return this.request<WhatsAppPreviewReloadInfo>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/previews/reload`)
+  }
+
+  async getWhatsAppPreviewReload(chatId: string): Promise<WhatsAppPreviewReloadInfo> {
+    return this.request<WhatsAppPreviewReloadInfo>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/previews/reload`)
   }
 
   async importWhatsApp(chatId?: string, messageIds?: string[]): Promise<WhatsAppImportResultInfo> {
