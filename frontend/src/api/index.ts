@@ -1499,9 +1499,9 @@ export interface IApiClient {
 
   // --- Search methods ---
   /** Search text files within a single vault. */
-  searchVault(vaultId: string, params: Record<string, string>): Promise<unknown>
+  searchVault(vaultId: string, params: Record<string, string>, signal?: AbortSignal): Promise<unknown>
   /** Search text files across multiple vaults. */
-  searchMultiVault(params: Record<string, string>): Promise<unknown>
+  searchMultiVault(params: Record<string, string>, signal?: AbortSignal): Promise<unknown>
   /** Replace text occurrences within a vault. */
   replaceInVault(vaultId: string, body: object): Promise<unknown>
 
@@ -1685,12 +1685,47 @@ export interface IApiClient {
 async function handleErrorResponse(response: Response): Promise<never> {
   let error: AppError
   try {
-    const body = await response.json()
-    error = { code: body.code, message: body.message }
+    const body = await response.json() as { code?: unknown; message?: unknown } | null
+    // A JSON body without the API error shape (a proxy's `{"error": ...}`, a bare string) must not
+    // become `{ code: undefined, message: undefined }`: the caller would show nothing at all.
+    error = {
+      code: typeof body?.code === 'string' ? body.code : 'INTERNAL_ERROR',
+      message: typeof body?.message === 'string' ? body.message : `Request failed with status ${response.status}`,
+    }
   } catch {
     error = { code: 'INTERNAL_ERROR', message: `Request failed with status ${response.status}` }
   }
   throw error
+}
+
+/**
+ * `fetch` that turns a network failure into an {@link AppError} carrying the reason, instead of a bare
+ * `TypeError: Failed to fetch` that callers cannot tell from a programming error. An abort passes through
+ * unchanged: callers that cancel a request recognise it by its `AbortError`.
+ */
+async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (err) {
+    if (init?.signal?.aborted || (err as { name?: unknown } | null)?.name === 'AbortError') throw err
+    const message = (err as { message?: unknown } | null)?.message
+    const reason = typeof message === 'string' && message ? message : 'unknown reason'
+    const error: AppError = { code: 'NETWORK_ERROR', message: `Network request failed: ${reason}` }
+    throw error
+  }
+}
+
+/**
+ * Parses a response body as JSON. A 2xx answer that is not JSON (an HTML page from a proxy or the SPA
+ * fallback when the route is missing) throws an {@link AppError} that names the status, not a bare `SyntaxError`.
+ */
+function parseJsonBody<T>(text: string, status: number): T {
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    const error: AppError = { code: 'INVALID_RESPONSE', message: `Server answered with status ${status}, but the body is not valid JSON` }
+    throw error
+  }
 }
 
 /** HTTP methods that require a CSRF token. */
@@ -1849,7 +1884,7 @@ export class ApiClient implements IApiClient {
    * This request does NOT include the Authorization header (no token yet).
    */
   async login(username: string, password: string): Promise<LoginResponse> {
-    const response = await fetch('/api/v1/auth/login', {
+    const response = await apiFetch('/api/v1/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
@@ -1857,7 +1892,7 @@ export class ApiClient implements IApiClient {
     if (!response.ok) {
       await handleErrorResponse(response)
     }
-    return response.json()
+    return parseJsonBody<LoginResponse>(await response.text(), response.status)
   }
 
   /** End the current session. */
@@ -1895,7 +1930,7 @@ export class ApiClient implements IApiClient {
    */
   async getSession(): Promise<SessionBootstrapResult> {
     try {
-      const response = await fetch('/api/v1/auth/session', { method: 'GET' })
+      const response = await apiFetch('/api/v1/auth/session', { method: 'GET' })
       if (response.status === 401) {
         return { status: 'dead' }
       }
@@ -2110,7 +2145,7 @@ export class ApiClient implements IApiClient {
 
   async fetchWhatsAppMedia(chatId: string, messageId: string): Promise<Blob> {
     const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`
-    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    const response = await apiFetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
@@ -2122,7 +2157,7 @@ export class ApiClient implements IApiClient {
 
   async fetchWhatsAppThumb(chatId: string, messageId: string): Promise<Blob> {
     const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/thumb`
-    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    const response = await apiFetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
@@ -2134,7 +2169,7 @@ export class ApiClient implements IApiClient {
 
   async fetchWhatsAppAvatar(chatId: string): Promise<Blob | null> {
     const url = `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/avatar`
-    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    const response = await apiFetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
@@ -2163,10 +2198,7 @@ export class ApiClient implements IApiClient {
     formData.append('file', file)
     formData.append('caption', caption)
     if (replyTo !== undefined) formData.append('replyTo', replyTo)
-    const headers: Record<string, string> = {}
-    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
-    const send = (): Promise<Response> => fetch(url, { method: 'POST', headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}, body: formData })
-    await this.handleResponse<void>(await fetch(url, { method: 'POST', headers, body: formData }), send)
+    await this.requestMultipart<void>('POST', url, formData)
   }
 
   async loadWhatsAppMedia(chatId: string, messageId: string): Promise<{ mime: string; size: number }> {
@@ -2296,14 +2328,7 @@ export class ApiClient implements IApiClient {
   async importTimeline(file: File): Promise<TimelineImportResultInfo> {
     const formData = new FormData()
     formData.append('file', file)
-    const headers: Record<string, string> = {}
-    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
-    const send = (): Promise<Response> => fetch(`/api/v1/timeline/import`, {
-      method: 'POST',
-      headers: this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {},
-      body: formData,
-    })
-    return this.handleResponse<TimelineImportResultInfo>(await fetch(`/api/v1/timeline/import`, { method: 'POST', headers, body: formData }), send)
+    return this.requestMultipart<TimelineImportResultInfo>('POST', `/api/v1/timeline/import`, formData)
   }
 
   // --- Spellcheck dictionary methods ---
@@ -2347,35 +2372,23 @@ export class ApiClient implements IApiClient {
   async uploadPlugin(vaultId: string, file: File): Promise<PluginInstallResult> {
     const formData = new FormData()
     formData.append('file', file)
-
-    const headers: Record<string, string> = {}
-
-    if (this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken
-    }
-
-    const response = await fetch(`/api/v1/vaults/${vaultId}/plugins`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    })
-    return this.handleResponse<PluginInstallResult>(response)
+    return this.requestMultipart<PluginInstallResult>('POST', `/api/v1/vaults/${vaultId}/plugins`, formData)
   }
 
   /** Get a specific plugin's manifest. */
   async getPlugin(vaultId: string, pluginId: string): Promise<PluginManifest> {
-    return this.request<PluginManifest>('GET', `/api/v1/vaults/${vaultId}/plugins/${pluginId}`)
+    return this.request<PluginManifest>('GET', `/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}`)
   }
 
   /** Delete/uninstall a plugin. */
   async deletePlugin(vaultId: string, pluginId: string): Promise<void> {
-    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/plugins/${pluginId}`)
+    await this.request<void>('DELETE', `/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}`)
   }
 
   /** Load a plugin's JavaScript bundle. */
   async loadBundle(vaultId: string, pluginId: string): Promise<string> {
     const headers = this.buildHeaders('GET', false)
-    const response = await fetch(`/api/v1/vaults/${vaultId}/plugins/${pluginId}/bundle`, { method: 'GET', headers })
+    const response = await apiFetch(`/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}/bundle`, { method: 'GET', headers })
 
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2392,7 +2405,7 @@ export class ApiClient implements IApiClient {
   /** Load a plugin's styles (returns null if none exist). */
   async loadStyles(vaultId: string, pluginId: string): Promise<string | null> {
     const headers = this.buildHeaders('GET', false)
-    const response = await fetch(`/api/v1/vaults/${vaultId}/plugins/${pluginId}/styles`, { method: 'GET', headers })
+    const response = await apiFetch(`/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}/styles`, { method: 'GET', headers })
 
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2413,7 +2426,7 @@ export class ApiClient implements IApiClient {
   /** Load a plugin's settings. */
   async loadSettings(vaultId: string, pluginId: string): Promise<unknown | null> {
     const headers = this.buildHeaders('GET', false)
-    const response = await fetch(`/api/v1/vaults/${vaultId}/plugins/${pluginId}/settings`, { method: 'GET', headers })
+    const response = await apiFetch(`/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}/settings`, { method: 'GET', headers })
 
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2433,12 +2446,12 @@ export class ApiClient implements IApiClient {
       return null
     }
 
-    return JSON.parse(text) as unknown
+    return parseJsonBody<unknown>(text, response.status)
   }
 
   /** Save a plugin's settings. */
   async saveSettings(vaultId: string, pluginId: string, data: unknown): Promise<void> {
-    await this.request<void>('PUT', `/api/v1/vaults/${vaultId}/plugins/${pluginId}/settings`, data)
+    await this.request<void>('PUT', `/api/v1/vaults/${vaultId}/plugins/${encodeURIComponent(pluginId)}/settings`, data)
   }
 
   // --- Vault app.json ---
@@ -2558,7 +2571,7 @@ export class ApiClient implements IApiClient {
 
   async getKeychainSecret(vaultId: string, secretId: string): Promise<string | null> {
     const headers = this.buildHeaders('GET', false)
-    const response = await fetch(`/api/v1/vaults/${vaultId}/keychain/${encodeURIComponent(secretId)}`, { method: 'GET', headers })
+    const response = await apiFetch(`/api/v1/vaults/${vaultId}/keychain/${encodeURIComponent(secretId)}`, { method: 'GET', headers })
 
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2573,8 +2586,7 @@ export class ApiClient implements IApiClient {
       await handleErrorResponse(response)
     }
 
-    const result = await response.json() as { value: string }
-    return result.value
+    return parseJsonBody<{ value: string }>(await response.text(), response.status).value
   }
 
   async setKeychainSecret(vaultId: string, secretId: string, value: string): Promise<void> {
@@ -2610,7 +2622,7 @@ export class ApiClient implements IApiClient {
   /** Load a snippet's CSS content. */
   async loadSnippetContent(vaultId: string, snippetId: string): Promise<string> {
     const headers = this.buildHeaders('GET', false)
-    const response = await fetch(`/api/v1/vaults/${vaultId}/snippets/${encodeURIComponent(snippetId)}`, { method: 'GET', headers })
+    const response = await apiFetch(`/api/v1/vaults/${vaultId}/snippets/${encodeURIComponent(snippetId)}`, { method: 'GET', headers })
 
     if (response.status === 401) {
       await this.handleAuthFailure()
@@ -2836,7 +2848,7 @@ export class ApiClient implements IApiClient {
   async downloadMailAttachment(configId: string, folder: string, uid: number, index: number): Promise<Blob> {
     const params = new URLSearchParams({ folder, uid: String(uid), index: String(index) })
     const url = `/api/v1/mail-import/${configId}/folders/message/attachment?${params.toString()}`
-    const response = await fetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
+    const response = await apiFetch(url, { method: 'GET', headers: this.buildHeaders('GET', false) })
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
@@ -2903,7 +2915,7 @@ export class ApiClient implements IApiClient {
   /** GET with an abort signal (the mail view cancels stale requests when the user clicks on). */
   private async requestSignal<T>(url: string, signal?: AbortSignal): Promise<T> {
     const init = (): RequestInit => ({ method: 'GET', headers: this.buildHeaders('GET', false), ...(signal ? { signal } : {}) })
-    return this.handleResponse<T>(await fetch(url, init()), () => fetch(url, init()))
+    return this.handleResponse<T>(await apiFetch(url, init()), () => apiFetch(url, init()))
   }
 
   // --- Plugin Store methods ---
@@ -2945,6 +2957,11 @@ export class ApiClient implements IApiClient {
       url,
       method: 'GET',
     })
+    // The proxy answers 200 and reports the upstream status inside the body: a GitHub 404 page is not a README.
+    if (result.status < 200 || result.status >= 300) {
+      const error: AppError = { code: 'UPSTREAM_ERROR', message: `GitHub answered with status ${result.status} for the README of ${repo}` }
+      throw error
+    }
     return result.text
   }
 
@@ -2973,15 +2990,15 @@ export class ApiClient implements IApiClient {
   // --- Search methods ---
 
   /** Search text files within a single vault. */
-  async searchVault(vaultId: string, params: Record<string, string>): Promise<unknown> {
+  async searchVault(vaultId: string, params: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
     const query = new URLSearchParams(params).toString()
-    return this.request<unknown>('GET', `/api/v1/vaults/${vaultId}/search?${query}`)
+    return this.request<unknown>('GET', `/api/v1/vaults/${vaultId}/search?${query}`, undefined, undefined, signal)
   }
 
   /** Search text files across multiple vaults. */
-  async searchMultiVault(params: Record<string, string>): Promise<unknown> {
+  async searchMultiVault(params: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
     const query = new URLSearchParams(params).toString()
-    return this.request<unknown>('GET', `/api/v1/search?${query}`)
+    return this.request<unknown>('GET', `/api/v1/search?${query}`, undefined, undefined, signal)
   }
 
   /** Replace text occurrences within a vault. */
@@ -3008,17 +3025,7 @@ export class ApiClient implements IApiClient {
     }
     formData.append('targetDir', targetDir)
 
-    const headers: Record<string, string> = {}
-    if (this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken
-    }
-
-    const response = await fetch(`/api/v1/vaults/${vaultId}/upload`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    })
-    return this.handleResponse<{ uploaded: Array<{ fileName: string; path: string }> }>(response)
+    return this.requestMultipart<{ uploaded: Array<{ fileName: string; path: string }> }>('POST', `/api/v1/vaults/${vaultId}/upload`, formData)
   }
 
   /** Upload a single image from clipboard paste. Uses paste mode (10 MB limit, auto-generated filename). */
@@ -3027,17 +3034,7 @@ export class ApiClient implements IApiClient {
     formData.append('file', file)
     formData.append('targetDir', targetDir)
 
-    const headers: Record<string, string> = {}
-    if (this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken
-    }
-
-    const response = await fetch(`/api/v1/vaults/${vaultId}/upload?paste=true`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    })
-    return this.handleResponse<{ uploaded: Array<{ fileName: string; path: string }> }>(response)
+    return this.requestMultipart<{ uploaded: Array<{ fileName: string; path: string }> }>('POST', `/api/v1/vaults/${vaultId}/upload?paste=true`, formData)
   }
 
   // --- Voice transcription ---
@@ -3050,17 +3047,7 @@ export class ApiClient implements IApiClient {
       formData.append('language', options.language)
     }
 
-    const headers: Record<string, string> = {}
-    if (this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken
-    }
-
-    const response = await fetch(`/api/v1/vaults/${vaultId}/transcribe`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    })
-    return this.handleResponse<TranscriptionResult>(response)
+    return this.requestMultipart<TranscriptionResult>('POST', `/api/v1/vaults/${vaultId}/transcribe`, formData)
   }
 
   // --- Template methods ---
@@ -3114,11 +3101,11 @@ export class ApiClient implements IApiClient {
   // --- Server Version methods ---
 
   async getVersion(): Promise<{ version: string }> {
-    const response = await fetch('/api/v1/version')
+    const response = await apiFetch('/api/v1/version')
     if (!response.ok) {
       await handleErrorResponse(response)
     }
-    return response.json() as Promise<{ version: string }>
+    return parseJsonBody<{ version: string }>(await response.text(), response.status)
   }
 
   // --- Preferences methods ---
@@ -3256,13 +3243,13 @@ export class ApiClient implements IApiClient {
       return undefined as T
     }
 
-    return JSON.parse(text) as T
+    return parseJsonBody<T>(text, response.status)
   }
 
   /**
    * Generic JSON request with auth headers and 401 interception.
    */
-  private async request<T>(method: string, url: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+  private async request<T>(method: string, url: string, body?: unknown, extraHeaders?: Record<string, string>, signal?: AbortSignal): Promise<T> {
     const hasBody = body !== undefined
     const headers = { ...this.buildHeaders(method, hasBody), ...extraHeaders }
 
@@ -3270,9 +3257,12 @@ export class ApiClient implements IApiClient {
     if (hasBody) {
       init.body = JSON.stringify(body)
     }
+    if (signal) {
+      init.signal = signal
+    }
 
-    const send = (): Promise<Response> => fetch(url, { ...init, headers: { ...this.buildHeaders(method, hasBody), ...extraHeaders } })
-    return this.handleResponse<T>(await fetch(url, init), send)
+    const send = (): Promise<Response> => apiFetch(url, { ...init, headers: { ...this.buildHeaders(method, hasBody), ...extraHeaders } })
+    return this.handleResponse<T>(await apiFetch(url, init), send)
   }
 
   /**
@@ -3280,18 +3270,17 @@ export class ApiClient implements IApiClient {
    * Does not set Content-Type (browser sets multipart boundary automatically).
    */
   private async requestFormData(method: string, url: string, formData: FormData): Promise<void> {
-    const headers: Record<string, string> = {}
+    await this.requestMultipart<void>(method, url, formData)
+  }
 
-    if (CSRF_METHODS.has(method) && this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken
-    }
-
-    const send = (): Promise<Response> => fetch(url, {
-      method,
-      headers: CSRF_METHODS.has(method) && this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {},
-      body: formData,
-    })
-    await this.handleResponse<void>(await fetch(url, { method, headers, body: formData }), send)
+  /**
+   * Multipart request with the CSRF token and `X-Client-Id`; a missing CSRF token is fetched again and the
+   * request repeated once (see handleResponse()), so an upload is not lost to a token this client merely lacked.
+   * No Content-Type is set: the browser adds the multipart boundary.
+   */
+  private async requestMultipart<T>(method: string, url: string, formData: FormData): Promise<T> {
+    const init = (): RequestInit => ({ method, headers: this.buildHeaders(method, false), body: formData })
+    return this.handleResponse<T>(await apiFetch(url, init()), () => apiFetch(url, init()))
   }
 
   /**
@@ -3324,7 +3313,7 @@ export class ApiClient implements IApiClient {
    */
   async probeSession(): Promise<SessionProbe> {
     try {
-      const resp = await fetch('/api/v1/auth/sessions', { method: 'GET' })
+      const resp = await apiFetch('/api/v1/auth/sessions', { method: 'GET' })
       if (resp.ok) return 'alive'
       return resp.status === 401 ? 'dead' : 'unknown'
     } catch {
