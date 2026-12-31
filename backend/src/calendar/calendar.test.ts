@@ -15,7 +15,7 @@ import {
   GoogleCalendarProvider,
   parseRange,
 } from './index.js'
-import type { CalendarAccount, ICalendarProvider, ProviderCalendar, ProviderEvent } from './index.js'
+import type { CalendarAccount, ICalendarProvider, ProviderCalendar, ProviderEventPage } from './index.js'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -52,7 +52,7 @@ describe('GoogleCalendarProvider', () => {
         ],
       })
     }) as typeof fetch)
-    const events = await provider.listEvents('tok', 'a@x/y#z', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z')
+    const { events } = await provider.listEvents('tok', 'a@x/y#z', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z')
     expect(seenAuth).toBe('Bearer tok')
     expect(seenUrl).toContain('/calendars/a%40x%2Fy%23z/events')
     expect(events.map((e) => [e.id, e.allDay, e.htmlLink])).toEqual([
@@ -76,7 +76,16 @@ describe('GoogleCalendarProvider', () => {
         ? { items: [{ id: '1', start: { date: '2026-12-01' }, end: { date: '2026-12-02' } }], nextPageToken: 'n' }
         : { items: [{ id: '2', start: { date: '2026-12-03' }, end: { date: '2026-12-04' } }] })
     }) as typeof fetch)
-    expect((await provider.listEvents('t', 'c', 'a', 'b')).map((e) => e.id)).toEqual(['1', '2'])
+    expect((await provider.listEvents('t', 'c', 'a', 'b')).events.map((e) => e.id)).toEqual(['1', '2'])
+  })
+
+  it('reports truncation when Google still has a next page after the read limit', async () => {
+    const provider = new GoogleCalendarProvider((async () => jsonResponse({
+      items: [{ id: 'x', start: { date: '2026-12-01' }, end: { date: '2026-12-02' } }], nextPageToken: 'more',
+    })) as typeof fetch)
+    const page = await provider.listEvents('t', 'c', 'a', 'b')
+    expect(page.truncated).toBe(true)
+    expect(page.events).toHaveLength(4)
   })
 
   it('names the reason when Google refuses', async () => {
@@ -160,13 +169,13 @@ describe('CalendarService', () => {
       if (token === 'bad') throw new CalendarProviderError('Google Calendar refused the request: HTTP 500')
       return [{ id: 'c1', name: 'One', color: '', primary: true }]
     },
-    async listEvents(token: string, calendarId: string): Promise<ProviderEvent[]> {
+    async listEvents(token: string, calendarId: string): Promise<ProviderEventPage> {
       eventLoads += 1
       if (token === 'bad') throw new CalendarProviderError('Google Calendar refused the request: HTTP 500')
-      return [
+      return { truncated: calendarId === 'many', events: [
         { id: `${calendarId}-b`, title: 'B', start: '2026-12-09T10:00:00Z', end: '2026-12-09T11:00:00Z', allDay: false, location: '', description: '', htmlLink: '' },
         { id: `${calendarId}-a`, title: 'A', start: '2026-12-08T10:00:00Z', end: '2026-12-08T11:00:00Z', allDay: false, location: '', description: '', htmlLink: '' },
-      ]
+      ] }
     },
   }
   let removed: string[]
@@ -192,6 +201,18 @@ describe('CalendarService', () => {
     ]
   })
   afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+
+  it('adds a partial error with the reason when a calendar had more events than were read', async () => {
+    const [fine] = accounts as [CalendarAccount, CalendarAccount]
+    const result = await makeService().listEvents('v1', {
+      from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z', calendars: [{ accountId: fine.id, calendarId: 'many' }],
+    })
+    expect(result.events).toHaveLength(2)
+    expect(result.errors).toEqual([expect.objectContaining({
+      accountId: fine.id, calendarId: 'many', code: 'CALENDAR_EVENTS_TRUNCATED',
+      message: expect.stringContaining('more than 2 events'),
+    })])
+  })
 
   it('merges events sorted by start and reports a failing account without losing the rest', async () => {
     const [fine, broken] = accounts as [CalendarAccount, CalendarAccount]

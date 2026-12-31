@@ -3,7 +3,7 @@
 
 import { CalendarProviderError } from '../errors.js'
 import { describeFetchFailure } from '../../mail-import/oauth/mail-oauth-service.js'
-import type { ProviderCalendar, ProviderEvent } from '../types.js'
+import type { ProviderCalendar, ProviderEvent, ProviderEventPage } from '../types.js'
 import type { ICalendarProvider } from './calendar-provider.js'
 
 const API_BASE = 'https://www.googleapis.com/calendar/v3'
@@ -74,7 +74,7 @@ export class GoogleCalendarProvider implements ICalendarProvider {
     return out
   }
 
-  async listEvents(accessToken: string, calendarId: string, fromIso: string, toIso: string): Promise<ProviderEvent[]> {
+  async listEvents(accessToken: string, calendarId: string, fromIso: string, toIso: string): Promise<ProviderEventPage> {
     // A dot segment would be resolved by the URL parser and leave the `/calendars/<id>/events` path.
     if (calendarId === '.' || calendarId === '..') throw new CalendarProviderError('Invalid calendar id')
     const out: ProviderEvent[] = []
@@ -108,7 +108,8 @@ export class GoogleCalendarProvider implements ICalendarProvider {
       pageToken = typeof body.nextPageToken === 'string' ? body.nextPageToken : ''
       if (!pageToken) break
     }
-    return out
+    // Still a next page after the last one we read: the range holds more than MAX_PAGES x PAGE_SIZE events.
+    return { events: out, truncated: pageToken !== '' }
   }
 
   private async get(accessToken: string, url: string): Promise<unknown> {

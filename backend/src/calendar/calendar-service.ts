@@ -10,6 +10,8 @@ import type { CalendarAccount, CalendarEvent, CalendarInfo, CalendarPartialError
 /** Longest window a single query may span (a year view plus slack). */
 export const MAX_RANGE_DAYS = 400
 export const MAX_CALENDARS_PER_QUERY = 40
+/** Code of the partial error that says a calendar had more events than were read. */
+export const CALENDAR_TRUNCATED_CODE = 'CALENDAR_EVENTS_TRUNCATED'
 const DAY_MS = 86_400_000
 
 /** Hands out a valid access token for an account; throws {@link CalendarAuthExpiredError} when the sign-in is gone. */
@@ -96,11 +98,17 @@ export class CalendarService implements ICalendarService {
         return
       }
       try {
-        const list = await this.deps.cache.getOrLoad(`${ownerId}:${account.id}:events:${ref.calendarId}:${fromIso}:${toIso}`, async () => {
+        const page = await this.deps.cache.getOrLoad(`${ownerId}:${account.id}:events:${ref.calendarId}:${fromIso}:${toIso}`, async () => {
           const token = await this.deps.tokens.getAccessToken(ownerId, account)
           return this.deps.providers[account.provider].listEvents(token, ref.calendarId, fromIso, toIso)
         })
-        for (const item of list) events.push({ ...item, accountId: account.id, calendarId: ref.calendarId })
+        for (const item of page.events) events.push({ ...item, accountId: account.id, calendarId: ref.calendarId })
+        if (page.truncated) {
+          errors.push({
+            accountId: account.id, calendarId: ref.calendarId, code: CALENDAR_TRUNCATED_CODE,
+            message: `This calendar has more than ${page.events.length} events in this period; only the first ${page.events.length} are shown. Choose a shorter period.`,
+          })
+        }
       } catch (error) {
         errors.push(toError(account.id, ref.calendarId, error))
       }
