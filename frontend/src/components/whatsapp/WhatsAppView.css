@@ -408,3 +408,7 @@ button.whatsapp-preview { cursor: pointer; }
 .whatsapp-chat__more:hover { background: var(--accent-light); }
 @media (hover: none) { .whatsapp-chat__more { opacity: 1; } }
 @media (pointer: coarse) { .whatsapp-chat__more { width: 44px; height: 44px; } }
+
+.whatsapp-status { display: inline-flex; align-items: center; color: var(--text-subtle); }
+.whatsapp-status--read, .whatsapp-status--played { color: var(--whatsapp-read); }
+.whatsapp-status--error { color: var(--danger-text); }

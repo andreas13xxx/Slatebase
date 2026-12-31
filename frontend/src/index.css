@@ -265,6 +265,7 @@
   --warning-border: #fde68a;
 
   --danger: #dc2626;
+  --whatsapp-read: #1d4ed8;
   --danger-hover: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
@@ -498,6 +499,7 @@
     --warning-border: #854d0e;
 
     --danger: #f87171;
+    --whatsapp-read: #60a5fa;
     --danger-hover: #fca5a5;
     --danger-bg: #1c0a0a;
     --danger-border: #7f1d1d;
@@ -694,6 +696,7 @@
     --warning-border: #854d0e;
 
     --danger: #f87171;
+    --whatsapp-read: #60a5fa;
     --danger-hover: #fca5a5;
     --danger-bg: #1c0a0a;
     --danger-border: #7f1d1d;

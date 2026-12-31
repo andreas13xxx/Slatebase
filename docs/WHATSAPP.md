@@ -167,6 +167,16 @@ beim Verbinden nachliefert, und zu große Dateien bleiben zunächst Platzhalter 
 einzeln nachladen (siehe oben). Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
 Git-Sync; nur die importierten Notizen liegen im Vault (und erscheinen im Activity-Log mit dem Ursprung „WhatsApp“).
 
+## Zustellstatus (Häkchen)
+
+Eigene Nachrichten zeigen neben der Uhrzeit den Stand: Uhr (wird gesendet), ein graues Häkchen (gesendet), zwei graue (zugestellt), zwei blaue (gelesen; bei Sprach- und Videonachrichten „abgespielt"), rotes Ausrufezeichen (nicht zugestellt, der Grund steht im Tooltip). Der Stand steht auch als Tooltip und für Screenreader in Worten; die Farbe ist nie die einzige Information. Auch vom Telefon gesendete Nachrichten bekommen ihn.
+
+- **Nur nach oben:** ein Stand geht nie zurück (gelesen bleibt gelesen). Ein Fehler ersetzt nur „wird gesendet" und „gesendet"; ein späterer besserer Stand ersetzt den Fehler wieder.
+- **Gespeichert** als Patch-Zeile je Änderung in der Chatdatei: `{"p":"<Nachrichten-ID>","st":{"s":"read"}}` (`s`: `pending`, `sent`, `delivered`, `read`, `played`, `error`; bei `error` optional `e` mit dem Grund, höchstens 120 Zeichen). Neue Nachrichten tragen `status` gleich im Datensatz. Alte Dateien lesen sich unverändert; Zusammenführen zweier Chats (LID/Nummer) und Kürzen nehmen den weitesten Stand mit. Das Backend liest die Chatdatei höchstens einmal je Chat dafür, nicht je Ereignis; Ereignisse werden 0,5 s gesammelt und je Chat in einem Schreibvorgang gespeichert, mit einem Live-Update.
+- **Lesebestätigungen aus:** Wer sie in seinem WhatsApp ausschaltet, schickt keine. Der Stand bleibt dann „zugestellt". Das ist richtig; es wird nichts geraten.
+- **Gruppen:** WhatsApp meldet je Mitglied. „Zugestellt" gilt ab der ersten Zustellung. „Gelesen" gilt erst, wenn alle Mitglieder gelesen haben (Mitgliederzahl aus den Gruppendaten, ohne das eigene Konto, 10 Minuten gemerkt). Fehlt die Liste (nicht abrufbar), zählt der beste Stand: ein Leser genügt. Wer was gelesen hat, wird nicht gespeichert; die Leser einer Nachricht werden nur im Arbeitsspeicher gezählt (die letzten 2 000 Gruppen-Nachrichten). Nach einem Neustart zählt eine halb gelesene Gruppen-Nachricht neu und kann auf „zugestellt" stehen bleiben. „Abgespielt" gibt es in Gruppen nicht.
+- **Verlauf:** Nachrichten aus dem Verlaufs-Abgleich tragen einen Stand nur, wenn WhatsApp ihn mitschickt; ein Fehler wird daraus nie übernommen.
+
 ## Chatnamen
 
 Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders oder dem Gruppenbetreff und wird nachgetragen, sobald er ankommt. Ein Adressbuchname wird nicht durch einen Anzeigenamen ersetzt. Ein Name, der nur unter der LID oder nur unter der Nummer bekannt ist, gilt für beide. Ist kein Name bekannt, zeigt die Liste die Nummer lesbar (`+49 151 2345678`), bei einer reinen LID „Unbekannter Kontakt“ und bei einer Gruppe ohne Betreff „Unbekannte Gruppe“.
