@@ -41,7 +41,7 @@ export function parseStatusPatch(value: unknown): { p: string; st: StatusChange 
 /**
  * The status fields after a change, or `null` when it changes nothing. A state only moves up (never from read
  * back to delivered). An error replaces a message that was not delivered yet; a later better state replaces
- * the error (the message went out after all). A delivered or read message ignores an error.
+ * the error (the message went out after all); `pending` is not better than an error. A delivered or read message ignores an error.
  */
 export function applyStatus(current: StatusFields, change: StatusChange): StatusFields | null {
   const from = current.status
@@ -52,7 +52,8 @@ export function applyStatus(current: StatusFields, change: StatusChange): Status
     if (change.e) next.statusError = change.e
     return next
   }
-  const base = from === undefined || from === 'error' ? -1 : RANK[from]
+  // After an error a late `pending` (WhatsApp's retry) does not bring the clock back: only a real step up does.
+  const base = from === undefined ? -1 : from === 'error' ? RANK.pending : RANK[from]
   return RANK[change.s] > base ? { status: change.s } : null
 }
 
