@@ -22,6 +22,8 @@ import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMessageMenu } from './WhatsAppMessageMenu'
+import { WhatsAppReactions } from './WhatsAppReactions'
+import { ownReaction, withOwnReaction } from './reactions'
 import { avatarSlot, senderColorKey } from './message-layout'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import { WhatsAppPreview } from './WhatsAppPreview'
@@ -93,6 +95,9 @@ export function WhatsAppView() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  /** Messages with a reaction on its way (a second tap waits), and the last reaction error with the message it belongs to. */
+  const [reactPending, setReactPending] = useState<ReadonlySet<string>>(new Set())
+  const [reactError, setReactError] = useState<{ id: string; text: string } | null>(null)
   /** The message the next send answers. */
   const [replyTo, setReplyTo] = useState<WhatsAppMessageInfo | null>(null)
   const [attachment, setAttachment] = useState<File | null>(null)
@@ -261,6 +266,37 @@ export function WhatsAppView() {
       setSending(false)
     }
   }, [apiClient, selected, draft, sending, attachment, replyTo])
+
+  const handleReact = async (message: WhatsAppMessageInfo, emoji: string) => {
+    if (!apiClient || selected === null || reactPending.has(message.id)) return
+    const chatAtStart = selected
+    setReactError(null)
+    setReactPending((s) => new Set(s).add(message.id))
+    try {
+      await apiClient.reactToWhatsAppMessage(chatAtStart, message.id, emoji)
+      if (selectedNow.current !== chatAtStart) return
+      const reactions = withOwnReaction(message.reactions, emoji, Math.floor(Date.now() / 1000))
+      setMessages((current) => current.map((m) => {
+        if (m.id !== message.id) return m
+        const { reactions: _old, ...rest } = m
+        return reactions ? { ...rest, reactions } : rest
+      }))
+    } catch (err: unknown) {
+      // The error belongs to the message that was reacted to, not to the compose field.
+      if (selectedNow.current === chatAtStart) setReactError({ id: message.id, text: extractErrorMessage(err, translateNow('whatsapp.reactFailed')) })
+    } finally {
+      setReactPending((s) => { const next = new Set(s); next.delete(message.id); return next })
+    }
+  }
+
+  /** The name of a reaction's author: the chat's title in a 1:1 chat, else the name its messages carry or a known chat's. */
+  const reactorNames = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const x of messages) if (x.senderName && !names.has(x.sender)) names.set(x.sender, x.senderName)
+    for (const c of chats ?? []) if (c.name) names.set(c.id, c.name)
+    return names
+  }, [messages, chats])
+  const reactorName = (sender: string): string => chatTitleOf({ id: sender, name: reactorNames.get(sender) ?? '', isGroup: false }, t)
 
   const handleLoadMedia = async (message: WhatsAppMessageInfo) => {
     if (!apiClient || selected === null) return
@@ -458,6 +494,8 @@ export function WhatsAppView() {
                           </button>
                         )}
                         {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
+                        <WhatsAppReactions reactions={m.reactions} nameOf={reactorName} />
+                        {reactError?.id === m.id && <p className="whatsapp-reaction-error" role="alert">{reactError.text}</p>}
                         <div className="whatsapp-message__foot">
                           <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           <WhatsAppMessageMenu
@@ -465,6 +503,8 @@ export function WhatsAppView() {
                             importing={importing}
                             mediaLoadable={m.mediaLoadable === true && !m.media}
                             loadingMedia={loadingMedia === m.id}
+                            ownReaction={ownReaction(m.reactions)}
+                            onReact={(emoji) => void handleReact(m, emoji)}
                             onAction={(action) => {
                               if (action === 'reply') setReplyTo(m)
                               else if (action === 'import') void handleImport(m.id)

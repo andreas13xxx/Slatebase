@@ -462,6 +462,16 @@ export interface WhatsAppMessageInfo {
   mediaLoadable?: boolean
   /** A small preview picture (JPEG) of an image or video is stored; see `fetchWhatsAppThumb`. */
   thumb?: boolean
+  /** Emoji reactions, one per sender (`me` is the user). */
+  reactions?: WhatsAppReactionInfo[]
+}
+
+/** One person's emoji reaction to a message. */
+export interface WhatsAppReactionInfo {
+  sender: string
+  emoji: string
+  /** Epoch seconds. */
+  ts: number
 }
 
 export interface WhatsAppMessagePageInfo {
@@ -1576,6 +1586,8 @@ export interface IApiClient {
   markWhatsAppChatRead(chatId: string): Promise<void>
   /** Sends a text into a stored chat, as an answer to `replyTo` when given; needs an open connection. */
   sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void>
+  /** Reacts to a message with one emoji; the empty text takes the reaction back. */
+  reactToWhatsAppMessage(chatId: string, messageId: string, emoji: string): Promise<void>
   /** Sends a file (with an optional caption) into a stored chat; needs an open connection. */
   sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void>
   /** Fetches the medium of an older message now; needs an open connection. */
@@ -2132,6 +2144,10 @@ export class ApiClient implements IApiClient {
 
   async sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void> {
     await this.request<void>('POST', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/send`, replyTo === undefined ? { text } : { text, replyTo })
+  }
+
+  async reactToWhatsAppMessage(chatId: string, messageId: string, emoji: string): Promise<void> {
+    await this.request<void>('PUT', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/reaction`, { emoji })
   }
 
   async sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void> {

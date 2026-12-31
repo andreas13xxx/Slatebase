@@ -331,6 +331,44 @@ button.whatsapp-preview { cursor: pointer; }
 .whatsapp-message--flash { outline: 2px solid var(--accent); }
 .whatsapp-message__action svg { vertical-align: -1px; }
 
+/* Reactions: chips under a bubble, and the quick bar at the top of the message menu. */
+.whatsapp-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.whatsapp-reaction {
+  position: relative;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 20px;
+}
+.whatsapp-reaction__names { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.whatsapp-reaction-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }
+.whatsapp-reaction--mine { border-color: var(--accent); background: var(--accent-light); }
+
+.whatsapp-reactbar { padding: 4px 4px 6px; border-bottom: 1px solid var(--border-default); }
+.whatsapp-reactbar__row { display: flex; gap: 2px; }
+.whatsapp-reactbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.whatsapp-reactbar__btn:hover:not(:disabled), .whatsapp-reactbar__btn:focus-visible { background: var(--accent-light); }
+.whatsapp-reactbar__btn--own { background: var(--accent-light); outline: 1px solid var(--accent); }
+.whatsapp-reactbar__btn:disabled { opacity: 1; color: var(--text-subtle); cursor: default; }
+.whatsapp-reactbar__hint { margin: 4px 4px 0; color: var(--text-subtle); font-size: 12px; max-width: 220px; }
+.whatsapp-reactbar .whatsapp-emoji { position: static; width: 100%; max-height: 180px; margin-top: 4px; box-shadow: none; }
+
 /* Filter chips above the chat list */
 .whatsapp-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 .whatsapp-filter {

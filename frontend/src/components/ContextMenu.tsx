@@ -65,6 +65,8 @@ export interface ContextMenuProps {
   onClose: () => void
   /** Callback when a menu item is selected. Receives the item's `id`. */
   onSelect: (action: string) => void
+  /** Optional content above the list (e.g. a row of quick buttons). Keys pressed inside an element marked `data-menu-header` stay with it. */
+  header?: React.ReactNode
 }
 
 /**
@@ -79,7 +81,7 @@ export interface ContextMenuProps {
  * - Items with `submenu` open a nested menu on hover/click/Enter/ArrowRight
  * - Named export only (no default export)
  */
-export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps) {
+export function ContextMenu({ x, y, items, onClose, onSelect, header }: ContextMenuProps) {
   const { t } = useTranslation()
   const menuRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map())
@@ -168,6 +170,9 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
     setOpenSubmenu({ index, x: rect.right, y: rect.top })
   }, [items])
 
+  /** The key was pressed inside the header: its own buttons handle it. */
+  const inHeader = (e: KeyboardEvent): boolean => (e.target as Element | null)?.closest?.('[data-menu-header]') != null
+
   // Keyboard navigation: Escape, Arrow Up/Down (cyclic), ArrowRight/Enter, submenu
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     switch (e.key) {
@@ -177,6 +182,13 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
         break
 
       case 'ArrowDown': {
+        if (inHeader(e)) {
+          // Back from the header row into the list.
+          e.preventDefault()
+          ;(document.activeElement as HTMLElement | null)?.blur()
+          if (selectableIndices.length > 0) setFocusedIndex(selectableIndices[0]!)
+          break
+        }
         e.preventDefault()
         if (selectableIndices.length === 0) break
         const currentPos = selectableIndices.indexOf(focusedIndex)
@@ -186,9 +198,13 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
       }
 
       case 'ArrowUp': {
+        if (inHeader(e)) break
         e.preventDefault()
         if (selectableIndices.length === 0) break
         const currentPos = selectableIndices.indexOf(focusedIndex)
+        // From the first entry up into the header row (the quick buttons), when there is one.
+        const headerButton = currentPos <= 0 ? menuRef.current?.querySelector<HTMLElement>('[data-menu-header] button:not(:disabled)[tabindex="0"]') : null
+        if (headerButton) { headerButton.focus(); break }
         const prevPos = currentPos <= 0
           ? selectableIndices.length - 1
           : currentPos - 1
@@ -197,6 +213,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
       }
 
       case 'ArrowRight': {
+        if (inHeader(e)) break
         const item = items[focusedIndex]
         if (item?.submenu) {
           e.preventDefault()
@@ -206,6 +223,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
       }
 
       case 'Enter': {
+        if (inHeader(e)) break
         e.preventDefault()
         if (focusedIndex >= 0 && focusedIndex < items.length) {
           const item = items[focusedIndex]
@@ -263,12 +281,13 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
         left: position.x,
         top: position.y,
       }}
-      role="menu"
-      aria-label={t('commonUi.c_contextMenu')}
+      role={header ? undefined : 'menu'}
+      aria-label={header ? undefined : t('commonUi.c_contextMenu')}
       onContextMenu={handleContextMenu}
       tabIndex={-1}
     >
-      <ul className="sb-context-menu-list" role="none">
+      {header && <div className="sb-context-menu-header" data-menu-header>{header}</div>}
+      <ul className="sb-context-menu-list" role={header ? 'menu' : 'none'} aria-label={header ? t('commonUi.c_contextMenu') : undefined}>
         {items.map((item, index) => {
           if (item.separator) {
             return (

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_REACTION_CHARS, isValidReactionEmoji } from './reactions.js'
 
 const MAX_FOLDER_LENGTH = 200
 
@@ -24,6 +25,11 @@ export const messageIdParamSchema = z.object({
 export const sendBodySchema = z.strictObject({
   text: z.string().min(1).max(4096),
   replyTo: z.string().min(1).max(80).regex(/^[0-9A-Za-z_-]+$/).optional(),
+})
+
+/** Body of a reaction: one emoji, or the empty text to take the reaction back. */
+export const reactionBodySchema = z.strictObject({
+  emoji: z.string().max(MAX_REACTION_CHARS).refine((text) => text === '' || isValidReactionEmoji(text), { message: 'Keine gültige Reaktion' }),
 })
 
 /** Paging of a chat's messages: `before` is the epoch-seconds timestamp to page back from. */

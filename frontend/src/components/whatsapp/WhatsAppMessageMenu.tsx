@@ -8,9 +8,14 @@ import { useEffect, useRef, useState } from 'react'
 import { CornerUpLeft, Download, EllipsisVertical, ImageDown } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
+import { WhatsAppReactionBar } from './WhatsAppReactionBar'
 import { messageMenuItems, type MessageMenuAction, type MessageMenuState } from './message-menu'
 
 interface Props extends MessageMenuState {
+  /** The emoji the user reacted to this message with. */
+  ownReaction?: string | undefined
+  /** Called with the chosen emoji; the empty text takes the reaction back. */
+  onReact?: ((emoji: string) => void) | undefined
   onAction: (action: MessageMenuAction) => void
 }
 
@@ -20,7 +25,7 @@ const ICONS: Record<MessageMenuAction, React.ReactNode> = {
   loadMedia: <ImageDown size={14} aria-hidden="true" />,
 }
 
-export function WhatsAppMessageMenu({ onAction, ...state }: Props) {
+export function WhatsAppMessageMenu({ onAction, ownReaction, onReact, ...state }: Props) {
   const { t } = useTranslation()
   const button = useRef<HTMLButtonElement | null>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
@@ -106,7 +111,7 @@ export function WhatsAppMessageMenu({ onAction, ...state }: Props) {
       >
         <EllipsisVertical size={14} aria-hidden="true" />
       </button>
-      {at && <ContextMenu x={at.x} y={at.y} items={items} onClose={close} onSelect={(id) => onAction(id as MessageMenuAction)} />}
+      {at && <ContextMenu x={at.x} y={at.y} items={items} onClose={close} header={onReact && <WhatsAppReactionBar own={ownReaction} canSend={state.canSend} onReact={(emoji) => { onReact(emoji); close() }} />} onSelect={(id) => onAction(id as MessageMenuAction)} />}
     </>
   )
 }
