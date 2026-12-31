@@ -24,3 +24,10 @@ export function chatTitleOf(chat: Pick<WhatsAppChatInfo, 'id' | 'name' | 'isGrou
   }
   return t('whatsapp.unknownContact')
 }
+
+/** True when the lowercase needle is in the title, or its digits are in the id's digits (so "4915" finds "+49 151 ..."). */
+export function matchesFilter(chat: Pick<WhatsAppChatInfo, 'id' | 'name' | 'isGroup'>, needle: string, t: Translate): boolean {
+  if (chatTitleOf(chat, t).toLowerCase().includes(needle)) return true
+  const digits = needle.replace(/[\s+()-]/g, '')
+  return /^\d+$/.test(digits) && (chat.id.split('@')[0] ?? '').includes(digits)
+}

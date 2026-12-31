@@ -77,8 +77,10 @@ export class WhatsAppSession {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   /** Set while the session is meant to run; cleared by `stop()` so a late close does not reconnect. */
   private wanted = false
-  /** Names from the contact list, by id, for chats that arrive without one. */
-  private readonly contactNames = new Map<string, string>()
+  /** Names of contacts by id, for chats that arrive without one. `book`: from the address book; otherwise a push name (the person's own choice). */
+  private readonly contactNames = new Map<string, { name: string; book: boolean }>()
+  /** Group subjects by id, kept for groups whose chat is not stored yet. */
+  private readonly groupSubjects = new Map<string, string>()
   /** Set once the media quota was found full, so the log says it once per session. */
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
@@ -343,17 +345,43 @@ export class WhatsAppSession {
 
   // ─── Incoming data ─────────────────────────────────────────────────────────
 
-  private rememberContacts(contacts: Contact[] | undefined): void {
+  /** Remembers a name for an id. A push name never replaces an address-book name, but may replace an older push name. Returns the push name it replaced. */
+  private rememberName(rawId: string, name: string, book: boolean): string | undefined {
+    const id = jidNormalizedUser(rawId)
+    const old = this.contactNames.get(id)
+    if (old?.book && !book) return undefined
+    this.contactNames.set(id, { name, book })
+    return old && !old.book ? old.name : undefined
+  }
+
+  /** Remembers the names contacts carry. Returns, per id, the push name that was replaced. */
+  private rememberContacts(contacts: Contact[] | undefined): Map<string, string> {
+    const replaced = new Map<string, string>()
     for (const contact of contacts ?? []) {
       const book = contact.name || contact.verifiedName
       const name = book || contact.notify
       if (!name) continue
       for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
         if (!id) continue
-        // A push name never replaces a name from the address book.
-        if (book || !this.contactNames.has(jidNormalizedUser(id))) this.contactNames.set(jidNormalizedUser(id), name)
+        const old = this.rememberName(id, name, Boolean(book))
+        if (old) replaced.set(jidNormalizedUser(id), old)
       }
     }
+    return replaced
+  }
+
+  /**
+   * Gives a chat a name. An address-book name always wins; a push name only fills an unnamed chat or
+   * replaces the push name it had before (`replaceable`). `create`: also for a chat that is not stored yet.
+   * Returns true when the stored name changed.
+   */
+  private async nameChat(id: string, name: string, book: boolean, replaceable: string | undefined, create: boolean): Promise<boolean> {
+    const chat = await this.deps.chats.getChat(await this.deps.chats.resolve(id))
+    if (!chat && !create) return false
+    if (chat && !book && chat.name !== '' && chat.name !== replaceable) return false
+    const before = chat?.name
+    await this.deps.chats.upsertChat(id, { name })
+    return (await this.deps.chats.getChat(await this.deps.chats.resolve(id)))?.name !== before
   }
 
   /** Pairs of a person's LID and phone-number id that contacts carry (`lid` and `phoneNumber`). */
@@ -375,11 +403,15 @@ export class WhatsAppSession {
     // A name known under one id of the person is the name under the other id too.
     let named = false
     for (const { lid, pn } of clean) {
-      const name = this.contactNames.get(pn) ?? this.contactNames.get(lid)
-      if (!name) continue
-      this.contactNames.set(pn, name)
-      this.contactNames.set(lid, name)
-      if (await this.deps.chats.renameExisting(pn, name, { onlyIfUnnamed: true })) named = true
+      const a = this.contactNames.get(pn)
+      const b = this.contactNames.get(lid)
+      // The address-book name of either id wins over a push name.
+      const best = a?.book ? a : b?.book ? b : a ?? b
+      if (!best) continue
+      const replaceable = a && !a.book ? a.name : undefined
+      this.rememberName(pn, best.name, best.book)
+      this.rememberName(lid, best.name, best.book)
+      if (await this.nameChat(pn, best.name, best.book, replaceable, false)) named = true
     }
     if (merged || named) this.deps.onUpdate?.({ kind: 'status' })
   }
@@ -394,13 +426,13 @@ export class WhatsAppSession {
 
   private async applyContacts(contacts: Contact[]): Promise<void> {
     await this.learnPairs(this.contactPairs(contacts))
-    this.rememberContacts(contacts)
+    const replaced = this.rememberContacts(contacts)
     for (const contact of contacts) {
       const book = contact.name || contact.verifiedName
       const name = book || contact.notify
       if (!name) continue
       for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
-        if (id && isConversationJid(id)) await this.deps.chats.renameExisting(jidNormalizedUser(id), name, { onlyIfUnnamed: !book })
+        if (id && isConversationJid(id)) await this.nameChat(id, name, Boolean(book), replaced.get(jidNormalizedUser(id)), false)
       }
     }
   }
@@ -408,7 +440,10 @@ export class WhatsAppSession {
   /** A group's subject names its chat (the chat events do not always carry it). */
   private async nameGroups(groups: Array<{ id?: string | undefined; subject?: string | undefined }>): Promise<void> {
     for (const group of groups) {
-      if (group.id && group.subject) await this.deps.chats.renameExisting(group.id, group.subject)
+      if (!group.id || !group.subject) continue
+      // Kept for a group whose chat appears later with its first message.
+      this.groupSubjects.set(group.id, group.subject)
+      await this.deps.chats.renameExisting(group.id, group.subject)
     }
   }
 
@@ -417,7 +452,7 @@ export class WhatsAppSession {
     for (const chat of chats ?? []) {
       if (!isConversationJid(chat.id)) continue
       const id = await this.deps.chats.resolve(jidNormalizedUser(chat.id))
-      const name = chat.name || chat.displayName || this.contactNames.get(id)
+      const name = chat.name || chat.displayName || this.contactNames.get(id)?.name || this.groupSubjects.get(id)
       await this.deps.chats.upsertChat(id, { name: name ?? undefined })
       // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
       if (chat.pinned !== undefined) {
@@ -462,12 +497,16 @@ export class WhatsAppSession {
       byChat.set(normalized.chatId, list)
       // A person's push name names a 1:1 chat that has no other name yet.
       if (!normalized.message.fromMe && !normalized.chatId.endsWith('@g.us') && raw.pushName) {
-        await this.deps.chats.upsertChat(normalized.chatId, { name: this.contactNames.get(normalized.chatId) ?? raw.pushName, onlyIfUnnamed: true })
+        const replaced = this.rememberName(normalized.chatId, raw.pushName, false)
+        const known = this.contactNames.get(normalized.chatId)
+        if (known && !known.book) await this.nameChat(normalized.chatId, known.name, false, replaced, true)
       }
     }
     for (const [chatId, list] of byChat) {
-      const contactName = this.contactNames.get(chatId)
-      if (contactName) await this.deps.chats.upsertChat(chatId, { name: contactName })
+      const contact = this.contactNames.get(chatId)
+      if (contact?.book) await this.deps.chats.upsertChat(chatId, { name: contact.name })
+      else if (contact) await this.nameChat(chatId, contact.name, false, contact.name, true)
+      else if (this.groupSubjects.has(chatId)) await this.nameChat(chatId, this.groupSubjects.get(chatId) ?? '', true, undefined, true)
       // Only live messages count as unread; the history a new link brings is not news.
       const added = await this.deps.chats.addMessages(chatId, list, { countUnread: mediaSocket !== null })
       if (added > 0 || refreshed.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })

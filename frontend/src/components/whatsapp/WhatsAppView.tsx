@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, FileInput, Images, ImageDown, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
-import { chatTitleOf } from './chatTitle'
+import { chatTitleOf, matchesFilter } from './chatTitle'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
@@ -46,7 +46,6 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   contact: 'whatsapp.media.contact',
   other: 'whatsapp.media.other',
 }
-
 
 /** One line for the chat list: the newest message's text, or the name of its medium, with "Du: " for an own message. */
 function previewOf(chat: WhatsAppChatInfo, t: ReturnType<typeof useTranslation>['t']): string {
@@ -337,7 +336,7 @@ export function WhatsAppView() {
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
-    return (chats ?? []).filter((c) => needle === '' || chatTitleOf(c, t).toLowerCase().includes(needle))
+    return (chats ?? []).filter((c) => needle === '' || matchesFilter(c, needle, t))
   }, [chats, filter, t])
 
   const chat = chats?.find((c) => c.id === selected) ?? null
@@ -380,7 +379,7 @@ export function WhatsAppView() {
                 aria-current={c.id === selected ? 'true' : undefined}
                 onClick={() => { openChat(c.id) }}
               >
-                <WhatsAppAvatar chatId={c.id} name={chatTitle(c)} isGroup={c.isGroup} />
+                <WhatsAppAvatar chatId={c.id} name={c.name} isGroup={c.isGroup} />
                 <span className="whatsapp-chat__body">
                   <span className="whatsapp-chat__row">
                     <span className="whatsapp-chat__name">{chatTitle(c)}</span>
@@ -406,7 +405,7 @@ export function WhatsAppView() {
               <button type="button" className="whatsapp-back" onClick={() => setSelected(null)} aria-label={t('whatsapp.back')}>
                 <ArrowLeft size={16} aria-hidden="true" />
               </button>
-              <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chatTitle(chat)} isGroup={chat.isGroup} size={32} />
+              <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chat.name} isGroup={chat.isGroup} size={32} />
               <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
               <button type="button" className="whatsapp-header__import" onClick={() => setMediaPanel((open) => !open)} aria-expanded={mediaPanel} title={t('whatsapp.mediaPanelHint')}>
                 <Images size={14} aria-hidden="true" />
