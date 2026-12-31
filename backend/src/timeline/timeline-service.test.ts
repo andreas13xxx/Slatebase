@@ -123,7 +123,7 @@ describe('TimelineService', () => {
     expect(vault.writes).toEqual([])
   })
 
-  it('a locked day file does not fail the overview: 200 result, day skipped, overview rebuilt', async () => {
+  it('a locked day file does not fail the import: day skipped, overview left alone and says why', async () => {
     await service.importExport(VAULT, exportRows('2026-09-01'), ACTOR)
     const locked = dayPath('Timeline', '2026-09-01')
     const read = vault.readText
@@ -131,7 +131,29 @@ describe('TimelineService', () => {
     const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
     expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht lesen: EBUSY' }])
     expect(r.daysCreated).toBe(1)
-    expect(vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)).toContain('[[Timeline/2026/09/2026-09-02|')
+    // Rebuilding from the readable days would silently drop the locked day from the overview.
+    expect(r.overviewSkipped).toContain('1 Tag(e) lassen sich nicht lesen')
+    expect(vault.files.get(`Timeline/${OVERVIEW_FILE_NAME}`)).not.toContain('2026-09-02')
+  })
+
+  it('a day that cannot be written is skipped; the other days and the hooks still run', async () => {
+    const bad = dayPath('Timeline', '2026-09-01')
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p === bad) throw new Error('EPERM'); return write(v, p, c) }
+    const r = await service.importExport(VAULT, [...exportRows('2026-09-01'), ...exportRows('2026-09-02')], ACTOR)
+    expect(r.daysSkipped).toEqual([{ date: '2026-09-01', reason: 'Die Datei lässt sich nicht schreiben: EPERM' }])
+    expect(r.daysCreated).toBe(1)
+    expect(r.entriesAdded).toBe(2)
+    expect(imported).toHaveLength(1)
+  })
+
+  it('a failing overview write does not turn a finished import into an error', async () => {
+    const write = vault.writeText
+    vault.writeText = async (v, p, c) => { if (p.endsWith(OVERVIEW_FILE_NAME)) throw new Error('EPERM'); return write(v, p, c) }
+    const r = await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(r.daysCreated).toBe(1)
+    expect(r.overviewSkipped).toContain('EPERM')
+    expect(imported).toHaveLength(1)
   })
 
   it('never overwrites an own note at the overview path, and says so', async () => {

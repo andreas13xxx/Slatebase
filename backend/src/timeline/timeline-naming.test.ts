@@ -121,6 +121,39 @@ describe('naming places', () => {
     expect(Object.keys(cache.data).sort()).toEqual(['osm:50.2000,8.5000', 'osm:50.3000,8.5000'])
   })
 
+  it('one day file that cannot be written does not keep the names from the other days', async () => {
+    const service = build()
+    const rows = exportRows()
+    const other = (rows as Array<Record<string, unknown>>).map((r) => ({ ...r, startTime: String(r['startTime']).replace('09-01', '09-02'), endTime: String(r['endTime']).replace('09-01', '09-02') }))
+    await service.importExport(VAULT, [...rows, ...other], ACTOR)
+    await waitFor(service)
+    // names are cached now; wipe the names from both files, then fail one write
+    const bad = dayPath('Timeline', '2026-09-01')
+    const good = dayPath('Timeline', '2026-09-02')
+    for (const f of [bad, good]) vault.files.set(f, (vault.files.get(f) ?? '').replace(/📍 Ort [^|]*\|/g, '📍 Ort |'))
+    const write = vault.access.writeText
+    vault.access.writeText = async (v, p, c) => { if (p === bad) throw new Error('EPERM'); return write(v, p, c) }
+    await service.startNaming(VAULT)
+    const status = await waitFor(service)
+    expect(status.filesChanged).toBe(1)
+    expect(status.error).toContain('EPERM')
+    expect(vault.files.get(good)).toContain('Ort 50.2')
+  })
+
+  it('gives up after five failed lookups in a row', async () => {
+    const service = build()
+    reverse = async () => { throw new GeocoderTransientError('down') }
+    const rows = Array.from({ length: 8 }, (_v, i) => ({
+      startTime: `2026-09-01T${String(8 + i).padStart(2, '0')}:00:00.000+02:00`, endTime: `2026-09-01T${String(8 + i).padStart(2, '0')}:30:00.000+02:00`,
+      visit: { topCandidate: { semanticType: 'Unknown', placeID: `p${i}`, placeLocation: `geo:50.${i}000,8.5` } },
+    }))
+    await service.importExport(VAULT, rows, ACTOR)
+    const status = await waitFor(service)
+    expect(asked).toHaveLength(5)
+    expect(status.state).toBe('error')
+    expect(status.error).toContain('nicht erreichbar')
+  })
+
   it('asks nothing when naming is off', async () => {
     const service = build({ geocoder: 'none' })
     await service.importExport(VAULT, exportRows(), ACTOR)
