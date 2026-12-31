@@ -89,7 +89,11 @@ nicht geantwortet“, „Verbindung beendet“, oder den Fehler der Anfrage). Di
 `/api/v1/whatsapp/chats/:chatId/previews/reload` (Start beziehungsweise Stand). **Grenzen:** WhatsApp hält nur begrenzt
 alten Verlauf auf dem Telefon vor und liefert ihn nur, solange das Telefon online ist; sehr alte Nachrichten bleiben ohne
 Vorschau. Die neueste Nachricht eines Chats kann nicht als Anker dienen (die Antwort enthält nur Älteres). Das Nachladen
-braucht eine offene Verbindung. Ein Vorschaubild im Browser aus dem schon gespeicherten Video zu erzeugen (Canvas) gibt es
+braucht eine offene Verbindung. **Schutz des Kontos:** WhatsApp nennt keine Grenze für solche Anfragen, darum läuft je
+Konto nur ein Durchlauf gleichzeitig (ein zweiter Chat bekommt „Es läuft schon ein Nachladen“), nach einem Durchlauf ruht
+der Chat 10 Minuten (die Oberfläche nennt die Restzeit), und vor jeder Folgeanfrage liegt eine Pause von 5 Sekunden. Nur
+die Antwort auf eine On-Demand-Anfrage (Verlaufspaket ohne Fortschritt und ohne „latest“-Kennzeichen) schaltet einen
+Durchlauf weiter, nicht der normale Verlauf nach der Anmeldung. Ein Vorschaubild im Browser aus dem schon gespeicherten Video zu erzeugen (Canvas) gibt es
 bewusst nicht.
 
 ## Live-Ansicht, Ungelesen und automatischer Import

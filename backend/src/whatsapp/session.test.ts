@@ -45,7 +45,7 @@ const keyManager: IModuleSecretKeyManager = {
 }
 const logger: ILogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 const CHAT = '4915111@s.whatsapp.net'
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 /** Waits (real time) until a condition holds: the reconnect reads real files, so its duration is not fixed. */
 async function until(condition: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
   const start = Date.now()
@@ -256,6 +256,23 @@ describe('WhatsAppSession', () => {
     last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('OLD')] })
     await settle()
     expect(await chats.counts()).toMatchObject({ messages: 2 })
+  })
+
+  it('repairs a message whose preview file is there but whose mark is missing, and counts a doubled arrival once', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    const video = (id: string) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1, message: { videoMessage: { mimetype: 'video/mp4', jpegThumbnail } } })
+    await chats.addMessages(CHAT, [{ id: 'CRASH', ts: 1, fromMe: false, sender: CHAT, kind: 'video', text: '' }, { id: 'TWICE', ts: 2, fromMe: false, sender: CHAT, kind: 'video', text: '' }])
+    await media.save(CHAT, 'CRASH.thb', jpegThumbnail) // a crash between the file and the mark
+    await session.start()
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('CRASH')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'CRASH'))?.thumb).toBe(true)
+    // Two sets with the same message at once: one file, counted once.
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('TWICE')] })
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [video('TWICE')] })
+    await settle()
+    expect((await chats.findMessage(CHAT, 'TWICE'))?.thumb).toBe(true)
+    expect(await (media as unknown as { usedBytes(): Promise<number> }).usedBytes()).toBe(jpegThumbnail.length * 2)
   })
 
   it('leaves a known message without preview when the quota is full, and leaves no file behind', async () => {

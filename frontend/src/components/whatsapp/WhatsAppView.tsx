@@ -104,11 +104,23 @@ export function WhatsAppView() {
   const [mediaPanel, setMediaPanel] = useState(false)
   const messagesBox = useRef<HTMLDivElement | null>(null)
   const [importNote, setImportNote] = useState<{ text: string; failed: boolean } | null>(null)
-  /** Previews filled later: the newest page that WhatsApp can hold is read again, the flags are merged in. */
+  const messagesNow = useRef<WhatsAppMessageInfo[]>([])
+  useEffect(() => { messagesNow.current = messages }, [messages])
+  /** Previews filled later: the pages that are shown (200 each, at most 3) are read again and the flags merged in. */
   const refreshPreviews = useCallback((chatId: string) => {
-    apiClient?.getWhatsAppMessages(chatId, 200)
-      .then((page) => { if (selectedNow.current === chatId) setMessages((current) => mergeNewest(current, page.messages)) })
-      .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed'))))
+    if (!apiClient) return
+    const pages = Math.min(3, Math.max(1, Math.ceil(messagesNow.current.length / 200)))
+    void (async () => {
+      let before: number | undefined
+      for (let i = 0; i < pages; i++) {
+        const page = await apiClient.getWhatsAppMessages(chatId, 200, before)
+        if (selectedNow.current !== chatId) return
+        setMessages((current) => mergeNewest(current, page.messages))
+        const first = page.messages[0]
+        if (!page.hasMore || !first) return
+        before = first.ts
+      }
+    })().catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed'))))
   }, [apiClient])
   const previewReload = usePreviewReload(selected, refreshPreviews)
   /** Chats whose phone-only media was already asked for once, so a failure is not retried in a loop. */

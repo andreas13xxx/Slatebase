@@ -83,6 +83,8 @@ export class WhatsAppSession {
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
   private readonly previews: PreviewReloader
+  /** Serializes {@link fillThumb}. */
+  private fillQueue: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly deps: WhatsAppSessionDeps) {
     this.baileysLogger = createBaileysLogger(deps.logger)
@@ -222,7 +224,9 @@ export class WhatsAppSession {
         this.rememberContacts(set.contacts)
         await this.storeChats(set.chats)
         // The answer to a "reload previews" request is such a set: it moves the running reloads on.
-        await this.previews.onHistory(await this.storeMessages(set.messages))
+        // The answer to an on-demand request has no sync progress and no "latest" flag; a normal history sync has.
+        const { oldest, filled } = await this.storeMessages(set.messages)
+        await this.previews.onHistory(oldest, filled, set.isLatest === undefined && set.progress == null)
       })
     })
     socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
@@ -403,10 +407,12 @@ export class WhatsAppSession {
     if (pinChanged) this.deps.onUpdate?.({ kind: 'status' })
   }
 
-  /** Stores the messages; returns the oldest timestamp (s) it saw per chat. */
-  private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<Map<string, number>> {
+  /** Stores the messages; returns the oldest timestamp (s) it saw per chat and how many previews it added to known messages. */
+  private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<{ oldest: Map<string, number>; filled: Map<string, number> }> {
     const byChat = new Map<string, WhatsAppMessage[]>()
     const oldest = new Map<string, number>()
+    const filled = new Map<string, number>()
+    const withThumb = new Map<string, Set<string>>()
     const refreshed = new Set<string>()
     // One person has a LID and a number; the pair on the message keys is learned before anything is stored.
     await this.learnPairs((messages ?? []).flatMap((m) => lidPairsOf(m.key)))
@@ -423,7 +429,10 @@ export class WhatsAppSession {
       if (normalized.thumb) {
         // A new message keeps its preview with the record; a known one is dropped by addMessages, so its preview is added to it.
         if (!(await this.deps.chats.hasMessage(normalized.chatId, normalized.message.id))) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
-        else if (await this.fillThumb(normalized.chatId, normalized.message.id, normalized.thumb)) refreshed.add(normalized.chatId)
+        else if (await this.fillThumb(normalized.chatId, normalized.message.id, normalized.thumb, withThumb)) {
+          refreshed.add(normalized.chatId)
+          filled.set(normalized.chatId, (filled.get(normalized.chatId) ?? 0) + 1)
+        }
       }
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
@@ -441,19 +450,39 @@ export class WhatsAppSession {
       if (added > 0 || refreshed.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
     }
     for (const chatId of refreshed) if (!byChat.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
-    return oldest
+    return { oldest, filled }
   }
 
   /**
    * Adds the preview of a message that is stored already (it came without one, or before previews were kept).
    * True when it was added now; false when it has one, the quota is full, or the message is gone.
+   * One at a time, so two sets with the same message do not both save and count the file. `withThumb` holds,
+   * per chat, the ids that carry the mark (read once per call).
    */
-  private async fillThumb(chatId: string, messageId: string, thumb: Buffer): Promise<boolean> {
+  private fillThumb(chatId: string, messageId: string, thumb: Buffer, withThumb: Map<string, Set<string>>): Promise<boolean> {
+    const run = this.fillQueue.then(() => this.fillThumbNow(chatId, messageId, thumb, withThumb))
+    this.fillQueue = run.catch(() => undefined)
+    return run
+  }
+
+  private async fillThumbNow(chatId: string, messageId: string, thumb: Buffer, withThumb: Map<string, Set<string>>): Promise<boolean> {
     try {
       const file = thumbFileName(messageId)
-      if (await this.deps.media.has(chatId, file)) return false
+      const exists = await this.deps.media.has(chatId, file)
+      if (exists) {
+        // The file is there. Without the mark (a crash between the two writes) only the mark is missing.
+        let marked = withThumb.get(chatId)
+        if (!marked) {
+          marked = new Set((await this.deps.chats.getAllMessages(chatId)).filter((m) => m.thumb).map((m) => m.id))
+          withThumb.set(chatId, marked)
+        }
+        if (marked.has(messageId)) return false
+        if (!(await this.deps.chats.attachThumb(chatId, messageId))) return false
+        marked.add(messageId)
+        return true
+      }
       if (!(await this.deps.media.save(chatId, file, thumb))) return false
-      if (await this.deps.chats.attachThumb(chatId, messageId)) return true
+      if (await this.deps.chats.attachThumb(chatId, messageId)) { withThumb.get(chatId)?.add(messageId); return true }
       await this.deps.media.remove(chatId, file) // the message vanished meanwhile: no orphan file
       return false
     } catch (error) {

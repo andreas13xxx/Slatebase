@@ -24,6 +24,8 @@ export function previewReloadText(run: WhatsAppPreviewReloadInfo): string {
     case 'phone_silent': return translateNow('whatsapp.reloadPhoneSilent')
     case 'not_connected': return translateNow('whatsapp.reloadNotConnected')
     case 'request_failed': return translateNow('whatsapp.reloadRequestFailed', params)
+    case 'busy': return translateNow('whatsapp.reloadBusy')
+    case 'cooldown': return translateNow('whatsapp.reloadCooldown', params)
     default: return ''
   }
 }
@@ -61,6 +63,16 @@ export function usePreviewReload(chatId: string | null, onProgress: (chatId: str
     lastFilled.current = 0
     apiClient.reloadWhatsAppPreviews(chat)
       .then((next) => apply(chat, next))
+      .catch((err: unknown) => fail(chat, err))
+  }, [apiClient, chatId, apply, fail])
+
+  // A run goes on in the backend while another chat is open or the page was reloaded: ask once when the chat opens.
+  useEffect(() => {
+    if (!apiClient || chatId === null) return
+    const chat = chatId
+    lastFilled.current = 0
+    apiClient.getWhatsAppPreviewReload(chat)
+      .then((next) => { if (next.state !== 'idle') apply(chat, next) })
       .catch((err: unknown) => fail(chat, err))
   }, [apiClient, chatId, apply, fail])
 

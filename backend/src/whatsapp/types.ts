@@ -109,6 +109,10 @@ export type WhatsAppPreviewReloadReason =
   | 'not_connected'
   /** Baileys refused to send the request; see `detail`. */
   | 'request_failed'
+  /** Another chat of the account is being reloaded; one run at a time. */
+  | 'busy'
+  /** The chat was reloaded a short while ago; `detail` holds the minutes left. */
+  | 'cooldown'
 
 /** State of the "reload previews" run of one chat. */
 export interface WhatsAppPreviewReload {

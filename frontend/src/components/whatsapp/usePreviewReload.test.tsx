@@ -9,7 +9,7 @@ const CHAT = 'c@s.whatsapp.net'
 const run = (extra: Partial<WhatsAppPreviewReloadInfo>): WhatsAppPreviewReloadInfo => ({ state: 'done', missing: 4, filled: 2, reason: null, ...extra })
 
 function setup(api: Record<string, unknown>, onProgress = vi.fn()) {
-  const wrapper = ({ children }: { children: ReactNode }) => <AppProvider apiClient={api as unknown as IApiClient}>{children}</AppProvider>
+  const wrapper = ({ children }: { children: ReactNode }) => <AppProvider apiClient={{ getWhatsAppPreviewReload: async () => run({ state: 'idle', missing: 0, filled: 0 }), ...api } as unknown as IApiClient}>{children}</AppProvider>
   return { onProgress, ...renderHook(() => usePreviewReload(CHAT, onProgress), { wrapper }) }
 }
 
@@ -21,6 +21,8 @@ describe('previewReloadText', () => {
     expect(previewReloadText(run({ reason: 'phone_silent' }))).toMatch(/Telefon|phone/)
     expect(previewReloadText(run({ reason: 'request_failed', detail: 'Not authenticated' }))).toContain('Not authenticated')
     expect(previewReloadText(run({ reason: 'not_connected' }))).not.toBe('')
+    expect(previewReloadText(run({ reason: 'busy' }))).toMatch(/anderen Chat|another chat/)
+    expect(previewReloadText(run({ reason: 'cooldown', detail: '7' }))).toContain('7')
   })
 })
 
@@ -55,5 +57,12 @@ describe('usePreviewReload', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('S5: picks up a run that goes on in the backend when the chat opens', async () => {
+    const getWhatsAppPreviewReload = vi.fn(async () => run({ state: 'running', filled: 1 }))
+    const { result } = setup({ getWhatsAppPreviewReload })
+    await waitFor(() => expect(result.current.run).toMatchObject({ state: 'running', filled: 1 }))
+    expect(getWhatsAppPreviewReload).toHaveBeenCalledWith(CHAT)
   })
 })

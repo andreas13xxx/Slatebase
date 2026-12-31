@@ -470,7 +470,7 @@ export interface WhatsAppMessagePageInfo {
 }
 
 /** Why a preview reload ended without every preview (the client shows a concrete text for each). */
-export type WhatsAppPreviewReloadReasonInfo = 'none_missing' | 'all_filled' | 'no_more_history' | 'phone_silent' | 'not_connected' | 'request_failed'
+export type WhatsAppPreviewReloadReasonInfo = 'none_missing' | 'all_filled' | 'no_more_history' | 'phone_silent' | 'not_connected' | 'request_failed' | 'busy' | 'cooldown'
 
 /** State of the "reload previews" run of one chat. */
 export interface WhatsAppPreviewReloadInfo {

@@ -19,6 +19,7 @@ const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, acco
 function createApi() {
   return {
     getWhatsAppStatus: vi.fn(async () => STATUS),
+    getWhatsAppPreviewReload: vi.fn(async () => ({ state: 'idle' as const, missing: 0, filled: 0, reason: null })),
     markWhatsAppChatRead: vi.fn(async () => {}),
     sendWhatsAppMessage: vi.fn(async () => {}),
     sendWhatsAppFile: vi.fn(async () => {}),
@@ -379,7 +380,7 @@ describe('WhatsAppView', () => {
     expect(await screen.findByText(/keinen Verlauf mehr|no more history/)).toBeTruthy()
     expect(api.reloadWhatsAppPreviews).toHaveBeenCalledWith('4915111@s.whatsapp.net')
     // The previews filled meanwhile are read again.
-    await waitFor(() => expect(api.getWhatsAppMessages).toHaveBeenCalledWith('4915111@s.whatsapp.net', 200))
+    await waitFor(() => expect(api.getWhatsAppMessages).toHaveBeenCalledWith('4915111@s.whatsapp.net', 200, undefined))
   })
 
   it('names the sender in a group', async () => {
