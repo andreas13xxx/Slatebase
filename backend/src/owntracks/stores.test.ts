@@ -34,6 +34,16 @@ describe('PointStore', () => {
     expect(await new PointStore(() => root, logger).append(V, D, pt(100))).toBe('duplicate')
   })
 
+  it('starts a new line after a torn last line, so the next point is not lost', async () => {
+    const file = path.join(root, '.slatebase', 'owntracks', `${D}.jsonl`)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, '{"t":50,"a":52.5,"o":13.4,"d":"ph"}\n{"t":60,"a":5')
+    const s = new PointStore(() => root, logger)
+    expect(await s.append(V, D, pt(100))).toBe('stored')
+    expect(await s.append(V, D, pt(200))).toBe('stored')
+    expect((await s.read(V, D)).points.map((p) => p.tst)).toEqual([50, 100, 200])
+  })
+
   it('counts unreadable lines and keeps going', async () => {
     const s = new PointStore(() => root, logger)
     await s.append(V, D, pt(100))

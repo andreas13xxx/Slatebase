@@ -126,7 +126,7 @@ import { KeychainService } from './keychain/index.js'
 import { TimelineService, TimelineEditor, TimelineConfigStore, TimelineOwnerData, migrateTimelineToOwners, PlaceCache, createGeocoder, createTimelineSecrets, createTimelineVaultAccess } from './timeline/index.js'
 import { getVersion } from './version.js'
 import { createTimelineRoutes } from './api/timelineRoutes.js'
-import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
+import { OwnTracksService, OwnTracksConfigStore, OwnTracksOwnerData, migrateOwnTracksToOwners, PointStore as OwnTracksPointStore, KnownPlaceStore as OwnTracksPlaceStore, createOwnTracksSecrets, createOwnTracksVaultAccess, createDailyNotePathResolver, markdownPathsOf, LEAFLET_PLUGIN_ID, withNumberedPins } from './owntracks/index.js'
 import { createOwnTracksRoutes } from './api/owntracksRoutes.js'
 import { WhatsAppService, WhatsAppConfigStore, WhatsAppOwnerData, WHATSAPP_LIMITS } from './whatsapp/index.js'
 import { createWhatsAppRoutes } from './api/whatsappRoutes.js'
@@ -1466,7 +1466,7 @@ const ownTracksService = new OwnTracksService({
     changed: (vaultId, filePaths) => {
       if (activityEnabled) {
         // Day files and daily-note blocks are edits; the store folds rapid ones into one event per file.
-        for (const filePath of filePaths) {
+        for (const filePath of markdownPathsOf(filePaths)) {
           void activityStore.record(vaultId, { type: 'note.edited', path: filePath, user: 'OwnTracks', origin: 'owntracks' }).catch((error: unknown) => {
             logger.warn('Could not record the OwnTracks write in the activity log', { vaultId, error: error instanceof Error ? error.message : String(error) })
           })

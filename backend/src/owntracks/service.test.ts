@@ -611,15 +611,40 @@ describe('KnownPlaceStore', () => {
 })
 
 describe('feature switched off', () => {
-  it('writes nothing when a day timer fires', async () => {
+  it('holds a day back while off and writes it once the feature is on again', async () => {
     vi.useFakeTimers()
     try {
-      const { service, writes } = setup({ active: () => false, debounceMs: 50 })
+      let on = false
+      const { service, writes } = setup({ active: () => on, debounceMs: 50 })
       await service.ingest(V, loc(T0 + 10), 'ph')
-      await vi.advanceTimersByTimeAsync(100)
+      await vi.advanceTimersByTimeAsync(200)
       expect(writes).toHaveLength(0)
+      on = true
+      await vi.advanceTimersByTimeAsync(100)
+      expect(writes.some((w) => w.endsWith('.md'))).toBe(true)
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('OwnTracksService: status errors and foreign files', () => {
+  it('keeps the failure of one day when another day is written fine', async () => {
+    const { service } = setup({ files: { 'OwnTracks/2026/03/2026-03-09.md': '# Meine Notiz\n' } })
+    await service.ingest(V, loc(T0 - 86_400), 'ph')
+    await service.ingest(V, loc(T0), 'ph')
+    await service.writeDay(V, '2026-03-09')
+    await service.writeDay(V, '2026-03-10')
+    expect((await service.getStatus(V)).lastError).toContain('eigene Notiz')
+  })
+
+  it('does not write the route file next to a day file that is somebody else\'s note', async () => {
+    const { service, files } = setup({ files: { 'OwnTracks/2026/03/2026-03-10.md': '# Meine Notiz\n' } })
+    await service.ingest(V, loc(T0), 'ph')
+    await service.ingest(V, loc(T0 + 3600, 52.6, 13.5), 'ph')
+    await service.ingest(V, loc(T0 + 7200, 52.7, 13.6), 'ph')
+    await service.writeDay(V, '2026-03-10')
+    expect(files.get('OwnTracks/2026/03/2026-03-10.md')).toBe('# Meine Notiz\n')
+    expect(files.has('OwnTracks/2026/03/2026-03-10.geojson')).toBe(false)
   })
 })
