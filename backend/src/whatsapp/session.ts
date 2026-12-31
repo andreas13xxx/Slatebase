@@ -232,6 +232,8 @@ export class WhatsAppSession {
     socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
     socket.ev.on('chats.update', (updates) => { void this.safe('chat updates', () => this.storeChats(updates as Chat[])) })
     socket.ev.on('lid-mapping.update', (pair) => { void this.safe('lid mapping', () => this.learnPairs([pair])) })
+    socket.ev.on('groups.upsert', (groups) => { void this.safe('groups', () => this.nameGroups(groups)) })
+    socket.ev.on('groups.update', (groups) => { void this.safe('group updates', () => this.nameGroups(groups)) })
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
@@ -343,10 +345,13 @@ export class WhatsAppSession {
 
   private rememberContacts(contacts: Contact[] | undefined): void {
     for (const contact of contacts ?? []) {
-      const name = contact.name ?? contact.notify ?? contact.verifiedName
+      const book = contact.name || contact.verifiedName
+      const name = book || contact.notify
       if (!name) continue
       for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
-        if (id) this.contactNames.set(jidNormalizedUser(id), name)
+        if (!id) continue
+        // A push name never replaces a name from the address book.
+        if (book || !this.contactNames.has(jidNormalizedUser(id))) this.contactNames.set(jidNormalizedUser(id), name)
       }
     }
   }
@@ -366,7 +371,17 @@ export class WhatsAppSession {
     const clean = pairs.filter((p) => p.lid && p.pn).map((p) => ({ lid: jidNormalizedUser(p.lid), pn: jidNormalizedUser(p.pn) }))
     if (clean.length === 0) return
     // A merged chat has a new id: clients read the list again.
-    if (await this.deps.chats.learnAliases(clean)) this.deps.onUpdate?.({ kind: 'status' })
+    const merged = await this.deps.chats.learnAliases(clean)
+    // A name known under one id of the person is the name under the other id too.
+    let named = false
+    for (const { lid, pn } of clean) {
+      const name = this.contactNames.get(pn) ?? this.contactNames.get(lid)
+      if (!name) continue
+      this.contactNames.set(pn, name)
+      this.contactNames.set(lid, name)
+      if (await this.deps.chats.renameExisting(pn, name, { onlyIfUnnamed: true })) named = true
+    }
+    if (merged || named) this.deps.onUpdate?.({ kind: 'status' })
   }
 
   /** Asks WhatsApp for the number of every stored LID chat that has none yet (chats stored before pairs were kept). */
@@ -381,11 +396,19 @@ export class WhatsAppSession {
     await this.learnPairs(this.contactPairs(contacts))
     this.rememberContacts(contacts)
     for (const contact of contacts) {
-      const name = contact.name ?? contact.notify
+      const book = contact.name || contact.verifiedName
+      const name = book || contact.notify
       if (!name) continue
       for (const id of [contact.id, contact.lid, contact.phoneNumber]) {
-        if (id && isConversationJid(id)) await this.deps.chats.renameExisting(jidNormalizedUser(id), name)
+        if (id && isConversationJid(id)) await this.deps.chats.renameExisting(jidNormalizedUser(id), name, { onlyIfUnnamed: !book })
       }
+    }
+  }
+
+  /** A group's subject names its chat (the chat events do not always carry it). */
+  private async nameGroups(groups: Array<{ id?: string | undefined; subject?: string | undefined }>): Promise<void> {
+    for (const group of groups) {
+      if (group.id && group.subject) await this.deps.chats.renameExisting(group.id, group.subject)
     }
   }
 
@@ -394,7 +417,7 @@ export class WhatsAppSession {
     for (const chat of chats ?? []) {
       if (!isConversationJid(chat.id)) continue
       const id = await this.deps.chats.resolve(jidNormalizedUser(chat.id))
-      const name = chat.name ?? chat.displayName ?? this.contactNames.get(id)
+      const name = chat.name || chat.displayName || this.contactNames.get(id)
       await this.deps.chats.upsertChat(id, { name: name ?? undefined })
       // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
       if (chat.pinned !== undefined) {

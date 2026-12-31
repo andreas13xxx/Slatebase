@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, FileInput, Images, ImageDown, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
+import { chatTitleOf } from './chatTitle'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
@@ -46,10 +47,6 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
   other: 'whatsapp.media.other',
 }
 
-/** Name to show for a chat without one: the number part of its id. */
-function chatTitle(chat: WhatsAppChatInfo): string {
-  return chat.name !== '' ? chat.name : (chat.id.split('@')[0] ?? chat.id)
-}
 
 /** One line for the chat list: the newest message's text, or the name of its medium, with "Du: " for an own message. */
 function previewOf(chat: WhatsAppChatInfo, t: ReturnType<typeof useTranslation>['t']): string {
@@ -74,6 +71,7 @@ function dayKey(ts: number): string {
 
 export function WhatsAppView() {
   const { t } = useTranslation()
+  const chatTitle = (c: WhatsAppChatInfo): string => chatTitleOf(c, t)
   const { apiClient } = useAppContext()
   const [chats, setChats] = useState<WhatsAppChatInfo[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -339,8 +337,8 @@ export function WhatsAppView() {
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
-    return (chats ?? []).filter((c) => needle === '' || chatTitle(c).toLowerCase().includes(needle))
-  }, [chats, filter])
+    return (chats ?? []).filter((c) => needle === '' || chatTitleOf(c, t).toLowerCase().includes(needle))
+  }, [chats, filter, t])
 
   const chat = chats?.find((c) => c.id === selected) ?? null
 

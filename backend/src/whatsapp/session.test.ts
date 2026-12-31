@@ -144,6 +144,53 @@ describe('WhatsAppSession', () => {
     expect((await chats.getChat(CHAT))?.name).toBe('Anna')
   })
 
+  describe('chat names', () => {
+    const LID = '99887766554433@lid'
+    const msg = (jid: string, id: string, extra: Record<string, unknown> = {}) => ({ key: { remoteJid: jid, id, fromMe: true }, messageTimestamp: 1_700_000_000, message: { conversation: 'x' }, ...extra })
+
+    it('hands a name known under the LID to the chat under the number once the pair is learned', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1')] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('')
+      last().ev.emit('contacts.upsert', [{ id: LID, name: 'Lena' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('')
+      last().ev.emit('contacts.upsert', [{ id: LID, lid: LID, phoneNumber: CHAT }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Lena')
+    })
+
+    it('keeps an address-book name when only a push name arrives later', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna' }])
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1')] })
+      await settle()
+      last().ev.emit('contacts.update', [{ id: CHAT, notify: 'anna_wa' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('names a chat from the contact when the chat event carries an empty name', async () => {
+      await session.start()
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna' }])
+      await settle()
+      last().ev.emit('chats.upsert', [{ id: CHAT, name: '' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('names an existing group by its subject', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg('123-456@g.us', 'G1')] })
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('')
+      last().ev.emit('groups.update', [{ id: '123-456@g.us', subject: 'Familie' }])
+      await settle()
+      expect((await chats.getChat('123-456@g.us'))?.name).toBe('Familie')
+    })
+  })
+
   it('wipes the keys, tells the owner and shows the state when WhatsApp ends the link', async () => {
     await session.start()
     await pair(last())
