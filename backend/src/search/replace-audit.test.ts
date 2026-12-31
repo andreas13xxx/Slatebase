@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { ReplaceService } from './replace-service.js'
 import { compileUserRegex, validateRegexPattern } from './regex-safety.js'
 import { RegexValidationError } from './errors.js'
+import { ConflictError } from '../business/index.js'
 import type { IVaultService } from '../business/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { FileContent } from '../vault/index.js'
@@ -79,5 +80,30 @@ describe('ReplaceService file cap', () => {
     expect(result.fileCount).toBe(100)
     expect(result.failed).toHaveLength(1)
     expect(result.failed[0]?.reason).toContain('10 weitere')
+  })
+})
+
+describe('ReplaceService conflicts and timeout', () => {
+  it('a concurrent edit (ConflictError) lands in failed with a readable reason', async () => {
+    const { vault, saveFile } = createVault({ content: 'foo' })
+    saveFile.mockRejectedValueOnce(new ConflictError('new', 'old'))
+    const result = await new ReplaceService(vault, logger).replace('v', { query: 'foo', replacement: 'bar', caseSensitive: true, regex: false, paths: ['a.md'] })
+    expect(result.fileCount).toBe(0)
+    expect(result.failed).toEqual([{ path: 'a.md', reason: 'File has been modified by another session' }])
+  })
+
+  it('on timeout pushes one summary entry and stops', async () => {
+    const { vault, saveFile } = createVault({ content: 'foo' })
+    const paths = Array.from({ length: 50 }, (_, i) => `n${i}.md`)
+    const now = vi.spyOn(Date, 'now')
+    now.mockReturnValueOnce(0).mockReturnValue(31_000)
+    try {
+      const result = await new ReplaceService(vault, logger).replace('v', { query: 'foo', replacement: 'bar', caseSensitive: true, regex: false, paths })
+      expect(saveFile).not.toHaveBeenCalled()
+      expect(result.failed).toHaveLength(1)
+      expect(result.failed[0]?.reason).toContain('50 weitere Dateien')
+    } finally {
+      now.mockRestore()
+    }
   })
 })

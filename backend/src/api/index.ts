@@ -27,7 +27,7 @@ import type { DirectoryTree } from '../vault/index.js'
 import { putFileBodySchema } from '@slatebase/shared-contracts'
 import { getContentTypeFromExtension } from '../vault/mime.js'
 import type { IVaultShareRegistry } from '../vault/registry.js'
-import { computeAffectedFilePairs } from '../link-index/index.js'
+import { computeAffectedFilePairs, mergeMigrationFailures } from '../link-index/index.js'
 import type { IImportService, UploadedFile, ImportConflictPolicy } from '../import/index.js'
 import type { IUserRepository } from '../user/index.js'
 import type { IEventBus } from '../realtime/types.js'
@@ -836,7 +836,8 @@ export class VaultController implements IVaultController {
       failures.push(...migrationResult.failedFiles)
     }
 
-    return failures.length > 0 ? failures : undefined
+    // A folder move runs one migration per file: the same notice must not repeat for each of them.
+    return mergeMigrationFailures(failures)
   }
 
   /**

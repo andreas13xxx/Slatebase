@@ -270,22 +270,12 @@ describe('ReplaceService', () => {
       ).rejects.toThrow(RegexTooLongError)
     })
 
-    it('throws RegexValidationError for a catastrophic-backtracking (nested quantifier) pattern', async () => {
-      // Regression test: a regex like (a+)+ can hang the (single-threaded)
-      // regex engine for a single exec() call in a way no in-loop timeout can
-      // interrupt. It must now be rejected before ever being compiled against
-      // real file content.
+    it('accepts a nested quantifier: it runs on a linear-time engine', async () => {
       const vaultService = createMockVaultService({ files: { 'note.md': { content: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!' } } })
       const service = new ReplaceService(vaultService, logger)
 
-      await expect(
-        service.replace('vault1', {
-          query: '(a+)+',
-          replacement: 'x',
-          caseSensitive: true,
-          regex: true,
-        }),
-      ).rejects.toThrow(RegexValidationError)
+      const result = await service.replace('vault1', { query: '(a+)+', replacement: 'x', caseSensitive: true, regex: true, paths: ['note.md'] })
+      expect(result.fileCount).toBe(1)
     })
   })
 

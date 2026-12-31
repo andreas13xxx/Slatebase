@@ -63,4 +63,4 @@ export type { LinkIndexCacheDependencies } from './link-index-cache.js'
 export { resolveWikilinkTargetOnTree } from './link-match-resolver.js'
 
 // Link migration service implementation
-export { LinkMigrationService, computeAffectedFilePairs, rewriteWikilinksInContent } from './link-migration-service.js'
+export { SEARCH_NOTICE_PATH, mergeMigrationFailures, LinkMigrationService, computeAffectedFilePairs, rewriteWikilinksInContent } from './link-migration-service.js'

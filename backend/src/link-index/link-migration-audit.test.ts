@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { LinkMigrationService } from './link-migration-service.js'
+import { LinkMigrationService, mergeMigrationFailures, SEARCH_NOTICE_PATH } from './link-migration-service.js'
 import type { ILinkIndex } from './types.js'
 import type { IVaultService } from '../business/index.js'
 import type { ISearchService, SearchResponse } from '../search/types.js'
@@ -52,6 +52,22 @@ describe('LinkMigrationService write safety', () => {
     const { vault } = vaultWith('x')
     const result = await new LinkMigrationService(vault, search(new Error('index down')), () => index, logger).migrateLinks('v', 'Hello.md', 'New.md', tree)
     expect(result.failedFiles.some((f) => f.reason.includes('index down'))).toBe(true)
+  })
+
+  it('a search notice is not tagged with the moved file and says nothing failed per file', async () => {
+    const { vault } = vaultWith('x')
+    const result = await new LinkMigrationService(vault, search({ truncated: true, truncationMessage: 'Dateilimit' }), () => index, logger)
+      .migrateLinks('v', 'Hello.md', 'New.md', tree)
+    const notice = result.failedFiles.find((f) => f.reason.includes('Dateilimit'))
+    expect(notice?.path).toBe(SEARCH_NOTICE_PATH)
+    expect(notice?.path).not.toBe('Hello.md')
+    expect(notice?.reason).toContain('kein Dateifehler')
+  })
+
+  it('merges the repeated notices of a folder move', () => {
+    const n = { path: SEARCH_NOTICE_PATH, reason: 'same' }
+    expect(mergeMigrationFailures([n, { ...n }, { path: 'a.md', reason: 'x' }, { path: 'a.md', reason: 'y' }])).toHaveLength(3)
+    expect(mergeMigrationFailures([])).toBeUndefined()
   })
 
   it('reports a cut-off candidate search', async () => {

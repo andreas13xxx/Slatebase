@@ -44,6 +44,12 @@ export interface LinkMigrationResult {
   failedFiles: LinkMigrationFailure[]
 }
 
+/** Merges the failures of several per-file migrations (folder move) and drops repeats of the same path+reason. */
+export function mergeMigrationFailures(failures: LinkMigrationFailure[]): LinkMigrationFailure[] | undefined {
+  const unique = [...new Map(failures.map((f) => [`${f.path}\u0000${f.reason}`, f])).values()]
+  return unique.length > 0 ? unique : undefined
+}
+
 export interface ILinkMigrationService {
   /**
    * Rewrites all wikilinks across the vault that resolve (against `oldTree`,
@@ -52,6 +58,9 @@ export interface ILinkMigrationService {
    */
   migrateLinks(vaultId: string, oldPath: string, newPath: string, oldTree: DirectoryTree): Promise<LinkMigrationResult>
 }
+
+/** Stands in `path` for a notice about the whole candidate search (not a file); the UI shows it as a label. */
+export const SEARCH_NOTICE_PATH = 'Link-Suche'
 
 // ─── Implementation ─────────────────────────────────────────────────────────
 
@@ -137,7 +146,7 @@ export class LinkMigrationService implements ILinkMigrationService {
         }
         // A cut-off or partly unreadable search means some bare-name links were not looked at: say so.
         if (searchResult.truncated) {
-          failedFiles.push({ path: oldPath, reason: `Nicht alle Dateien wurden nach Links durchsucht (${searchResult.truncationMessage ?? 'Suche abgebrochen'})` })
+          failedFiles.push({ path: SEARCH_NOTICE_PATH, reason: `Hinweis, kein Dateifehler: Die Suche nach Links mit Dateinamen war nicht vollständig (${searchResult.truncationMessage ?? 'Suche abgebrochen'}). Links, die nur den Namen der Notiz tragen, wurden dann eventuell nicht angepasst. Alle gefundenen Links wurden angepasst.` })
         }
         for (const skipped of searchResult.skippedFiles) {
           if (skipped.reason === 'unreadable') failedFiles.push({ path: skipped.path, reason: 'Datei war nicht lesbar — Links darin wurden nicht geprüft' })
@@ -145,7 +154,7 @@ export class LinkMigrationService implements ILinkMigrationService {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         this.logger.warn('Link migration candidate search failed', { vaultId, oldPath, error: message })
-        failedFiles.push({ path: oldPath, reason: `Die Suche nach Links mit Dateinamen schlug fehl: ${message}` })
+        failedFiles.push({ path: SEARCH_NOTICE_PATH, reason: `Hinweis, kein Dateifehler: Die Suche nach Links mit Dateinamen schlug fehl (${message}). Nur Links, die der Link-Index kennt, wurden angepasst.` })
       }
     }
 

@@ -21,7 +21,7 @@ import type { UserIgnoreResolver } from '../obsidian-config/user-ignore.js'
 import type { DirectoryTree } from '../vault/index.js'
 import { PathTraversalError, isBinaryContent } from '../vault/index.js'
 import { getMediaTypeFromExtension } from '../vault/mime.js'
-import { computeAffectedFilePairs } from '../link-index/index.js'
+import { computeAffectedFilePairs, mergeMigrationFailures } from '../link-index/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { ILinkIndex } from '../link-index/index.js'
 import type { McpConfig } from './config.js'
@@ -117,7 +117,7 @@ async function runLinkMigration(
     failures.push(...result.failedFiles)
   }
 
-  return failures.length > 0 ? failures : undefined
+  return mergeMigrationFailures(failures)
 }
 
 /**

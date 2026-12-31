@@ -60,18 +60,17 @@ export class ReplaceService implements IReplaceService {
     // Determine which files to process
     const filePaths = await this.resolveFilePaths(vaultId, options)
 
-    const filesToProcess = filePaths
 
     // Build the replacer
     const replacer = this.buildReplacer({ ...options, query: target })
 
     // Process files sequentially
-    for (const [index, filePath] of filesToProcess.entries()) {
+    for (const [index, filePath] of filePaths.entries()) {
       // The cap counts rewritten files, not files looked at: 100 untouched notes ahead of a match must not hide it.
       if (files.length >= MAX_REPLACE_FILES) {
         failed.push({
           path: filePath,
-          reason: `Grenze von ${MAX_REPLACE_FILES} geänderten Dateien erreicht — ${filesToProcess.length - index} weitere Dateien wurden nicht bearbeitet`,
+          reason: `Grenze von ${MAX_REPLACE_FILES} geänderten Dateien erreicht — ${filePaths.length - index} weitere Dateien wurden nicht bearbeitet`,
         })
         break
       }
@@ -79,8 +78,8 @@ export class ReplaceService implements IReplaceService {
       // Check global timeout — stop processing further files rather than
       // letting delays (e.g. several large files) compound across the batch.
       if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) {
-        failed.push({ path: filePath, reason: 'Zeitlimit von 30 Sekunden erreicht — Datei wurde nicht bearbeitet' })
-        continue
+        failed.push({ path: filePath, reason: `Zeitlimit von 30 Sekunden erreicht — ${filePaths.length - index} weitere Dateien nicht bearbeitet` })
+        break
       }
 
       try {
