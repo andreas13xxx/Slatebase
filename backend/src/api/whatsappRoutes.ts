@@ -1,5 +1,5 @@
 /**
- * WhatsApp routes (feature `whatsapp`, default off). User level: everything belongs to the signed-in
+ * WhatsApp routes (feature `whatsapp`, default on). User level: everything belongs to the signed-in
  * user and no `:vaultId` is in the path, so the vault authorization middleware does not apply; the
  * target vault is checked in the service.
  *

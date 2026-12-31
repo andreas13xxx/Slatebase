@@ -286,7 +286,7 @@ takes it away as target.
 | POST | `/owntracks/lookup`, `/owntracks/rewrite` | session; need a target vault; extra rate limits |
 | POST | `/api/v1/owntracks/:id` | **public** — no session, no CSRF (`isPublicOwnTracksPath`); `:id` is the user id (or an old vault id); the user's token (Basic or Bearer) is the credential. Wrong tokens lock the IP out (20 per 10 min), 120 requests per user and minute, body max 64 KB. 409 when no target vault is chosen. |
 
-### WhatsApp — `whatsappRoutes.ts` (feature `whatsapp`, default **off**, cold)
+### WhatsApp — `whatsappRoutes.ts` (feature `whatsapp`, default **on**, cold)
 
 User level: 14 routes under `/whatsapp`, no `:vaultId`, so the vault middleware does not apply. The link,
 the chats and the settings belong to the signed-in user. The notes go only into the user's own target
