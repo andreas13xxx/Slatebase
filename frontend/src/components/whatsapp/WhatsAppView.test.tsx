@@ -369,6 +369,19 @@ describe('WhatsAppView', () => {
     expect(screen.getByRole('button', { name: /Medium laden|Load medium/ })).toBeTruthy()
   })
 
+  it('reloads previews with a button and shows the reason when WhatsApp has no more history', async () => {
+    const api = Object.assign(createApi(), {
+      reloadWhatsAppPreviews: vi.fn(async () => ({ state: 'done' as const, missing: 3, filled: 1, reason: 'no_more_history' as const })),
+    })
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    fireEvent.click(await screen.findByRole('button', { name: /Vorschauen nachladen|Reload previews/ }))
+    expect(await screen.findByText(/keinen Verlauf mehr|no more history/)).toBeTruthy()
+    expect(api.reloadWhatsAppPreviews).toHaveBeenCalledWith('4915111@s.whatsapp.net')
+    // The previews filled meanwhile are read again.
+    await waitFor(() => expect(api.getWhatsAppMessages).toHaveBeenCalledWith('4915111@s.whatsapp.net', 200))
+  })
+
   it('names the sender in a group', async () => {
     renderView(createApi())
     fireEvent.click(await screen.findByText('Familie'))

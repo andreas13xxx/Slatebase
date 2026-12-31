@@ -18,8 +18,9 @@ import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './erro
 import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
 import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
+import { PreviewReloader } from './preview-reload.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { WhatsAppConnectionState, WhatsAppMedia, WhatsAppMessage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
+import type { WhatsAppConnectionState, WhatsAppMedia, WhatsAppMessage, WhatsAppPreviewReload, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 /** The logger type Baileys expects (pino-like). */
 type BaileysLogger = NonNullable<NonNullable<Parameters<typeof makeWASocket>[0]['logger']>>
@@ -81,9 +82,25 @@ export class WhatsAppSession {
   /** Set once the media quota was found full, so the log says it once per session. */
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
+  private readonly previews: PreviewReloader
 
   constructor(private readonly deps: WhatsAppSessionDeps) {
     this.baileysLogger = createBaileysLogger(deps.logger)
+    this.previews = new PreviewReloader({
+      chats: deps.chats,
+      socket: () => (this.state === 'open' ? this.socket : null),
+      onUpdate: (chatId) => deps.onUpdate?.({ kind: 'message', chatId }),
+    })
+  }
+
+  /** State of the preview reload of a chat (the id is resolved here). */
+  async previewReloadStatus(rawChatId: string): Promise<WhatsAppPreviewReload> {
+    return this.previews.status(await this.deps.chats.resolve(rawChatId))
+  }
+
+  /** Asks the phone for the older messages of a chat so their previews can be stored. See {@link PreviewReloader}. */
+  async reloadPreviews(rawChatId: string): Promise<WhatsAppPreviewReload> {
+    return this.previews.start(await this.deps.chats.resolve(rawChatId))
   }
 
   /** True when login keys are stored for the user. */
@@ -169,6 +186,7 @@ export class WhatsAppSession {
   private closeSocket(): void {
     const socket = this.socket
     this.socket = null
+    this.previews.abortAll()
     if (!socket) return
     try {
       socket.ev.removeAllListeners('connection.update')
@@ -203,7 +221,8 @@ export class WhatsAppSession {
         await this.learnPairs([...(set.lidPnMappings ?? []), ...this.contactPairs(set.contacts)])
         this.rememberContacts(set.contacts)
         await this.storeChats(set.chats)
-        await this.storeMessages(set.messages)
+        // The answer to a "reload previews" request is such a set: it moves the running reloads on.
+        await this.previews.onHistory(await this.storeMessages(set.messages))
       })
     })
     socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
@@ -212,7 +231,7 @@ export class WhatsAppSession {
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
-    socket.ev.on('messages.upsert', ({ messages, type }) => { void this.safe('messages', () => this.storeMessages(messages, type === 'notify' ? socket : null)) })
+    socket.ev.on('messages.upsert', ({ messages, type }) => { void this.safe('messages', async () => { await this.storeMessages(messages, type === 'notify' ? socket : null) }) })
   }
 
   private async onConnection(socket: WASocket, update: Partial<{ connection: string; qr: string; lastDisconnect: { error?: unknown } }>): Promise<void> {
@@ -384,8 +403,11 @@ export class WhatsAppSession {
     if (pinChanged) this.deps.onUpdate?.({ kind: 'status' })
   }
 
-  private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<void> {
+  /** Stores the messages; returns the oldest timestamp (s) it saw per chat. */
+  private async storeMessages(messages: WAMessage[] | undefined, mediaSocket: WASocket | null = null): Promise<Map<string, number>> {
     const byChat = new Map<string, WhatsAppMessage[]>()
+    const oldest = new Map<string, number>()
+    const refreshed = new Set<string>()
     // One person has a LID and a number; the pair on the message keys is learned before anything is stored.
     await this.learnPairs((messages ?? []).flatMap((m) => lidPairsOf(m.key)))
     const resolve = await this.deps.chats.resolver()
@@ -397,8 +419,12 @@ export class WhatsAppSession {
         // What was not fetched now can be fetched later, on request: keep what that takes.
         if (!stored && normalized.ref) normalized.message.mediaRef = normalized.ref
       }
-      // Only for a message that is new: a known one is dropped by addMessages, its file would stay behind unseen.
-      if (normalized.thumb && !(await this.deps.chats.hasMessage(normalized.chatId, normalized.message.id))) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
+      oldest.set(normalized.chatId, Math.min(oldest.get(normalized.chatId) ?? Infinity, normalized.message.ts))
+      if (normalized.thumb) {
+        // A new message keeps its preview with the record; a known one is dropped by addMessages, so its preview is added to it.
+        if (!(await this.deps.chats.hasMessage(normalized.chatId, normalized.message.id))) await this.storeThumb(normalized.chatId, normalized.message, normalized.thumb)
+        else if (await this.fillThumb(normalized.chatId, normalized.message.id, normalized.thumb)) refreshed.add(normalized.chatId)
+      }
       const list = byChat.get(normalized.chatId) ?? []
       list.push(normalized.message)
       byChat.set(normalized.chatId, list)
@@ -412,7 +438,27 @@ export class WhatsAppSession {
       if (contactName) await this.deps.chats.upsertChat(chatId, { name: contactName })
       // Only live messages count as unread; the history a new link brings is not news.
       const added = await this.deps.chats.addMessages(chatId, list, { countUnread: mediaSocket !== null })
-      if (added > 0) this.deps.onUpdate?.({ kind: 'message', chatId })
+      if (added > 0 || refreshed.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
+    }
+    for (const chatId of refreshed) if (!byChat.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
+    return oldest
+  }
+
+  /**
+   * Adds the preview of a message that is stored already (it came without one, or before previews were kept).
+   * True when it was added now; false when it has one, the quota is full, or the message is gone.
+   */
+  private async fillThumb(chatId: string, messageId: string, thumb: Buffer): Promise<boolean> {
+    try {
+      const file = thumbFileName(messageId)
+      if (await this.deps.media.has(chatId, file)) return false
+      if (!(await this.deps.media.save(chatId, file, thumb))) return false
+      if (await this.deps.chats.attachThumb(chatId, messageId)) return true
+      await this.deps.media.remove(chatId, file) // the message vanished meanwhile: no orphan file
+      return false
+    } catch (error) {
+      this.deps.logger.warn('A WhatsApp preview picture could not be added', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+      return false
     }
   }
 

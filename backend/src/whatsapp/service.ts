@@ -23,7 +23,7 @@ import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedErr
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMedia, WhatsAppMessagePage, WhatsAppStatus, WhatsAppUpdate } from './types.js'
+import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMedia, WhatsAppMessagePage, WhatsAppPreviewReload, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 const MAX_PAGE = 200
 /** How long new messages are collected before an automatic import writes them. */
@@ -396,6 +396,20 @@ export class WhatsAppService {
     const media = await existing.session.fetchStoredMedia(chatId, message)
     await store.attachMedia(chatId, messageId, media)
     return media
+  }
+
+  /** Asks the phone again for the older messages of a chat so their previews can be stored (a run of a few requests; see `PreviewReloader`). */
+  async reloadPreviews(ownerId: string, rawChatId: string): Promise<WhatsAppPreviewReload> {
+    const existing = this.entries.get(ownerId)
+    if (!existing) throw new WhatsAppNotConnectedError()
+    if (!(await this.chatsOf(ownerId).getChat(await this.chatsOf(ownerId).resolve(rawChatId)))) throw new WhatsAppChatNotFoundError()
+    return existing.session.reloadPreviews(rawChatId)
+  }
+
+  /** Where the preview reload of a chat stands. Without a session nothing runs. */
+  async previewReloadStatus(ownerId: string, rawChatId: string): Promise<WhatsAppPreviewReload> {
+    const existing = this.entries.get(ownerId)
+    return existing ? existing.session.previewReloadStatus(rawChatId) : { state: 'idle', missing: 0, filled: 0, reason: null }
   }
 
   /** Marks a chat read in Slatebase. WhatsApp is not told, so the phone's own unread marks stay. */

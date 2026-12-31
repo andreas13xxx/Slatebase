@@ -95,6 +95,32 @@ export interface WhatsAppMediaRef {
   data: string
 }
 
+/** Why a preview reload ended without every preview (shown with a concrete text in the client). */
+export type WhatsAppPreviewReloadReason =
+  /** Nothing in the chat lacks a preview. */
+  | 'none_missing'
+  /** Every missing preview was filled. */
+  | 'all_filled'
+  /** WhatsApp answered, but has no older history for the rest (view-once media never has a preview). */
+  | 'no_more_history'
+  /** The phone did not answer in time: it is off, offline, or WhatsApp has nothing more. */
+  | 'phone_silent'
+  /** The link to WhatsApp ended while the reload ran. */
+  | 'not_connected'
+  /** Baileys refused to send the request; see `detail`. */
+  | 'request_failed'
+
+/** State of the "reload previews" run of one chat. */
+export interface WhatsAppPreviewReload {
+  state: 'idle' | 'running' | 'done'
+  /** Messages without a preview when the run began. */
+  missing: number
+  /** Previews filled so far. */
+  filled: number
+  reason: WhatsAppPreviewReloadReason | null
+  detail?: string | undefined
+}
+
 /** A message as a client sees it: the media reference is replaced by whether it can be fetched. */
 export type WhatsAppMessageView = Omit<WhatsAppMessage, 'mediaRef'> & { mediaLoadable?: boolean }
 

@@ -8,7 +8,7 @@
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, FileInput, Images, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
+import { ArrowLeft, Download, FileInput, Images, ImageDown, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { useAppContext } from '../../state'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
@@ -20,6 +20,7 @@ import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import { WhatsAppPreview } from './WhatsAppPreview'
+import { previewReloadText, usePreviewReload } from './usePreviewReload'
 import './WhatsAppView.css'
 
 const PAGE = 50
@@ -103,6 +104,13 @@ export function WhatsAppView() {
   const [mediaPanel, setMediaPanel] = useState(false)
   const messagesBox = useRef<HTMLDivElement | null>(null)
   const [importNote, setImportNote] = useState<{ text: string; failed: boolean } | null>(null)
+  /** Previews filled later: the newest page that WhatsApp can hold is read again, the flags are merged in. */
+  const refreshPreviews = useCallback((chatId: string) => {
+    apiClient?.getWhatsAppMessages(chatId, 200)
+      .then((page) => { if (selectedNow.current === chatId) setMessages((current) => mergeNewest(current, page.messages)) })
+      .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed'))))
+  }, [apiClient])
+  const previewReload = usePreviewReload(selected, refreshPreviews)
   /** Chats whose phone-only media was already asked for once, so a failure is not retried in a loop. */
   const autoLoaded = useRef<Set<string>>(new Set())
 
@@ -398,7 +406,15 @@ export function WhatsAppView() {
                 <Download size={14} aria-hidden="true" />
                 {importing ? t('whatsapp.importing') : t('whatsapp.importChat')}
               </button>
+              <button type="button" className="whatsapp-header__import" onClick={previewReload.start} disabled={previewReload.run?.state === 'running' || status?.state !== 'open'} title={t('whatsapp.reloadPreviewsHint')}>
+                <ImageDown size={14} aria-hidden="true" />
+                {t('whatsapp.reloadPreviews')}
+              </button>
             </header>
+            {previewReload.error !== null && <p className="whatsapp-pane__status" role="alert">{previewReload.error}</p>}
+            {previewReload.run !== null && previewReload.run.state !== 'idle' && previewReloadText(previewReload.run) !== '' && (
+              <p className="whatsapp-pane__status" role={previewReload.run.reason === 'phone_silent' || previewReload.run.reason === 'request_failed' || previewReload.run.reason === 'not_connected' ? 'alert' : 'status'}>{previewReloadText(previewReload.run)}</p>
+            )}
             {mediaPanel && (
               <div className="whatsapp-gallery" role="group" aria-label={t('whatsapp.mediaPanel')}>
                 {galleryItems.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.mediaPanelEmpty')}</p>}
