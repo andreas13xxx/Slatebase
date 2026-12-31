@@ -267,7 +267,7 @@ export class GitSyncEngine implements IGitSyncEngine {
   }
 
   /** Runs the pull side effects; a failure here never fails the sync (R5). */
-  private async applySideEffects(vaultId: string, remoteId: string, cwd: string, fromRef: string, toRef: string): Promise<void> {
+  private async applySideEffects(vaultId: string, remoteId: string, cwd: string, fromRef: string | null, toRef: string): Promise<void> {
     if (!this.sideEffects) return
     try {
       await this.sideEffects.apply(vaultId, cwd, fromRef, toRef)
