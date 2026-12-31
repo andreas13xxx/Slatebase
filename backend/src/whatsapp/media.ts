@@ -53,6 +53,16 @@ export function safeIdPart(id: string): string {
   return id.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)
 }
 
+/** The file a message's preview picture is stored under (next to the medium, same quota). */
+export function thumbFileName(messageId: string): string {
+  return `${safeIdPart(messageId)}.thb`
+}
+
+/** True when the bytes start like a JPEG (`FFD8`). The sender's claim is never trusted, so this is checked on store and on serve. */
+export function isJpeg(data: Uint8Array): boolean {
+  return data.length > 2 && data[0] === 0xff && data[1] === 0xd8
+}
+
 /** True for a name this module made (`<safe id>.<ext>`), so a route parameter can never leave the folder. */
 export function isStoredMediaName(name: string): boolean {
   return /^[A-Za-z0-9_-]{1,80}\.[a-z0-9]{1,8}$/.test(name)

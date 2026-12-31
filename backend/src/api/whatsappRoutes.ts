@@ -141,7 +141,7 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Length': String(picture.length),
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': 'private, no-store',
     })
   }))
 
@@ -156,6 +156,20 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Type': media.mime,
       'Content-Length': String(media.data.length),
       'Content-Disposition': `${media.inline ? 'inline' : 'attachment'}; filename="${media.name}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store',
+    })
+  }))
+
+  app.get('/whatsapp/chats/:chatId/messages/:messageId/thumb', handle('read the preview of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    const message = messageIdParamSchema.safeParse({ messageId: c.req.param('messageId') })
+    if (!chat.success || !message.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Anfrage'), 400)
+    const data = await service.getThumb(userId, chat.data.chatId, message.data.messageId)
+    return c.body(new Uint8Array(data), 200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': String(data.length),
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-store',

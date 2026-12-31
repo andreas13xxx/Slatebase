@@ -60,6 +60,23 @@ Der Absender bestimmt, welchen Typ ein Medium angibt (`image/svg+xml`, `text/htm
 - Die Auslieferung hat `X-Content-Type-Options: nosniff` und `Content-Security-Policy: default-src 'none'; sandbox`.
 - Der Dateiname ist `<Nachrichten-ID>.<Endung>` (Zeichen gefiltert); ein Routenparameter kann den Ordner nicht verlassen.
 
+**Vorschaubilder:** Bilder und Videos tragen bei WhatsApp ein kleines JPEG mit (`jpegThumbnail`, etwa 100 px). Slatebase
+speichert es neben dem Medium als `<Nachrichten-ID>.thb` (höchstens 64 KB; ein größeres, leeres oder nicht-JPEG-Bild
+wird verworfen) und zählt es zur Quota. Es kommt mit der Nachricht und braucht keinen Download, also auch bei Videos des
+Verlaufs, zu großen oder wegen voller Quota nicht gespeicherten Videos. Die Nachricht trägt dafür `thumb: true`. Die Route
+`GET /api/v1/whatsapp/chats/:chatId/messages/:messageId/thumb` liefert es immer als `image/jpeg` (Magic-Bytes `FFD8`
+werden beim Speichern und Ausliefern geprüft) mit `nosniff`, gleicher Anmeldung und Besitzerprüfung wie das Medium;
+ohne Vorschau antwortet sie mit 404. Im Chat und im Medienpanel erscheint ein Video mit Vorschau und Play-Symbol; das
+ganze Video wird erst beim Klick geladen. Nicht jede Nachricht hat ein Vorschaubild (alte oder weitergeleitete oft nicht);
+Nachrichten, die vor dieser Funktion gespeichert wurden, haben keins, weil es damals verworfen wurde. Beim Zusammenführen
+zweier Chats ziehen die Vorschaubilder mit um, das Merkmal `thumb` bleibt erhalten. Ein Standbild per `ffmpeg` gibt es
+nicht. Der Import in den Vault legt das Vorschaubild nicht ab.
+
+Die Antwort trägt `Cache-Control: private, no-store` wie das Medium; der Browser hebt Vorschaubilder nicht auf. Das Bild
+wird nur für neue Nachrichten gespeichert: kommt eine bekannte Nachricht noch einmal (zweiter Verlauf), entsteht keine
+Datei. Ist das Bild nicht ladbar, zeigt der Chat `[Bild]` oder `[Video]`, das Medienpanel holt ersatzweise das Medium.
+**Einmal-ansehen-Medien** (`viewOnce`) bekommen kein Vorschaubild; ihr Medium wird wie bisher behandelt.
+
 ## Live-Ansicht, Ungelesen und automatischer Import
 
 - Neue Nachrichten und Änderungen der Verbindung kommen sofort im Tab an: der Server meldet sie über die
@@ -117,7 +134,7 @@ gleichem Namen bekommen verschiedene Ordner (der zweite mit der Nummer). Medien 
 Im Chat-Tab lässt sich auch eine einzelne Nachricht importieren (Knopf „Importieren“ an der Nachricht, mit Medium) oder
 der ganze offene Chat (Knopf im Kopf). Eine einzeln gewählte Nachricht wird ans Ende der Tagesnotiz gehängt und kann
 dort außerhalb der Zeitfolge stehen. Der Knopf „Medien“ zeigt Vorschauen der Bilder und Videos der geladenen
-Nachrichten; ein Klick springt zur Nachricht.
+Nachrichten (bei Videos mit Vorschaubild auch ohne geladenes Video); ein Klick springt zur Nachricht.
 
 Der Import hängt nur ans Ende an. Text, den du selbst in die Notiz geschrieben hast, bleibt. Ein zweiter Import
 fügt nur neue Nachrichten hinzu. Fällt das Schreiben einer Notiz aus, bleiben bereits geschriebene Tage

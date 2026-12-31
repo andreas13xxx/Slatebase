@@ -5,6 +5,8 @@
 
 import { BufferJSON, extractMessageContent, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
 import type { WAMessage } from '@whiskeysockets/baileys'
+import { isJpeg } from './media.js'
+import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppMediaRef, WhatsAppMessage, WhatsAppMessageKind } from './types.js'
 
 const KIND_BY_CONTENT: Record<string, WhatsAppMessageKind> = {
@@ -66,7 +68,7 @@ function canonicalJid(jid: string, alt: string | null | undefined, resolve: (jid
  * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
  * as a key distribution or a deletion notice, a reaction, the status feed).
  */
-export function normalizeMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } | null {
+export function normalizeMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer } | null {
   const rawChatId = message.key.remoteJid
   const id = message.key.id
   if (!isConversationJid(rawChatId) || !id) return null
@@ -79,7 +81,7 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   if (contentType === 'protocolMessage' || contentType === 'reactionMessage' || contentType === 'senderKeyDistributionMessage') return null
 
   const kind = KIND_BY_CONTENT[contentType] ?? 'other'
-  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown } | string | null | undefined
+  const body = content[contentType] as { text?: string | null; caption?: string | null; fileName?: string | null; name?: string | null; displayName?: string | null; mimetype?: string | null; fileLength?: unknown; jpegThumbnail?: Uint8Array | null; viewOnce?: boolean | null } | string | null | undefined
   let text = ''
   if (typeof body === 'string') text = body
   else if (body && typeof body === 'object') text = body.text ?? body.caption ?? body.name ?? body.displayName ?? ''
@@ -96,16 +98,20 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   if (origin.chat || origin.sender) record.origin = origin
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
-  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef } = { chatId, message: record }
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer } = { chatId, message: record }
   if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
     const size = timestampOf(body.fileLength)
     result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
     result.ref = { type: contentType, data: JSON.stringify(pickMediaFields(body), BufferJSON.replacer) }
   }
+  const thumb = body && typeof body === 'object' ? body.jpegThumbnail : null
+  // View-once media keep no preview picture: it would stay readable after the medium is meant to be gone.
+  const viewOnce = body && typeof body === 'object' && body.viewOnce === true
+  if ((kind === 'image' || kind === 'video') && !viewOnce && thumb && thumb.length <= WHATSAPP_LIMITS.maxThumbBytes && isJpeg(thumb)) result.thumb = Buffer.from(thumb)
   return result
 }
 
-/** The fields of a media descriptor that fetching needs; thumbnails and sidecars are left out (they are big). */
+/** The fields of a media descriptor that fetching needs; thumbnails and sidecars are left out (the preview is kept apart, see `thumb`). */
 const MEDIA_FIELDS = ['url', 'directPath', 'mediaKey', 'mediaKeyTimestamp', 'fileEncSha256', 'fileSha256', 'fileLength', 'mimetype', 'fileName'] as const
 
 function pickMediaFields(body: object): Record<string, unknown> {

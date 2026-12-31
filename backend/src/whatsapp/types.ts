@@ -74,6 +74,8 @@ export interface WhatsAppMessage {
   fileName?: string | undefined
   /** The downloaded medium, when there is one. */
   media?: WhatsAppMedia | undefined
+  /** True when a small preview picture (`jpegThumbnail`, image or video) is stored for this message. */
+  thumb?: boolean | undefined
   /**
    * What it takes to fetch the medium later (WhatsApp's media key and path, never shown to a client). Kept
    * for media that was not downloaded when the message arrived: the history sync, or a failed download.
@@ -177,6 +179,8 @@ export const WHATSAPP_LIMITS = {
   maxTextChars: 8_000,
   /** Largest medium that is downloaded, in bytes. */
   maxMediaBytes: 25 * 1024 * 1024,
+  /** The preview picture WhatsApp delivers with an image or video; a bigger one is not kept. */
+  maxThumbBytes: 64 * 1024,
   /** All media of one user together, in bytes. A full quota stops the download of new media. */
   maxMediaBytesPerUser: 1024 * 1024 * 1024,
   /** Longest text that can be sent, in characters. */

@@ -249,7 +249,10 @@ export class ChatStore {
       for (const message of [...own, ...other]) {
         const kept = byId.get(message.id)
         // The record with a stored medium wins; otherwise the number's own record stays.
-        if (!kept || (!kept.media && message.media)) byId.set(message.id, { ...message, sender: this.aliases[message.sender] ?? message.sender })
+        const next = !kept || (!kept.media && message.media) ? { ...message, sender: this.aliases[message.sender] ?? message.sender } : kept
+        // The preview file moves along with the merge; the flag that points to it must not get lost with the losing record.
+        if (kept?.thumb || message.thumb) next.thumb = true
+        byId.set(message.id, next)
       }
       const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-WHATSAPP_LIMITS.maxMessagesPerChat)
       const file = this.messagesFile(to)
@@ -558,6 +561,12 @@ export class ChatStore {
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
       return true
     })
+  }
+
+  /** Whether a message id is already stored in the chat. */
+  async hasMessage(rawChatId: string, messageId: string): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => (await this.idsOf(chatId)).has(messageId))
   }
 
   /** One stored message of a chat, or `null`. */
