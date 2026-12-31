@@ -6,6 +6,8 @@ import type { SessionContext } from '../auth/index.js'
 import type { ILogger } from '../logger/index.js'
 import type { IVaultAccessControl } from '../business/index.js'
 import { VaultNotFoundError, VaultAccessDeniedError } from '../business/index.js'
+import type { IActivityService } from '../activity/index.js'
+import { publishVaultChange, type VaultChangePublisherDeps } from './vaultChangeEvents.js'
 import type { ISearchService, IReplaceService } from '../search/index.js'
 import {
   searchQuerySchema,
@@ -73,6 +75,10 @@ export interface SearchRouteDependencies {
   replaceService: IReplaceService
   vaultAccessControl: IVaultAccessControl
   logger: ILogger
+  /** Tells other windows which notes a replace rewrote (`vault:change`). Omitted in tests. */
+  publisher?: VaultChangePublisherDeps | undefined
+  /** Records `note.edited` for each rewritten note (no-op when the feature is off). */
+  activityService?: Pick<IActivityService, 'record'> | undefined
 }
 
 // ─── Factory Function ────────────────────────────────────────────────────────
@@ -208,6 +214,11 @@ export function createSearchRoutes(deps: SearchRouteDependencies): Hono {
 
       // Execute replace
       const response = await replaceService.replace(vaultId, replaceOptions)
+      // A replace is a write path like any other: other windows and the timeline must hear about it.
+      for (const file of response.files) {
+        if (deps.publisher) await publishVaultChange(deps.publisher, c, vaultId, file.path, 'saved')
+        void deps.activityService?.record(vaultId, { type: 'note.edited', path: file.path, user: session.username, origin: 'web' })
+      }
       return c.json(response, 200)
     } catch (error) {
       return handleSearchError(c, error, logger)

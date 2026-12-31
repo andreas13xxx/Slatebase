@@ -582,7 +582,7 @@ const updateChecker = new UpdateChecker(
 // appConfigService is declared further down; the resolver only runs after startup.
 const userIgnoreResolver = createUserIgnoreResolver((vaultId) => vaultRegistry.findById(vaultId)?.storagePath, { get: (path, id) => appConfigService.get(path, id), patch: (path, patch) => appConfigService.patch(path, patch) }, logger)
 const searchService = new SearchService(vaultService, vaultAccessControl, logger, (vaultId) => linkIndexCache.getAsync(vaultId), userIgnoreResolver)
-const replaceService = new ReplaceService(vaultService, logger)
+const replaceService = new ReplaceService(vaultService, logger, (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) })
 
 // 4g2. Link Migration Module (getLinkIndex is a hoisted function declaration, defined below)
 // Links are rewritten only if the vault's app.json says so (alwaysUpdateLinks, Obsidian's "Automatically update internal links").
@@ -1061,7 +1061,7 @@ app.route('/api/v1/plugin-store', pluginStoreRoutes)
 app.route('/api/v1/vaults/:vaultId/plugins', vaultPluginStoreRoutes)
 
 // Search route registration (auth middleware applies via /api/v1/* pattern)
-const searchRoutes = createSearchRoutes({ searchService, replaceService, vaultAccessControl, logger })
+const searchRoutes = createSearchRoutes({ searchService, replaceService, vaultAccessControl, logger, publisher: { eventBus, accessControl: vaultAccessControl, logger }, activityService: activityEnabled ? activityStore : undefined })
 app.route('/api/v1', searchRoutes)
 // Closure, not a direct reference: `linkIndexHook` is a `const` declared further down; the arrow only runs on a request.
 const tagRenameService = new TagRenameService({

@@ -68,23 +68,26 @@ export class LinkMigrationService implements ILinkMigrationService {
   async migrateLinks(vaultId: string, oldPath: string, newPath: string, oldTree: DirectoryTree): Promise<LinkMigrationResult> {
     if (!(await this.isEnabled(vaultId))) return { migratedFiles: [], failedFiles: [] }
     const linkIndex = this.getLinkIndex(vaultId)
-    const candidatePaths = await this.gatherCandidates(vaultId, oldPath, linkIndex)
+    const failedFiles: LinkMigrationFailure[] = []
+    const candidatePaths = await this.gatherCandidates(vaultId, oldPath, linkIndex, failedFiles)
     candidatePaths.delete(oldPath)
     candidatePaths.delete(newPath)
 
     const newTargetText = stripMdExtension(newPath)
     const migratedFiles: LinkMigrationFileResult[] = []
-    const failedFiles: LinkMigrationFailure[] = []
 
     for (const candidatePath of candidatePaths) {
       try {
         const fileContent = await this.vaultService.getFileContent(vaultId, candidatePath)
         if (fileContent.isBinary) continue
+        // A truncated read holds only the head of the file: saving the rewrite back would cut the rest off.
+        if (fileContent.isTruncated) throw new Error('Datei ist zu groß (nur der Anfang wurde gelesen) — Links nicht angepasst')
 
         const rewritten = rewriteWikilinksInContent(fileContent.content, candidatePath, oldPath, newTargetText, oldTree)
         if (rewritten === null) continue
 
-        await this.vaultService.saveFile(vaultId, candidatePath, rewritten.content)
+        // If-Match: a note edited since it was read is reported as failed, never overwritten.
+        await this.vaultService.saveFile(vaultId, candidatePath, rewritten.content, fileContent.etag)
         migratedFiles.push({ path: candidatePath, replacements: rewritten.count })
 
         if (linkIndex) {
@@ -101,7 +104,12 @@ export class LinkMigrationService implements ILinkMigrationService {
   }
 
   /** Union of index backlinks (exact-path matches) and a filename substring search (bare-name matches). */
-  private async gatherCandidates(vaultId: string, oldPath: string, linkIndex: ILinkIndex | undefined): Promise<Set<string>> {
+  private async gatherCandidates(
+    vaultId: string,
+    oldPath: string,
+    linkIndex: ILinkIndex | undefined,
+    failedFiles: LinkMigrationFailure[],
+  ): Promise<Set<string>> {
     const candidates = new Set<string>()
 
     if (linkIndex) {
@@ -127,9 +135,17 @@ export class LinkMigrationService implements ILinkMigrationService {
         for (const fileResult of searchResult.results) {
           candidates.add(fileResult.filePath)
         }
+        // A cut-off or partly unreadable search means some bare-name links were not looked at: say so.
+        if (searchResult.truncated) {
+          failedFiles.push({ path: oldPath, reason: `Nicht alle Dateien wurden nach Links durchsucht (${searchResult.truncationMessage ?? 'Suche abgebrochen'})` })
+        }
+        for (const skipped of searchResult.skippedFiles) {
+          if (skipped.reason === 'unreadable') failedFiles.push({ path: skipped.path, reason: 'Datei war nicht lesbar — Links darin wurden nicht geprüft' })
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         this.logger.warn('Link migration candidate search failed', { vaultId, oldPath, error: message })
+        failedFiles.push({ path: oldPath, reason: `Die Suche nach Links mit Dateinamen schlug fehl: ${message}` })
       }
     }
 

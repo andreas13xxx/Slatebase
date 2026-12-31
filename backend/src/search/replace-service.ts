@@ -7,7 +7,7 @@ import type {
   ReplaceFileResult,
   ReplaceFailure,
 } from './types.js'
-import { validateRegexPattern } from './regex-safety.js'
+import { validateRegexPattern, compileUserRegex } from './regex-safety.js'
 import { parseQueryExpression, replaceTerms } from './query-expression.js'
 import { parseSearchQuery } from './query-parser.js'
 import { ReplaceValidationError } from './errors.js'
@@ -34,6 +34,8 @@ export class ReplaceService implements IReplaceService {
   constructor(
     private readonly vaultService: IVaultService,
     private readonly logger: ILogger,
+    /** Called after each file was rewritten, so the link index follows (the file API's other write paths do the same). */
+    private readonly onFileSaved?: (vaultId: string, filePath: string, content: string) => void,
   ) {}
 
   /**
@@ -58,14 +60,22 @@ export class ReplaceService implements IReplaceService {
     // Determine which files to process
     const filePaths = await this.resolveFilePaths(vaultId, options)
 
-    // Cap at MAX_REPLACE_FILES
-    const filesToProcess = filePaths.slice(0, MAX_REPLACE_FILES)
+    const filesToProcess = filePaths
 
     // Build the replacer
     const replacer = this.buildReplacer({ ...options, query: target })
 
     // Process files sequentially
-    for (const filePath of filesToProcess) {
+    for (const [index, filePath] of filesToProcess.entries()) {
+      // The cap counts rewritten files, not files looked at: 100 untouched notes ahead of a match must not hide it.
+      if (files.length >= MAX_REPLACE_FILES) {
+        failed.push({
+          path: filePath,
+          reason: `Grenze von ${MAX_REPLACE_FILES} geänderten Dateien erreicht — ${filesToProcess.length - index} weitere Dateien wurden nicht bearbeitet`,
+        })
+        break
+      }
+
       // Check global timeout — stop processing further files rather than
       // letting delays (e.g. several large files) compound across the batch.
       if (Date.now() - startTime > GLOBAL_TIMEOUT_MS) {
@@ -130,7 +140,7 @@ export class ReplaceService implements IReplaceService {
       const flags = options.caseSensitive ? 'g' : 'gi'
       return (content: string) => {
         // Count matches using exec loop
-        const countRegex = new RegExp(options.query, flags)
+        const countRegex = compileUserRegex(options.query, flags)
         let count = 0
         let m: RegExpExecArray | null
         while ((m = countRegex.exec(content)) !== null) {
@@ -144,7 +154,7 @@ export class ReplaceService implements IReplaceService {
 
         // Perform the actual replacement using native String.replace
         // which correctly handles $1, $2, $&, $$, $`, $' patterns
-        const replaceRegex = new RegExp(options.query, flags)
+        const replaceRegex = compileUserRegex(options.query, flags)
         const newContent = content.replace(replaceRegex, options.replacement)
         return { newContent, count }
       }
@@ -197,6 +207,11 @@ export class ReplaceService implements IReplaceService {
       return null
     }
 
+    // A truncated read holds only the head of the file: saving it back would cut the rest off.
+    if (fileContent.isTruncated) {
+      throw new Error('Datei ist zu groß zum Ersetzen (nur der Anfang wurde gelesen) — nicht geändert')
+    }
+
     // Reject files too large to safely run a regex/text replacement over
     if (fileContent.size > MAX_FILE_SIZE) {
       throw new Error(`Datei überschreitet die maximale Größe von ${MAX_FILE_SIZE / (1024 * 1024)} MB`)
@@ -211,11 +226,25 @@ export class ReplaceService implements IReplaceService {
     }
 
     // Write the replaced content atomically via vaultService
-    await this.vaultService.saveFile(vaultId, filePath, newContent)
+    // If-Match: a note edited since it was read (open editor, sync) is reported, never overwritten.
+    await this.vaultService.saveFile(vaultId, filePath, newContent, fileContent.etag)
+    this.notifySaved(vaultId, filePath, newContent)
 
     return {
       path: filePath,
       replacements: count,
+    }
+  }
+
+  /** Keeps the link index in step; a failing hook never fails the replace (the file is already written). */
+  private notifySaved(vaultId: string, filePath: string, content: string): void {
+    if (!this.onFileSaved || !filePath.endsWith('.md')) return
+    try {
+      this.onFileSaved(vaultId, filePath, content)
+    } catch (error) {
+      this.logger.warn('Link index update after replace failed', {
+        vaultId, filePath, error: error instanceof Error ? error.message : String(error),
+      })
     }
   }
 
