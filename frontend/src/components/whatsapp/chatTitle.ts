@@ -1,6 +1,6 @@
 import type { WhatsAppChatInfo } from '../../api'
 
-type Translate = (key: string) => string
+type Translate = (key: 'whatsapp.unknownContact' | 'whatsapp.unknownGroup') => string
 
 /** Country codes with a plain "+CC rest" shape; shortcut: others are shown as "+digits" unsplit, add a code when needed. */
 const COUNTRY_CODES = ['49', '43', '41', '44', '33', '39', '34', '31', '32', '48', '90', '1', '7']
