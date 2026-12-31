@@ -1504,7 +1504,7 @@ const ownTracksService = new OwnTracksService({
 app.route('/api/v1', createOwnTracksRoutes({ service: ownTracksService, logger }))
 
 // WhatsApp (unofficial link through Baileys): one link per user, notes only into the user's own vault.
-// Feature-gated on `whatsapp` (cold, default off).
+// Feature-gated on `whatsapp` (cold, default on).
 const WHATSAPP_MAX_MEDIA_BYTES = WHATSAPP_LIMITS.maxMediaBytes
 const whatsAppConfigStore = new WhatsAppConfigStore(serverConfig.dataDir, logger)
 const whatsAppService = new WhatsAppService({
