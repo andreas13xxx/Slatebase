@@ -3436,7 +3436,7 @@ export const en: TranslationShape = {
       things: 'Things',
     },
     importMessage: 'Import',
-    importMessageHint: 'Import this message (with its medium) into the target vault',
+    messageMenu: 'Message menu',
     mediaPanel: 'Media',
     mediaPanelHint: 'Preview of the images and videos of this chat',
     mediaPanelEmpty: 'The loaded messages have no images or videos.',

@@ -10,6 +10,8 @@ const MAX_PARALLEL = 4
 /** Result per chat for this page load: an object URL, or `null` for "no picture". */
 export const settled = new Map<string, string | null>()
 const waiting: Array<() => void> = []
+/** Requests that are still on their way, so several mounts of one sender share one fetch (and one object URL). */
+const inflight = new Map<string, Promise<string | null>>()
 let running = 0
 
 function next(): void {
@@ -23,7 +25,9 @@ function next(): void {
 
 /** Asks for a picture when a slot is free; the answer is remembered, a failure is not (it is retried on the next mount). */
 export function loadAvatar(api: IApiClient, chatId: string): Promise<string | null> {
-  return new Promise((resolve, reject) => {
+  const pending = inflight.get(chatId)
+  if (pending) return pending
+  const promise = new Promise<string | null>((resolve, reject) => {
     waiting.push(() => {
       api.fetchWhatsAppAvatar(chatId)
         .then((blob) => {
@@ -36,11 +40,16 @@ export function loadAvatar(api: IApiClient, chatId: string): Promise<string | nu
     })
     next()
   })
+  inflight.set(chatId, promise)
+  const done = () => { inflight.delete(chatId) }
+  promise.then(done, done)
+  return promise
 }
 
 /** Forgets what was fetched (tests, and a new session). */
 export function resetWhatsAppAvatars(): void {
   for (const url of settled.values()) if (url) URL.revokeObjectURL(url)
   settled.clear()
+  inflight.clear()
 }
 

@@ -268,7 +268,7 @@ export function ContextMenu({ x, y, items, onClose, onSelect }: ContextMenuProps
       onContextMenu={handleContextMenu}
       tabIndex={-1}
     >
-      <ul className="sb-context-menu-list">
+      <ul className="sb-context-menu-list" role="none">
         {items.map((item, index) => {
           if (item.separator) {
             return (
@@ -392,7 +392,7 @@ function ContextSubmenu({
       onContextMenu={(e) => e.preventDefault()}
       tabIndex={-1}
     >
-      <ul className="sb-context-menu-list">
+      <ul className="sb-context-menu-list" role="none">
         {items.map((item, index) => {
           if (item.separator) {
             return <li key={item.id} className="sb-context-menu-separator" role="separator" />

@@ -8,7 +8,7 @@
  * @module components/whatsapp/WhatsAppView
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, FileInput, Images, ImageDown, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
+import { ArrowLeft, Download, Images, ImageDown, Pin, Plus, SendHorizontal, Smile } from 'lucide-react'
 import { translateNow, useTranslation } from '../../i18n'
 import { chatTitleOf, matchesFilter } from './chatTitle'
 import { useAppContext } from '../../state'
@@ -19,6 +19,8 @@ import { WhatsAppAvatar } from './WhatsAppAvatar'
 import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
+import { WhatsAppMessageMenu } from './WhatsAppMessageMenu'
+import { avatarSlot, senderColorKey } from './message-layout'
 import { WhatsAppMediaThumb } from './WhatsAppMediaThumb'
 import { WhatsAppPreview } from './WhatsAppPreview'
 import { previewReloadText, usePreviewReload } from './usePreviewReload'
@@ -340,6 +342,8 @@ export function WhatsAppView() {
   }, [chats, filter, t])
 
   const chat = chats?.find((c) => c.id === selected) ?? null
+  /** Senders that are also stored chats: only their pictures can be asked for. */
+  const knownChatIds = useMemo(() => new Set((chats ?? []).map((c) => c.id)), [chats])
 
   /** The newest images and videos that are stored, for the media panel. */
   const galleryItems = useMemo(
@@ -443,28 +447,44 @@ export function WhatsAppView() {
                 const previous = messages[index - 1]
                 const newDay = !previous || dayKey(previous.ts) !== dayKey(m.ts)
                 const media = MEDIA_KEY[m.kind]
+                const slot = avatarSlot(messages, index, chat.isGroup)
+                const senderName = chatTitleOf({ id: m.sender, name: m.senderName ?? '', isGroup: false }, t)
                 return (
                   <div key={m.id}>
                     {newDay && <div className="whatsapp-day">{dayKey(m.ts)}</div>}
-                    <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}`}>
-                      {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{m.senderName ?? m.sender.split('@')[0]}</div>}
-                      {m.media && selected !== null
-                        ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} thumb={m.thumb === true} />
-                        : m.thumb && selected !== null && (m.kind === 'image' || m.kind === 'video')
-                          ? <WhatsAppPreview chatId={selected} messageId={m.id} name={m.fileName ?? m.id} video={m.kind === 'video'} />
-                          : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
-                      {m.mediaLoadable && !m.media && (
-                        <button type="button" className="whatsapp-message__action" onClick={() => void handleLoadMedia(m)} disabled={loadingMedia === m.id || status?.state !== 'open'}>
-                          {loadingMedia === m.id ? t('whatsapp.loadingMedia') : t('whatsapp.loadMedia')}
-                        </button>
+                    <div className={`whatsapp-message-row${m.fromMe ? ' whatsapp-message-row--mine' : ''}`}>
+                      {slot !== 'none' && (
+                        slot === 'avatar'
+                          ? <WhatsAppAvatar key={m.sender} chatId={m.sender} name={senderName} isGroup={false} size={28} picture={knownChatIds.has(m.sender)} colorKey={senderColorKey(m.sender, m.senderName)} />
+                          : <span className="whatsapp-message-row__spacer" aria-hidden="true" />
                       )}
-                      {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
-                      <div className="whatsapp-message__foot">
-                        <button type="button" className="whatsapp-message__action" onClick={() => void handleImport(m.id)} disabled={importing} title={t('whatsapp.importMessageHint')}>
-                          <FileInput size={11} aria-hidden="true" /> {t('whatsapp.importMessage')}
-                        </button>
-                        <button type="button" className="whatsapp-message__action" onClick={() => setReplyTo(m)} aria-label={t('whatsapp.reply')} disabled={status?.state !== 'open'}>{t('whatsapp.reply')}</button>
-                        <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <div data-message-id={m.id} className={`whatsapp-message${m.fromMe ? ' whatsapp-message--mine' : ''}${m.media || m.thumb ? ' whatsapp-message--media' : ''}`}>
+                        {!m.fromMe && chat.isGroup && <div className="whatsapp-message__sender">{senderName}</div>}
+                        {m.media && selected !== null
+                          ? <WhatsAppMedia chatId={selected} messageId={m.id} mime={m.media.mime} name={m.fileName ?? m.media.file} thumb={m.thumb === true} />
+                          : m.thumb && selected !== null && (m.kind === 'image' || m.kind === 'video')
+                            ? <WhatsAppPreview chatId={selected} messageId={m.id} name={m.fileName ?? m.id} video={m.kind === 'video'} />
+                            : media !== '' && <div className="whatsapp-message__media">[{t(media as 'whatsapp.media.image')}{m.fileName ? `: ${m.fileName}` : ''}]</div>}
+                        {m.mediaLoadable && !m.media && (
+                          <button type="button" className="whatsapp-message__action" onClick={() => void handleLoadMedia(m)} disabled={loadingMedia === m.id || status?.state !== 'open'}>
+                            {loadingMedia === m.id ? t('whatsapp.loadingMedia') : t('whatsapp.loadMedia')}
+                          </button>
+                        )}
+                        {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
+                        <div className="whatsapp-message__foot">
+                          <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          <WhatsAppMessageMenu
+                            canSend={status?.state === 'open'}
+                            importing={importing}
+                            mediaLoadable={m.mediaLoadable === true && !m.media}
+                            loadingMedia={loadingMedia === m.id}
+                            onAction={(action) => {
+                              if (action === 'reply') setReplyTo(m)
+                              else if (action === 'import') void handleImport(m.id)
+                              else void handleLoadMedia(m)
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>

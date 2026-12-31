@@ -51,6 +51,12 @@ async function fileInputOf(container: HTMLElement): Promise<HTMLInputElement> {
   return container.querySelector('input[type="file"]') as HTMLInputElement
 }
 
+/** Opens the menu of the n-th message and returns the item with this name. */
+async function menuItem(n: number, name: RegExp): Promise<HTMLElement> {
+  fireEvent.click((await screen.findAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ }))[n]!)
+  return within(await screen.findByRole('menu')).getByRole('button', { name })
+}
+
 describe('WhatsAppView', () => {
   beforeEach(() => { resetWhatsAppAvatars() })
   it('lists pinned chats with a pin, a one-line preview and an avatar or the initial', async () => {
@@ -108,7 +114,7 @@ describe('WhatsAppView', () => {
     renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     await screen.findByText('m1')
-    fireEvent.click((await screen.findAllByRole('button', { name: /^(Importieren|Import)$/ }))[0]!)
+    fireEvent.click(await menuItem(0, /^(Importieren|Import)$/))
     await waitFor(() => expect(api.importWhatsApp).toHaveBeenCalledWith('4915111@s.whatsapp.net', ['m1']))
     expect(await screen.findByText(/5 Nachrichten|5 messages/)).toBeTruthy()
   })
@@ -290,9 +296,8 @@ describe('WhatsAppView', () => {
     renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     await screen.findByText('m1')
-    const reply = (await screen.findAllByRole('button', { name: /^(Antworten|Reply)$/ }))[0]!
-    await waitFor(() => expect((reply as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(reply)
+    await waitFor(() => expect(api.getWhatsAppStatus).toHaveBeenCalled())
+    fireEvent.click(await menuItem(0, /^(Antworten|Reply)$/))
     expect(screen.getByText(/Antwort auf: m1|Replying to: m1/)).toBeTruthy()
     const box = screen.getByLabelText(/Nachricht schreiben|Write a message/) as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: 'Ja' } })
@@ -302,12 +307,12 @@ describe('WhatsAppView', () => {
   })
 
   it('can drop a reply before sending', async () => {
-    renderView(createApi())
+    const api = createApi()
+    renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     await screen.findByText('m1')
-    const reply = (await screen.findAllByRole('button', { name: /^(Antworten|Reply)$/ }))[0]!
-    await waitFor(() => expect((reply as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(reply)
+    await waitFor(() => expect(api.getWhatsAppStatus).toHaveBeenCalled())
+    fireEvent.click(await menuItem(0, /^(Antworten|Reply)$/))
     fireEvent.click(screen.getByRole('button', { name: /Antwort abbrechen|Cancel reply/ }))
     expect(screen.queryByText(/Antwort auf|Replying to/)).toBeNull()
   })
@@ -407,5 +412,65 @@ describe('WhatsAppView', () => {
     const { container } = renderView(createApi())
     await screen.findByText('Anna')
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('has one menu button per message instead of separate action buttons', async () => {
+    renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    expect(screen.getAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /^(Importieren|Import)$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(Antworten|Reply)$/ })).toBeNull()
+  })
+
+  it('opens the message menu, moves with the arrow keys and closes with Escape, back on the button', async () => {
+    renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    const button = (await screen.findAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ }))[0]!
+    fireEvent.click(button)
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThanOrEqual(2)
+    fireEvent.keyDown(document, { key: 'ArrowDown' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('runs the focused menu item with Enter', async () => {
+    const api = createApi()
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    await waitFor(() => expect(api.getWhatsAppStatus).toHaveBeenCalled())
+    fireEvent.click((await screen.findAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ }))[0]!)
+    await screen.findByRole('menu')
+    await waitFor(() => expect(within(screen.getByRole('menu')).getByRole('button', { name: /^(Antworten|Reply)$/ }).getAttribute('data-focused')).toBe('true'))
+    fireEvent.keyDown(document, { key: 'Enter' })
+    expect(screen.getByText(/Antwort auf: m1|Replying to: m1/)).toBeTruthy()
+  })
+
+  it('shows an avatar only on the last incoming message of a run in a group', async () => {
+    const api = createApi()
+    api.getWhatsAppMessages.mockImplementation(async () => ({
+      messages: [msg('a1', 1_600_000_000, { sender: '1@s.whatsapp.net', senderName: 'Bob' }), msg('a2', 1_600_000_010, { sender: '1@s.whatsapp.net', senderName: 'Bob' }), msg('a3', 1_600_000_020, { sender: '2@s.whatsapp.net', senderName: 'Cy' })],
+      hasMore: false,
+    }))
+    const { container } = renderView(api)
+    fireEvent.click(await screen.findByText('Familie'))
+    await screen.findByText('a1')
+    const rows = container.querySelectorAll('.whatsapp-message-row')
+    expect(rows[0]!.querySelector('.whatsapp-message-row__spacer')).not.toBeNull()
+    expect(rows[1]!.querySelector('.whatsapp-avatar')).not.toBeNull()
+    expect(rows[2]!.querySelector('.whatsapp-avatar')).not.toBeNull()
+    // These senders are no stored chats: no picture is asked for.
+    expect(api.fetchWhatsAppAvatar).not.toHaveBeenCalledWith('1@s.whatsapp.net')
+  })
+
+  it('has no avatar column in a one-to-one chat', async () => {
+    const { container } = renderView(createApi())
+    fireEvent.click(await screen.findByText('Anna'))
+    await screen.findByText('m1')
+    expect(container.querySelectorAll('.whatsapp-message-row .whatsapp-avatar, .whatsapp-message-row__spacer')).toHaveLength(0)
   })
 })
