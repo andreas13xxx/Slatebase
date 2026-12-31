@@ -218,3 +218,17 @@ export type AppAction =
   | { type: 'VAULT_DELETED'; payload: string }
   | { type: 'VAULT_RENAMED'; payload: { vaultId: string; name: string } }
   | { type: 'CONTENT_DELETED'; payload: string }
+
+/** Reply of `POST /welcome-vault`. `incomplete` is set when the template could not be copied completely (the vault is kept). */
+export interface WelcomeVaultResult {
+  vaultId: string
+  vaultName: string
+  incomplete?: {
+    /** Number of template files that are missing; null when unknown (template folder missing or unreadable). */
+    missingFiles: number | null
+    /** The concrete cause, as the server reported it. */
+    reason: string
+    /** The server's own text, "incomplete, N files missing: <reason>". */
+    note: string
+  }
+}

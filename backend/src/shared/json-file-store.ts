@@ -13,6 +13,7 @@ import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { AsyncMutex, KeyedMutex } from './async-mutex.js'
 import { isNodeError } from './fs-utils.js'
+import { withRetry } from './fs-retry.js'
 
 /**
  * Parses and validates the raw JSON value read from disk.
@@ -93,7 +94,8 @@ type LoadResult<T> =
 async function loadJsonFile<T>(filePath: string, parse?: JsonFileParser<T>): Promise<LoadResult<T>> {
   let raw: string
   try {
-    raw = await readFile(filePath, 'utf-8')
+    // A transient Windows lock (OneDrive, antivirus) must not look like an unreadable file
+    raw = await withRetry(() => readFile(filePath, 'utf-8'))
   } catch (err: unknown) {
     if (isNodeError(err) && err.code === 'ENOENT') return { status: 'missing' }
     return { status: 'unreadable', error: err }
@@ -144,12 +146,17 @@ export async function readJsonFile<T>(
   parse?: JsonFileParser<T>,
   onError?: (error: unknown) => void,
 ): Promise<T> {
-  return valueOf(await loadJsonFile(filePath, parse), defaultValue, onError)
+  return valueOf(await loadJsonFile(filePath, parse), defaultValue, onError, filePath)
 }
 
-function valueOf<T>(result: LoadResult<T>, defaultValue: T, onError?: (error: unknown) => void): T {
+function valueOf<T>(result: LoadResult<T>, defaultValue: T, onError?: (error: unknown) => void, filePath?: string): T {
   if (result.status === 'ok') return result.value
-  if (result.status !== 'missing' && result.error !== undefined) onError?.(result.error)
+  if (result.status === 'corrupt' && result.error === undefined) {
+    // Valid JSON the parser rejected: still data that is about to be replaced by the default, so say so.
+    onError?.(new Error(`${filePath ?? 'File'} content rejected by validation; using the default value`))
+  } else if (result.status !== 'missing' && result.error !== undefined) {
+    onError?.(result.error)
+  }
   return structuredClone(defaultValue)
 }
 
@@ -166,7 +173,7 @@ class UnreadPaths {
     const result = await loadJsonFile(filePath, parse)
     if (result.status === 'unreadable') this.paths.add(filePath)
     else this.paths.delete(filePath)
-    return valueOf(result, defaultValue, onError)
+    return valueOf(result, defaultValue, onError, filePath)
   }
 
   async write<T>(filePath: string, value: T, defaultValue: T, parse?: JsonFileParser<T>, mode?: number): Promise<void> {

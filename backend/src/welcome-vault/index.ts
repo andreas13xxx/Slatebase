@@ -22,6 +22,25 @@ export interface WelcomeVaultResult {
   vaultId: string
   storagePath: string
   vaultName: string
+  /**
+   * Set when the template could not be copied completely. The vault is kept anyway (never deleted);
+   * `missingFiles` is null when the number is unknown (template folder missing or unreadable).
+   */
+  incomplete?: WelcomeVaultIncomplete
+}
+
+/** Why a welcome vault lacks template files. */
+export interface WelcomeVaultIncomplete {
+  missingFiles: number | null
+  /** The concrete cause, e.g. the first file error. */
+  reason: string
+  /** Ready-to-show text: "incomplete, N files missing: <reason>". */
+  note: string
+}
+
+function describeIncomplete(missingFiles: number | null, reason: string): WelcomeVaultIncomplete {
+  const count = missingFiles === null ? 'files' : `${missingFiles} file${missingFiles === 1 ? '' : 's'}`
+  return { missingFiles, reason, note: `incomplete, ${count} missing: ${reason}` }
 }
 
 /**
@@ -79,9 +98,9 @@ export class WelcomeVaultService implements IWelcomeVaultService {
       const vault = await this.vaultService.createVault(vaultName, userId)
 
       // 3. Copy template files
-      await this.copyTemplateFiles(vault.path, templateDir)
+      const incomplete = await this.copyTemplateFiles(vault.path, templateDir)
 
-      return { vaultId: vault.id, storagePath: vault.path, vaultName }
+      return { vaultId: vault.id, storagePath: vault.path, vaultName, ...(incomplete !== undefined ? { incomplete } : {}) }
     } catch (error) {
       // Never throw — log and return
       this.logger.error('Failed to create welcome vault', {
@@ -107,26 +126,39 @@ export class WelcomeVaultService implements IWelcomeVaultService {
    * Missing or empty template directory is logged as a warning (not an error).
    * Each individual file copy is error-isolated.
    */
-  private async copyTemplateFiles(vaultPath: string, templateDir: string): Promise<void> {
+  private async copyTemplateFiles(vaultPath: string, templateDir: string): Promise<WelcomeVaultIncomplete | undefined> {
+    // Full text for the log; the client only gets the error code (an fs message holds absolute server paths)
+    const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+    const codeOf = (error: unknown): string => (error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'unknown error')
     // Check if template directory exists
     try {
       await fs.access(templateDir)
-    } catch {
+    } catch (error) {
       this.logger.warn('Welcome vault template directory not found', {
         templateDir,
+        error: reasonOf(error),
       })
-      return
+      return describeIncomplete(null, `template folder not available (${codeOf(error)})`)
     }
 
     // Read all entries recursively
-    const entries = await this.readDirRecursive(templateDir)
+    let entries: string[]
+    try {
+      entries = await this.readDirRecursive(templateDir)
+    } catch (error) {
+      this.logger.error('Welcome vault template directory could not be read', { templateDir, error: reasonOf(error) })
+      return describeIncomplete(null, `template folder not readable (${codeOf(error)})`)
+    }
 
     if (entries.length === 0) {
       this.logger.warn('Welcome vault template directory is empty', {
         templateDir,
       })
-      return
+      return describeIncomplete(null, 'template folder is empty')
     }
+
+    let missing = 0
+    let firstFailure = ''
 
     // Copy each file individually (error-isolated)
     for (const relativePath of entries) {
@@ -141,6 +173,8 @@ export class WelcomeVaultService implements IWelcomeVaultService {
         await fs.copyFile(srcPath, destPath)
       } catch (error) {
         // Log but continue — partial copy is better than no copy
+        missing++
+        if (firstFailure === '') firstFailure = `${relativePath}: ${codeOf(error)}`
         this.logger.warn('Failed to copy template file', {
           relativePath,
           error: error instanceof Error ? error.message : String(error),
@@ -148,9 +182,12 @@ export class WelcomeVaultService implements IWelcomeVaultService {
       }
     }
 
+    if (missing > 0) return describeIncomplete(missing, `first failure ${firstFailure}`)
+
     this.logger.info('Welcome vault template files copied', {
       fileCount: entries.length,
     })
+    return undefined
   }
 
   /**

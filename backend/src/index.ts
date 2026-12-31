@@ -378,6 +378,9 @@ welcomeVaultCreator = async (userId: string, language: 'de' | 'en'): Promise<voi
   const deduplicatedName = deduplicateVaultName(baseName, existingNames)
 
   const result = await welcomeVaultService.createWelcomeVault(userId, language, deduplicatedName)
+  if (result?.incomplete !== undefined) {
+    logger.warn('Welcome vault is incomplete', { vaultId: result.vaultId, note: result.incomplete.note })
+  }
   // After welcome vault creation: initialize link index so Knowledge Graph is available
   if (result) {
     const linkIndex = linkIndexCache.createFresh(result.vaultId, result.storagePath, result.vaultName)
@@ -1076,6 +1079,8 @@ const uploadRoutes = createUploadRoutes({
   uploadConfig: config.getUploadConfig(),
   eventBus,
   logger,
+  linkIndexHook: { onFileSaved: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) } },
+  activityService: activityEnabled ? activityStore : undefined,
 })
 app.route('/api/v1', uploadRoutes)
 
@@ -1095,6 +1100,9 @@ const templateRoutes = createTemplateRoutes({
   vaultRegistry,
   eventBus,
   logger,
+  // Closure, not a direct reference: `linkIndexHook` is a `const` declared further down.
+  linkIndexHook: { onFileSaved: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) } },
+  activityService: activityEnabled ? activityStore : undefined,
 })
 app.route('/api/v1', templateRoutes)
 
@@ -1118,6 +1126,8 @@ const fileVersionRoutes = createFileVersionRoutes({
   vaultRegistry,
   eventBus,
   logger,
+  linkIndexHook: { onFileSaved: (vaultId, filePath, content) => { linkIndexHook.onFileSaved(vaultId, filePath, content) } },
+  activityService: activityEnabled ? activityStore : undefined,
 })
 app.route('/api/v1', fileVersionRoutes)
 
@@ -1828,6 +1838,7 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   timelineOwnerData,
   ownTracksOwnerData,
   whatsAppOwnerData,
+  preferences: preferencesStore,
   gitSyncVaultData: createGitSyncVaultCleanup({ configStore: gitSyncConfigStore, statusStore: gitSyncStatusStore, secretStore: moduleSecretStore, secretModuleId: GIT_SYNC_SECRET_MODULE_ID }),
   logger,
 }))

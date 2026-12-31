@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n'
 import { useAppContext, loadVaults } from '../../state'
 import { showToast } from '../ToastNotification'
 import { extractErrorMessage } from '../../utils/error'
+import { notifyWelcomeVaultCreated } from '../../utils/welcomeVaultNotice'
 import type { IApiClient } from '../../api'
 import { SettingSection, Button } from './ui'
 
@@ -27,7 +28,7 @@ export function WelcomeVaultSection({ apiClient }: WelcomeVaultSectionProps) {
     setLoading(true)
     try {
       const result = await apiClient.createWelcomeVault()
-      showToast('success', t('profile.welcomeVaultCreated', { name: result.vaultName }))
+      notifyWelcomeVaultCreated(result, t)
       // Refresh the vault list so the new vault appears in the explorer
       await loadVaults(dispatch, apiClient)
     } catch (err: unknown) {

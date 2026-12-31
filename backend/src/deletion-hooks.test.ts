@@ -15,6 +15,7 @@ function setup() {
     timelineOwnerData: { onVaultDeleted: record('timeline') },
     ownTracksOwnerData: { onVaultDeleted: record('ownTracks') },
     whatsAppOwnerData: { onVaultDeleted: record('whatsApp') },
+    preferences: { deleteVaultSettingsEverywhere: record('preferences') },
     gitSyncVaultData: { onVaultDeleted: record('gitSync') },
     logger,
   }
@@ -37,6 +38,7 @@ describe('createVaultDeletionHook', () => {
       'mailImport:v1',
       'ownTracks:v1',
       'plugins:v1',
+      'preferences:v1',
       'publicShares:v1',
       'timeline:v1',
       'whatsApp:v1',

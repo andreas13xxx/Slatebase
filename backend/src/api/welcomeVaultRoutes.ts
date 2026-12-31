@@ -151,7 +151,7 @@ export function createWelcomeVaultRoutes(deps: WelcomeVaultRouteDependencies): H
    * Applies rate limiting (max 3 per hour per user).
    *
    * Response:
-   * - 201 `{ vaultId, vaultName }` on success
+   * - 201 `{ vaultId, vaultName, incomplete? }` on success (`incomplete.note`: "incomplete, N files missing: <reason>")
    * - 429 `{ code, message, timestamp }` if rate-limited
    * - 500 `{ code, message, timestamp }` on internal error
    */
@@ -210,7 +210,12 @@ export function createWelcomeVaultRoutes(deps: WelcomeVaultRouteDependencies): H
       })
 
       // 6. Return success
-      return c.json({ vaultId: result.vaultId, vaultName: result.vaultName }, 201)
+      // An incomplete copy keeps the vault; the reason travels with the response so the client can show it
+      return c.json({
+        vaultId: result.vaultId,
+        vaultName: result.vaultName,
+        ...(result.incomplete !== undefined ? { incomplete: result.incomplete } : {}),
+      }, 201)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Failed to create welcome vault via API', {

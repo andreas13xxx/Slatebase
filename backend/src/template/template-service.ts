@@ -2,13 +2,13 @@
 
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import type { ILogger } from '../logger/index.js'
 import type { IVaultManager } from '../vault/index.js'
 import { validateFilePath } from '../vault/index.js'
 import type { ITemplateService, TemplateInfo } from './types.js'
 import { TemplateNotFoundError, TemplateConflictError } from './errors.js'
 import type { IVaultConfigService } from '../vault-config/index.js'
+import { writeFileExclusive } from '../shared/exclusive-write.js'
 import { renderTemplatePlaceholders } from '@slatebase/shared-contracts'
 
 // ─── Implementation ──────────────────────────────────────────────────────────
@@ -111,28 +111,13 @@ export class TemplateService implements ITemplateService {
     const resolvedTargetPath = validateFilePath(vaultDataDir, relativePath)
 
     // 5. Check for existing file (conflict)
-    try {
-      await fs.access(resolvedTargetPath)
-      // File exists — conflict
+    await fs.mkdir(path.dirname(resolvedTargetPath), { recursive: true })
+
+    // Exclusive create: a check followed by a rename lets a second request that saw "free" replace
+    // the file the first one just created.
+    if (!(await writeFileExclusive(resolvedTargetPath, content))) {
       throw new TemplateConflictError(relativePath)
-    } catch (error: unknown) {
-      if (error instanceof TemplateConflictError) {
-        throw error
-      }
-      // ENOENT is expected — file doesn't exist, proceed
-      if (!this.isNodeError(error) || error.code !== 'ENOENT') {
-        throw error
-      }
     }
-
-    // 6. Ensure target directory exists
-    const targetDirPath = path.dirname(resolvedTargetPath)
-    await fs.mkdir(targetDirPath, { recursive: true })
-
-    // 7. Write atomically (temp file → rename)
-    const tmpFile = `${resolvedTargetPath}.${crypto.randomBytes(8).toString('hex')}.tmp`
-    await fs.writeFile(tmpFile, content, 'utf-8')
-    await fs.rename(tmpFile, resolvedTargetPath)
 
     this.logger.info('File created from template', {
       vaultId,

@@ -1,4 +1,4 @@
-import type { VaultInfo, DirectoryTree, FileContent, FileSaveResult, AppError, Conversation, PaginatedConversations, PaginatedMessages, Message, GraphData, GraphMeta, GraphQueryOptions, BacklinksResponse, ActivityPage, ActivityQueryParams, ActivityDayCount } from '../types'
+import type { VaultInfo, DirectoryTree, FileContent, FileSaveResult, AppError, Conversation, PaginatedConversations, PaginatedMessages, Message, GraphData, GraphMeta, GraphQueryOptions, BacklinksResponse, ActivityPage, ActivityQueryParams, ActivityDayCount, WelcomeVaultResult } from '../types'
 import { announceContentDelete } from '../state/contentDeleteBridge'
 import type { PublicUserInfo, AvatarType } from '../state/authState'
 import type { PropertyType, PropertyTypeRegistry } from '../state/propertyTypes'
@@ -1676,7 +1676,7 @@ export interface IApiClient {
 
   // --- Welcome Vault methods ---
   /** Creates a welcome vault for the current user. */
-  createWelcomeVault(): Promise<{ vaultId: string; vaultName: string }>
+  createWelcomeVault(): Promise<WelcomeVaultResult>
 }
 
 /**
@@ -3181,8 +3181,8 @@ export class ApiClient implements IApiClient {
   // --- Welcome Vault methods ---
 
   /** Creates a welcome vault for the current user. */
-  async createWelcomeVault(): Promise<{ vaultId: string; vaultName: string }> {
-    return this.request<{ vaultId: string; vaultName: string }>('POST', '/api/v1/welcome-vault')
+  async createWelcomeVault(): Promise<WelcomeVaultResult> {
+    return this.request<WelcomeVaultResult>('POST', '/api/v1/welcome-vault')
   }
 
   // --- Internal helpers ---

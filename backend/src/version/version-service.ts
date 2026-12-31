@@ -99,6 +99,9 @@ export class VersionService implements IVersionService {
    * Throws VersionNotFoundError if the version file does not exist.
    */
   async getVersionContent(vaultId: string, relativePath: string, timestamp: string): Promise<Buffer> {
+    // The timestamp becomes part of a file name: anything but the version format (`../x`, `/`, `\`)
+    // would read a file outside this file's version folder, in another vault included.
+    if (!this.isValidTimestamp(timestamp)) throw new VersionNotFoundError(relativePath, timestamp)
     const versionDir = this.getVersionDir(vaultId, relativePath)
     const ext = path.extname(relativePath)
     const versionFile = path.join(versionDir, `${timestamp}${ext}`)
@@ -122,12 +125,13 @@ export class VersionService implements IVersionService {
 
     const filePath = path.join(vaultPath, relativePath)
 
-    // 1. Save current file content as a new version
+    // 1. Read the selected version first: a bad or unknown timestamp must fail before anything is
+    //    saved, or repeated bad restores would push the real versions out of the history.
+    const versionContent = await this.getVersionContent(vaultId, relativePath, timestamp)
+
+    // 2. Save current file content as a new version
     const currentContent = await fs.readFile(filePath)
     await this.createVersion(vaultId, relativePath, currentContent)
-
-    // 2. Read the selected version's content
-    const versionContent = await this.getVersionContent(vaultId, relativePath, timestamp)
 
     // 3. Atomically overwrite the file (temp → rename)
     const tmpFile = `${filePath}.${crypto.randomBytes(8).toString('hex')}.tmp`
