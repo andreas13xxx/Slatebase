@@ -17,11 +17,6 @@ describe('audit fixes: chat store', () => {
   afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
   it('stores a message again after a failed write instead of skipping it for good', async () => {
-    const store = new ChatStore(dir, makeLogger())
-    expect(await store.addMessages(CHAT, [msg('a', 10)])).toBe(1)
-    // A directory where the message file goes makes the next append fail.
-    const other = '4915199999999@s.whatsapp.net'
-    await store.addMessages(other, [msg('x', 5)])
     const probe = new ChatStore(join(dir, 'p'), makeLogger())
     await probe.addMessages(CHAT, [msg('seed', 1)])
     const files = join(dir, 'p', 'messages')
@@ -38,12 +33,8 @@ describe('audit fixes: chat store', () => {
     const logger = makeLogger()
     const store = new ChatStore(dir, logger)
     const { WHATSAPP_LIMITS } = await import('./types.js')
-    const limit = vi.spyOn(WHATSAPP_LIMITS, 'maxChats', 'get').mockReturnValue(1 as never)
-    try {
-      await store.upsertChat('1@s.whatsapp.net', {})
-      await store.upsertChat('2@s.whatsapp.net', {})
-      await store.upsertChat('3@s.whatsapp.net', {})
-    } finally { limit.mockRestore() }
+    for (let i = 0; i < WHATSAPP_LIMITS.maxChats + 3; i++) await store.upsertChat(`${i + 1}@s.whatsapp.net`, {})
+    expect(await store.counts()).toMatchObject({ chats: WHATSAPP_LIMITS.maxChats })
     expect(logger.warn).toHaveBeenCalledTimes(1)
   })
 })

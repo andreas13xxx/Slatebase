@@ -160,6 +160,18 @@ describe('WhatsAppService', () => {
       expect([...files.keys()]).toEqual(['WhatsApp/Anna/2026-03-10.md'])
     })
 
+    it('plans no import and publishes nothing for a user whose link was removed', async () => {
+      const { service, files, seed, publish } = setup()
+      await seed()
+      await service.setConfig(U, { vaultId: V, autoImport: true })
+      await service.removeUser(U)
+      publish.mockClear()
+      update(service)
+      await wait(120)
+      expect(publish).not.toHaveBeenCalled()
+      expect(files.size).toBe(0)
+    })
+
     it('does nothing by itself when the switch is off', async () => {
       const { service, files, seed } = setup()
       await seed()

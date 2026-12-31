@@ -90,6 +90,8 @@ export function WhatsAppView() {
   const listEnd = useRef<HTMLDivElement | null>(null)
   /** The chat that is open now, for answers that arrive after the user switched. */
   const selectedNow = useRef<string | null>(null)
+  /** Counts chat openings, so a late "older messages" answer can tell it belongs to a view that is gone (also after A→B→A). */
+  const openSeq = useRef(0)
   useEffect(() => { selectedNow.current = selected }, [selected])
   const [status, setStatus] = useState<WhatsAppStatusInfo | null>(null)
   const [draft, setDraft] = useState('')
@@ -207,6 +209,8 @@ export function WhatsAppView() {
   }, [selected, loading])
 
   const openChat = (chatId: string) => {
+    openSeq.current++
+    setOlderBusy(false)
     setSelected(chatId)
     setMessages([])
     setHasMore(false)
@@ -233,17 +237,19 @@ export function WhatsAppView() {
     const oldest = messages[0]
     if (!apiClient || selected === null || !oldest) return
     const chatAtStart = selected
+    const seqAtStart = openSeq.current
+    const stale = () => openSeq.current !== seqAtStart || selectedNow.current !== chatAtStart
     setOlderBusy(true)
     try {
       const page = await apiClient.getWhatsAppMessages(chatAtStart, PAGE, oldest.ts)
       // The user may have opened another chat meanwhile: its list must not get these messages.
-      if (selectedNow.current !== chatAtStart) return
+      if (stale()) return
       setMessages((current) => [...page.messages, ...current])
       setHasMore(page.hasMore)
     } catch (err: unknown) {
-      if (selectedNow.current === chatAtStart) setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
+      if (!stale()) setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
     } finally {
-      setOlderBusy(false)
+      if (!stale()) setOlderBusy(false)
     }
   }, [apiClient, selected, messages])
 

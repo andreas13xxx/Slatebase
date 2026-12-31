@@ -70,6 +70,8 @@ export class WhatsAppService {
   private readonly avatarLocks = new KeyedMutex()
   /** At most {@link REACTIONS_PER_MINUTE} reactions per minute per user: each is sent in the user's name, a flood would look like spam to WhatsApp. */
   private readonly reactionLimiter = new SlidingWindowRateLimiter(REACTIONS_PER_MINUTE, 60_000)
+  /** Users whose link was removed and who have not asked for a new entry since. */
+  private readonly removed = new Set<string>()
   private readonly autoImportTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** What the user must still do after a logout (remove the device on the phone); shown until the next connect. */
   private readonly notices = new Map<string, string>()
@@ -85,6 +87,7 @@ export class WhatsAppService {
   private entry(userId: string): Entry {
     const existing = this.entries.get(userId)
     if (existing) return existing
+    this.removed.delete(userId)
     const chats = new ChatStore(this.chatsDir(userId), this.deps.logger, { mediaDir: this.mediaDir(userId), avatarsDir: this.avatarsDir(userId), importedDir: this.importedDir(userId) })
     const media = new MediaStore(this.mediaDir(userId))
     const session = new WhatsAppSession({
@@ -103,6 +106,8 @@ export class WhatsAppService {
 
   /** A live update: tell the user's clients, and plan the automatic import when new messages came. */
   private handleUpdate(userId: string, update: WhatsAppUpdate): void {
+    // A link that was removed (logout, deleted user) is marked removed: its late updates are dropped.
+    if (this.removed.has(userId)) return
     try {
       this.deps.publish?.(userId, update)
     } catch (error) {
@@ -201,6 +206,10 @@ export class WhatsAppService {
   /** Unlinks the phone and removes keys, chats and import memory. Notes already in the vault stay. */
   async logout(ownerId: string): Promise<WhatsAppStatus> {
     const { session } = this.entry(ownerId)
+    // First, so that updates still arriving during the wipes find no entry and plan no import.
+    this.dropAutoImport(ownerId)
+    this.removed.add(ownerId)
+    this.entries.delete(ownerId)
     const wasLinked = await session.isLinked()
     const told = await session.logout()
     if (wasLinked && !told) {
@@ -210,8 +219,6 @@ export class WhatsAppService {
     await wipeImportMemory(this.importedDir(ownerId))
     await new MediaStore(this.mediaDir(ownerId)).destroy()
     await new AvatarStore(this.avatarsDir(ownerId)).destroy()
-    this.dropAutoImport(ownerId)
-    this.entries.delete(ownerId)
     return this.getStatus(ownerId)
   }
 
@@ -249,6 +256,9 @@ export class WhatsAppService {
   /** Removes everything of a deleted user: the link (WhatsApp is told), keys, chats, settings. */
   async removeUser(userId: string): Promise<void> {
     const { session } = this.entry(userId)
+    this.dropAutoImport(userId)
+    this.removed.add(userId)
+    this.entries.delete(userId)
     const wasLinked = await session.isLinked().catch(() => false)
     const told = await session.logout().catch((error: unknown) => {
       this.deps.logger.error('WhatsApp logout of a deleted user failed', { userId, error: String(error) })
@@ -260,8 +270,6 @@ export class WhatsAppService {
     await wipeImportMemory(this.importedDir(userId))
     await new MediaStore(this.mediaDir(userId)).destroy()
     await new AvatarStore(this.avatarsDir(userId)).destroy()
-    this.dropAutoImport(userId)
-    this.entries.delete(userId)
   }
 
   // ─── Reading ───────────────────────────────────────────────────────────────

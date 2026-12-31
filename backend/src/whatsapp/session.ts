@@ -79,6 +79,8 @@ export class WhatsAppSession {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   /** Set while the session is meant to run; cleared by `stop()` so a late close does not reconnect. */
   private wanted = false
+  /** Raised by every start, stop and logout: a `connect()` that began before one of them must not open a socket. */
+  private generation = 0
   /** Names of contacts by id, for chats that arrive without one. `book`: from the address book; otherwise a push name (the person's own choice). */
   private readonly contactNames = new Map<string, { name: string; book: boolean }>()
   /** Group subjects by id, kept for groups whose chat is not stored yet. */
@@ -132,6 +134,7 @@ export class WhatsAppSession {
   async start(): Promise<void> {
     if (this.wanted) return
     this.wanted = true
+    this.generation++
     this.attempt = 0
     this.lastError = null
     try {
@@ -205,8 +208,11 @@ export class WhatsAppSession {
   private async connect(): Promise<void> {
     this.closeSocket()
     this.state = 'connecting'
+    const generation = this.generation
     const auth = await openEncryptedAuthState(this.deps.authDir, this.deps.keyManager, this.deps.logger)
     // `stop()` or `logout()` ran while the keys were read: no socket may come up now (after a logout it would write the keys back).
+    // A newer start() owns the link then: this attempt just ends, and leaves the state to the newer one.
+    if (generation !== this.generation) return
     if (!this.wanted) { this.state = 'off'; return }
     const socket = makeWASocket({
       auth: { creds: auth.state.creds, keys: makeCacheableSignalKeyStore(auth.state.keys, this.baileysLogger) },
