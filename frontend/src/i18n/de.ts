@@ -3346,6 +3346,8 @@ export const de = {
   whatsapp: {
     sectionTitle: 'WhatsApp',
     title: 'WhatsApp',
+    unknownContact: 'Unbekannter Kontakt',
+    unknownGroup: 'Unbekannte Gruppe',
     desc: 'Verbinde dein Telefon wie bei WhatsApp Web. Der Server liest deine Chats mit und kann sie als Notizen in einen eigenen Vault schreiben. Gesendet wird nur, wenn du im Chat auf Senden drückst.',
     risk: 'Achtung: Für private Nummern gibt es keine offizielle Schnittstelle. Diese Verbindung ist inoffiziell und verstößt gegen die Regeln von WhatsApp. WhatsApp kann die Nummer sperren. Der Login-Schlüssel gibt Zugriff auf dein WhatsApp und liegt verschlüsselt auf dem Server.',
     loadFailed: 'Die WhatsApp-Einstellungen konnten nicht geladen werden',

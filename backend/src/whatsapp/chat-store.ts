@@ -425,11 +425,15 @@ export class ChatStore {
     return true
   }
 
-  /** Gives an existing chat a name; a chat that is not stored stays unknown. */
-  async renameExisting(rawId: string, name: string): Promise<void> {
+  /** Gives an existing chat a name; a chat that is not stored stays unknown. Returns true when the name changed. */
+  async renameExisting(rawId: string, name: string, options: { onlyIfUnnamed?: boolean } = {}): Promise<boolean> {
     const chats = await this.load()
     const id = this.aliases[rawId] ?? rawId
-    if (chats[id]) await this.upsertChat(id, { name })
+    const chat = chats[id]
+    if (!chat) return false
+    const before = chat.name
+    await this.upsertChat(id, { name, onlyIfUnnamed: options.onlyIfUnnamed })
+    return chat.name !== before
   }
 
   /** Stores messages of one chat; ones already stored are skipped. Returns how many were new. */

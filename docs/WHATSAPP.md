@@ -135,6 +135,10 @@ beim Verbinden nachliefert, und zu große Dateien bleiben zunächst Platzhalter 
 einzeln nachladen (siehe oben). Die Daten unter `data/whatsapp/` liegen außerhalb der Vaults und reisen nicht per
 Git-Sync; nur die importierten Notizen liegen im Vault (und erscheinen im Activity-Log mit dem Ursprung „WhatsApp“).
 
+## Chatnamen
+
+Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders oder dem Gruppenbetreff und wird nachgetragen, sobald er ankommt. Ein Adressbuchname wird nicht durch einen Anzeigenamen ersetzt. Ein Name, der nur unter der LID oder nur unter der Nummer bekannt ist, gilt für beide. Ist kein Name bekannt, zeigt die Liste die Nummer lesbar (`+49 151 2345678`), bei einer reinen LID „Unbekannter Kontakt“ und bei einer Gruppe ohne Betreff „Unbekannte Gruppe“.
+
 ## Notizen im Vault
 
 `<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone). Der Ordnername eines

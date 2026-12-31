@@ -161,7 +161,7 @@ describe('WhatsAppView', () => {
     renderView(createApi())
     expect(await screen.findByText('Anna')).toBeTruthy()
     expect(screen.getByText('Familie')).toBeTruthy()
-    expect(screen.getByText('4915222')).toBeTruthy()
+    expect(screen.getByText('+49 15222')).toBeTruthy()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fam' } })
     expect(screen.queryByText('Anna')).toBeNull()
     expect(screen.getByText('Familie')).toBeTruthy()
