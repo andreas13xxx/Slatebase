@@ -206,6 +206,8 @@ export class WhatsAppSession {
     this.closeSocket()
     this.state = 'connecting'
     const auth = await openEncryptedAuthState(this.deps.authDir, this.deps.keyManager, this.deps.logger)
+    // `stop()` or `logout()` ran while the keys were read: no socket may come up now (after a logout it would write the keys back).
+    if (!this.wanted) { this.state = 'off'; return }
     const socket = makeWASocket({
       auth: { creds: auth.state.creds, keys: makeCacheableSignalKeyStore(auth.state.keys, this.baileysLogger) },
       logger: this.baileysLogger,
@@ -285,7 +287,12 @@ export class WhatsAppSession {
       }
       return
     }
-    if (!(await this.isLinked())) {
+    // A read that fails (Windows EPERM/EBUSY) is "unknown", never "not linked": it must not end the link.
+    const linked = await this.isLinked().catch((error: unknown) => {
+      this.deps.logger.warn('The stored WhatsApp credentials could not be checked; the link is retried', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) })
+      return true
+    })
+    if (!linked) {
       // Nobody scanned the code in time.
       this.wanted = false
       this.state = 'off'

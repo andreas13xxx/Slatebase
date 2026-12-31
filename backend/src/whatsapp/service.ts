@@ -122,6 +122,13 @@ export class WhatsAppService {
     this.autoImportTimers.set(userId, timer)
   }
 
+  /** A planned automatic import must not run for a link that was removed. */
+  private dropAutoImport(userId: string): void {
+    const timer = this.autoImportTimers.get(userId)
+    if (timer) clearTimeout(timer)
+    this.autoImportTimers.delete(userId)
+  }
+
   private async runAutoImport(userId: string): Promise<void> {
     try {
       if (!(await this.deps.config.get(userId)).autoImport) return
@@ -203,6 +210,7 @@ export class WhatsAppService {
     await wipeImportMemory(this.importedDir(ownerId))
     await new MediaStore(this.mediaDir(ownerId)).destroy()
     await new AvatarStore(this.avatarsDir(ownerId)).destroy()
+    this.dropAutoImport(ownerId)
     this.entries.delete(ownerId)
     return this.getStatus(ownerId)
   }
@@ -252,6 +260,7 @@ export class WhatsAppService {
     await wipeImportMemory(this.importedDir(userId))
     await new MediaStore(this.mediaDir(userId)).destroy()
     await new AvatarStore(this.avatarsDir(userId)).destroy()
+    this.dropAutoImport(userId)
     this.entries.delete(userId)
   }
 

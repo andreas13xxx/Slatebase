@@ -24,7 +24,7 @@ const INLINE_TYPES: Record<string, MediaRule> = {
 }
 
 /** Extensions that a browser or the vault would treat as active content; never kept from a file name. */
-const ACTIVE_EXTENSIONS = new Set(['html', 'htm', 'xhtml', 'svg', 'xml', 'js', 'mjs', 'css', 'php', 'exe', 'bat', 'cmd', 'sh', 'com', 'scr', 'msi', 'jar'])
+const ACTIVE_EXTENSIONS = new Set(['html', 'htm', 'xhtml', 'svg', 'xml', 'js', 'mjs', 'css', 'php', 'exe', 'bat', 'cmd', 'sh', 'com', 'scr', 'msi', 'jar', 'thb'])
 
 export const DOWNLOAD_TYPE = 'application/octet-stream'
 

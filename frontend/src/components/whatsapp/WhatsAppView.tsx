@@ -232,13 +232,16 @@ export function WhatsAppView() {
   const handleOlder = useCallback(async () => {
     const oldest = messages[0]
     if (!apiClient || selected === null || !oldest) return
+    const chatAtStart = selected
     setOlderBusy(true)
     try {
-      const page = await apiClient.getWhatsAppMessages(selected, PAGE, oldest.ts)
+      const page = await apiClient.getWhatsAppMessages(chatAtStart, PAGE, oldest.ts)
+      // The user may have opened another chat meanwhile: its list must not get these messages.
+      if (selectedNow.current !== chatAtStart) return
       setMessages((current) => [...page.messages, ...current])
       setHasMore(page.hasMore)
     } catch (err: unknown) {
-      setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
+      if (selectedNow.current === chatAtStart) setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
     } finally {
       setOlderBusy(false)
     }
@@ -256,12 +259,19 @@ export function WhatsAppView() {
       setAttachment(null)
       setReplyTo(null)
       if (fileInput.current) fileInput.current.value = ''
+    } catch (err: unknown) {
+      setSendError(extractErrorMessage(err, translateNow('whatsapp.sendFailed')))
+      setSending(false)
+      return
+    }
+    try {
       // The sent message arrives through the connection a moment later; ask for the newest page again.
+      // A failure here is no send failure: the message is gone already.
       await new Promise((resolve) => setTimeout(resolve, 600))
       const page = await apiClient.getWhatsAppMessages(selected, PAGE)
       if (selectedNow.current === selected) setMessages((current) => mergeNewest(current, page.messages))
     } catch (err: unknown) {
-      setSendError(extractErrorMessage(err, translateNow('whatsapp.sendFailed')))
+      setError(extractErrorMessage(err, translateNow('whatsapp.messagesFailed')))
     } finally {
       setSending(false)
     }
