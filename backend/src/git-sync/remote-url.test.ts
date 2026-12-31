@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { checkGitRemoteUrl } from './remote-url.js'
+import { checkGitRemoteUrl, redactUrlCredentials } from './remote-url.js'
+import { GitCommandFailedError } from './errors.js'
 
 describe('checkGitRemoteUrl', () => {
   it.each([
@@ -58,5 +59,30 @@ describe('checkGitRemoteUrl', () => {
 
   it('says why a local path is refused', () => {
     expect(checkGitRemoteUrl('/srv/repo')).toMatch(/local paths are not allowed/)
+  })
+})
+
+describe('credentials inside the URL (audit 9b)', () => {
+  it('refuses a user name or token in an https/http URL', () => {
+    expect(checkGitRemoteUrl('https://ghp_abc@github.com/me/notes.git')).toMatch(/user name or token/)
+    expect(checkGitRemoteUrl('https://me:secret@github.com/me/notes.git')).toMatch(/user name or token/)
+    expect(checkGitRemoteUrl('http://me:secret@git.example.invalid/n.git')).toMatch(/user name or token/)
+  })
+
+  it('still allows the ssh user part', () => {
+    expect(checkGitRemoteUrl('ssh://git@github.com/me/notes.git')).toBeNull()
+    expect(checkGitRemoteUrl('git@github.com:me/notes.git')).toBeNull()
+  })
+
+  it('redacts only http(s) credentials, up to the last @ before the path', () => {
+    expect(redactUrlCredentials('https://me:p@ss@h.invalid/r.git')).toBe('https://***@h.invalid/r.git')
+    expect(redactUrlCredentials('ssh://git@h.invalid/r.git')).toBe('ssh://git@h.invalid/r.git')
+    expect(redactUrlCredentials('https://h.invalid/me@x/r.git')).toBe('https://h.invalid/me@x/r.git')
+  })
+
+  it('redacts credentials in git error messages', () => {
+    const error = new GitCommandFailedError(['remote', 'add', 'x', 'https://me:secret@h.invalid/r.git'], "fatal: unable to access 'https://me:secret@h.invalid/r.git/'")
+    expect(error.message).not.toContain('secret')
+    expect(error.message).toContain('https://***@h.invalid/r.git')
   })
 })

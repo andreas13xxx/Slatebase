@@ -25,6 +25,15 @@ const URL_SCHEMES = new Set(['https:', 'http:', 'ssh:'])
 const SCP_LIKE = /^(?:[A-Za-z0-9._~-]+@)?(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):(?!\/\/)(.+)$/
 
 /**
+ * Replaces the `user[:password]@` part of every http(s) URL in `text` with `***@`. ssh URLs keep
+ * their user (`ssh://git@host` carries no secret and must stay editable). Greedy up to the last
+ * `@` before the path, so a raw `@` inside a password is covered too.
+ */
+export function redactUrlCredentials(text: string): string {
+  return text.replace(/\b(https?:\/\/)[^/\s]+@/gi, '$1***@')
+}
+
+/**
  * Checks a git-sync remote URL against the transport and host policy.
  * Returns `null` when the URL is allowed, otherwise the reason it is not.
  */
@@ -44,6 +53,11 @@ export function checkGitRemoteUrl(url: string): GitRemoteUrlProblem {
     }
     if (!URL_SCHEMES.has(parsed.protocol)) {
       return `remoteUrl scheme "${parsed.protocol.replace(/:$/, '')}" is not allowed; use https://, http://, ssh:// or user@host:path`
+    }
+    // `git remote add` writes the URL, token included, in plain text into <vault>/.git/config.
+    // The token belongs in the secret store (the askpass helper hands it to git).
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (parsed.username !== '' || parsed.password !== '')) {
+      return 'remoteUrl must not contain a user name or token. Enter the URL without it and put the token in the credential field'
     }
     return checkHost(parsed.hostname)
   }

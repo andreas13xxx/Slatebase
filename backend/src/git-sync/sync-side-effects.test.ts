@@ -164,6 +164,15 @@ describe('SyncSideEffects', () => {
     expect(logger.warnings.filter((message) => message === 'Skipped an unsafe path from the remote')).toHaveLength(3)
   })
 
+  it('warns when a deleted file cannot be read back, so it is not silently missing from the trash', async () => {
+    changes = [{ status: 'D', path: 'big.pdf' }] // no oldContent entry: showFileAt answers null
+
+    await sideEffects.apply('v1', cwd, 'a', 'b')
+
+    expect(trashed).toHaveLength(0)
+    expect(logger.warnings.some((message) => message.includes('not in the trash'))).toBe(true)
+  })
+
   it('accepts legitimate names with percent signs and dots', async () => {
     changes = [{ status: 'D', path: 'notes/100%.md' }, { status: 'D', path: 'a..b/file.md' }]
     for (const change of changes) oldContent[change.path] = Buffer.from('x')

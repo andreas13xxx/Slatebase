@@ -53,6 +53,9 @@ export interface GitSyncRunOutcome {
   pushedFiles?: number
 }
 
+/** What `git fetch <remote> <branch>` says when the branch does not exist (empty or brand-new remote). */
+const EMPTY_REMOTE_FETCH_ERROR = /couldn't find remote ref/i
+
 /** Conflict markers as git writes them into the working tree — `<<<<<<<`/`>>>>>>>` at the start of a line. */
 function hasConflictMarkers(content: string): boolean {
   return content.split('\n').some((line) => line.startsWith('<<<<<<< ') || line.startsWith('>>>>>>> '))
@@ -140,6 +143,7 @@ export class GitSyncEngine implements IGitSyncEngine {
       // and push that. Bail out again (same conflict, nothing attempted) until
       // the file is genuinely clean.
       const isRepo = await this.gitCli.isRepo(cwd)
+      let resumedMerge = false
       if (isRepo) {
         const priorConflicts = await this.gitCli.conflictedFiles(cwd)
         if (priorConflicts.length > 0) {
@@ -152,6 +156,7 @@ export class GitSyncEngine implements IGitSyncEngine {
           }
           // All previously-conflicted files are clean now — commitAll() below
           // will stage the resolution and conclude the in-progress merge.
+          resumedMerge = true
         }
       }
 
@@ -178,13 +183,28 @@ export class GitSyncEngine implements IGitSyncEngine {
         ? (await this.gitCli.diffNameOnly(cwd, preCommitHead, postCommitHead)).length
         : 0
 
+      // The merge the user just finished by hand brought remote files onto disk in an earlier
+      // run that stopped at the conflict. Give them the side effects now (HEAD was our side).
+      // Known limits: the diff also holds the user's own edits made since the conflict (they get a version
+      // and an event once more); no `sync.completed` summary is recorded for it; and a merge concluded in a
+      // terminal leaves no conflicted files, so `resumedMerge` stays false.
+      // shortcut: no pulled-file count here, upgrade if the timeline needs a summary for resumed merges.
+      if (resumedMerge && preCommitHead && postCommitHead && postCommitHead !== preCommitHead) {
+        await this.applySideEffects(vaultId, remoteId, cwd, preCommitHead, postCommitHead)
+        await this.publishVaultChange(vaultId)
+      }
+
       let fetched = true
       try {
         await this.gitCli.fetch(cwd, remoteName, vaultData.branch, auth)
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        // Only "the branch does not exist there" means an empty/new remote. Any other failure
+        // (bad token, network, DNS) must surface, not pass as a successful sync.
+        if (!EMPTY_REMOTE_FETCH_ERROR.test(message)) throw error
         fetched = false
-        this.logger.warn('Git-sync fetch failed, assuming empty/new remote and proceeding to push', {
-          vaultId, remoteId, message: error instanceof Error ? error.message : String(error),
+        this.logger.warn('Git-sync fetch found no such branch, assuming empty/new remote and proceeding to push', {
+          vaultId, remoteId, message,
         })
       }
 
@@ -201,6 +221,8 @@ export class GitSyncEngine implements IGitSyncEngine {
             this.logger.warn('Git-sync merge conflict, leaving conflict markers for manual resolution', {
               vaultId, remoteId, conflictFiles, resolvedAutomatically: resolved,
             })
+            // The clean part of the merge is already on disk: refresh open file trees.
+            await this.publishVaultChange(vaultId)
             return this.finish(vaultId, remoteId, { result: 'conflict', conflictFiles })
           }
           await this.gitCli.concludeMerge(cwd, 'Slatebase sync: merge (config conflicts resolved automatically)')
@@ -214,14 +236,7 @@ export class GitSyncEngine implements IGitSyncEngine {
             pulledFiles = (await this.gitCli.diffNameOnly(cwd, preMergeHead, postMergeHead)).length
             // Trash, versions, per-file activity and link index for what the merge changed
             // on disk. Never throws; runs before the tree-refresh event so clients see the result.
-            if (this.sideEffects) {
-              try {
-                await this.sideEffects.apply(vaultId, cwd, preMergeHead, postMergeHead)
-              } catch (error) {
-                // Defensive: apply() is built never to throw, but a side effect must not fail the sync (R5).
-                this.logger.warn('Git-sync side effects failed', { vaultId, remoteId, message: error instanceof Error ? error.message : String(error) })
-              }
-            }
+            await this.applySideEffects(vaultId, remoteId, cwd, preMergeHead, postMergeHead)
           }
           await this.publishVaultChange(vaultId)
         }
@@ -252,6 +267,17 @@ export class GitSyncEngine implements IGitSyncEngine {
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Git-sync run failed', { vaultId, remoteId, message })
       return this.finish(vaultId, remoteId, { result: 'error', error: message })
+    }
+  }
+
+  /** Runs the pull side effects; a failure here never fails the sync (R5). */
+  private async applySideEffects(vaultId: string, remoteId: string, cwd: string, fromRef: string | null, toRef: string): Promise<void> {
+    if (!this.sideEffects) return
+    try {
+      await this.sideEffects.apply(vaultId, cwd, fromRef, toRef)
+    } catch (error) {
+      // Defensive: apply() is built never to throw.
+      this.logger.warn('Git-sync side effects failed', { vaultId, remoteId, message: error instanceof Error ? error.message : String(error) })
     }
   }
 

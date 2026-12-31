@@ -188,20 +188,26 @@ export class GitCli implements IGitCli {
   }
 
   async conflictedFiles(cwd: string): Promise<string[]> {
-    const { stdout } = await this.run(cwd, ['-c', 'core.quotePath=false', 'status', '--porcelain=v1'])
+    // -z: paths come NUL-separated and unquoted. Without it git wraps a name with a space in
+    // quotes ("a b.md"), which then matches no file on disk.
+    const { stdout } = await this.run(cwd, ['status', '--porcelain=v1', '-z'])
+    const entries = stdout.split('\0')
     const files: string[] = []
-    for (const line of stdout.split('\n')) {
-      if (line.length < 3) continue
-      const statusCode = line.slice(0, 2)
-      if (CONFLICT_STATUS_CODES.has(statusCode)) {
-        files.push(line.slice(3).trim())
-      }
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i] ?? ''
+      if (entry.length < 4) continue
+      const statusCode = entry.slice(0, 2)
+      if (CONFLICT_STATUS_CODES.has(statusCode)) files.push(entry.slice(3))
+      // A rename/copy entry is followed by one more field: the original path.
+      if (statusCode.includes('R') || statusCode.includes('C')) i++
     }
     return files
   }
 
   async push(cwd: string, remoteName: string, branch: string, auth: GitAuthContext): Promise<void> {
-    await this.runWithAuth(cwd, ['push', remoteName, branch], auth)
+    // HEAD:refs/heads/<branch>, not the bare branch name: the local branch is fixed at init, so after the
+    // configured branch is changed a bare name has no local ref ("src refspec does not match any").
+    await this.runWithAuth(cwd, ['push', remoteName, `HEAD:refs/heads/${branch}`], auth)
   }
 
   async getHead(cwd: string): Promise<string | null> {
@@ -292,7 +298,8 @@ export class GitCli implements IGitCli {
       return await execFileAsync('git', [...GLOBAL_CONFIG_ARGS, ...args], {
         cwd,
         timeout: GIT_TIMEOUT_MS,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...extraEnv },
+        // LC_ALL=C: output is parsed ("already up to date") and must not depend on the server locale.
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...extraEnv },
         maxBuffer: 16 * 1024 * 1024,
       })
     } catch (error) {

@@ -18,7 +18,7 @@ import {
 } from '../git-sync/index.js'
 import type { IGitSyncConfigStore, IGitSyncStatusStore, IGitSyncEngine, GitSyncRemoteConfig } from '../git-sync/index.js'
 import type { ISshKeyGenerator } from '../git-sync/index.js'
-import { GitCommandFailedError } from '../git-sync/index.js'
+import { GitCommandFailedError, redactUrlCredentials } from '../git-sync/index.js'
 import type { IModuleSecretStore } from '../shared-secrets/index.js'
 
 // --- Helper: API Error Response ---
@@ -34,8 +34,9 @@ function createApiError(code: string, message: string): ApiError {
 }
 
 /** Never send the credential itself back to the client — it's write-only. */
-function toPublicRemote(remote: GitSyncRemoteConfig) {
-  return remote
+function toPublicRemote(remote: GitSyncRemoteConfig): GitSyncRemoteConfig {
+  // Remotes saved before the URL policy may carry `user:token@` in the URL; readers must not see it.
+  return { ...remote, remoteUrl: redactUrlCredentials(remote.remoteUrl) }
 }
 
 // --- GitSyncRouteDependencies ---
@@ -198,14 +199,21 @@ export function createGitSyncRoutes(deps: GitSyncRouteDependencies): Hono {
     } catch {
       return c.json(createApiError('VALIDATION_ERROR', 'Invalid JSON body'), 400)
     }
-    const parsed = updateGitSyncRemoteSchema.safeParse(body)
-    if (!parsed.success) {
-      return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
-    }
-
     const existing = await configStore.getRemote(vaultId, remoteId)
     if (!existing) {
       return c.json(createApiError('GIT_SYNC_REMOTE_NOT_FOUND', `Git-sync remote "${remoteId}" not found for vault "${vaultId}"`), 404)
+    }
+    // The edit form is filled from the redacted URL of an old remote and sends it back unchanged:
+    // that means "URL not changed", not a new URL.
+    if (typeof body === 'object' && body !== null && 'remoteUrl' in body) {
+      const shown = redactUrlCredentials(existing.remoteUrl)
+      if (shown !== existing.remoteUrl && (body as { remoteUrl: unknown }).remoteUrl === shown) {
+        delete (body as { remoteUrl?: unknown }).remoteUrl
+      }
+    }
+    const parsed = updateGitSyncRemoteSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid body'), 400)
     }
 
     const { credential, ...rest } = parsed.data
