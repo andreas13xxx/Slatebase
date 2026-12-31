@@ -12,6 +12,11 @@ export interface ConnectionManagerConfig {
   maxPerUser?: number
   /** Heartbeat interval in milliseconds. Defaults to 30000. */
   heartbeatInterval?: number
+  /**
+   * Checked for every connected user on each heartbeat. A user for whom it resolves to false
+   * (deleted, suspended) is told the stream ends and is disconnected. A rejection keeps the stream.
+   */
+  isUserActive?: (userId: string) => Promise<boolean>
 }
 
 /**
@@ -24,6 +29,7 @@ export class ConnectionManager implements IConnectionManager {
   private readonly maxConnections: number
   private readonly maxPerUser: number
   private readonly heartbeatIntervalMs: number
+  private readonly isUserActive: ((userId: string) => Promise<boolean>) | undefined
   private heartbeatTimer: NodeJS.Timeout | null = null
   private readonly disconnectedCallbacks: Array<(userId: string) => void> = []
   private readonly connectedCallbacks: Array<(userId: string) => void> = []
@@ -33,6 +39,7 @@ export class ConnectionManager implements IConnectionManager {
     this.maxConnections = config.maxConnections ?? 1000
     this.maxPerUser = config.maxPerUser ?? 3
     this.heartbeatIntervalMs = config.heartbeatInterval ?? 30000
+    this.isUserActive = config.isUserActive
     this.logger = logger
   }
 
@@ -88,6 +95,16 @@ export class ConnectionManager implements IConnectionManager {
           this.logger.error('Error in onUserConnected callback', { userId, error: String(err) })
         }
       }
+    }
+
+    // Own the cleanup here: a caller that registers its 'close' listener after an await misses a
+    // close that already happened, and the connection (and the user's "online" state) would leak.
+    const onClosed = (): void => this.remove(connectionId)
+    if (stream.destroyed || stream.writableEnded) {
+      queueMicrotask(onClosed)
+    } else {
+      stream.once?.('close', onClosed)
+      stream.on?.('error', onClosed)
     }
 
     this.logger.info('SSE connection registered', { connectionId, userId, total: this.connections.size })
@@ -318,6 +335,11 @@ export class ConnectionManager implements IConnectionManager {
    * On error, removes the connection.
    */
   private writeToStream(entry: ConnectionEntry, data: string): void {
+    // A write to a destroyed response does not throw, so the dead connection would stay listed.
+    if (entry.stream.destroyed || entry.stream.writableEnded) {
+      this.remove(entry.connectionId)
+      return
+    }
     try {
       entry.stream.write(data)
     } catch (err) {
@@ -337,11 +359,51 @@ export class ConnectionManager implements IConnectionManager {
       if (entry.draining) {
         continue
       }
+      if (entry.stream.destroyed || entry.stream.writableEnded) {
+        this.remove(entry.connectionId)
+        continue
+      }
       try {
         entry.stream.write(heartbeat)
       } catch {
         this.remove(entry.connectionId)
       }
+    }
+    void this.disconnectInactiveUsers()
+  }
+
+  /** Ends the streams of users the `isUserActive` check no longer accepts. */
+  private async disconnectInactiveUsers(): Promise<void> {
+    const check = this.isUserActive
+    if (check === undefined) {
+      return
+    }
+    for (const userId of [...this.userConnections.keys()]) {
+      let active = true
+      try {
+        active = await check(userId)
+      } catch (err) {
+        this.logger.warn('Could not check whether an SSE user is still active', { userId, error: String(err) })
+      }
+      if (active) {
+        continue
+      }
+      const farewell = this.serializeEvent({
+        type: 'server:shutdown',
+        id: '0',
+        data: { reason: 'account-inactive' },
+        timestamp: new Date().toISOString(),
+      })
+      for (const entry of this.getConnectionsForUser(userId)) {
+        try {
+          entry.stream.write(farewell)
+          entry.stream.end()
+        } catch {
+          // The connection is removed below either way.
+        }
+        this.remove(entry.connectionId)
+      }
+      this.logger.info('Closed SSE connections of an inactive user', { userId })
     }
   }
 }

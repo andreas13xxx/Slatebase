@@ -91,6 +91,8 @@ function isValidQueryName(name: string): boolean {
  */
 export class FeatureToggleService implements IFeatureToggleService {
   private readonly toggles: Map<string, ToggleEntry> = new Map()
+  /** Every choice an admin saved, also those an env variable currently overrides (it must survive the next save). */
+  private readonly persisted: Record<string, boolean>
   private onPersist: ((toggles: Record<string, boolean>) => Promise<void>) | undefined
 
   /**
@@ -107,6 +109,7 @@ export class FeatureToggleService implements IFeatureToggleService {
     persistedState: Record<string, boolean> = {},
     env: Record<string, string | undefined> = process.env,
   ) {
+    this.persisted = { ...persistedState }
     this.initialize(registry, featuresConfig, persistedState, env)
   }
 
@@ -159,6 +162,7 @@ export class FeatureToggleService implements IFeatureToggleService {
 
     entry.currentEnabled = enabled
     entry.source = 'runtime'
+    this.persisted[featureName] = enabled
 
     // Persist the current runtime overrides (fire-and-forget)
     if (this.onPersist) {
@@ -269,12 +273,6 @@ export class FeatureToggleService implements IFeatureToggleService {
    * Used for persistence — only runtime overrides need to be saved.
    */
   private getRuntimeToggles(): Record<string, boolean> {
-    const result: Record<string, boolean> = {}
-    for (const [name, entry] of this.toggles.entries()) {
-      if (entry.source === 'runtime') {
-        result[name] = entry.currentEnabled
-      }
-    }
-    return result
+    return { ...this.persisted }
   }
 }

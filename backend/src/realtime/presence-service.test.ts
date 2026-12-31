@@ -314,4 +314,13 @@ describe('PresenceService', () => {
       expect(callback).toHaveBeenNthCalledWith(2, 'user1', 'offline')
     })
   })
+
+  describe('getObservers', () => {
+    it('names only the users who share a conversation, none without an accessor', async () => {
+      const service = new PresenceService({ logger, conversationAccessor: createMockConversationAccessor({ u1: ['u2', 'u3'] }) })
+      expect(await service.getObservers('u1')).toEqual(['u2', 'u3'])
+      expect(await service.getObservers('stranger')).toEqual([])
+      expect(await new PresenceService({ logger }).getObservers('u1')).toEqual([])
+    })
+  })
 })

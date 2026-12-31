@@ -9,7 +9,10 @@ const LONG_HEX = /\b[0-9a-f]{32,}\b/gi
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g
 const URL_IN_TEXT = /\b(?:https?|wss?):\/\/[^\s"'()<>]+/g
 const RELATIVE_QUERY = /(\/[\w\-./%~]+)\?[^\s"'()<>]+/g
-const NOTE_FILE = /[^\s"'()<>]*\.(?:md|canvas|base)\b/gi
+// A note path may hold spaces after the first slash ("Projects/Meeting notes 2024.md").
+// shortcut: a space in the FIRST segment ("My notes/a.md") still leaves the word before it, and a
+// bare "My note.md" keeps only its last word hidden; upgrade if reports show such names.
+const NOTE_FILE = /[^\s"'()<>:\\/]+(?:[\\/][^"'()<>:\\/\n]+)*?[\\/][^"'()<>:\\/\n]*?\.(?:md|canvas|base)\b|[^\s"'()<>]*\.(?:md|canvas|base)\b/gi
 
 /**
  * Second scrubbing layer: the browser already scrubs, but the server never trusts it.

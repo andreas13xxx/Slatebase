@@ -1,6 +1,6 @@
 // Unit tests for VaultStatisticsService
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -140,5 +140,27 @@ describe('VaultStatisticsService', () => {
     expect(error.code).toBe('STATISTICS_TIMEOUT')
     expect(error.vaultId).toBe('vault-123')
     expect(error.message).toContain('vault-123')
+  })
+
+  it('does not cache a result that a change invalidated while the scan ran', async () => {
+    await fs.writeFile(path.join(tmpDir, 'a.md'), 'x')
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const slow = new VaultStatisticsService(() => tmpDir, logger)
+    const realReaddir = fs.readdir
+    let first = true
+    const spy = vi.spyOn(fs, 'readdir').mockImplementation(async (...args: unknown[]) => {
+      if (first) { first = false; await gate }
+      return (realReaddir as (...a: unknown[]) => Promise<never>)(...args)
+    })
+
+    const pending = slow.getStatistics('v')
+    slow.invalidateCache('v')
+    release()
+    await pending
+    spy.mockRestore()
+    await fs.writeFile(path.join(tmpDir, 'b.md'), 'y')
+
+    expect((await slow.getStatistics('v')).fileCount).toBe(2)
   })
 })

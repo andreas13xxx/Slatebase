@@ -118,6 +118,17 @@ export class PresenceService implements IPresenceService {
   }
 
   /**
+   * Users who may be told about this user's online status: the ones sharing a non-archived
+   * conversation with them (the same set `getVisibleOnlineUsers` shows). Empty without an accessor.
+   */
+  async getObservers(userId: string): Promise<string[]> {
+    if (!this.conversationAccessor) {
+      return []
+    }
+    return this.conversationAccessor.getUsersWithSharedConversations(userId)
+  }
+
+  /**
    * Register a callback for online/offline transitions.
    * The callback is invoked after the grace period expires (for offline)
    * or immediately when a user comes online.

@@ -18,6 +18,7 @@ interface CacheEntry {
  */
 export class VaultStatisticsService implements IVaultStatisticsService {
   private readonly cache = new Map<string, CacheEntry>()
+  private readonly generations = new Map<string, number>()
   private readonly TIMEOUT_MS = 5000
 
   constructor(
@@ -42,8 +43,12 @@ export class VaultStatisticsService implements IVaultStatisticsService {
       return { fileCount: 0, folderCount: 0, totalSizeBytes: 0 }
     }
 
+    const generation = this.generations.get(vaultId) ?? 0
     const stats = await this.computeWithTimeout(vaultId, vaultPath)
-    this.cache.set(vaultId, { stats, computedAt: Date.now() })
+    // A change that arrived during the scan makes this result stale: hand it out once, never cache it.
+    if ((this.generations.get(vaultId) ?? 0) === generation) {
+      this.cache.set(vaultId, { stats, computedAt: Date.now() })
+    }
     this.logger.debug('Vault statistics computed', { vaultId, ...stats })
     return stats
   }
@@ -53,6 +58,7 @@ export class VaultStatisticsService implements IVaultStatisticsService {
    * Called on vault:change SSE events to force re-computation on next access.
    */
   invalidateCache(vaultId: string): void {
+    this.generations.set(vaultId, (this.generations.get(vaultId) ?? 0) + 1)
     this.cache.delete(vaultId)
   }
 

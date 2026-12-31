@@ -604,7 +604,16 @@ const sseConfig = config.getSseConfig()
 const replayBuffer = new EventReplayBuffer({ bufferSize: sseConfig.replayBufferSize, ttlMs: sseConfig.replayTtl })
 const sseRateLimiter = new SseRateLimiter({ maxPerSecond: 10 })
 const realtimeConnectionManager = new ConnectionManager(
-  { maxConnections: sseConfig.maxConnections, maxPerUser: sseConfig.maxPerUser, heartbeatInterval: sseConfig.heartbeatInterval },
+  {
+    maxConnections: sseConfig.maxConnections,
+    maxPerUser: sseConfig.maxPerUser,
+    heartbeatInterval: sseConfig.heartbeatInterval,
+    // A deleted or suspended account must not keep receiving chat messages on a stream it opened earlier.
+    isUserActive: async (userId: string) => {
+      const user = await userRepository.findById(userId)
+      return user !== null && !user.suspended
+    },
+  },
   logger,
 )
 
@@ -647,11 +656,18 @@ realtimeConnectionManager.onUserDisconnected((userId) => presenceService.startGr
 
 // Publish presence:update events on status changes
 presenceService.onStatusChange((userId, status) => {
-  eventBus.publish({
-    type: 'presence:update',
-    payload: { userId, status },
-    target: { kind: 'broadcast' },
-    excludeUserId: userId,
+  // Only people who share a conversation with the user may learn when they come and go
+  // (the same audience as presence:init); a broadcast told every account on the server.
+  presenceService.getObservers(userId).then((observerIds) => {
+    if (observerIds.length === 0) return
+    eventBus.publish({
+      type: 'presence:update',
+      payload: { userId, status },
+      target: { kind: 'users', userIds: observerIds },
+      excludeUserId: userId,
+    })
+  }).catch((error: unknown) => {
+    logger.warn('Could not publish a presence change', { userId, error: error instanceof Error ? error.message : String(error) })
   })
 })
 
@@ -974,7 +990,7 @@ app.route('', versionRoutes)
 app.route('', createHealthRoutes({ isReady }))
 
 // Plugin route registration (auth middleware applies via /api/v1/* pattern)
-const pluginService = new PluginService(pluginStore, pluginInstaller, eventBus)
+const pluginService = new PluginService(pluginStore, pluginInstaller, eventBus, (vaultId) => vaultAccessControl.getUsersWithAccess(vaultId))
 const pluginRoutes = createPluginRoutes({
   pluginService,
   accessControl: vaultAccessControl,
