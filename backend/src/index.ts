@@ -118,7 +118,7 @@ import { createAccountRoutes } from './api/accountRoutes.js'
 import { createPasskeyRoutes } from './api/passkeyRoutes.js'
 import { createAccountSettingsRoutes } from './api/accountSettingsRoutes.js'
 import { createCreatorAuthorizer, createPublicShareService, createPublicShareStore, createPublicShareVaultAccess } from './public-share/index.js'
-import { createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
+import { createGitSyncVaultCleanup, createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
 import { WelcomeVaultService } from './welcome-vault/index.js'
 import { createWelcomeVaultRoutes, deduplicateVaultName } from './api/welcomeVaultRoutes.js'
 import { ModuleSecretKeyManager, ModuleSecretStore } from './shared-secrets/index.js'
@@ -149,7 +149,7 @@ import { PagePreviewConfigService } from './obsidian-config/page-preview-config.
 import { createExplorerSortConfigRoutes } from './api/explorerSortConfigRoutes.js'
 import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-config.js'
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
-import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
+import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GIT_SYNC_SECRET_MODULE_ID, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
 import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
@@ -1249,7 +1249,10 @@ const mailImportEngine = new MailImportEngine(
   (ownerId, vaultId) => vaultRegistry.findById(vaultId)?.ownerId === ownerId,
 )
 const mailImportOwnerData = new MailImportOwnerData(mailImportConfigStore, mailImportStatusStore, mailImportedStore, mailOAuthProviders, moduleSecretStore, logger)
-const mailImportScheduler = new MailImportScheduler(mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger)
+const mailImportScheduler = new MailImportScheduler(
+  mailImportConfigStore, mailImportStatusStore, mailImportEngine, logger, undefined,
+  () => featureToggleService.isEnabled('mail-import'),
+)
 const mailImportRoutes = createMailImportRoutes({
   configStore: mailImportConfigStore,
   statusStore: mailImportStatusStore,
@@ -1764,14 +1767,18 @@ const linkIndexHook = {
   },
   onFileRestored(vaultId: string, filePath: string): void {
     // Inverse of onFileDeleted: the file is back on disk but the index dropped
-    // it, so re-read and re-index it. Markdown only — a restored folder has no
-    // content to parse, and its notes are picked up by the next rebuild.
-    if (!filePath.endsWith('.md') && !filePath.endsWith('.canvas')) return
+    // it, so re-read and re-index it. A restored folder is re-read as a whole
+    // (same pass as a folder move to the same path).
     const linkIndex = getLinkIndex(vaultId)
     const entry = vaultRegistry.findById(vaultId)
     if (!linkIndex || !entry) return
-    fs.readFile(path.join(entry.storagePath, filePath), 'utf-8')
-      .then((content) => linkIndex.updateFile(filePath, content))
+    const absolutePath = path.join(entry.storagePath, filePath)
+    fs.stat(absolutePath)
+      .then((stats) => {
+        if (stats.isDirectory()) return linkIndex.renameDirectory(filePath, filePath)
+        if (!filePath.endsWith('.md') && !filePath.endsWith('.canvas')) return undefined
+        return fs.readFile(absolutePath, 'utf-8').then((content) => linkIndex.updateFile(filePath, content))
+      })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
         logger.error('Link index restore failed', { vaultId, filePath, error: message })
@@ -1828,6 +1835,7 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   timelineOwnerData,
   ownTracksOwnerData,
   whatsAppOwnerData,
+  gitSyncVaultData: createGitSyncVaultCleanup({ configStore: gitSyncConfigStore, statusStore: gitSyncStatusStore, secretStore: moduleSecretStore, secretModuleId: GIT_SYNC_SECRET_MODULE_ID }),
   logger,
 }))
 

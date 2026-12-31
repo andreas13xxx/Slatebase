@@ -88,7 +88,14 @@ export interface WhatsAppMessage {
   origin?: { chat?: string | undefined; sender?: string | undefined } | undefined
   /** Emoji reactions, one per sender. Absent when there are none (and in chat files written before reactions were kept). */
   reactions?: WhatsAppReaction[] | undefined
+  /** Delivery state of the user's own message (the ticks). Absent for incoming messages and where it is not known. */
+  status?: WhatsAppMessageStatus | undefined
+  /** Why a message has the state `error`: WhatsApp's text, or the code word `not_delivered`. */
+  statusError?: string | undefined
 }
+
+/** Delivery state of an own message, in the order it moves (`error` is outside it). */
+export type WhatsAppMessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'played' | 'error'
 
 /** One person's emoji reaction to a message. */
 export interface WhatsAppReaction {

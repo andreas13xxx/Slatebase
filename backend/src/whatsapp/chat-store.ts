@@ -15,6 +15,8 @@ import type { ILogger } from '../logger/index.js'
 import { KeyedMutex } from '../shared/async-mutex.js'
 import { isNodeError } from '../shared/fs-utils.js'
 import { writeJsonFileAtomic } from '../shared/json-file-store.js'
+import { applyStatus, mergeStatus, parseStatusPatch, setStatusFields } from './message-status.js'
+import type { StatusChange, StatusFields } from './message-status.js'
 import { aliasReactionSenders, applyReaction, mergeReactions } from './reactions.js'
 import { WHATSAPP_LIMITS } from './types.js'
 import type { WhatsAppChat, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
@@ -47,6 +49,14 @@ function parseThumbPatchLine(line: string): ThumbPatch | null {
   try {
     const value = JSON.parse(line) as Partial<ThumbPatch>
     return typeof value.p === 'string' && value.thumb === true ? (value as ThumbPatch) : null
+  } catch {
+    return null
+  }
+}
+
+function parseStatusLine(line: string): { p: string; st: StatusChange } | null {
+  try {
+    return parseStatusPatch(JSON.parse(line))
   } catch {
     return null
   }
@@ -108,6 +118,8 @@ export class ChatStore {
   private readonly ids = new Map<string, Set<string>>()
   private readonly lines = new Map<string, number>()
   private readonly locks = new KeyedMutex()
+  /** Per chat: the delivery state of its own messages (read once from the file, then kept up to date). */
+  private readonly statuses = new Map<string, Map<string, StatusFields>>()
   /** Pin changes that arrived before their chat was stored (the phone's settings sync comes first); applied when the chat appears. */
   private readonly pendingPins = new Map<string, boolean>()
   /** Reactions whose message is not stored yet (the events can come in either order), per chat; applied when the message is stored. */
@@ -286,6 +298,7 @@ export class ChatStore {
         if (kept?.thumb || message.thumb) next.thumb = true
         const reactions = mergeReactions(aliasReactionSenders(kept?.reactions, this.aliases), aliasReactionSenders(message.reactions, this.aliases))
         if (reactions) next.reactions = reactions
+        if (kept?.status || message.status) setStatusFields(next, mergeStatus(kept ?? {}, message))
         byId.set(message.id, next)
       }
       const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-WHATSAPP_LIMITS.maxMessagesPerChat)
@@ -295,6 +308,8 @@ export class ChatStore {
       await writeFile(temp, merged.map((m) => JSON.stringify(m)).join('\n') + (merged.length ? '\n' : ''), { encoding: 'utf-8', mode: 0o600 })
       await rename(temp, file)
       this.ids.set(to, new Set(merged.map((m) => m.id)))
+      this.statuses.delete(to)
+      this.statuses.delete(from)
       this.lines.set(to, merged.length)
       this.ids.delete(from)
       this.lines.delete(from)
@@ -491,6 +506,8 @@ export class ChatStore {
       await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
       await appendFile(file, fresh.map((m) => JSON.stringify(m)).join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
       await this.applyPendingReactions(chatId, fresh)
+      const cache = this.statuses.get(chatId)
+      if (cache) for (const m of fresh) if (m.fromMe) cache.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })
       const total = (this.lines.get(chatId) ?? 0) + fresh.length
       this.lines.set(chatId, total)
       const chat = chats[chatId]!
@@ -535,6 +552,7 @@ export class ChatStore {
       throw error
     }
     this.ids.set(chatId, new Set(all.map((m) => m.id)))
+    this.statuses.delete(chatId)
     this.lines.set(chatId, all.length)
   }
 
@@ -550,6 +568,7 @@ export class ChatStore {
     const patches = new Map<string, WhatsAppMedia>()
     const thumbs = new Set<string>()
     const reactions: ReactionPatch[] = []
+    const stats: Array<{ p: string; st: StatusChange }> = []
     let unreadable = 0
     for (const line of text.split('\n')) {
       if (line === '') continue
@@ -560,7 +579,9 @@ export class ChatStore {
       const thumbPatch = parseThumbPatchLine(line)
       if (thumbPatch) { thumbs.add(thumbPatch.p); continue }
       const reactionPatch = parseReactionPatchLine(line)
-      if (reactionPatch) reactions.push(reactionPatch)
+      if (reactionPatch) { reactions.push(reactionPatch); continue }
+      const statusPatch = parseStatusLine(line)
+      if (statusPatch) stats.push(statusPatch)
       else unreadable++
     }
     for (const message of out) {
@@ -577,6 +598,14 @@ export class ChatStore {
         const list = applyReaction(message.reactions, { ...r, sender: this.aliases[r.sender] ?? r.sender }, true)
         if (list.length > 0) message.reactions = list
         else delete message.reactions
+      }
+    }
+    if (stats.length > 0) {
+      const byId = new Map(out.map((m) => [m.id, m]))
+      for (const { p, st } of stats) {
+        const message = byId.get(p)
+        const next = message ? applyStatus(message, st) : null
+        if (message && next) setStatusFields(message, next)
       }
     }
     if (unreadable > 0) this.logger.warn('Unreadable lines in a WhatsApp chat file were skipped', { unreadable })
@@ -651,6 +680,57 @@ export class ChatStore {
     })
   }
 
+  /** The state of the own messages of a chat, read from the file once. Call inside the chat's lock. */
+  private async statusesOf(chatId: string): Promise<Map<string, StatusFields>> {
+    const cached = this.statuses.get(chatId)
+    if (cached) return cached
+    const map = new Map<string, StatusFields>()
+    for (const m of await this.readAll(chatId)) {
+      if (!m.fromMe) continue
+      map.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })
+    }
+    this.statuses.set(chatId, map)
+    return map
+  }
+
+  /**
+   * Moves the delivery state of own stored messages (several at once: one lock, one write). A state only
+   * goes up, see `applyStatus`; a message that is not stored, or whose state is the same, writes nothing.
+   * Returns true when something changed. The file is read at most once per chat, not once per event.
+   */
+  async setStatuses(rawChatId: string, changes: ReadonlyArray<{ id: string; change: StatusChange }>): Promise<boolean> {
+    return (await this.applyStatuses(rawChatId, changes)).changed
+  }
+
+  /**
+   * Like {@link setStatuses}, and also names the ids that are not stored (yet): the caller may try them again
+   * once the message is written. The cache only follows after the file was written, so a failed write
+   * leaves cache and file the same.
+   */
+  async applyStatuses(rawChatId: string, changes: ReadonlyArray<{ id: string; change: StatusChange }>): Promise<{ changed: boolean; unknown: string[] }> {
+    if (changes.length === 0) return { changed: false, unknown: [] }
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      if (!(await this.idsOf(chatId)).size) return { changed: false, unknown: changes.map((c) => c.id) }
+      const map = await this.statusesOf(chatId)
+      const working = new Map<string, StatusFields>()
+      const unknown: string[] = []
+      const lines: string[] = []
+      for (const { id, change } of changes) {
+        const current = working.get(id) ?? map.get(id)
+        if (!current) { unknown.push(id); continue }
+        const next = applyStatus(current, change)
+        if (!next) continue
+        working.set(id, next)
+        lines.push(JSON.stringify({ p: id, st: { s: next.status, ...(next.statusError ? { e: next.statusError } : {}) } }))
+      }
+      if (lines.length === 0) return { changed: false, unknown }
+      await appendFile(this.messagesFile(chatId), lines.join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 })
+      for (const [id, next] of working) map.set(id, next)
+      return { changed: true, unknown }
+    })
+  }
+
   /** Keeps a reaction for a message that is not stored yet: a short time, a few per chat. */
   private holdReaction(chatId: string, messageId: string, change: { sender: string; emoji: string; ts: number }): void {
     const now = Date.now()
@@ -698,6 +778,7 @@ export class ChatStore {
     this.chats = null
     this.loading = null
     this.ids.clear()
+    this.statuses.clear()
     this.lines.clear()
     this.aliases = {}
     await rm(this.dir, { recursive: true, force: true })

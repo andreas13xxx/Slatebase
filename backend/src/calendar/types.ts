@@ -46,6 +46,12 @@ export interface ProviderEvent {
   htmlLink: string
 }
 
+/** One provider answer: the events read, and whether the provider had more than the read limit. */
+export interface ProviderEventPage {
+  events: ProviderEvent[]
+  truncated: boolean
+}
+
 export interface CalendarEvent extends ProviderEvent {
   accountId: string
   calendarId: string

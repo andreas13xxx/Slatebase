@@ -188,7 +188,10 @@ export class MailImportEngine implements IMailImportEngine {
         try {
           await this.importedStore?.addMany(ownerId, configId, newIds)
         } finally {
-          await connection.close()
+          // The notes are written; a connection that will not close cleanly must not turn the run into an error.
+          await connection.close().catch((closeError: unknown) => {
+            this.logger.warn('Mail-import: closing the IMAP connection failed', { ownerId, configId, reason: closeError instanceof Error ? closeError.message : String(closeError) })
+          })
         }
       }
 

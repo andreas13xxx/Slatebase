@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
+import { createGitSyncVaultCleanup, createUserDeletionHook, createVaultDeletionHook } from './deletion-hooks.js'
 import type { ILogger } from './logger/index.js'
 
 function setup() {
@@ -15,6 +15,7 @@ function setup() {
     timelineOwnerData: { onVaultDeleted: record('timeline') },
     ownTracksOwnerData: { onVaultDeleted: record('ownTracks') },
     whatsAppOwnerData: { onVaultDeleted: record('whatsApp') },
+    gitSyncVaultData: { onVaultDeleted: record('gitSync') },
     logger,
   }
   return { deps, calls, logger }
@@ -30,6 +31,7 @@ describe('createVaultDeletionHook', () => {
     await settle()
     expect(deps.publicShareService.onVaultDeleted).toHaveBeenCalledWith('v1')
     expect([...calls].sort()).toEqual([
+      'gitSync:v1',
       'keychain:v1',
       'linkIndex:v1',
       'mailImport:v1',
@@ -49,6 +51,44 @@ describe('createVaultDeletionHook', () => {
     expect(logger.error).toHaveBeenCalledWith('Public share cleanup failed after vault deletion', { vaultId: 'v1', error: 'disk full' })
     expect(calls).toContain('plugins:v1')
     expect(calls).toContain('linkIndex:v1')
+  })
+})
+
+describe('vault deletion robustness', () => {
+  it('does not throw when a step throws synchronously, and still runs the rest', async () => {
+    const { deps, calls, logger } = setup()
+    deps.linkIndexCache.delete = vi.fn(() => { throw new Error('boom') })
+    deps.pluginStore.deleteAllForVault = vi.fn(() => { throw new Error('sync boom') }) as never
+    expect(() => createVaultDeletionHook(deps).onVaultDeleted('v1')).not.toThrow()
+    await settle()
+    expect(logger.error).toHaveBeenCalledWith('Plugin cleanup failed after vault deletion', { vaultId: 'v1', error: 'sync boom' })
+    expect(logger.error).toHaveBeenCalledWith('Link index cache cleanup failed after vault deletion', { vaultId: 'v1', error: 'boom' })
+    expect(calls).toContain('gitSync:v1')
+  })
+})
+
+describe('createGitSyncVaultCleanup', () => {
+  it('removes credentials, status and config of the vault, even after a failure', async () => {
+    const calls: string[] = []
+    const cleanup = createGitSyncVaultCleanup({
+      configStore: { removeVault: async (v) => { calls.push(`config:${v}`) } },
+      statusStore: { removeVault: async (v) => { calls.push(`status:${v}`) } },
+      secretStore: { deleteAll: async () => { throw new Error('locked') } },
+      secretModuleId: 'git-sync',
+    })
+    await expect(cleanup.onVaultDeleted('v1')).rejects.toThrow('credentials: locked')
+    expect(calls).toEqual(['status:v1', 'config:v1'])
+  })
+
+  it('deletes the secrets of the whole module without needing the remote list', async () => {
+    const deleteAll = vi.fn(async () => {})
+    await createGitSyncVaultCleanup({
+      configStore: { removeVault: async () => {} },
+      statusStore: { removeVault: async () => {} },
+      secretStore: { deleteAll },
+      secretModuleId: 'git-sync',
+    }).onVaultDeleted('v1')
+    expect(deleteAll).toHaveBeenCalledWith('v1', 'git-sync')
   })
 })
 

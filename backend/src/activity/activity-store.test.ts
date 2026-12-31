@@ -44,6 +44,19 @@ describe('ActivityStore', () => {
     return page.items
   }
 
+  it('does not keep coalescing windows of long-idle paths forever', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-01T10:00:00Z'))
+    for (let i = 0; i < 600; i++) {
+      await store.record(VAULT_ID, { type: 'note.edited', path: `n${i}.md`, user: 'a' })
+    }
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'))
+    await store.record(VAULT_ID, { type: 'note.edited', path: 'fresh.md', user: 'a' })
+
+    const windows = (store as unknown as { openEditWindows: Map<string, unknown> }).openEditWindows
+    expect(windows.size).toBeLessThan(10)
+  })
+
   // ─── Basic recording ──────────────────────────────────────────────────────
 
   it('records a note.created event with id, timestamp and lastModified', async () => {

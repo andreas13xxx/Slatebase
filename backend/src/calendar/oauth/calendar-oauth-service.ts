@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { KeyedMutex } from '../../shared/async-mutex.js'
 import type { ILogger } from '../../logger/index.js'
 import type { IModuleSecretStore } from '../../shared-secrets/index.js'
-import { readIdTokenEmail } from '../../mail-import/oauth/mail-oauth-service.js'
+import { describeFetchFailure, readIdTokenEmail } from '../../mail-import/oauth/mail-oauth-service.js'
 import type { ICalendarAccountStore } from '../account-store.js'
 import { CalendarAuthExpiredError, CalendarOAuthError } from '../errors.js'
 import type { ICalendarTokenSource } from '../calendar-service.js'
@@ -169,7 +169,15 @@ export class CalendarOAuthService implements ICalendarOAuthService {
     if (duplicate) throw new CalendarOAuthError('CALENDAR_OAUTH_DUPLICATE', 'This account is already added')
 
     const account = await this.deps.accounts.create(pending.userId, { provider: pending.provider, name: address })
-    await this.deps.secretStore.setSecret(pending.userId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
+    try {
+      await this.deps.secretStore.setSecret(pending.userId, CALENDAR_SECRET_MODULE_ID, account.id, secret)
+    } catch (error) {
+      // An account without its refresh token would only ever show "sign in again": do not leave it behind.
+      await this.deps.accounts.remove(pending.userId, account.id).catch((removeError: unknown) => {
+        this.deps.logger.warn('Could not remove the calendar account whose sign-in was not stored', { accountId: account.id, reason: removeError instanceof Error ? removeError.message : String(removeError) })
+      })
+      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', `The sign-in could not be stored, the account was not created: ${error instanceof Error ? error.message : String(error)}`)
+    }
     this.remember(pending.userId, account.id, tokens)
     return account
   }
@@ -236,8 +244,9 @@ export class CalendarOAuthService implements ICalendarOAuthService {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
-      this.deps.logger.warn('Calendar OAuth token request failed', { message: error instanceof Error ? error.message : String(error) })
-      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', 'The provider could not be reached')
+      const reason = describeFetchFailure(error)
+      this.deps.logger.warn('Calendar OAuth token request failed', { reason })
+      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', `The provider could not be reached: ${reason}`)
     }
     let body: TokenResponse = {}
     try {
@@ -249,7 +258,9 @@ export class CalendarOAuthService implements ICalendarOAuthService {
       if (body.error === 'invalid_grant') throw new CalendarAuthExpiredError()
       // Provider error codes are short identifiers; log only that, never the request.
       this.deps.logger.warn('Calendar OAuth token request rejected', { status: response.status, error: body.error })
-      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', `The provider rejected the request${body.error ? ` (${body.error.slice(0, 60)})` : ''}`)
+      // Only the short error code (e.g. invalid_client = wrong client secret); the free-text description stays out of responses.
+      const detail = typeof body.error === 'string' ? body.error.replace(/[^\w.-]/g, '').slice(0, 60) : ''
+      throw new CalendarOAuthError('CALENDAR_OAUTH_FAILED', `The provider rejected the request (HTTP ${response.status}${detail ? `, ${detail}` : ''})`)
     }
     return body
   }
