@@ -37,6 +37,8 @@ interface StoredLine {
 interface DayCache {
   keys: Set<string>
   loadedAt: number
+  /** The file ends in a torn line (a crash during an append): the next line must start on a new line. */
+  needsNewline: boolean
 }
 
 const keyOf = (point: Pick<OwnTracksPoint, 'device' | 'tst'>): string => `${point.device}\u0000${point.tst}`
@@ -87,8 +89,10 @@ export class PointStore implements IPointStore {
       if (known.keys.has(key)) return 'duplicate'
       if (known.keys.size >= MAX_POINTS_PER_DAY) return 'limit'
       await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-      await fs.appendFile(file, `${toLine(point)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      const prefix = known.needsNewline ? '\n' : ''
+      await fs.appendFile(file, `${prefix}${toLine(point)}\n`, { encoding: 'utf-8', mode: 0o600 })
       known.keys.add(key)
+      known.needsNewline = false
       return 'stored'
     })
   }
@@ -131,11 +135,12 @@ export class PointStore implements IPointStore {
     const cached = this.cache.get(cacheKey)
     if (cached && this.now() - cached.loadedAt < CACHE_TTL_MS) return cached
     const keys = new Set<string>()
-    for (const line of (await this.readFile(file)).split('\n')) {
+    const text = await this.readFile(file)
+    for (const line of text.split('\n')) {
       const point = line.trim() === '' ? null : fromLine(line)
       if (point !== null) keys.add(keyOf(point))
     }
-    const entry: DayCache = { keys, loadedAt: this.now() }
+    const entry: DayCache = { keys, loadedAt: this.now(), needsNewline: text !== '' && !text.endsWith('\n') }
     this.cache.delete(cacheKey)
     this.cache.set(cacheKey, entry)
     while (this.cache.size > MAX_CACHED_DAYS) {

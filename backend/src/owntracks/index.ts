@@ -11,5 +11,5 @@ export { createOwnTracksSecrets, OWNTRACKS_SECRET_MODULE_ID } from './secrets.js
 export { OwnTracksConfigError, OwnTracksVaultNotFoundError } from './errors.js'
 export { updateOwnTracksConfigSchema, vaultIdParamSchema, feedIdParamSchema, knownPlaceSchema, lookupSchema, placeIdParamSchema } from './validation.js'
 export * from './types.js'
-export { createOwnTracksVaultAccess, createDailyNotePathResolver } from './vault-access.js'
+export { createOwnTracksVaultAccess, createDailyNotePathResolver, markdownPathsOf } from './vault-access.js'
 export { LEAFLET_PLUGIN_ID, MAX_NUMBERED_PIN, PIN_FOLDER_NAME, pinFilePath, pinFileText, pinType, withNumberedPins } from './marker-icons.js'

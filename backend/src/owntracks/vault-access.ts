@@ -72,3 +72,12 @@ export function createDailyNotePathResolver(deps: {
     return full
   }
 }
+
+/**
+ * The notes among written paths. The activity log lists notes; the pin images and route files the
+ * module writes next to them are no edits a reader wants to see (the first write of a vault alone
+ * creates 50 pin images).
+ */
+export function markdownPathsOf(paths: readonly string[]): string[] {
+  return paths.filter((p) => p.toLowerCase().endsWith('.md'))
+}

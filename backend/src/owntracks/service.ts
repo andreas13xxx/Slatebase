@@ -16,7 +16,7 @@ import { findKnownPlace } from './place-store.js'
 import { analyzeDay, frameDay, haversineM, lastPointOf } from './analyze.js'
 import { OwnTracksConfigError, OwnTracksVaultNotFoundError } from './errors.js'
 import { parseMessage } from './parse.js'
-import { MAX_NUMBERED_PIN, pinFilePath, pinFileText } from './marker-icons.js'
+import { MAX_NUMBERED_PIN, PIN_MARK, pinFilePath, pinFileText } from './marker-icons.js'
 import { DAY_END, DAY_START, addDays, applyDailyBlock, buildRoutes, isKnownZone, isOwnTracksDayFile, renderDailyBlock, renderDayFile, replaceBetween, updateHeader, zoneDayBounds, zoneParts } from './render.js'
 import { datesOf, emptySummary, newOverviewFile, overviewPath, periodsOf, renderOverviewBlock, summarizeDay } from './overview.js'
 import type { DaySummary, Period } from './overview.js'
@@ -94,6 +94,8 @@ export interface OwnTracksServiceDeps {
   numberedPins?: (vaultId: string) => Promise<void>
   /** False while the feature is switched off: waiting timers then write nothing. Without it the module is always on. */
   isActive?: () => boolean
+  /** Called for something the module did that the owner may not expect (not an error). */
+  onWarn?: (vaultId: string, message: string) => void
   /** Called when writing a day failed in a way that is not a plain "leave it alone". */
   onError?: (vaultId: string, error: unknown) => void
 }
@@ -102,7 +104,8 @@ interface StatusState {
   lastPointAt: number | null
   lastDevice: string | null
   rejected: Record<DropReason, number>
-  lastError: string | null
+  /** Problems by source (`day:<date>`, `names`, `overviews`, ...): a later success of one source must not hide the failure of another. */
+  errors: Map<string, string>
   rewrite: { running: boolean; done: number; total: number } | null
 }
 
@@ -110,7 +113,7 @@ const newStatus = (): StatusState => ({
   lastPointAt: null,
   lastDevice: null,
   rejected: { invalid: 0, future: 0, accuracy: 0, duplicate: 0, limit: 0 },
-  lastError: null,
+  errors: new Map(),
   rewrite: null,
 })
 
@@ -420,8 +423,9 @@ export class OwnTracksService implements IOwnTracksService {
           run.done += 1
         }
         await this.writeOverviewsNow(vaultId, [...periods.values()])
+        setError(state, 'rewrite', null)
       } catch (error) {
-        state.lastError = `Neuschreiben abgebrochen: ${reasonOf(error)}`
+        setError(state, 'rewrite', `Neuschreiben abgebrochen: ${reasonOf(error)}`)
         this.deps.onError?.(vaultId, error)
       } finally {
         run.running = false
@@ -448,15 +452,16 @@ export class OwnTracksService implements IOwnTracksService {
     let pointsToday = 0
     try {
       pointsToday = await this.deps.points.count(vaultId, zoneParts(this.now(), config.timezone).date)
+      setError(state, 'raw', null)
     } catch (error) {
-      state.lastError = `Die Rohdaten von heute lassen sich nicht lesen: ${reasonOf(error)}`
+      setError(state, 'raw', `Die Rohdaten von heute lassen sich nicht lesen: ${reasonOf(error)}`)
     }
     return {
       lastPointAt: state.lastPointAt,
       lastDevice: state.lastDevice,
       pointsToday,
       rejected: { ...state.rejected },
-      lastError: state.lastError,
+      lastError: state.errors.size > 0 ? [...state.errors.values()].join(' ') : null,
       rewrite: state.rewrite ? { ...state.rewrite } : null,
     }
   }
@@ -469,8 +474,12 @@ export class OwnTracksService implements IOwnTracksService {
    */
   private async guardTarget(vaultId: string): Promise<boolean> {
     const owner = this.deps.ownerOfVault(vaultId)
-    if (owner !== null && (await this.deps.config.getByOwner(owner)).vaultId === vaultId) return true
-    this.statusOf(vaultId).lastError = 'Der Vault ist nicht mehr das Ziel der Orte, es wird nichts geschrieben.'
+    const state = this.statusOf(vaultId)
+    if (owner !== null && (await this.deps.config.getByOwner(owner)).vaultId === vaultId) {
+      setError(state, 'target', null)
+      return true
+    }
+    setError(state, 'target', 'Der Vault ist nicht mehr das Ziel der Orte, es wird nichts geschrieben.')
     return false
   }
 
@@ -480,7 +489,12 @@ export class OwnTracksService implements IOwnTracksService {
     if (this.timers.has(key)) return
     const timer = setTimeout(() => {
       this.timers.delete(key)
-      if (this.deps.isActive?.() === false) return
+      // Switched off: the day is not lost, the timer is armed again and writes once the feature is back on.
+      // shortcut: one idle timer per pending day while the feature stays off (unref'd, cheap); upgrade to a single wake-up on re-enable if that ever matters.
+      if (this.deps.isActive?.() === false) {
+        this.schedule(vaultId, date)
+        return
+      }
       void this.writeDay(vaultId, date)
     }, this.debounceMs)
     timer.unref?.()
@@ -495,12 +509,15 @@ export class OwnTracksService implements IOwnTracksService {
       if (timer) clearTimeout(timer)
       this.timers.delete(key)
       const [vaultId, date] = key.split('|')
+      // Switched off: the points stay on disk, the day is written when the feature is on again.
+      if (this.deps.isActive?.() === false) continue
       if (vaultId !== undefined && date !== undefined) await this.writeDay(vaultId, date)
     }
     // Overviews that wait for their hour or day are written now too.
     for (const [key, pendingOverview] of [...this.overviewPending]) {
       clearTimeout(pendingOverview.timer)
       this.overviewPending.delete(key)
+      if (this.deps.isActive?.() === false) continue
       const vaultId = key.split('|')[0]
       if (vaultId !== undefined) await this.writeOverviewsNow(vaultId, [pendingOverview.period])
     }
@@ -544,12 +561,13 @@ export class OwnTracksService implements IOwnTracksService {
         const existing = await this.readText(vaultId, file, problems)
         if (existing !== undefined) {
           const routesFile = file.replace(/\.md$/, '.geojson')
-          if (config.routes) await this.writeRoutes(vaultId, routesFile, analysis.segments, config.timezone, written, problems)
           const withRoutes = config.routes && buildRoutes(analysis.segments, config.timezone) !== null
           const rendered = renderDayFile(date, analysis.segments, analysis, config.timezone, existing, withRoutes ? routesFile : undefined, config.folder)
           if (!rendered.ok) problems.push(`${file}: ${rendered.reason}`)
-          else if (rendered.text !== existing) {
-            await this.write(vaultId, file, rendered.text, written)
+          else {
+            // The route file only follows a day file that is ours: a foreign note leaves its neighbours alone too.
+            if (config.routes) await this.writeRoutes(vaultId, routesFile, analysis.segments, config.timezone, written, problems)
+            if (rendered.text !== existing) await this.write(vaultId, file, rendered.text, written)
           }
         }
 
@@ -569,11 +587,11 @@ export class OwnTracksService implements IOwnTracksService {
 
         await this.planOverviews(vaultId, date, overviews, problems, written)
 
-        state.lastError = problems.length > 0 ? problems.join(' ') : null
+        setError(state, `day:${date}`, problems.length > 0 ? problems.join(' ') : null)
         if (written.length > 0) this.deps.hooks?.changed?.(vaultId, written)
       })
     } catch (error) {
-      state.lastError = `Schreiben für ${date} fehlgeschlagen: ${reasonOf(error)}`
+      setError(state, `day:${date}`, `Schreiben für ${date} fehlgeschlagen: ${reasonOf(error)}`)
       this.deps.onError?.(vaultId, error)
     }
   }
@@ -664,6 +682,7 @@ export class OwnTracksService implements IOwnTracksService {
     this.naming.add(key)
     const state = this.statusOf(vaultId)
     void (async () => {
+      setError(state, 'names', null)
       const found: Record<string, string> = {}
       try {
         for (const spot of spots) {
@@ -672,12 +691,12 @@ export class OwnTracksService implements IOwnTracksService {
             found[placeKeyOf(kind, spot.lat, spot.lon)] = place ? formatPlace(place) : ''
           } catch (error) {
             if (error instanceof GeocoderAuthError || error instanceof GeocoderQuotaError) {
-              state.lastError = `Ortsnamen: ${error.message}`
+              setError(state, 'names', `Ortsnamen: ${error.message}`)
               break
             }
             if (!(error instanceof GeocoderTransientError)) throw error
             // Not kept in the cache, so the spot is asked for again at the next write.
-            state.lastError = `Ortsnamen: ${error.message}`
+            setError(state, 'names', `Ortsnamen: ${error.message}`)
           }
         }
         await cache.merge(vaultId, found)
@@ -689,7 +708,7 @@ export class OwnTracksService implements IOwnTracksService {
           }),
         )
       } catch (error) {
-        state.lastError = `Ortsnamen konnten nicht gesucht werden: ${reasonOf(error)}`
+        setError(state, 'names', `Ortsnamen konnten nicht gesucht werden: ${reasonOf(error)}`)
         this.deps.onError?.(vaultId, error)
       } finally {
         this.naming.delete(key)
@@ -740,6 +759,7 @@ export class OwnTracksService implements IOwnTracksService {
       } else if (!this.overviewPending.has(key)) {
         const timer = setTimeout(() => {
           this.overviewPending.delete(key)
+          // Dropped while off on purpose: the next writeDay plans the overviews again.
           if (this.deps.isActive?.() === false) return
           void this.writeOverviewsNow(vaultId, [period])
         }, waitMs)
@@ -765,11 +785,11 @@ export class OwnTracksService implements IOwnTracksService {
           this.overviewPending.delete(key)
           await this.renderOverview(vaultId, period, config, problems, written)
         }
-        if (problems.length > 0) state.lastError = problems.join(' ')
+        setError(state, 'overviews', problems.length > 0 ? problems.join(' ') : null)
         if (written.length > 0) this.deps.hooks?.changed?.(vaultId, written)
       })
     } catch (error) {
-      state.lastError = `Übersichten schreiben fehlgeschlagen: ${reasonOf(error)}`
+      setError(state, 'overviews', `Übersichten schreiben fehlgeschlagen: ${reasonOf(error)}`)
       this.deps.onError?.(vaultId, error)
     }
   }
@@ -872,7 +892,11 @@ export class OwnTracksService implements IOwnTracksService {
         complete = false
         continue
       }
-      if (existing !== text) await this.write(vaultId, file, text, written)
+      if (existing !== text) {
+        // A file there that is not one of our pins is the user's: it is replaced as before, but not silently.
+        if (existing !== null && !existing.includes(PIN_MARK)) this.deps.onWarn?.(vaultId, `Eine fremde Datei wird durch ein Pin-Bild ersetzt: ${file}`)
+        await this.write(vaultId, file, text, written)
+      }
     }
     if (complete) this.pinImagesChecked.set(key, count)
   }
@@ -890,6 +914,23 @@ export class OwnTracksService implements IOwnTracksService {
       this.status.set(vaultId, state)
     }
     return state
+  }
+}
+
+/** Most failing days kept (and shown) at once; older ones drop out, the points are not affected. */
+const MAX_DAY_ERRORS = 3
+
+function setError(state: StatusState, key: string, message: string | null): void {
+  if (message === null) {
+    state.errors.delete(key)
+    return
+  }
+  // Re-inserted, so the newest failure is last.
+  state.errors.delete(key)
+  state.errors.set(key, message)
+  if (key.startsWith('day:')) {
+    const days = [...state.errors.keys()].filter((k) => k.startsWith('day:'))
+    for (const old of days.slice(0, Math.max(0, days.length - MAX_DAY_ERRORS))) state.errors.delete(old)
   }
 }
 
