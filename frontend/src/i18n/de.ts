@@ -3430,6 +3430,7 @@ export const de = {
       things: 'Dinge',
     },
     importMessage: 'Importieren',
+    messageMenu: 'Nachrichtenmenü',
     importMessageHint: 'Diese Nachricht (mit Medium) in den Ziel-Vault importieren',
     mediaPanel: 'Medien',
     mediaPanelHint: 'Vorschau der Bilder und Videos dieses Chats',
