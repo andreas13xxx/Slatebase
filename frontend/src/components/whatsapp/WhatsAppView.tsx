@@ -58,7 +58,7 @@ const MEDIA_KEY: Record<WhatsAppMessageKindInfo, string> = {
 function previewOf(chat: WhatsAppChatInfo, t: ReturnType<typeof useTranslation>['t']): string {
   if (chat.count === 0 && chat.lastText === '') return ''
   const media = MEDIA_KEY[chat.lastKind]
-  const body = chat.lastText !== '' ? chat.lastText : media !== '' ? `[${t(media as 'whatsapp.media.image')}]` : ''
+  const body = chat.lastDeleted ? t('whatsapp.messageDeleted') : chat.lastText !== '' ? chat.lastText : media !== '' ? `[${t(media as 'whatsapp.media.image')}]` : ''
   if (body === '') return ''
   return chat.lastFromMe ? `${t('whatsapp.you')}: ${body}` : body
 }
@@ -91,6 +91,8 @@ export function WhatsAppView() {
   const listEnd = useRef<HTMLDivElement | null>(null)
   /** The chat that is open now, for answers that arrive after the user switched. */
   const selectedNow = useRef<string | null>(null)
+  /** How many chats the list had last time; a change means the status (limit notice) may be stale. */
+  const chatCount = useRef(0)
   /** Counts chat openings, so a late "older messages" answer can tell it belongs to a view that is gone (also after A→B→A). */
   const openSeq = useRef(0)
   useEffect(() => { selectedNow.current = selected }, [selected])
@@ -141,7 +143,7 @@ export function WhatsAppView() {
     if (!apiClient) return
     let cancelled = false
     apiClient.listWhatsAppChats()
-      .then((list) => { if (!cancelled) { setChats(list); setError(null) } })
+      .then((list) => { if (!cancelled) { chatCount.current = list.length; setChats(list); setError(null) } })
       .catch((err: unknown) => { if (!cancelled) setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))) })
     return () => { cancelled = true }
   }, [apiClient])
@@ -165,7 +167,13 @@ export function WhatsAppView() {
       // What is read on screen is read: tell the server, so the badge does not come back.
       const marked = inOpenChat ? apiClient.markWhatsAppChatRead(open).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.markReadFailed')))) : Promise.resolve()
       void marked.then(() => apiClient.listWhatsAppChats())
-        .then((list) => { setChats(list); setError(null) })
+        .then((list) => {
+          // A new chat changes the count the limit notice is based on: read the status again.
+          if (list.length !== chatCount.current) apiClient.getWhatsAppStatus().then(setStatus).catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.statusFailed'))))
+          chatCount.current = list.length
+          setChats(list)
+          setError(null)
+        })
         .catch((err: unknown) => setError(extractErrorMessage(err, translateNow('whatsapp.chatsFailed'))))
       if (inOpenChat) {
         apiClient.getWhatsAppMessages(open, PAGE)

@@ -100,6 +100,15 @@ export interface WhatsAppMessage {
   deleted?: boolean | undefined
 }
 
+/** An edit or a delete-for-everyone as a protocol message brings it. */
+export interface WhatsAppContentChange {
+  kind: 'edit' | 'revoke'
+  /** The new text of an edit; empty for a revoke. */
+  text: string
+  /** Who sent the protocol message: `me` or the person's id. */
+  sender: string
+}
+
 /** Delivery state of an own message, in the order it moves (`error` is outside it). */
 export type WhatsAppMessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'played' | 'error'
 
@@ -182,6 +191,8 @@ export interface WhatsAppChat {
   lastKind: WhatsAppMessageKind
   /** True when the newest message is the user's own. */
   lastFromMe: boolean
+  /** True when the newest message was deleted for everyone, so the preview has no text to show. */
+  lastDeleted?: boolean | undefined
 }
 
 /** What a live update tells the client: something changed in one chat, or in the link itself. */

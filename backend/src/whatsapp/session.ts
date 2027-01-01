@@ -571,8 +571,8 @@ export class WhatsAppSession {
       if (await this.deps.chats.setStatuses(chatId, changes)) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
     }
     // After the messages are stored: an edit may arrive in the same batch as the message it edits.
-    for (const { chatId, targetId, kind, text } of contentChanges) {
-      if (await this.deps.chats.setContentChange(chatId, targetId, { kind, text })) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
+    for (const { chatId, targetId, kind, text, sender } of contentChanges) {
+      if (await this.deps.chats.setContentChange(chatId, targetId, { kind, text, sender })) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
     }
     await this.applyReactions(reactions)
     return { oldest, filled }

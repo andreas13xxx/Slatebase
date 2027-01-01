@@ -96,6 +96,33 @@ describe('WhatsAppSession edits and revokes (audit 1: follow-up B)', () => {
     expect((await first())?.text).toBe('')
   })
 
+  it('applies a revoke that arrives while the medium of its message is still downloading', async () => {
+    const baileys = await import('@whiskeysockets/baileys')
+    let release: (data: Buffer) => void = () => {}
+    vi.mocked(baileys.downloadMediaMessage).mockImplementationOnce(() => new Promise<Buffer>((resolve) => { release = resolve }) as never)
+    await session.start()
+    const photo = { key: { remoteJid: CHAT, id: 'PH', fromMe: false }, messageTimestamp: 300, message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 8, caption: 'privat' } } }
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [photo] })
+    await until(() => vi.mocked(baileys.downloadMediaMessage).mock.calls.length > 0)
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: CHAT, id: 'P9', fromMe: false }, messageTimestamp: 301, message: { protocolMessage: { type: 0, key: { remoteJid: CHAT, id: 'PH' } } } }] })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await chats.findMessage(CHAT, 'PH')).toBeNull()
+    release(Buffer.from('JPEGDATA'))
+    await until(async () => (await chats.findMessage(CHAT, 'PH'))?.deleted === true)
+    expect((await chats.getMessages(CHAT, 10)).messages.find((m) => m.id === 'PH')).toMatchObject({ deleted: true, text: '' })
+  })
+
+  it('refuses an edit from someone else than the sender', async () => {
+    await chats.addMessages(CHAT, [{ id: 'M2', ts: 101, fromMe: false, sender: CHAT, kind: 'text', text: 'zwei' }])
+    await session.start()
+    const forged = { key: { remoteJid: CHAT, id: 'P2', fromMe: true }, messageTimestamp: 200, message: { protocolMessage: { type: 14, key: { remoteJid: CHAT, id: 'M1' }, editedMessage: { conversation: 'gefälscht' } } } }
+    const real = { key: { remoteJid: CHAT, id: 'P3', fromMe: false }, messageTimestamp: 201, message: { protocolMessage: { type: 14, key: { remoteJid: CHAT, id: 'M2' }, editedMessage: { conversation: 'zwei neu' } } } }
+    // One batch is handled in order: when the second edit is in, the forged one was seen.
+    last().ev.emit('messages.upsert', { type: 'notify', messages: [forged, real] })
+    await until(async () => (await chats.findMessage(CHAT, 'M2'))?.text === 'zwei neu')
+    expect((await first())?.text).toBe('old text')
+  })
+
   it('reports the chat limit in the status', async () => {
     expect((await session.getStatus()).chatLimit).toBe(2000)
   })

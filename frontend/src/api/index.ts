@@ -446,6 +446,8 @@ export interface WhatsAppChatInfo {
   lastKind: WhatsAppMessageKindInfo
   /** The newest message is the user's own. */
   lastFromMe: boolean
+  /** The newest message was deleted for everyone; `lastText` is empty. */
+  lastDeleted?: boolean
 }
 
 export interface WhatsAppMessageInfo {

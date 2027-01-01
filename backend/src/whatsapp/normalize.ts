@@ -64,6 +64,8 @@ export interface ContentChange {
   kind: 'edit' | 'revoke'
   /** The new text of an edit (cut to the text limit); empty for a revoke. */
   text: string
+  /** Who sent the protocol message: `me` or the person's id (the chat's id in a one-to-one chat). */
+  sender: string
 }
 
 /** The text or caption of message content, as `normalizeMessage` reads it. */
@@ -83,11 +85,12 @@ export function contentChangeOfMessage(message: WAMessage, resolve: (jid: string
   const targetId = protocol?.key?.id
   if (!protocol || !targetId) return null
   const chatId = canonicalJid(rawChatId, message.key.remoteJidAlt, resolve)
+  const sender = message.key.fromMe === true ? 'me' : (message.key.participant ? canonicalJid(message.key.participant, message.key.participantAlt, resolve) : chatId)
   const type = protocol.type
-  if (type === proto.Message.ProtocolMessage.Type.REVOKE) return { chatId, targetId, kind: 'revoke', text: '' }
+  if (type === proto.Message.ProtocolMessage.Type.REVOKE) return { chatId, targetId, kind: 'revoke', text: '', sender }
   if (type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT) {
     const edited = protocol.editedMessage
-    return { chatId, targetId, kind: 'edit', text: textOfContent(extractMessageContent(edited ?? undefined)).slice(0, WHATSAPP_LIMITS.maxTextChars) }
+    return { chatId, targetId, kind: 'edit', sender, text: textOfContent(extractMessageContent(edited ?? undefined)).slice(0, WHATSAPP_LIMITS.maxTextChars) }
   }
   return null
 }
