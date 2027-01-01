@@ -164,6 +164,15 @@ export interface ILinkIndex {
   getBacklinks(filePath: string): string[]
 
   /**
+   * Returns the files holding a link whose last path segment is `fileName`
+   * (case-insensitive, `.md` optional): catches bare-name links (`[[Note]]`)
+   * to a note in a subfolder, which `getBacklinks` (exact path) does not.
+   * A superset is fine: callers re-resolve each link before rewriting.
+   * @param fileName - File name with or without `.md`, no folder
+   */
+  getFilesLinkingByName(fileName: string): string[]
+
+  /**
    * Returns the full graph structure for visualization.
    * Optionally includes tag and property nodes based on query options.
    * @param options - Optional query options for including tags/properties

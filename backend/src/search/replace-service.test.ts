@@ -499,7 +499,7 @@ describe('ReplaceService', () => {
   })
 
   describe('replace() — internal files', () => {
-    it('skips files with _ prefix when searching entire vault', async () => {
+    it('includes files with _ prefix when searching entire vault (normal content)', async () => {
       const tree: DirectoryTree = {
         name: 'root',
         path: '',
@@ -525,9 +525,9 @@ describe('ReplaceService', () => {
         regex: false,
       })
 
-      // Only notes.md should be processed, _internal.json should be skipped
-      expect(result.fileCount).toBe(1)
-      expect(result.files[0]?.path).toBe('notes.md')
+      // `_` files are normal vault content (AGENTS.md): both are processed
+      expect(result.fileCount).toBe(2)
+      expect(result.files.map((f) => f.path).sort()).toEqual(['_internal.json', 'notes.md'])
     })
   })
 

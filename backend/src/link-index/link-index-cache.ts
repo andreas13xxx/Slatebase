@@ -112,6 +112,10 @@ class PinningLinkIndex implements ILinkIndex {
     return this.service.getBacklinks(filePath)
   }
 
+  getFilesLinkingByName(fileName: string): string[] {
+    return this.service.getFilesLinkingByName(fileName)
+  }
+
   getGraph(options?: GraphQueryOptions): GraphData {
     return this.service.getGraph(options)
   }

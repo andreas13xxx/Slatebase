@@ -4,12 +4,13 @@
  * (Prio 15 "Link-Migration", the largest unintentional gap vs. Obsidian's
  * core rename/move behavior — see .kiro/specs/graph-polish-link-integrity/).
  *
- * Candidate gathering combines two sources because the persisted Link_Index
- * only matches wikilinks by literal normalized target text:
- *  - `ILinkIndex.getBacklinks(oldPath)` — fast, catches exact-path links.
- *  - A vault-wide filename substring search (reusing `ISearchService`) —
- *    catches bare-name links (`[[Note]]`) to a file living in a subfolder,
- *    which the index's literal matching alone would miss entirely.
+ * Candidate gathering:
+ *  - `ILinkIndex.getBacklinks(oldPath)` — exact-path links.
+ *  - `ILinkIndex.getFilesLinkingByName()` — bare-name links (`[[Note]]`) to a
+ *    file living in a subfolder, matched on the last path segment. No size cap.
+ *  - Always as well: a vault-wide filename substring search (`ISearchService`,
+ *    capped at 1000 files / 500 hits), united with the above, because the index
+ *    can lag the disk. Its cut is reported only while the index is not ready.
  * Each candidate's wikilinks are then resolved against the pre-move
  * DirectoryTree via `resolveWikilinkTargetOnTree` to confirm which of them
  * actually targeted the moved/renamed file before rewriting.
@@ -128,6 +129,16 @@ export class LinkMigrationService implements ILinkMigrationService {
     }
 
     const baseName = extractBaseName(oldPath)
+    // A ready index knows every link target of every note (`_` files too), with no file or hit cap.
+    // It is derived data and can lag the disk (external edit, pull before re-index), so the capped
+    // search always runs as well and the results are united: the cap then only limits the extra net.
+    // The moved file itself and its new path may show up here; migrateLinks drops both.
+    const indexComplete = linkIndex?.isReady() === true
+    if (linkIndex && indexComplete) {
+      for (const source of linkIndex.getFilesLinkingByName(baseName)) {
+        candidates.add(source)
+      }
+    }
     if (baseName !== '') {
       try {
         const searchResult = await this.searchService.search(vaultId, {
@@ -145,7 +156,8 @@ export class LinkMigrationService implements ILinkMigrationService {
           candidates.add(fileResult.filePath)
         }
         // A cut-off or partly unreadable search means some bare-name links were not looked at: say so.
-        if (searchResult.truncated) {
+        // With a ready index the search is only a safety net, so its cut is not a gap worth a notice.
+        if (searchResult.truncated && !indexComplete) {
           failedFiles.push({ path: SEARCH_NOTICE_PATH, reason: `Hinweis, kein Dateifehler: Die Suche nach Links mit Dateinamen war nicht vollständig (${searchResult.truncationMessage ?? 'Suche abgebrochen'}). Links, die nur den Namen der Notiz tragen, wurden dann eventuell nicht angepasst. Alle gefundenen Links wurden angepasst.` })
         }
         for (const skipped of searchResult.skippedFiles) {
@@ -154,7 +166,9 @@ export class LinkMigrationService implements ILinkMigrationService {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         this.logger.warn('Link migration candidate search failed', { vaultId, oldPath, error: message })
-        failedFiles.push({ path: SEARCH_NOTICE_PATH, reason: `Hinweis, kein Dateifehler: Die Suche nach Links mit Dateinamen schlug fehl (${message}). Nur Links, die der Link-Index kennt, wurden angepasst.` })
+        if (!indexComplete) {
+          failedFiles.push({ path: SEARCH_NOTICE_PATH, reason: `Hinweis, kein Dateifehler: Die Suche nach Links mit Dateinamen schlug fehl (${message}). Nur Links, die der Link-Index kennt, wurden angepasst.` })
+        }
       }
     }
 
