@@ -424,6 +424,8 @@ export interface WhatsAppStatusInfo {
   historyProgress: number | null
   chats: number
   messages: number
+  /** Most chats kept; once `chats` reaches it, messages of new chats are dropped. */
+  chatLimit: number
 }
 
 export type WhatsAppMessageKindInfo = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
@@ -468,6 +470,10 @@ export interface WhatsAppMessageInfo {
   status?: WhatsAppMessageStatusInfo
   /** Why the state is `error`: WhatsApp's text, or the code word `not_delivered`. */
   statusError?: string
+  /** The sender changed the text after sending it. */
+  edited?: boolean
+  /** Deleted for everyone: the server sends no text. */
+  deleted?: boolean
 }
 
 /** Delivery state of an own message, in the order it moves (`error` is outside it). */

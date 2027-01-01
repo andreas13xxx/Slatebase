@@ -69,6 +69,21 @@ const MAX_PENDING_REACTIONS = 200
 /** A reaction that came after the message was stored (`r.emoji` empty: taken back). */
 interface ReactionPatch { p: string; r: { sender: string; emoji: string; ts: number } }
 
+/** A later edit (`text`, the newest version) or revoke (`del`) of a stored message. The original line is never changed. */
+interface ContentPatch { p: string; c: { text?: string; del?: true } }
+
+function parseContentLine(line: string): ContentPatch | null {
+  try {
+    const value = JSON.parse(line) as Partial<ContentPatch>
+    const c = value.c
+    if (typeof value.p !== 'string' || !c || typeof c !== 'object') return null
+    if (c.del !== true && typeof c.text !== 'string') return null
+    return value as ContentPatch
+  } catch {
+    return null
+  }
+}
+
 function parseReactionPatchLine(line: string): ReactionPatch | null {
   try {
     const value = JSON.parse(line) as Partial<ReactionPatch>
@@ -93,6 +108,8 @@ function parseMessageLine(line: string): WhatsAppMessage | null {
 /** A message as a client sees it: the media reference stays on the server and shows as "can be fetched". */
 export function toView(message: WhatsAppMessage): WhatsAppMessageView {
   const { mediaRef, origin: _origin, ...rest } = message
+  // Deleted for everyone: the text stays on disk, but no client gets it.
+  if (message.deleted) return { ...rest, text: '', fileName: undefined, media: undefined, thumb: undefined }
   return mediaRef && !message.media ? { ...rest, mediaLoadable: true } : rest
 }
 
@@ -297,6 +314,9 @@ export class ChatStore {
         const next = !kept || (!kept.media && message.media) ? { ...message, sender: this.aliases[message.sender] ?? message.sender } : kept
         // The preview file moves along with the merge; the flag that points to it must not get lost with the losing record.
         if (kept?.thumb || message.thumb) next.thumb = true
+        // A deletion for everyone must survive a merge, whichever record wins.
+        if (kept?.deleted || message.deleted) next.deleted = true
+        if (kept?.edited || message.edited) next.edited = true
         const reactions = mergeReactions(aliasReactionSenders(kept?.reactions, this.aliases), aliasReactionSenders(message.reactions, this.aliases))
         if (reactions) next.reactions = reactions
         if (kept?.status || message.status) setStatusFields(next, mergeStatus(kept ?? {}, message))
@@ -581,6 +601,7 @@ export class ChatStore {
     const patches = new Map<string, WhatsAppMedia>()
     const thumbs = new Set<string>()
     const reactions: ReactionPatch[] = []
+    const contents: ContentPatch[] = []
     const stats: Array<{ p: string; st: StatusChange }> = []
     let unreadable = 0
     for (const line of text.split('\n')) {
@@ -593,6 +614,8 @@ export class ChatStore {
       if (thumbPatch) { thumbs.add(thumbPatch.p); continue }
       const reactionPatch = parseReactionPatchLine(line)
       if (reactionPatch) { reactions.push(reactionPatch); continue }
+      const contentPatch = parseContentLine(line)
+      if (contentPatch) { contents.push(contentPatch); continue }
       const statusPatch = parseStatusLine(line)
       if (statusPatch) stats.push(statusPatch)
       else unreadable++
@@ -611,6 +634,15 @@ export class ChatStore {
         const list = applyReaction(message.reactions, { ...r, sender: this.aliases[r.sender] ?? r.sender }, true)
         if (list.length > 0) message.reactions = list
         else delete message.reactions
+      }
+    }
+    if (contents.length > 0) {
+      const byId = new Map(out.map((m) => [m.id, m]))
+      for (const { p, c } of contents) {
+        const message = byId.get(p)
+        if (!message) continue
+        if (c.del) message.deleted = true
+        else if (typeof c.text === 'string') { message.text = c.text; message.edited = true }
       }
     }
     if (stats.length > 0) {
@@ -689,6 +721,30 @@ export class ChatStore {
       if (JSON.stringify(applyReaction(message?.reactions, change, true)) === JSON.stringify(message?.reactions ?? [])) return false
       const patch: ReactionPatch = { p: messageId, r: change }
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      return true
+    })
+  }
+
+  /**
+   * Takes over an edit (new text, `edited` set) or a delete-for-everyone (`deleted` set) of a stored message.
+   * Nothing is removed from disk: a patch line is appended. Returns false when the message is not stored or
+   * nothing changes. A deleted message ignores later edits.
+   */
+  async setContentChange(rawChatId: string, messageId: string, change: { kind: 'edit' | 'revoke'; text: string }): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      if (!(await this.idsOf(chatId)).has(messageId)) return false
+      const message = await this.findMessage(chatId, messageId)
+      if (!message || message.deleted) return false
+      if (change.kind === 'edit' && message.text === change.text) return false
+      const patch: ContentPatch = { p: messageId, c: change.kind === 'revoke' ? { del: true } : { text: change.text } }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      const chat = (await this.load())[chatId]
+      // The list preview must not keep showing a deleted text, or the old text of an edited one.
+      if (chat && message.ts === chat.lastTs) {
+        chat.lastText = change.kind === 'revoke' ? '' : change.text.replace(/\s+/g, ' ').trim().slice(0, WHATSAPP_LIMITS.previewChars)
+        this.markDirty()
+      }
       return true
     })
   }

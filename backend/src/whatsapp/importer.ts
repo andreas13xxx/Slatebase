@@ -24,6 +24,14 @@ const MEDIA_LABEL: Record<WhatsAppMessageKind, string> = {
   other: 'Nachricht',
 }
 
+/**
+ * Makes `[[` and `![[` in imported text literal: a backslash before each bracket, so a message cannot
+ * link to or embed a vault file. `#tags` stay as they are.
+ */
+export function neutralizeLinks(text: string): string {
+  return text.replace(/\[\[/g, '\\[\\[')
+}
+
 const MAX_NAME_LENGTH = 80
 
 /** A folder name for a chat: no path characters, no leading dot, never empty. */
@@ -58,12 +66,12 @@ export function zoneParts(ts: number, timeZone: string): ZoneParts {
  */
 export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, timeZone: string, attachment?: string): string {
   const { time } = zoneParts(message.ts, timeZone)
-  const who = message.fromMe ? 'Ich' : (message.senderName ?? (chat.isGroup ? nameFromJid(message.sender) : (chat.name || nameFromJid(message.sender))))
+  const who = message.fromMe ? 'Ich' : neutralizeLinks(message.senderName ?? (chat.isGroup ? nameFromJid(message.sender) : (chat.name || nameFromJid(message.sender))))
   const label = MEDIA_LABEL[message.kind]
-  const detail = message.kind === 'document' && message.fileName ? `${label}: ${message.fileName}` : label
+  const detail = message.kind === 'document' && message.fileName ? `${label}: ${neutralizeLinks(message.fileName)}` : label
   const embeds = message.media?.mime.startsWith('image/') || message.media?.mime.startsWith('audio/') || message.media?.mime.startsWith('video/')
   const media = attachment ? (embeds ? `![[${attachment}]]` : `[[${attachment}]]`) : detail !== '' ? `[${detail}]` : ''
-  const body = [media, message.text].filter((part) => part !== '').join(' ')
+  const body = [media, neutralizeLinks(message.text)].filter((part) => part !== '').join(' ')
   const lines = body.split(/\r?\n/)
   const first = `- **${time}** ${who}: ${lines[0] ?? ''}`.trimEnd()
   return [first, ...lines.slice(1).map((l) => `  ${l}`.trimEnd())].join('\n')
@@ -137,7 +145,8 @@ export async function importChat(
   only?: ReadonlySet<string>,
 ): Promise<{ messages: number; files: Array<{ path: string; content: string }>; attachments: string[] }> {
   const done = await readImportedIds(deps.memoryDir, chat.id)
-  const fresh = messages.filter((m) => !done.has(m.id) && (only === undefined || only.has(m.id)))
+  // A message deleted for everyone is not copied into notes.
+  const fresh = messages.filter((m) => !m.deleted && !done.has(m.id) && (only === undefined || only.has(m.id)))
   if (fresh.length === 0) return { messages: 0, files: [], attachments: [] }
 
   const folder = `${baseFolder}/${await resolveChatFolder(deps.memoryDir, chat)}`
@@ -168,7 +177,7 @@ export async function importChat(
     const file = `${folder}/${date}.md`
     const existing = await deps.vault.readText(vaultId, file)
     const block = dayMessages.map((m) => renderMessage(m, chat, timeZone, attachments.get(m.id))).join('\n')
-    const head = existing === null ? `# ${chat.name || nameFromJid(chat.id)} – ${date}\n\n` : existing.endsWith('\n') ? existing : `${existing}\n`
+    const head = existing === null ? `# ${neutralizeLinks(chat.name || nameFromJid(chat.id))} – ${date}\n\n` : existing.endsWith('\n') ? existing : `${existing}\n`
     const content = `${head}${block}\n`
     await deps.vault.writeText(vaultId, file, content)
     files.push({ path: file, content })

@@ -425,6 +425,7 @@ export function WhatsAppView() {
       <section className="whatsapp-pane whatsapp-pane--list" aria-label={t('whatsapp.chatList')}>
         {error && <p className="whatsapp-pane__status" role="alert">{error}</p>}
         {chats === null && !error && <p className="whatsapp-pane__status" role="status">{t('common.loading')}</p>}
+        {status !== null && status.chatLimit > 0 && status.chats >= status.chatLimit && <p className="whatsapp-pane__status" role="status">{t('whatsapp.chatLimitReached', { n: status.chatLimit })}</p>}
         {chats !== null && chats.length === 0 && <p className="whatsapp-pane__status">{t('whatsapp.noChats')}</p>}
         {chats !== null && (
           <WhatsAppChatList
@@ -510,10 +511,13 @@ export function WhatsAppView() {
                             {loadingMedia === m.id ? t('whatsapp.loadingMedia') : t('whatsapp.loadMedia')}
                           </button>
                         )}
-                        {m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
+                        {m.deleted
+                          ? <div className="whatsapp-message__text whatsapp-message__deleted">{t('whatsapp.messageDeleted')}</div>
+                          : m.text !== '' && <div className="whatsapp-message__text">{m.text}</div>}
                         <WhatsAppReactions reactions={m.reactions} nameOf={reactorName} />
                         {reactError?.id === m.id && <p className="whatsapp-reaction-error" role="alert">{reactError.text}</p>}
                         <div className="whatsapp-message__foot">
+                          {m.edited && !m.deleted && <span className="whatsapp-message__edited">{t('whatsapp.messageEdited')}</span>}
                           <span className="whatsapp-message__time">{new Date(m.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           {m.fromMe && <WhatsAppStatusIcon status={m.status} error={m.statusError} />}
                           <WhatsAppMessageMenu

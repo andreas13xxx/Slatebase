@@ -144,8 +144,9 @@ bewusst nicht.
 |---|---|---|
 | Einstellungen | `data/whatsapp/config/<userId>.json` | inkl. Ziel-Vault |
 | Login-Schlüssel | `data/whatsapp/auth/<userId>/` | je Schlüssel eine verschlüsselte Datei, Modus 0600 |
-| Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats |
+| Chats und Nachrichten | `data/whatsapp/chats/<userId>/` | höchstens 20 000 Nachrichten je Chat, 2 000 Chats; ist die Grenze erreicht, steht das im Chat-Tab, und Nachrichten neuer Chats werden verworfen |
 | Reaktionen | in der Chatdatei, je Änderung eine Zeile `{"p":"<Nachrichten-ID>","r":{"sender","emoji","ts"}}` | `sender` ist `me` oder die Absender-ID; leeres `emoji` = zurückgenommen; beim Lesen auf die Nachricht gefaltet, beim Kürzen und Zusammenführen in die Nachricht übernommen |
+| Bearbeitungen, Löschungen | in der Chatdatei, je Änderung eine Zeile `{"p":"<Nachrichten-ID>","c":{"text":"…"}}` (bearbeitet, neuer Text) oder `{"p":…,"c":{"del":true}}` (für alle gelöscht) | Kommen als `protocolMessage` (`MESSAGE_EDIT`, `REVOKE`) in `messages.upsert`. Die Nachricht bekommt `edited`/`deleted`; bei „gelöscht" liefert die API keinen Text, die Datei behält ihn, spätere Importe überspringen die Nachricht. Schon importierte Notizen bleiben, wie sie waren (auch mit altem Text). Bei zitierten Antworten wird nur die Nachricht selbst übernommen; der Zitattext wird nicht gespeichert |
 | Medien | `data/whatsapp/media/<userId>/` | je Chat ein Ordner, Quota 1 GB |
 | Was schon importiert ist | `data/whatsapp/imported/<userId>/<vaultId>/` | eine ID je Zeile; je Ziel-Vault getrennt, ein neuer Ziel-Vault bekommt also alles von Anfang an |
 
@@ -183,6 +184,8 @@ Eigene Nachrichten zeigen neben der Uhrzeit den Stand: Uhr (wird gesendet), ein 
 Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders oder dem Gruppenbetreff und wird nachgetragen, sobald er ankommt. Ein Adressbuchname wird nicht durch einen Anzeigenamen ersetzt. Ein Name, der nur unter der LID oder nur unter der Nummer bekannt ist, gilt für beide. Ist kein Name bekannt, zeigt die Liste die Nummer lesbar (`+49 151 2345678`), bei einer reinen LID „Unbekannter Kontakt“ und bei einer Gruppe ohne Betreff „Unbekannte Gruppe“.
 
 ## Notizen im Vault
+
+`[[` und `![[` im importierten Text (Nachricht, Bildunterschrift, Dateiname, Absendername, Chatname) bekommen einen Backslash (`\[\[`), damit eine Nachricht keine Vault-Datei verlinken oder einbetten kann. `#Tags` bleiben unverändert. Die Einbettung der vom Import selbst kopierten Medien ist davon ausgenommen.
 
 `<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone). Der Ordnername eines
 Chats wird beim ersten Import festgelegt und bleibt, auch wenn der Chat später umbenannt wird; zwei Chats mit

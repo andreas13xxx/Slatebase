@@ -17,11 +17,12 @@ import type { ChatStore, LidPair } from './chat-store.js'
 import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './errors.js'
 import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
-import { isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
+import { contentChangeOfMessage, isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
 import { statusOfMessage } from './message-status.js'
 import type { StatusChange } from './message-status.js'
 import { StatusTracker } from './status-tracker.js'
 import { reactionOfEvent, reactionOfMessage } from './reactions.js'
+import type { ContentChange } from './normalize.js'
 import type { IncomingReaction } from './reactions.js'
 import { PreviewReloader } from './preview-reload.js'
 import { WHATSAPP_LIMITS } from './types.js'
@@ -137,6 +138,7 @@ export class WhatsAppSession {
       account: this.account,
       lastError: this.lastError,
       historyProgress: this.historyProgress,
+      chatLimit: WHATSAPP_LIMITS.maxChats,
       chats: counts.chats,
       messages: counts.messages,
     }
@@ -511,7 +513,11 @@ export class WhatsAppSession {
     const resolve = await this.deps.chats.resolver()
     const reactions: IncomingReaction[] = []
     const states = new Map<string, Array<{ id: string; change: StatusChange }>>()
+    const contentChanges: ContentChange[] = []
     for (const raw of messages ?? []) {
+      // An edit or a delete-for-everyone is no message of its own: it changes the stored one.
+      const contentChange = contentChangeOfMessage(raw, resolve)
+      if (contentChange) { contentChanges.push(contentChange); continue }
       // A reaction is no message of its own: it goes onto the message it belongs to.
       const reaction = reactionOfMessage(raw, resolve)
       if (reaction) { reactions.push(reaction); continue }
@@ -563,6 +569,10 @@ export class WhatsAppSession {
     for (const chatId of refreshed) if (!byChat.has(chatId)) this.deps.onUpdate?.({ kind: 'message', chatId })
     for (const [chatId, changes] of states) {
       if (await this.deps.chats.setStatuses(chatId, changes)) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
+    }
+    // After the messages are stored: an edit may arrive in the same batch as the message it edits.
+    for (const { chatId, targetId, kind, text } of contentChanges) {
+      if (await this.deps.chats.setContentChange(chatId, targetId, { kind, text })) this.deps.onUpdate?.({ kind: 'message', chatId: await this.deps.chats.resolve(chatId) })
     }
     await this.applyReactions(reactions)
     return { oldest, filled }

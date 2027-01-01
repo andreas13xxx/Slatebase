@@ -17,7 +17,7 @@ function VaultSeeder({ permission }: { permission: 'owner' | 'write' | 'read' })
 }
 
 const CONFIG: WhatsAppConfigInfo = { vaultId: 'v1', folder: 'WhatsApp', timezone: 'Europe/Berlin', autoImport: false }
-const STATUS: WhatsAppStatusInfo = { state: 'off', qr: null, linked: false, account: null, lastError: null, historyProgress: null, chats: 0, messages: 0 }
+const STATUS: WhatsAppStatusInfo = { state: 'off', qr: null, linked: false, account: null, lastError: null, historyProgress: null, chats: 0, messages: 0, chatLimit: 2000 }
 
 function createApi() {
   let current: WhatsAppStatusInfo = STATUS

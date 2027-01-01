@@ -52,6 +52,8 @@ export interface WhatsAppStatus {
   /** Stored chats and messages. */
   chats: number
   messages: number
+  /** Most chats kept ({@link WHATSAPP_LIMITS.maxChats}); messages of further chats are dropped. */
+  chatLimit: number
 }
 
 export type WhatsAppMessageKind = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
@@ -92,6 +94,10 @@ export interface WhatsAppMessage {
   status?: WhatsAppMessageStatus | undefined
   /** Why a message has the state `error`: WhatsApp's text, or the code word `not_delivered`. */
   statusError?: string | undefined
+  /** True when the sender changed the text after sending it; `text` is then the newest version. */
+  edited?: boolean | undefined
+  /** True when the sender deleted the message for everyone. The text stays on disk, but clients and later imports leave it out. */
+  deleted?: boolean | undefined
 }
 
 /** Delivery state of an own message, in the order it moves (`error` is outside it). */
