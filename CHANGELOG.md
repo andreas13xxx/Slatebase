@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.129.0](https://github.com/andreas13xxx/Slatebase/compare/v0.128.0...v0.129.0) (2027-01-01)
+
+
+### Features
+
+* WhatsApp toolbar button, presence, contact modal, reset, fixes ([#809](https://github.com/andreas13xxx/Slatebase/issues/809)) ([7726ad8](https://github.com/andreas13xxx/Slatebase/commit/7726ad8c6f7afd09bfa9082eeee0ca965a72781a))
+
+
+### Bugfixes
+
+* open SVG files in the image viewer ([#808](https://github.com/andreas13xxx/Slatebase/issues/808)) ([fd5deb5](https://github.com/andreas13xxx/Slatebase/commit/fd5deb5585cb30a398038b6445b91e65a12b9445))
+* **plugin-compat:** close Obsidian API gaps found against obsidian.d.ts ([#811](https://github.com/andreas13xxx/Slatebase/issues/811)) ([f755756](https://github.com/andreas13xxx/Slatebase/commit/f755756150886df2faf3d24bc2eb8dba020c72fd))
+
 ## [0.128.0](https://github.com/andreas13xxx/Slatebase/compare/v0.127.0...v0.128.0) (2027-01-01)
 
 
