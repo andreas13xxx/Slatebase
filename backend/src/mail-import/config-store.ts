@@ -8,7 +8,7 @@
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
-import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 import { MailImportConfigNotFoundError, MailImportConfigLimitExceededError } from './errors.js'
 import type { MailImportConfig } from './types.js'
 import type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from './validation.js'
@@ -49,6 +49,10 @@ export interface IMailImportConfigStore {
   disableForVault(vaultId: string): Promise<number>
   /** Adds accounts moved over from the old per-vault layout; ids already present are skipped, the limit does not apply. */
   importConfigs(ownerId: string, configs: MailImportConfig[]): Promise<void>
+  /** Reads a user's accounts without a fallback: a missing file is told apart from an unreadable or corrupt one. */
+  inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportConfig[]>>
+  /** Removes the accounts with these ids in one locked write; ids that are not there are ignored. */
+  removeConfigs(ownerId: string, configIds: readonly string[]): Promise<void>
   /** Removes all accounts of a user and returns them (so their secrets can be removed too). */
   removeAllForOwner(ownerId: string): Promise<MailImportConfig[]>
 }
@@ -68,6 +72,15 @@ export class MailImportConfigStore implements IMailImportConfigStore {
 
   async listByOwner(ownerId: string): Promise<MailImportConfig[]> {
     return this.store.read(ownerId)
+  }
+
+  async inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportConfig[]>> {
+    return this.store.inspect(ownerId)
+  }
+
+  async removeConfigs(ownerId: string, configIds: readonly string[]): Promise<void> {
+    if (configIds.length === 0) return
+    await this.store.mutate(ownerId, (current) => current.filter((c) => !configIds.includes(c.id)))
   }
 
   async get(ownerId: string, configId: string): Promise<MailImportConfig | null> {

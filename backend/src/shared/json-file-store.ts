@@ -84,12 +84,18 @@ export class JsonFileReadError extends Error {
   }
 }
 
-type LoadResult<T> =
+/**
+ * Outcome of reading a JSON file without falling back to a default value.
+ * Only `missing` (ENOENT) proves that the data is absent; `corrupt` and `unreadable` say nothing about it.
+ */
+export type JsonFileInspection<T> =
   | { status: 'ok'; value: T }
   | { status: 'missing' }
   /** Not JSON (`error` set) or rejected by `parse` (`error` undefined). */
   | { status: 'corrupt'; error?: unknown }
   | { status: 'unreadable'; error: unknown }
+
+type LoadResult<T> = JsonFileInspection<T>
 
 async function loadJsonFile<T>(filePath: string, parse?: JsonFileParser<T>): Promise<LoadResult<T>> {
   let raw: string
@@ -267,6 +273,14 @@ export class KeyedJsonFileStore<T> {
   /** Reads the current value for `key`, like `JsonFileStore.read()`. */
   async read(key: string): Promise<T> {
     return this.unread.read(this.keyToPath(key), this.defaultValue, this.parse, this.onError)
+  }
+
+  /**
+   * Reads `key` without substituting the default: tells a missing file apart from an unreadable or corrupt one.
+   * For callers that would delete data because of what they (do not) find, e.g. orphan sweeps.
+   */
+  async inspect(key: string): Promise<JsonFileInspection<T>> {
+    return loadJsonFile(this.keyToPath(key), this.parse)
   }
 
   /** Overwrites the value for `key`, like `JsonFileStore.write()`, serialized per key. */

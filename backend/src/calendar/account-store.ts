@@ -3,7 +3,8 @@
 
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import { readdir } from 'node:fs/promises'
+import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 import { CalendarAccountLimitError, CalendarAccountNotFoundError } from './errors.js'
 import type { CalendarAccount, CalendarProviderId } from './types.js'
 
@@ -21,6 +22,12 @@ export interface ICalendarAccountStore {
   remove(ownerId: string, accountId: string): Promise<void>
   /** Flags (or clears) that the account's sign-in has to be renewed. */
   setNeedsReauth(ownerId: string, accountId: string, needsReauth: boolean): Promise<CalendarAccount>
+  /** Reads a user's accounts without a fallback: a missing file is told apart from an unreadable or corrupt one. */
+  inspectOwner(ownerId: string): Promise<JsonFileInspection<CalendarAccount[]>>
+  /** Users that have an accounts file (may be empty). A directory that cannot be listed yields none. */
+  listOwnerIds(): Promise<string[]>
+  /** Removes the accounts with these ids in one locked write; ids that are not there are ignored. */
+  removeAccounts(ownerId: string, accountIds: readonly string[]): Promise<void>
   /** Drops every account of a user (user deletion). */
   deleteAllForOwner(ownerId: string): Promise<void>
   /** Adds already existing accounts (migration); an id that is already there is skipped. Returns the ones added. */
@@ -33,14 +40,33 @@ function parseAccounts(value: unknown): CalendarAccount[] | null {
 
 export class CalendarAccountStore implements ICalendarAccountStore {
   private readonly store: KeyedJsonFileStore<CalendarAccount[]>
+  private readonly baseDir: string
 
   constructor(dataDir: string) {
     const baseDir = join(dataDir, 'calendar', 'accounts')
+    this.baseDir = baseDir
     this.store = new KeyedJsonFileStore<CalendarAccount[]>((ownerId) => join(baseDir, `${ownerId}.json`), [], parseAccounts)
   }
 
   async listByOwner(ownerId: string): Promise<CalendarAccount[]> {
     return this.store.read(ownerId)
+  }
+
+  async inspectOwner(ownerId: string): Promise<JsonFileInspection<CalendarAccount[]>> {
+    return this.store.inspect(ownerId)
+  }
+
+  async listOwnerIds(): Promise<string[]> {
+    try {
+      return (await readdir(this.baseDir)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
+    } catch {
+      return []
+    }
+  }
+
+  async removeAccounts(ownerId: string, accountIds: readonly string[]): Promise<void> {
+    if (accountIds.length === 0) return
+    await this.store.mutate(ownerId, (current) => current.filter((a) => !accountIds.includes(a.id)))
   }
 
   async get(ownerId: string, accountId: string): Promise<CalendarAccount | null> {
