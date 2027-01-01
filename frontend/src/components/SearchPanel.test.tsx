@@ -306,3 +306,33 @@ describe('SearchPanel — refresh after replace', () => {
     expect(mockApiClient.searchVault).not.toHaveBeenCalled()
   })
 })
+
+describe('SearchPanel — abort signal', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('passes a signal to searchVault and aborts the first one when a second search starts', async () => {
+    const { wrapper } = createWrapper()
+    render(React.createElement(SearchPanel, defaultProps), { wrapper })
+    const input = screen.getByLabelText('Suchen')
+
+    fireEvent.change(input, { target: { value: 'a' } })
+    await vi.advanceTimersByTimeAsync(400)
+    fireEvent.change(input, { target: { value: 'ab' } })
+    await vi.advanceTimersByTimeAsync(400)
+
+    const calls = vi.mocked(mockApiClient.searchVault).mock.calls
+    expect(calls).toHaveLength(2)
+    const firstSignal = calls[0]?.[2]
+    const secondSignal = calls[1]?.[2]
+    expect(firstSignal).toBeInstanceOf(AbortSignal)
+    expect(firstSignal?.aborted).toBe(true)
+    expect(secondSignal?.aborted).toBe(false)
+  })
+})

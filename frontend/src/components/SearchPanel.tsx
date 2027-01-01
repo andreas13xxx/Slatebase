@@ -197,10 +197,10 @@ export function SearchPanel({
 
     // Use the authenticated ApiClient from AppContext as ISearchApiClient adapter
     const searchApiClient: ISearchApiClient = {
-      searchVault: (vaultId: string, params: Record<string, string>) =>
-        apiClient!.searchVault(vaultId, params),
-      searchMultiVault: (params: Record<string, string>) =>
-        apiClient!.searchMultiVault(params),
+      searchVault: (vaultId: string, params: Record<string, string>, signal?: AbortSignal) =>
+        apiClient!.searchVault(vaultId, params, signal),
+      searchMultiVault: (params: Record<string, string>, signal?: AbortSignal) =>
+        apiClient!.searchMultiVault(params, signal),
       replaceInVault: (vaultId: string, body) =>
         apiClient!.replaceInVault(vaultId, body as object),
     }
@@ -223,10 +223,10 @@ export function SearchPanel({
    */
   const buildReplaceApiClient = useCallback((): ISearchApiClient => {
     return {
-      searchVault: (vaultId: string, params: Record<string, string>) =>
-        apiClient!.searchVault(vaultId, params),
-      searchMultiVault: (params: Record<string, string>) =>
-        apiClient!.searchMultiVault(params),
+      searchVault: (vaultId: string, params: Record<string, string>, signal?: AbortSignal) =>
+        apiClient!.searchVault(vaultId, params, signal),
+      searchMultiVault: (params: Record<string, string>, signal?: AbortSignal) =>
+        apiClient!.searchMultiVault(params, signal),
       replaceInVault: (vaultId: string, body) =>
         apiClient!.replaceInVault(vaultId, body as object),
     }
