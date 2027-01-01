@@ -130,3 +130,25 @@ describe('KeyedJsonFileStore', () => {
     expect(JSON.parse(await fs.readFile(other, 'utf-8'))).toEqual({ items: ['x'] })
   })
 })
+
+describe('KeyedJsonFileStore.inspect', () => {
+  const store = () => new KeyedJsonFileStore((key) => path.join(dir, `${key}.json`), EMPTY, parse)
+
+  it('tells a missing file from data, a corrupt file and a rejected shape', async () => {
+    expect(await store().inspect('data')).toEqual({ status: 'missing' })
+    await fs.writeFile(file, JSON.stringify({ items: ['a'] }))
+    expect(await store().inspect('data')).toEqual({ status: 'ok', value: { items: ['a'] } })
+    await fs.writeFile(file, '{broken')
+    expect(await store().inspect('data')).toMatchObject({ status: 'corrupt', error: expect.any(SyntaxError) })
+    await fs.writeFile(file, '{"other":1}')
+    expect(await store().inspect('data')).toEqual({ status: 'corrupt' })
+  })
+
+  it('reports an I/O error as unreadable, never as missing, and does not touch the file', async () => {
+    await fs.writeFile(file, JSON.stringify({ items: ['keep'] }))
+    failure.code = 'EACCES'
+    expect(await store().inspect('data')).toMatchObject({ status: 'unreadable' })
+    failure.code = ''
+    expect(await onDisk()).toEqual({ items: ['keep'] })
+  })
+})

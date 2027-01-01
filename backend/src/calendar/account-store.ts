@@ -4,6 +4,7 @@
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
+import type { ILogger } from '../logger/index.js'
 import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 import { CalendarAccountLimitError, CalendarAccountNotFoundError } from './errors.js'
 import type { CalendarAccount, CalendarProviderId } from './types.js'
@@ -26,8 +27,11 @@ export interface ICalendarAccountStore {
   inspectOwner(ownerId: string): Promise<JsonFileInspection<CalendarAccount[]>>
   /** Users that have an accounts file (may be empty). A directory that cannot be listed yields none. */
   listOwnerIds(): Promise<string[]>
-  /** Removes the accounts with these ids in one locked write; ids that are not there are ignored. */
-  removeAccounts(ownerId: string, accountIds: readonly string[]): Promise<void>
+  /**
+   * Removes the accounts with these ids in one locked write and returns the ids actually removed. Ids that are not
+   * there are ignored; with `confirm`, an id is dropped only if `confirm(id)` still says so inside the lock.
+   */
+  removeAccounts(ownerId: string, accountIds: readonly string[], confirm?: (accountId: string) => Promise<boolean>): Promise<string[]>
   /** Drops every account of a user (user deletion). */
   deleteAllForOwner(ownerId: string): Promise<void>
   /** Adds already existing accounts (migration); an id that is already there is skipped. Returns the ones added. */
@@ -42,7 +46,7 @@ export class CalendarAccountStore implements ICalendarAccountStore {
   private readonly store: KeyedJsonFileStore<CalendarAccount[]>
   private readonly baseDir: string
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private readonly logger?: ILogger) {
     const baseDir = join(dataDir, 'calendar', 'accounts')
     this.baseDir = baseDir
     this.store = new KeyedJsonFileStore<CalendarAccount[]>((ownerId) => join(baseDir, `${ownerId}.json`), [], parseAccounts)
@@ -59,14 +63,26 @@ export class CalendarAccountStore implements ICalendarAccountStore {
   async listOwnerIds(): Promise<string[]> {
     try {
       return (await readdir(this.baseDir)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
-    } catch {
+    } catch (error: unknown) {
+      // ENOENT is normal (no account yet); anything else means the accounts could not be listed at all.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.logger?.warn('Calendar account directory could not be listed', { reason: error instanceof Error ? error.message : String(error) })
+      }
       return []
     }
   }
 
-  async removeAccounts(ownerId: string, accountIds: readonly string[]): Promise<void> {
-    if (accountIds.length === 0) return
-    await this.store.mutate(ownerId, (current) => current.filter((a) => !accountIds.includes(a.id)))
+  async removeAccounts(ownerId: string, accountIds: readonly string[], confirm?: (accountId: string) => Promise<boolean>): Promise<string[]> {
+    const removed: string[] = []
+    if (accountIds.length === 0) return removed
+    await this.store.mutate(ownerId, async (current) => {
+      removed.length = 0
+      for (const account of current) {
+        if (accountIds.includes(account.id) && (!confirm || (await confirm(account.id)))) removed.push(account.id)
+      }
+      return current.filter((a) => !removed.includes(a.id))
+    })
+    return removed
   }
 
   async get(ownerId: string, accountId: string): Promise<CalendarAccount | null> {

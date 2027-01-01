@@ -46,6 +46,11 @@ export interface IInspectableModuleSecretStore extends IListableModuleSecretStor
    * instead of as "no secrets" (only `missing` proves there are none). Never decrypts.
    */
   inspectSecretIds(vaultId: string, moduleId: string): Promise<JsonFileInspection<string[]>>
+  /**
+   * Checks the `module-secrets` root directory itself (value: its entries). A missing or unreadable root (volume
+   * not mounted, partial restore) makes "no secrets file" mean nothing, so sweeps must not delete on it.
+   */
+  inspectRoot(): Promise<JsonFileInspection<string[]>>
 }
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -162,6 +167,15 @@ export class ModuleSecretStore implements IInspectableModuleSecretStore {
   async listSecrets(vaultId: string, moduleId: string): Promise<string[]> {
     const data = await this.store.read(this.key(vaultId, moduleId))
     return Object.keys(data.secrets)
+  }
+
+  async inspectRoot(): Promise<JsonFileInspection<string[]>> {
+    try {
+      return { status: 'ok', value: await fs.readdir(this.baseDir) }
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' }
+      return { status: 'unreadable', error }
+    }
   }
 
   async inspectSecretIds(vaultId: string, moduleId: string): Promise<JsonFileInspection<string[]>> {

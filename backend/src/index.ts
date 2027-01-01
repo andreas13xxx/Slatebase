@@ -1214,7 +1214,7 @@ const gitSyncRoutes = createGitSyncRoutes({
 app.route('/api/v1', gitSyncRoutes)
 
 // Mail-Import route registration (auth middleware applies via /api/v1/* pattern; feature-gated below)
-const mailImportConfigStore = new MailImportConfigStore(serverConfig.dataDir)
+const mailImportConfigStore = new MailImportConfigStore(serverConfig.dataDir, logger)
 const mailImportStatusStore = new MailImportStatusStore(serverConfig.dataDir)
 const imapClient = new ImapClient()
 const mailNoteWriter = new MailNoteWriter(
@@ -1279,7 +1279,7 @@ app.route('/api/v1', mailImportRoutes)
 app.route('/api/v1', createMailOAuthRoutes({ service: mailOAuthService, providers: mailOAuthProviders, vaultRegistry, logger }))
 
 // Calendar (read-only, Google Calendar via OAuth); feature-gated above
-const calendarAccountStore = new CalendarAccountStore(serverConfig.dataDir)
+const calendarAccountStore = new CalendarAccountStore(serverConfig.dataDir, logger)
 const calendarOAuthProviders = new CalendarOAuthProviderStore(serverConfig.dataDir, moduleSecretStore)
 const calendarOAuthService = new CalendarOAuthService({
   providers: calendarOAuthProviders,
