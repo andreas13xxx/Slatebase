@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.128.0](https://github.com/andreas13xxx/Slatebase/compare/v0.127.0...v0.128.0) (2027-01-01)
+
+
+### Features
+
+* **owntracks:** estimate the means of transport of each way ([#784](https://github.com/andreas13xxx/Slatebase/issues/784)) ([62ce989](https://github.com/andreas13xxx/Slatebase/commit/62ce989930ae9f4ace593e232eac452437eb6b3f))
+* **timeline:** import the semanticSegments export format ([#802](https://github.com/andreas13xxx/Slatebase/issues/802)) ([d48f23d](https://github.com/andreas13xxx/Slatebase/commit/d48f23d296bd749a3acfbac8580e049ebe8e297f))
+* **whatsapp:** chat menu and filter chips in the chat list ([#785](https://github.com/andreas13xxx/Slatebase/issues/785)) ([316e766](https://github.com/andreas13xxx/Slatebase/commit/316e766c3424329722c2b1d23a4be451ebdd6a67))
+* **whatsapp:** edits, revokes, [[ escaping, chat limit notice ([#806](https://github.com/andreas13xxx/Slatebase/issues/806)) ([388f3e8](https://github.com/andreas13xxx/Slatebase/commit/388f3e8972bcd5c02939d37a31cc03419a0cdab0))
+* **whatsapp:** message menu, content-width bubbles and group avatars ([#786](https://github.com/andreas13xxx/Slatebase/issues/786)) ([a74288c](https://github.com/andreas13xxx/Slatebase/commit/a74288c79e1efca6891ff15962578b50101cf662))
+* **whatsapp:** reload missing previews of old messages ([#783](https://github.com/andreas13xxx/Slatebase/issues/783)) ([d822195](https://github.com/andreas13xxx/Slatebase/commit/d822195763c03a7ed82e63709c6391f1b63b7137))
+* **whatsapp:** send and show emoji reactions ([#788](https://github.com/andreas13xxx/Slatebase/issues/788)) ([43d40d6](https://github.com/andreas13xxx/Slatebase/commit/43d40d62d605593b3c373156d5693ed2ac989ecc))
+* **whatsapp:** show a send icon instead of the text on the send button ([#779](https://github.com/andreas13xxx/Slatebase/issues/779)) ([25d65eb](https://github.com/andreas13xxx/Slatebase/commit/25d65ebae899d5e396f082a523bf2117bdfb6d1a))
+* **whatsapp:** show delivery ticks on own messages ([#792](https://github.com/andreas13xxx/Slatebase/issues/792)) ([e1eaf9d](https://github.com/andreas13xxx/Slatebase/commit/e1eaf9d65b9f16895fcacad96b8ee9d41a2d8b97))
+* **whatsapp:** video and image previews from jpegThumbnail ([#778](https://github.com/andreas13xxx/Slatebase/issues/778)) ([93cb65d](https://github.com/andreas13xxx/Slatebase/commit/93cb65d2d5bbabc9a40ddaf25ca917aee4430d60))
+
+
+### Bugfixes
+
+* **api:** audit 5a fixes for ApiClient ([#801](https://github.com/andreas13xxx/Slatebase/issues/801)) ([c9d5bcd](https://github.com/andreas13xxx/Slatebase/commit/c9d5bcd949d73365464818c5738814faca501e9b))
+* audit 2a trash, cleanup, deletion hooks, activity ([#790](https://github.com/andreas13xxx/Slatebase/issues/790)) ([8049333](https://github.com/andreas13xxx/Slatebase/commit/8049333eabd66fafd165d2fda606405b56a7f336))
+* bare-name link migration via index; Replace includes _ files ([#805](https://github.com/andreas13xxx/Slatebase/issues/805)) ([c662d99](https://github.com/andreas13xxx/Slatebase/commit/c662d99591288ace53960bf294acf35a2f7891b0))
+* **calendar,mail-import:** sweep orphan accounts at startup ([#807](https://github.com/andreas13xxx/Slatebase/issues/807)) ([f75086c](https://github.com/andreas13xxx/Slatebase/commit/f75086ce705ed1bc8b8ef84b3ddd558ca2f31415))
+* close write-path gaps found in audit line 4 ([#795](https://github.com/andreas13xxx/Slatebase/issues/795)) ([45b894a](https://github.com/andreas13xxx/Slatebase/commit/45b894ad6d08c33256fa305e10d3600f040453cf))
+* **deps:** bump frontend minimatch override to 11.0.31 ([#776](https://github.com/andreas13xxx/Slatebase/issues/776)) ([bbb0622](https://github.com/andreas13xxx/Slatebase/commit/bbb062232f7467e8923f2bb6b98b8e448824a205))
+* **git-sync:** audit 9b fixes ([#798](https://github.com/andreas13xxx/Slatebase/issues/798)) ([395bed5](https://github.com/andreas13xxx/Slatebase/commit/395bed55bbd02dab8047ed6e7262099df97b61e5))
+* **mail,calendar:** audit 3c fixes for polling, import and errors ([#791](https://github.com/andreas13xxx/Slatebase/issues/791)) ([12eae1a](https://github.com/andreas13xxx/Slatebase/commit/12eae1a162c9a4885d7819d5dfe4aa313384904a))
+* **owntracks:** audit fixes for status errors, timers, raw points ([#789](https://github.com/andreas13xxx/Slatebase/issues/789)) ([e6aa912](https://github.com/andreas13xxx/Slatebase/commit/e6aa91267747f41c639529e3d03b8ab89697dbe8))
+* **realtime,chat:** audit 2b fixes ([#797](https://github.com/andreas13xxx/Slatebase/issues/797)) ([6dfd7fd](https://github.com/andreas13xxx/Slatebase/commit/6dfd7fd30f21a2be66cfb8a5ac34d59256ccc58d))
+* **search,link-index:** audit 9a fixes ([#800](https://github.com/andreas13xxx/Slatebase/issues/800)) ([5cf9fc7](https://github.com/andreas13xxx/Slatebase/commit/5cf9fc70a3de44b15db1c049e152389f9393aa75))
+* **search:** pass abort signal to search requests ([#804](https://github.com/andreas13xxx/Slatebase/issues/804)) ([2dbdbc1](https://github.com/andreas13xxx/Slatebase/commit/2dbdbc13fd96ba0840166e417e2a98700dd89885))
+* **timeline:** audit fixes for imports, overview, naming ([#793](https://github.com/andreas13xxx/Slatebase/issues/793)) ([9881f34](https://github.com/andreas13xxx/Slatebase/commit/9881f34157b75235a9e9a4541da2c5db0af5ce45))
+* **timeline:** routesSkipped notice, tombstone with end/place ([#803](https://github.com/andreas13xxx/Slatebase/issues/803)) ([7c92fb3](https://github.com/andreas13xxx/Slatebase/commit/7c92fb315878e4e7bdeb6a267b6d2f697a2ce3a3))
+* **whatsapp:** audit fixes for link races, lost messages, chat view ([#796](https://github.com/andreas13xxx/Slatebase/issues/796)) ([c011f24](https://github.com/andreas13xxx/Slatebase/commit/c011f241cbdcfd84c31484cfc07c73c9f0d5343c))
+* **whatsapp:** one chat per person for LID and number ids ([#777](https://github.com/andreas13xxx/Slatebase/issues/777)) ([fdb6437](https://github.com/andreas13xxx/Slatebase/commit/fdb6437f82fb6995e01b7efaf9f35317419998a0))
+* **whatsapp:** review findings of the delivery state PR ([#794](https://github.com/andreas13xxx/Slatebase/issues/794)) ([b9e36f1](https://github.com/andreas13xxx/Slatebase/commit/b9e36f1d931e2920cd484102c8c44cbaebaf3acb))
+* **whatsapp:** show names instead of long numbers in the chat list ([#787](https://github.com/andreas13xxx/Slatebase/issues/787)) ([a8391df](https://github.com/andreas13xxx/Slatebase/commit/a8391df059638d77bf24fe9ab5c544ba1650c51b))
+
+
+### Sonstige Änderungen
+
+* bump minimatch from 11.0.10 to 11.0.31 in /backend ([#773](https://github.com/andreas13xxx/Slatebase/issues/773)) ([17784e8](https://github.com/andreas13xxx/Slatebase/commit/17784e83fe6c3bb0b284aa8d7d5052bc746c119f))
+* bump nodemailer from 10.6.10 to 11.4.1 in /backend ([#781](https://github.com/andreas13xxx/Slatebase/issues/781)) ([05b62c3](https://github.com/andreas13xxx/Slatebase/commit/05b62c33d225b5a282c8a1848632672902429b51))
+* bump the minor-patch group in /backend with 7 updates ([#780](https://github.com/andreas13xxx/Slatebase/issues/780)) ([4ba7843](https://github.com/andreas13xxx/Slatebase/commit/4ba78438775a4748f3e020452199984979209c6b))
+* bump the minor-patch group in /frontend with 9 updates ([#782](https://github.com/andreas13xxx/Slatebase/issues/782)) ([0f0069d](https://github.com/andreas13xxx/Slatebase/commit/0f0069ddd21a4afc7aa2d02fa7b14a1175519485))
+* WhatsApp feature is on by default, fix comments ([#799](https://github.com/andreas13xxx/Slatebase/issues/799)) ([97c574c](https://github.com/andreas13xxx/Slatebase/commit/97c574c753b77b8e2419709583e3efaa85114c68))
+
 ## [0.127.0](https://github.com/andreas13xxx/Slatebase/compare/v0.126.0...v0.127.0) (2026-12-30)
 
 
