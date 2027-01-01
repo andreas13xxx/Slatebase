@@ -3721,6 +3721,7 @@ export const de = {
     resultSkippedDays: 'Diese Tage wurden nicht verändert:',
     resultOverviewSkipped: 'Übersicht nicht geschrieben: {reason}',
     resultSkippedDay: '{date}: {reason}',
+    resultRoutesSkipped: 'Für diese Tage fehlt die Routen-Datei (der Tag selbst ist geschrieben):',
   },
   pluginLeafEditor: {
     loading: 'Notiz wird geladen …',

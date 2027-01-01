@@ -373,6 +373,36 @@ describe('editing a day', () => {
     expect(mergeEntries(again.entries, sample(), again.tombstones).added).toBe(0)
   })
 
+  it('a deleted stay stays deleted when a re-export shifts its times (same place, 50% overlap)', () => {
+    const visit = (start: string, end: string): TimelineEntry => parseGoogleTimeline([{
+      startTime: start, endTime: end,
+      visit: { topCandidate: { semanticType: 'Unknown', placeID: 'p', placeLocation: 'geo:50.0,8.0' } },
+    }]).entries[0] as TimelineEntry
+    const day = emptyDay('2026-09-01')
+    day.entries.push(visit('2026-09-01T10:00:00.000+02:00', '2026-09-01T11:00:00.000+02:00'))
+    expect(removeEntry(day, entryKey(day.entries[0] as TimelineEntry))).toBe(true)
+    const back = parseDay(renderDay(day))
+    expect(back.tombstones[0]).toMatch(/^v,2026-09-01T10:00,\d+,\d+,50\.0000,8\.0000$/)
+    // shifted start, same stay: still deleted
+    expect(mergeEntries(back.entries, [visit('2026-09-01T10:10:00.000+02:00', '2026-09-01T11:05:00.000+02:00')], back.tombstones).added).toBe(0)
+    // a second, separate visit at the same place later that day comes in
+    expect(mergeEntries(back.entries, [visit('2026-09-01T15:00:00.000+02:00', '2026-09-01T16:00:00.000+02:00')], back.tombstones).added).toBe(1)
+    // same time, other place: comes in
+    const other = visit('2026-09-01T10:10:00.000+02:00', '2026-09-01T11:00:00.000+02:00')
+    other.point = { lat: 51, lon: 9 }
+    expect(mergeEntries(back.entries, [other], back.tombstones).added).toBe(1)
+  })
+
+  it('an old tombstone (key only) still matches by exact key and nothing else', () => {
+    const v = sample().find((e) => e.kind === 'visit') as TimelineEntry
+    const old = [entryKey(v)]
+    expect(mergeEntries([], [v], old).added).toBe(0)
+    const shifted = { ...v, start: v.start.replace(/T\d\d:\d\d/, 'T23:59'), startMs: v.startMs + 600000, endMs: v.endMs + 600000 }
+    expect(entryKey(shifted)).not.toBe(entryKey(v))
+    expect(mergeEntries([], [shifted], old).added).toBe(1)
+    expect(parseDay(renderDay({ ...emptyDay('2026-09-01'), tombstones: old })).tombstones).toEqual(old)
+  })
+
   it('builds an entry typed by hand', () => {
     const visit = buildEntry('2026-09-01', { kind: 'visit', startTime: '08:00', endTime: '09:30', name: 'Frühstück', point: { lat: 50, lon: 8 } })
     expect(typeof visit).toBe('object')

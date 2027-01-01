@@ -79,6 +79,12 @@ geojson: [[Timeline/2026/09/2026-09-01.geojson]]
 - Die Summen im Kopf (`km`) addieren die gerundeten Zehntel je Fahrt, damit eine gelesene Datei dieselbe Summe ergibt.
 - **Grabsteine** (Anforderung 2.4): `<!--tl:deleted KEY-->` am Dateiende, eine Zeile je gelöschtem Eintrag. Der Import
   überspringt Schlüssel mit Grabstein. Die Ansicht aus Phase 5 schreibt sie.
+  **Dateiformat (erweitert):** Für einen aufgesuchten Ort mit Koordinaten schreibt die Ansicht seit Audit-Nachtrag A1
+  `<!--tl:deleted v,START,STARTMS,ENDMS,LAT,LON-->` (Startminute, Epoch-Millisekunden von Start und Ende, auf ca. 11 m
+  gerundeter Ort wie `placeKey`). Ein Re-Export mit verschobener Zeit bleibt gelöscht, wenn der Ort gleich ist und sich
+  die Zeiten zu ≥ 50 % der kürzeren Dauer überlappen; ein anderer Besuch am selben Ort kommt weiter herein.
+  Die alte Form `KIND,START` (und alle Fahrten) bleibt lesbar und gilt weiter nur für den genauen Schlüssel.
+  Ältere Slatebase-Versionen lesen die neue Zeile als Schlüssel mit Rest und erkennen den Grabstein nicht mehr.
 - Den Block `leaflet` erzeugt der Dienst neu (immer aus der Tabelle abgeleitet), alles, was außerhalb von Tabelle,
   `leaflet`-Block und Grabsteinen steht, bleibt als Text unverändert (2.5).
 - Zerlegen schlägt fehl (z. B. Tabellenkopf fehlt, Frontmatter ohne `timeline: true`): `TimelineDayUnreadableError`,
@@ -89,7 +95,7 @@ geojson: [[Timeline/2026/09/2026-09-01.geojson]]
 `mergeEntries(existing, incoming, tombstones)`:
 
 1. Für jeden `incoming` gleicher Art: überlappt er einen `existing` zu ≥ 50 % seiner Dauer → überspringen.
-2. Schlüssel in Grabsteinen → überspringen.
+2. Schlüssel in Grabsteinen → überspringen; bei erweitertem Grabstein auch gleicher Ort + ≥ 50 % Überlappung.
 3. Sonst ergänzen. Ergebnis nach `start` sortieren, Schlüssel bei Kollision mit Suffix `#2` eindeutig machen.
 4. `existing` mit `edited` bleibt unverändert, auch wenn `incoming` den Eintrag überlappt.
 

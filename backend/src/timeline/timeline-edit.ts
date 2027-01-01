@@ -17,6 +17,7 @@ import {
   parseDay,
   patchEntry,
   removeEntry,
+  tombstoneKey,
   renderDay,
   localOf,
   dayOffset,
@@ -175,7 +176,7 @@ export class TimelineEditor {
         throw new TimelineConfigError('Zu dieser Anfangszeit gibt es schon einen Eintrag dieser Art.')
       }
       // Someone adds back what they once deleted: the tombstone must not hide it again.
-      day.tombstones = day.tombstones.filter((t) => t !== key)
+      day.tombstones = day.tombstones.filter((t) => tombstoneKey(t) !== key)
       day.entries.push(built)
     })
   }

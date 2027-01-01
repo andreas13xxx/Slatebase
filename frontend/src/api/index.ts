@@ -607,6 +607,8 @@ export interface TimelineImportResultInfo {
   rowsIgnored: number
   /** Why the overview was not written (e.g. a note of the user's own is there). */
   overviewSkipped?: string
+  /** Days written without their route file, with the reason. The next import retries them. */
+  routesSkipped?: Array<{ date: string; reason: string }>
 }
 
 export interface GitSyncRemoteInfo {
