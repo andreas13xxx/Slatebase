@@ -235,8 +235,10 @@ export interface IVaultService {
   /**
    * `createOnly` makes the write an exclusive create: it fails with `FileConflictError` when the path already
    * exists (no check-then-write gap). Used for `If-None-Match: *` and the plugin `adapter.writeExclusive`.
+   * `mtimeMs` sets the file's modification time after the write (Obsidian's `DataWriteOptions.mtime`); a file
+   * system cannot set the creation time, so there is no counterpart for `ctime`.
    */
-  saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly?: boolean): Promise<FileSaveResult>
+  saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly?: boolean, mtimeMs?: number): Promise<FileSaveResult>
   /**
    * Stats a path inside the vault and, for a folder, lists its direct children. Unlike the directory tree this
    * sees dot-prefixed entries (`.obsidian/...`), which is what Obsidian's `DataAdapter` shows plugins. `.git` and
@@ -638,7 +640,7 @@ export class VaultService implements IVaultService {
    * passes its own (larger) limit so binary attachments can be written back at
    * the same size they can be read.
    */
-  async saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly = false): Promise<FileSaveResult> {
+  async saveFile(vaultId: string, filePath: string, content: string | Buffer, ifMatch?: string, maxSize?: number, createOnly = false, mtimeMs?: number): Promise<FileSaveResult> {
     // 1. Validate vault exists
     const vault = this.vaultManager.getVault(vaultId)
     if (!vault) {
@@ -735,6 +737,20 @@ export class VaultService implements IVaultService {
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error('Failed to save file', { vaultId, filePath, error: message })
       throw storageFailure('Failed to write file', error)
+    }
+
+    // 6b. Apply a caller-supplied modification time (the rename kept the temp file's write time).
+    if (mtimeMs !== undefined) {
+      try {
+        const when = new Date(mtimeMs)
+        await fs.utimes(resolvedPath, when, when)
+      } catch (error) {
+        this.logger.warn('Could not set the file modification time', {
+          vaultId,
+          filePath,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
     }
 
     // 7. Compute ETag of saved content

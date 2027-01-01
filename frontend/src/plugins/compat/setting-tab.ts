@@ -1113,13 +1113,15 @@ export class Setting {
   /** Clear the control area (useful for dynamic updates). */
   clear(): this {
     this.controlEl.innerHTML = ''
+    this.components.length = 0
     return this
   }
 
   /** Add custom HTML element to the control area. */
   addExtraButton(callback: (component: ExtraButtonComponent) => void): this {
     const component = new ExtraButtonComponent(this.controlEl)
-    component.extraSettingsEl.className = 'setting-extra-button clickable-icon'
+    // Obsidian's own class stays (plugin CSS targets it); `setting-extra-button` is Slatebase's styling hook.
+    component.extraSettingsEl.classList.add('setting-extra-button')
     this.components.push(component)
     callback(component)
     return this
@@ -1275,7 +1277,8 @@ export class SettingGroup {
 
   addExtraButton(callback: (component: ExtraButtonComponent) => void): this {
     const component = new ExtraButtonComponent(this.headerEl)
-    component.extraSettingsEl.className = 'setting-extra-button clickable-icon'
+    // Obsidian's own class stays (plugin CSS targets it); `setting-extra-button` is Slatebase's styling hook.
+    component.extraSettingsEl.classList.add('setting-extra-button')
     callback(component)
     return this
   }

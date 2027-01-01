@@ -44,6 +44,13 @@ describe('VaultService.getEntry and exclusive saveFile', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
+  it('saveFile sets a given modification time after the write', async () => {
+    const mtime = Date.UTC(2020, 0, 2, 3, 4, 5)
+    await service.saveFile(VAULT_ID, 'dated.md', 'x', undefined, undefined, false, mtime)
+    const stat = await fs.stat(path.join(vaultDir, 'dated.md'))
+    expect(stat.mtimeMs).toBe(mtime)
+  })
+
   it('stats a hidden folder and lists its children', async () => {
     const entry = await service.getEntry(VAULT_ID, '.obsidian/plugins')
     expect(entry).toMatchObject({ exists: true, type: 'folder' })

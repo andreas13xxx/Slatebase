@@ -669,7 +669,19 @@ export class EditorShim implements IEditor {
       CmCommands.undo(cm)
       return
     }
-    // Textarea has no undo API — no-op
+    this.undoInTextarea('undo')
+  }
+
+  /** Undo/redo in the plain text area through the browser's own history. */
+  private undoInTextarea(command: 'undo' | 'redo'): void {
+    if (!this.textarea) {
+      warnOnce(`editor-shim::${command}-none`, `[PluginCompat] Editor.${command}() has no effect: no editor is open.`)
+      return
+    }
+    this.textarea.focus()
+    if (typeof document.execCommand !== 'function' || !document.execCommand(command)) {
+      warnOnce(`editor-shim::${command}-textarea`, `[PluginCompat] Editor.${command}() found nothing to ${command} in the plain text area.`)
+    }
   }
 
   /** Redo the last undone change. */
@@ -679,6 +691,7 @@ export class EditorShim implements IEditor {
       CmCommands.redo(cm)
       return
     }
+    this.undoInTextarea('redo')
   }
 
   /** Execute a named editor command. */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isFileEventHandled } from '../editor/handled-file-events'
 import { translateNow } from '../i18n'
 import { showToast } from '../components/ToastNotification'
 
@@ -126,6 +127,8 @@ export function useDropZone(options: UseDropZoneOptions): UseDropZoneReturn {
     e.preventDefault()
     e.stopPropagation()
     resetDragState()
+    // A plugin already stored the files through ClipboardManager.handleDrop.
+    if (isFileEventHandled(e.nativeEvent)) return
     const dropPoint = { x: e.clientX, y: e.clientY }
 
     // Reject drop when disabled (e.g. no file open in editor)

@@ -15,7 +15,8 @@
  * - Element: find, findAll, findAllSelf, matchParent, getCssPropertyValue, isActiveElement
  * - HTMLElement (SVGElement too, except isShown): isShown, show, hide, toggle, toggleVisibility, trigger
  * - Node, Event: instanceOf (Node also: insertAfter, indexOf, setChildrenInPlace)
- * - Global: createSvg, fish, fishAll
+ * - Global: createSvg, fish, fishAll, isBoolean, ready, ajax, ajaxPromise
+ * - String: format; Node: createSvg
  *
  * @module global-extensions
  */
@@ -159,11 +160,11 @@ if (!('each' in objectConstructor)) {
     value: function <T>(
       object: { [key: string]: T },
       callback: (value: T, key?: string) => boolean | void,
-      _context?: unknown,
+      context?: unknown,
     ): boolean {
       for (const key in object) {
         if (Object.prototype.hasOwnProperty.call(object, key)) {
-          if (callback(object[key]!, key) === false) return false
+          if (callback.call(context, object[key]!, key) === false) return false
         }
       }
       return true
@@ -334,9 +335,14 @@ if (!('indexOf' in Node.prototype)) {
 
 if (!('setChildrenInPlace' in Node.prototype)) {
   Object.defineProperty(Node.prototype, 'setChildrenInPlace', {
+    // Keeps children that are already at the right position untouched (no detach/re-attach), so focus,
+    // scroll position and plugin-held state of unchanged children survive — as documented for Obsidian.
     value: function (this: Node, children: Node[]): void {
-      while (this.firstChild) this.removeChild(this.firstChild)
-      for (const child of children) this.appendChild(child)
+      children.forEach((child, i) => {
+        const current = this.childNodes[i]
+        if (current !== child) this.insertBefore(child, current ?? null)
+      })
+      while (this.childNodes.length > children.length) this.removeChild(this.lastChild!)
     },
     writable: true,
     configurable: true,
@@ -396,34 +402,121 @@ if (!('findAll' in DocumentFragment.prototype)) {
 
 const win = window as unknown as Record<string, unknown>
 
-/** createSvg — Create an SVG element. */
+type SvgInfo = {
+  cls?: string | string[]
+  attr?: Record<string, string | number | boolean | null>
+  parent?: Node
+  prepend?: boolean
+}
+
+/** createSvg — Create an SVG element. A string option is the class, as in Obsidian. */
 if (!win['createSvg']) {
   win['createSvg'] = function <K extends keyof SVGElementTagNameMap>(
     tag: K,
-    o?: { cls?: string | string[]; attr?: Record<string, string | number | boolean | null>; parent?: Node; prepend?: boolean } | string,
+    o?: SvgInfo | string,
     callback?: (el: SVGElementTagNameMap[K]) => void,
   ): SVGElementTagNameMap[K] {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
-    if (typeof o === 'string') {
-      el.textContent = o
-    } else if (o) {
-      if (o.cls) {
-        if (Array.isArray(o.cls)) el.setAttribute('class', o.cls.join(' '))
-        else el.setAttribute('class', o.cls)
+    const info: SvgInfo = typeof o === 'string' ? { cls: o } : (o ?? {})
+    if (info.cls) {
+      el.setAttribute('class', Array.isArray(info.cls) ? info.cls.join(' ') : info.cls)
+    }
+    if (info.attr) {
+      for (const [k, v] of Object.entries(info.attr)) {
+        if (v !== null && v !== undefined) el.setAttribute(k, String(v))
       }
-      if (o.attr) {
-        for (const [k, v] of Object.entries(o.attr)) {
-          if (v !== null && v !== undefined) el.setAttribute(k, String(v))
-        }
-      }
-      if (o.parent) {
-        if (o.prepend) o.parent.insertBefore(el, o.parent.firstChild)
-        else o.parent.appendChild(el)
-      }
+    }
+    if (info.parent) {
+      if (info.prepend) info.parent.insertBefore(el, info.parent.firstChild)
+      else info.parent.appendChild(el)
     }
     if (callback) callback(el)
     return el
   }
+}
+
+/** node.createSvg — the same, appended to the node (prepended with `prepend`). */
+if (!('createSvg' in Node.prototype)) {
+  Object.defineProperty(Node.prototype, 'createSvg', {
+    value: function (this: Node, tag: keyof SVGElementTagNameMap, o?: SvgInfo | string, callback?: (el: SVGElement) => void) {
+      const info: SvgInfo = typeof o === 'string' ? { cls: o } : { ...(o ?? {}) }
+      info.parent = this
+      return (win['createSvg'] as (t: string, i: SvgInfo, cb?: (el: SVGElement) => void) => SVGElement)(tag, info, callback)
+    },
+    writable: true,
+    configurable: true,
+  })
+}
+
+/** isBoolean — type guard. */
+if (!win['isBoolean']) {
+  win['isBoolean'] = (obj: unknown): obj is boolean => typeof obj === 'boolean'
+}
+
+/** ready — run `fn` once the DOM is ready, at once if it already is. */
+if (!win['ready']) {
+  win['ready'] = (fn: () => unknown): void => {
+    if (document.readyState !== 'loading') fn()
+    else document.addEventListener('DOMContentLoaded', () => void fn(), { once: true })
+  }
+}
+
+interface AjaxInfo {
+  method?: 'GET' | 'POST'
+  url: string
+  success?: (response: unknown, req: XMLHttpRequest) => unknown
+  error?: (error: unknown, req: XMLHttpRequest) => unknown
+  data?: object | string | ArrayBuffer
+  headers?: Record<string, string>
+  withCredentials?: boolean
+  req?: XMLHttpRequest
+}
+
+/** ajax — XMLHttpRequest wrapper; success for status 200–399, error otherwise. */
+if (!win['ajax']) {
+  win['ajax'] = (options: AjaxInfo): void => {
+    const req = new XMLHttpRequest()
+    options.req = req
+    const { data } = options
+    const isJson = data !== undefined && typeof data === 'object' && !(data instanceof ArrayBuffer)
+    req.open(options.method ?? 'GET', options.url, true)
+    req.withCredentials = options.withCredentials ?? data !== undefined
+    for (const [k, v] of Object.entries(options.headers ?? {})) req.setRequestHeader(k, v)
+    if (isJson && !(options.headers && Object.keys(options.headers).some(k => k.toLowerCase() === 'content-type'))) {
+      req.setRequestHeader('Content-Type', 'application/json')
+    }
+    req.onload = () => {
+      if (req.status >= 200 && req.status < 400) options.success?.(req.response, req)
+      else options.error?.(req.response, req)
+    }
+    req.onerror = () => options.error?.(req.response, req)
+    req.send(isJson ? JSON.stringify(data) : (data as string | ArrayBuffer | undefined))
+  }
+}
+
+/** ajaxPromise — promise form of ajax; rejects with the XMLHttpRequest. */
+if (!win['ajaxPromise']) {
+  win['ajaxPromise'] = (options: AjaxInfo): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      ;(win['ajax'] as (o: AjaxInfo) => void)({
+        ...options,
+        success: response => resolve(response),
+        error: (_error, req) => reject(req),
+      })
+    })
+}
+
+// ─── String.format ───────────────────────────────────────────────────────────
+
+/** "{0} and {1}".format(a, b) — replaces `{n}` with the n-th argument, leaves unknown indexes as is. */
+if (!('format' in String.prototype)) {
+  Object.defineProperty(String.prototype, 'format', {
+    value: function (this: string, ...args: string[]): string {
+      return this.replace(/\{(\d+)\}/g, (match, i: string) => args[Number(i)] ?? match)
+    },
+    writable: true,
+    configurable: true,
+  })
 }
 
 /** fish — global querySelector shorthand. */

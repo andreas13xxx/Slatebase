@@ -55,7 +55,28 @@ describe('PUT /vaults/:vaultId/files with If-None-Match', () => {
   it('passes createOnly to the service for If-None-Match: *', async () => {
     const { app, vaultService } = createApp({})
     expect((await put(app, { 'If-None-Match': '*' })).status).toBe(200)
-    expect(vaultService.saveFile).toHaveBeenCalledWith('v1', 'a.md', 'x', undefined, undefined, true)
+    expect(vaultService.saveFile).toHaveBeenCalledWith('v1', 'a.md', 'x', undefined, undefined, true, undefined)
+  })
+
+  it('passes a modification time to the service', async () => {
+    const { app, vaultService } = createApp({})
+    const res = await app.request('/vaults/v1/files', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 'a.md', content: 'x', mtime: 1600000000000 }),
+    })
+    expect(res.status).toBe(200)
+    expect(vaultService.saveFile).toHaveBeenCalledWith('v1', 'a.md', 'x', undefined, undefined, false, 1600000000000)
+  })
+
+  it.each(['soon', -1, null])('refuses an invalid mtime (%s)', async (mtime) => {
+    const { app } = createApp({})
+    const res = await app.request('/vaults/v1/files', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 'a.md', content: 'x', mtime }),
+    })
+    expect(res.status).toBe(400)
   })
 
   it('answers 409 when the file exists', async () => {

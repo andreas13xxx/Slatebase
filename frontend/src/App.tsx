@@ -401,6 +401,22 @@ function AppContent() {
   // Unified Settings Panel state
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialNav, setSettingsInitialNav] = useState<{ category: SettingsCategory; section: SettingsSection } | undefined>(undefined)
+  // `app.setting.close()` and `app.setting.openTabById()` from a plugin.
+  useEffect(() => {
+    const close = (): void => setSettingsOpen(false)
+    const open = (evt: Event): void => {
+      setSettingsInitialNav((evt as CustomEvent<{ category: SettingsCategory; section: SettingsSection }>).detail)
+      // Closed first so settings that are already open start over at the requested section.
+      setSettingsOpen(false)
+      setTimeout(() => setSettingsOpen(true), 0)
+    }
+    window.addEventListener('slatebase:close-settings', close)
+    window.addEventListener('slatebase:open-settings', open)
+    return () => {
+      window.removeEventListener('slatebase:close-settings', close)
+      window.removeEventListener('slatebase:open-settings', open)
+    }
+  }, [])
 
   // Status bar visibility (persisted in localStorage)
   const { visible: statusBarVisible } = useStatusBar()

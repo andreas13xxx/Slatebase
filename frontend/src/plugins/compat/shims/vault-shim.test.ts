@@ -594,8 +594,21 @@ describe('VaultShim', () => {
       };
 
       await vault.modify(file, 'new content');
-      expect(mockSave).toHaveBeenCalledWith('vault-123', 'notes/hello.md', 'new content');
+      expect(mockSave).toHaveBeenCalledWith('vault-123', 'notes/hello.md', 'new content', undefined, undefined);
       expect(eventCallback).toHaveBeenCalledWith(file);
+    });
+
+    it('passes a chosen mtime to the server', async () => {
+      const mockSave = vi.fn().mockResolvedValue({ path: 'notes/hello.md', name: 'hello.md', size: 1 });
+      apiClient = createMockApiClient({ saveFile: mockSave });
+      vault = new VaultShim('vault-123', 'Test Vault', apiClient, tree);
+      const file: TFile = {
+        path: 'notes/hello.md', name: 'hello.md', basename: 'hello', extension: 'md',
+        stat: { mtime: 0, ctime: 0, size: 42 }, parent: null,
+      };
+
+      await vault.modify(file, 'x', { mtime: 1600000000000 });
+      expect(mockSave).toHaveBeenCalledWith('vault-123', 'notes/hello.md', 'x', undefined, { mtime: 1600000000000 });
     });
 
     it('announces the save locally so views refresh (own vault:change is never echoed back)', async () => {
