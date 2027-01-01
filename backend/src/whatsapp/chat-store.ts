@@ -355,6 +355,7 @@ export class ChatStore {
         ...(target ?? source),
         id: to,
         name: target?.name || source.name,
+        nameKind: target?.name ? target.nameKind : source.nameKind,
         isGroup: false,
         count: merged.length,
         unread: Math.min(incoming, Math.max(0, source.unread + (target?.unread ?? 0) - twice)),
@@ -453,7 +454,7 @@ export class ChatStore {
   }
 
   /** Creates a chat or updates its name. A name never gets replaced by an empty one. */
-  async upsertChat(rawId: string, patch: { name?: string | undefined; isGroup?: boolean | undefined; onlyIfUnnamed?: boolean | undefined }): Promise<void> {
+  async upsertChat(rawId: string, patch: { name?: string | undefined; isGroup?: boolean | undefined; onlyIfUnnamed?: boolean | undefined; nameKind?: 'book' | 'push' | undefined }): Promise<void> {
     const chats = await this.load()
     const id = this.aliases[rawId] ?? rawId
     const existing = chats[id]
@@ -465,14 +466,17 @@ export class ChatStore {
         }
         return
       }
-      chats[id] = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: this.pendingPins.get(id) ?? false, lastText: '', lastKind: 'text', lastFromMe: false }
+      const fresh: WhatsAppChat = { id, name: patch.name?.trim() || '', isGroup: patch.isGroup ?? id.endsWith('@g.us'), lastTs: 0, count: 0, unread: 0, pinned: this.pendingPins.get(id) ?? false, lastText: '', lastKind: 'text', lastFromMe: false }
+      if (fresh.name !== '' && patch.nameKind) fresh.nameKind = patch.nameKind
+      chats[id] = fresh
       this.pendingPins.delete(id)
       this.markDirty()
       return
     }
     const name = patch.name?.trim()
     if (patch.onlyIfUnnamed && existing.name !== '') return
-    if (name && name !== existing.name) { existing.name = name; this.markDirty() }
+    if (name && name !== existing.name) { existing.name = name; existing.nameKind = patch.nameKind; this.markDirty() }
+    else if (name && patch.nameKind && existing.nameKind !== patch.nameKind) { existing.nameKind = patch.nameKind; this.markDirty() }
   }
 
   /** Sets whether a chat is pinned on the phone. A chat that is not stored yet gets it when it appears. */

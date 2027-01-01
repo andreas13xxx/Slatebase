@@ -18,6 +18,9 @@ import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
 import { WhatsAppAvatar } from './WhatsAppAvatar'
 import { WhatsAppChatList } from './WhatsAppChatList'
+import { WhatsAppContactModal } from './WhatsAppContactModal'
+import { presenceText } from './presence'
+import { usePresence } from './usePresence'
 import { resetWhatsAppAvatars } from './avatar-cache'
 import { WhatsAppEmojiPicker } from './WhatsAppEmojiPicker'
 import { WhatsAppMedia } from './WhatsAppMedia'
@@ -152,6 +155,8 @@ export function WhatsAppView() {
   useEffect(() => {
     if (!apiClient) return
     return onWhatsAppUpdate((update) => {
+      // A changed profile picture is handled by the avatars themselves.
+      if (update.kind === 'avatar') return
       if (update.kind === 'status') {
         apiClient.getWhatsAppStatus()
           .then(setStatus)
@@ -410,6 +415,11 @@ export function WhatsAppView() {
   }
 
   const chat = chats?.find((c) => c.id === selected) ?? null
+  /** The chat whose contact modal is open; it closes by itself when another chat is chosen. */
+  const [contactFor, setContactFor] = useState<string | null>(null)
+  const contactOpen = chat !== null && contactFor === chat.id
+  const presence = usePresence(apiClient, chat?.id ?? null, chat?.isGroup ?? true)
+  const presenceLine = presenceText(presence, t)
   /** Senders that are also stored chats: only their pictures can be asked for. */
   const knownChatIds = useMemo(() => new Set((chats ?? []).map((c) => c.id)), [chats])
 
@@ -459,7 +469,14 @@ export function WhatsAppView() {
                 <ArrowLeft size={16} aria-hidden="true" />
               </button>
               <WhatsAppAvatar key={chat.id} chatId={chat.id} name={chat.name} isGroup={chat.isGroup} size={32} />
-              <h2 className="whatsapp-header__title">{chatTitle(chat)}</h2>
+              <div className="whatsapp-header__who">
+                <h2 className="whatsapp-header__title">
+                  <button type="button" className="whatsapp-header__name-button" onClick={() => setContactFor(chat.id)} aria-haspopup="dialog" title={t('whatsapp.contact.open', { name: chatTitle(chat) })}>
+                    {chatTitle(chat)}
+                  </button>
+                </h2>
+                {presenceLine !== '' && <span className="whatsapp-header__presence" role="status">{presenceLine}</span>}
+              </div>
               <button type="button" className="whatsapp-header__import" onClick={() => setMediaPanel((open) => !open)} aria-expanded={mediaPanel} title={t('whatsapp.mediaPanelHint')}>
                 <Images size={14} aria-hidden="true" />
                 {t('whatsapp.mediaPanel')}
@@ -473,6 +490,7 @@ export function WhatsAppView() {
                 {t('whatsapp.reloadPreviews')}
               </button>
             </header>
+            {contactOpen && <WhatsAppContactModal chatId={chat.id} title={chatTitle(chat)} isGroup={chat.isGroup} onClose={() => setContactFor(null)} />}
             {previewReload.error !== null && <p className="whatsapp-pane__status" role="alert">{previewReload.error}</p>}
             {previewReload.run !== null && previewReload.run.state !== 'idle' && previewReloadText(previewReload.run) !== '' && (
               <p className="whatsapp-pane__status" role={previewReload.run.reason === 'phone_silent' || previewReload.run.reason === 'request_failed' || previewReload.run.reason === 'not_connected' ? 'alert' : 'status'}>{previewReloadText(previewReload.run)}</p>

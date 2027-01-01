@@ -59,6 +59,9 @@ export function zoneParts(ts: number, timeZone: string): ZoneParts {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
 }
 
+/** Width in pixels of an embedded picture or video in an imported note. */
+const EMBED_WIDTH = 240
+
 /**
  * One message as list item; further lines of the text are indented so they stay inside the item.
  * With `attachment` (the vault path of the copied medium) the label gives way to an embed: `![[path]]`
@@ -70,7 +73,9 @@ export function renderMessage(message: WhatsAppMessage, chat: WhatsAppChat, time
   const label = MEDIA_LABEL[message.kind]
   const detail = message.kind === 'document' && message.fileName ? `${label}: ${neutralizeLinks(message.fileName)}` : label
   const embeds = message.media?.mime.startsWith('image/') || message.media?.mime.startsWith('audio/') || message.media?.mime.startsWith('video/')
-  const media = attachment ? (embeds ? `![[${attachment}]]` : `[[${attachment}]]`) : detail !== '' ? `[${detail}]` : ''
+  // Pictures and videos are embedded small (Obsidian's `|width`); a click opens them full size.
+  const sized = message.media?.mime.startsWith('image/') || message.media?.mime.startsWith('video/')
+  const media = attachment ? (embeds ? `![[${attachment}${sized ? `|${EMBED_WIDTH}` : ''}]]` : `[[${attachment}]]`) : detail !== '' ? `[${detail}]` : ''
   const body = [media, neutralizeLinks(message.text)].filter((part) => part !== '').join(' ')
   const lines = body.split(/\r?\n/)
   const first = `- **${time}** ${who}: ${lines[0] ?? ''}`.trimEnd()

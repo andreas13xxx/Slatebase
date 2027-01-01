@@ -5,7 +5,7 @@ import {
   FileText, MessageCircle, ScrollText,
   Share2, CalendarDays, Trash2,
   Command, FileSearch, Shuffle, FileInput, Mic,
-  History,
+  History, MessagesSquare,
 } from 'lucide-react'
 import { useFeatureContext } from '../state/featureContext'
 import { usePluginContext } from '../plugins/compat/plugin-context'
@@ -112,6 +112,7 @@ interface SidebarToolbarProps {
   onOpenRandomNote?: () => void
   onInsertTemplate?: () => void
   onToggleDictation?: () => void
+  onOpenWhatsApp?: () => void
   isAdmin: boolean
   isVaultOwner?: boolean
   globalUnreadCount?: number
@@ -141,7 +142,7 @@ export function SidebarToolbar({
   vaultId, vaultPermission,
   onImportFile, onImportFolder, onExportVault, onNavigate, onOpenGraph,
   onOpenTrash, onDailyNote, onOpenSettings, onOpenCommandPalette,
-  onOpenQuickSwitcher, onOpenRandomNote, onInsertTemplate, onToggleDictation,
+  onOpenQuickSwitcher, onOpenRandomNote, onInsertTemplate, onToggleDictation, onOpenWhatsApp,
   isAdmin, isVaultOwner, globalUnreadCount,
 }: SidebarToolbarProps) {
   const { t } = useTranslation()
@@ -171,6 +172,7 @@ export function SidebarToolbar({
     { id: 'activity', icon: <History size={ICON_SIZE} />, label: t('commonUi.c_activitySidebar'), action: () => window.dispatchEvent(new CustomEvent('slatebase:open-activity-sidebar')), requiresVault: true, feature: 'activity-timeline' },
     { id: 'graph', icon: <Share2 size={ICON_SIZE} />, label: t('commonUi.c_graph'), action: onOpenGraph, requiresVault: true },
     { id: 'chat', icon: <MessageCircle size={ICON_SIZE} />, label: t('commonUi.c_chat'), action: () => onNavigate('chat'), feature: 'chat' },
+    { id: 'whatsapp', icon: <MessagesSquare size={ICON_SIZE} />, label: t('commonUi.c_whatsapp'), action: () => onOpenWhatsApp?.(), requiresVault: true, feature: 'whatsapp' },
     { id: 'admin-audit', icon: <FileText size={ICON_SIZE} />, label: t('commonUi.c_auditLog'), action: () => onNavigate('admin-audit'), adminOnly: true },
     { id: 'admin-logs', icon: <ScrollText size={ICON_SIZE} />, label: t('commonUi.c_serverLogs'), action: () => onNavigate('admin-logs'), adminOnly: true },
     { id: 'settings', icon: <Settings size={ICON_SIZE} />, label: t('commonUi.c_settingsShortcut'), action: () => onOpenSettings?.() },

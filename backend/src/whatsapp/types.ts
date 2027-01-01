@@ -193,11 +193,17 @@ export interface WhatsAppChat {
   lastFromMe: boolean
   /** True when the newest message was deleted for everyone, so the preview has no text to show. */
   lastDeleted?: boolean | undefined
+  /**
+   * Where a 1:1 chat's name came from: the phone's address book (`book`) or the person's own WhatsApp name
+   * (`push`). Without it (names stored earlier, a name from the chat record) a push name never replaces the name.
+   */
+  nameKind?: 'book' | 'push' | undefined
 }
 
 /** What a live update tells the client: something changed in one chat, or in the link itself. */
 export interface WhatsAppUpdate {
-  kind: 'message' | 'status'
+  /** `avatar`: a contact's profile picture changed, the client drops what it holds for `chatId`. */
+  kind: 'message' | 'status' | 'avatar'
   chatId?: string | undefined
 }
 
@@ -253,3 +259,22 @@ export const WHATSAPP_LIMITS = {
   /** Longest preview text kept per chat, in characters. */
   previewChars: 140,
 } as const
+
+/** Whether a person is online, and when they were last seen (epoch seconds; `null` when they hide it). */
+export interface WhatsAppPresence {
+  online: boolean
+  lastSeen: number | null
+}
+
+/** What is known of a contact, for the contact modal. */
+export interface WhatsAppContactInfo {
+  id: string
+  name: string
+  /** Where the name came from; `null` when that is not known. */
+  nameKind: 'book' | 'push' | null
+  isGroup: boolean
+  /** Digits of the phone number, when the chat is known by its number. */
+  phone: string | null
+  /** The person's "about" text; `null` when none, hidden, or the connection is down. */
+  about: string | null
+}

@@ -14,6 +14,7 @@ import type { IApiClient, WhatsAppConfigInfo, WhatsAppImportResultInfo, WhatsApp
 import { extractErrorMessage } from '../../utils/error'
 import { showToast } from '../ToastNotification'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
+import { ConfirmModal } from '../ConfirmModal'
 import { QrCode } from '../whatsapp/QrCode'
 import { Button, SettingRow, SettingSection } from './ui'
 
@@ -34,6 +35,7 @@ export function WhatsAppSection() {
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const [result, setResult] = useState<WhatsAppImportResultInfo | null>(null)
+  const [confirmReset, setConfirmReset] = useState(false)
 
   const targetVaultId = config?.vaultId ?? null
   const vaultKnown = targetVaultId === null || ownVaults.some((v) => v.id === targetVaultId)
@@ -132,6 +134,27 @@ export function WhatsAppSection() {
       setBusy(false)
     }
   }, [apiClient])
+
+  /** Unlinks, wipes everything stored and puts the settings back; the form is then filled from the server again. */
+  const handleReset = async () => {
+    if (!apiClient) return
+    setConfirmReset(false)
+    setBusy(true)
+    setError(null)
+    setResult(null)
+    try {
+      setStatus(await apiClient.resetWhatsApp())
+      const loaded = await apiClient.getWhatsAppConfig()
+      setConfig(loaded)
+      setFolder(loaded.folder)
+      setTimezone(loaded.timezone)
+      showToast('success', translateNow('whatsapp.reset.done'))
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('whatsapp.reset.failed')))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const handleImport = useCallback(async () => {
     if (!apiClient || targetVaultId === null) return
@@ -242,6 +265,20 @@ export function WhatsAppSection() {
           )}
         </div>
         <p className="setting-row__hint">{t('whatsapp.logoutHint')}</p>
+        <div className="st-actions">
+          <Button variant="danger" onClick={() => setConfirmReset(true)} disabled={busy || !apiClient}>
+            {t('whatsapp.reset.label')}
+          </Button>
+        </div>
+        <p className="setting-row__hint">{t('whatsapp.reset.hint')}</p>
+        <ConfirmModal
+          open={confirmReset}
+          title={t('whatsapp.reset.confirmTitle')}
+          message={t('whatsapp.reset.confirmMessage')}
+          confirmLabel={t('whatsapp.reset.confirm')}
+          onConfirm={() => void handleReset()}
+          onCancel={() => setConfirmReset(false)}
+        />
       </SettingSection>
 
       <SettingSection title={t('whatsapp.chatsTitle')} description={t('whatsapp.chatsDesc')}>

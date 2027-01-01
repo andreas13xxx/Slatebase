@@ -288,6 +288,28 @@ describe('WhatsAppService', () => {
     expect((await service.importNow(U)).messages).toBe(0)
   })
 
+  it('resets: removes the chats and puts the settings back to their defaults', async () => {
+    const { service, seed } = setup()
+    await seed()
+    await service.setConfig(U, { vaultId: V, folder: 'Chats', autoImport: true })
+    expect(await service.reset(U)).toMatchObject({ state: 'off', linked: false, chats: 0 })
+    expect(await service.getConfig(U)).toMatchObject({ vaultId: null, folder: 'WhatsApp', autoImport: false })
+  })
+
+  it('reads the contact of a stored chat and refuses an unknown one; the about text needs a connection', async () => {
+    const { service, seed } = setup()
+    await seed()
+    expect(await service.getContact(U, CHAT)).toEqual({ id: CHAT, name: 'Anna', nameKind: null, isGroup: false, phone: '4915112345678', about: null })
+    await expect(service.getContact(U, '4900000000000@s.whatsapp.net')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+  })
+
+  it('needs a connection to read the presence and knows no presence of a group', async () => {
+    const { service, seed } = setup()
+    await seed()
+    await expect(service.getPresence(U, CHAT)).rejects.toBeInstanceOf(WhatsAppNotConnectedError)
+    await expect(service.getPresence(U, '4900000000000@s.whatsapp.net')).rejects.toBeInstanceOf(WhatsAppChatNotFoundError)
+  })
+
   it('tells the user to remove the device on the phone when logout could not reach WhatsApp, until the next connect', async () => {
     const { service } = setup()
     const key = (await import('./auth-store.js'))

@@ -94,7 +94,7 @@ describe('importChat', () => {
     const result = await importChat({ vault, memoryDir, media }, 'v1', 'WhatsApp', 'Europe/Berlin', CHAT, [image, pdf])
     expect(result.attachments).toEqual(['WhatsApp/Anna/attachments/M1.jpg'])
     expect(binaries.get('WhatsApp/Anna/attachments/M1.jpg')?.toString()).toBe('jpeg')
-    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:00** Anna: ![[WhatsApp/Anna/attachments/M1.jpg]] Urlaub')
+    expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:00** Anna: ![[WhatsApp/Anna/attachments/M1.jpg|240]] Urlaub')
     expect(files.get('WhatsApp/Anna/2026-03-10.md')).toContain('- **13:01** Anna: [Dokument: a.pdf]')
   })
 

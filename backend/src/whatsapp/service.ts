@@ -24,7 +24,7 @@ import { WhatsAppChatNotFoundError, WhatsAppMessageNotFoundError, WhatsAppConfig
 import { importChat, wipeImportMemory } from './importer.js'
 import { WhatsAppSession } from './session.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppImportResult, WhatsAppMedia, WhatsAppMessagePage, WhatsAppPreviewReload, WhatsAppStatus, WhatsAppUpdate } from './types.js'
+import type { IWhatsAppConfigStore, IWhatsAppVaultAccess, WhatsAppChat, WhatsAppConfig, WhatsAppContactInfo, WhatsAppPresence, WhatsAppImportResult, WhatsAppMedia, WhatsAppMessagePage, WhatsAppPreviewReload, WhatsAppStatus, WhatsAppUpdate } from './types.js'
 
 const MAX_PAGE = 200
 /** Reactions one user may send per minute (the route allows twice as many as a safety net). */
@@ -98,10 +98,28 @@ export class WhatsAppService {
       media,
       logger: this.deps.logger,
       onUpdate: (update) => this.handleUpdate(userId, update),
+      onAvatarChanged: (ids) => { void this.avatarChanged(userId, ids) },
     })
     const created = { session, chats, media, avatars: new AvatarStore(this.avatarsDir(userId)) }
     this.entries.set(userId, created)
     return created
+  }
+
+  /** A contact changed its picture: the stored one is dropped and open clients are told. */
+  private async avatarChanged(userId: string, ids: string[]): Promise<void> {
+    try {
+      const entry = this.entries.get(userId)
+      if (!entry) return
+      for (const id of new Set(ids)) {
+        const chatId = await entry.chats.resolve(id)
+        await entry.avatars.invalidate(chatId)
+        // The same person may be stored under the number and under the LID.
+        if (chatId !== id) await entry.avatars.invalidate(id)
+        this.handleUpdate(userId, { kind: 'avatar', chatId })
+      }
+    } catch (error) {
+      this.deps.logger.warn('A changed WhatsApp profile picture could not be dropped', { userId, error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   /** A live update: tell the user's clients, and plan the automatic import when new messages came. */
@@ -219,6 +237,16 @@ export class WhatsAppService {
     await wipeImportMemory(this.importedDir(ownerId))
     await new MediaStore(this.mediaDir(ownerId)).destroy()
     await new AvatarStore(this.avatarsDir(ownerId)).destroy()
+    return this.getStatus(ownerId)
+  }
+
+  /**
+   * Unlinks the phone, removes everything stored of the link (login, chats, media, pictures, import memory)
+   * and puts the settings back to their defaults.
+   */
+  async reset(ownerId: string): Promise<WhatsAppStatus> {
+    await this.logout(ownerId)
+    await this.deps.config.removeOwner(ownerId)
     return this.getStatus(ownerId)
   }
 
@@ -461,6 +489,31 @@ export class WhatsAppService {
 
   listChats(ownerId: string): Promise<WhatsAppChat[]> {
     return this.chatsOf(ownerId).listChats()
+  }
+
+  /** Whether a person is online and when they were last seen; `null` for a group, or while nothing is known yet. Needs an open connection. */
+  async getPresence(ownerId: string, rawChatId: string): Promise<WhatsAppPresence | null> {
+    const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
+    if (!(await this.chatsOf(ownerId).getChat(chatId))) throw new WhatsAppChatNotFoundError()
+    return this.entry(ownerId).session.presenceOf(chatId)
+  }
+
+  /** What the contact modal shows. The "about" text needs an open connection; without one it is left out. */
+  async getContact(ownerId: string, rawChatId: string): Promise<WhatsAppContactInfo> {
+    const chats = this.chatsOf(ownerId)
+    const chatId = await chats.resolve(rawChatId)
+    const chat = await chats.getChat(chatId)
+    if (!chat) throw new WhatsAppChatNotFoundError()
+    let about: string | null = null
+    if (!chat.isGroup) {
+      try {
+        about = await this.entry(ownerId).session.aboutOf(chatId)
+      } catch (error) {
+        if (!(error instanceof WhatsAppNotConnectedError)) this.deps.logger.warn('The WhatsApp about text could not be read', { userId: ownerId, error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    const digits = chatId.endsWith('@s.whatsapp.net') ? (chatId.split('@')[0] ?? '') : ''
+    return { id: chatId, name: chat.name, nameKind: chat.nameKind ?? null, isGroup: chat.isGroup, phone: /^\d{7,15}$/.test(digits) ? digits : null, about }
   }
 
   async getMessages(ownerId: string, rawChatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {

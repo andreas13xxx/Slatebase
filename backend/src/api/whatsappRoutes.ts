@@ -7,9 +7,12 @@
  *   GET     /whatsapp/status            — link state; carries the QR code text while pairing
  *   POST    /whatsapp/connect           — start the link (QR code when the phone is not linked)
  *   POST    /whatsapp/disconnect        — close the connection, keep the login keys
+ *   POST    /whatsapp/reset             — logout, plus the settings back to their defaults
+ *   GET     /whatsapp/chats/:chatId/presence — online / last seen (subscribes on the first call)
+ *   GET     /whatsapp/chats/:chatId/contact  — name, number and about text for the contact modal
  *   POST    /whatsapp/logout            — unlink the phone, remove keys and stored chats
  *   GET     /whatsapp/chats             — the stored chats
- *   GET     /whatsapp/chats/:chatId/avatar — the chat's profile picture (JPEG), 404 when there is none
+ *   GET     /whatsapp/chats/:chatId/avatar — the chat's profile picture (JPEG), 204 when there is none
  *   GET     /whatsapp/chats/:chatId/messages?limit&before — a page of messages, oldest first
  *   GET     /whatsapp/chats/:chatId/messages/:messageId/media — the stored medium of a message
  *   POST    /whatsapp/chats/:chatId/messages/:messageId/media — fetch the medium of an older message now
@@ -124,6 +127,8 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
 
   app.post('/whatsapp/disconnect', handle('disconnect', async (c, userId) => c.json(await service.disconnect(userId), 200)))
 
+  app.post('/whatsapp/reset', handle('reset', async (c, userId) => c.json(await service.reset(userId), 200)))
+
   app.post('/whatsapp/logout', handle('log out of', async (c, userId) => c.json(await service.logout(userId), 200)))
 
   app.get('/whatsapp/chats', handle('list chats of', async (c, userId) => c.json(await service.listChats(userId), 200)))
@@ -139,8 +144,16 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
   app.get('/whatsapp/chats/:chatId/avatar', handle('read the picture of', async (c, userId) => {
     const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
     if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
-    const picture = await service.getAvatar(userId, chat.data.chatId)
-    if (picture === null) return c.json(createApiError('NOT_FOUND', 'Der Chat hat kein Profilbild'), 404)
+    let picture: Buffer | null
+    try {
+      picture = await service.getAvatar(userId, chat.data.chatId)
+    } catch (error) {
+      // A sender that has no chat of its own (a group member) simply has no picture to show.
+      if (!(error instanceof WhatsAppChatNotFoundError)) throw error
+      picture = null
+    }
+    // 204, not 404: "no picture" is the normal answer for many chats and must not show up as a failed request.
+    if (picture === null) return c.body(null, 204, { 'Cache-Control': 'private, no-store' })
     return c.body(new Uint8Array(picture), 200, {
       'Content-Type': 'image/jpeg',
       'Content-Length': String(picture.length),
@@ -148,6 +161,26 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-store',
     })
+  }))
+
+  app.get('/whatsapp/chats/:chatId/presence', handle('read the presence of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    c.header('Cache-Control', 'no-store')
+    try {
+      return c.json({ presence: await service.getPresence(userId, chat.data.chatId) }, 200)
+    } catch (error) {
+      // Without a connection there is nothing to ask; the header just shows no presence.
+      if (error instanceof WhatsAppNotConnectedError) return c.json({ presence: null }, 200)
+      throw error
+    }
+  }))
+
+  app.get('/whatsapp/chats/:chatId/contact', handle('read the contact of', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    if (!chat.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Chat-ID'), 400)
+    c.header('Cache-Control', 'no-store')
+    return c.json(await service.getContact(userId, chat.data.chatId), 200)
   }))
 
   app.get('/whatsapp/chats/:chatId/messages/:messageId/media', handle('read media of', async (c, userId) => {

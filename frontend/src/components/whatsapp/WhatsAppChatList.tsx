@@ -3,7 +3,7 @@
  * (also opened by right-click, the Menu key or Shift+F10) with the actions the server offers for a chat.
  */
 import { useMemo, useRef, useState } from 'react'
-import { CheckCheck, FileInput, MoreHorizontal, Pin } from 'lucide-react'
+import { CheckCheck, FileInput, List, MessageCircleMore, MoreHorizontal, Pin, Star, User, Users, type LucideIcon } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import type { WhatsAppChatInfo } from '../../api'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
@@ -15,6 +15,15 @@ import {
   WHATSAPP_CHAT_FILTERS,
   type WhatsAppChatFilter,
 } from './whatsappChatFilter'
+
+/** One icon per chip; the text is the accessible name and the tooltip. */
+const FILTER_ICONS: Record<WhatsAppChatFilter, LucideIcon> = {
+  all: List,
+  unread: MessageCircleMore,
+  favorites: Star,
+  groups: Users,
+  direct: User,
+}
 
 interface Props {
   chats: WhatsAppChatInfo[]
@@ -88,17 +97,23 @@ export function WhatsAppChatList({ chats, selected, importing, titleOf, previewO
         onChange={(e) => setSearch(e.target.value)}
       />
       <div className="whatsapp-filters" role="group" aria-label={t('whatsapp.filterLabel')}>
-        {WHATSAPP_CHAT_FILTERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            className={`whatsapp-filter${f === filter ? ' whatsapp-filter--active' : ''}`}
-            aria-pressed={f === filter}
-            onClick={() => { chooseFilter(f) }}
-          >
-            {t(`whatsapp.filter.${f}` as 'whatsapp.filter.all')}
-          </button>
-        ))}
+        {WHATSAPP_CHAT_FILTERS.map((f) => {
+          const Icon = FILTER_ICONS[f]
+          const label = t(`whatsapp.filter.${f}` as 'whatsapp.filter.all')
+          return (
+            <button
+              key={f}
+              type="button"
+              className={`whatsapp-filter${f === filter ? ' whatsapp-filter--active' : ''}`}
+              aria-pressed={f === filter}
+              aria-label={label}
+              title={label}
+              onClick={() => { chooseFilter(f) }}
+            >
+              <Icon size={15} aria-hidden="true" />
+            </button>
+          )
+        })}
       </div>
       {emptyText !== null && visible.length === 0 && <p className="whatsapp-pane__status" role="status">{emptyText}</p>}
       <ul className="whatsapp-chats">

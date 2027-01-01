@@ -138,7 +138,7 @@ export const EXPENSIVE_ROUTE_RULES: readonly RouteRateRule[] = [
     // Opens a connection to WhatsApp (a QR code, or the stored login); too many tries look like abuse to WhatsApp.
     name: 'whatsapp-link',
     methods: ['POST'],
-    pattern: /^\/api\/v1\/whatsapp\/(?:connect|disconnect|logout)$/,
+    pattern: /^\/api\/v1\/whatsapp\/(?:connect|disconnect|logout|reset)$/,
     limit: 10,
     windowMs: 10 * MINUTE,
   },

@@ -8,7 +8,8 @@
 
 /** What changed: a message arrived in a chat, or the state of the link changed. */
 export interface WhatsAppUpdateEvent {
-  kind: 'message' | 'status'
+  /** `avatar`: the profile picture of `chatId` changed. */
+  kind: 'message' | 'status' | 'avatar'
   chatId?: string
 }
 

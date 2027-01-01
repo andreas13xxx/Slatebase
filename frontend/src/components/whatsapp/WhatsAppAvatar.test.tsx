@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
+import { dispatchWhatsAppUpdate } from '../../state/whatsappBridge'
 import { AppProvider } from '../../state'
 import { WhatsAppAvatar } from './WhatsAppAvatar'
 import { resetWhatsAppAvatars } from './avatar-cache'
@@ -26,6 +27,18 @@ describe('WhatsAppAvatar', () => {
     await waitFor(() => expect(container.querySelectorAll('img.whatsapp-avatar__img')).toHaveLength(3))
     expect(api.fetchWhatsAppAvatar).toHaveBeenCalledTimes(1)
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads the picture again when the phone says it changed', async () => {
+    const api = { fetchWhatsAppAvatar: vi.fn(async () => new Blob(['x'])) }
+    const { container } = renderAvatars(api, 2)
+    await waitFor(() => expect(container.querySelectorAll('img.whatsapp-avatar__img')).toHaveLength(2))
+    expect(api.fetchWhatsAppAvatar).toHaveBeenCalledTimes(1)
+    act(() => { dispatchWhatsAppUpdate({ kind: 'avatar', chatId: '1@s.whatsapp.net' }) })
+    await waitFor(() => expect(api.fetchWhatsAppAvatar).toHaveBeenCalledTimes(2))
+    // Another chat's change does not matter.
+    act(() => { dispatchWhatsAppUpdate({ kind: 'avatar', chatId: '2@s.whatsapp.net' }) })
+    expect(api.fetchWhatsAppAvatar).toHaveBeenCalledTimes(2)
   })
 
   it('asks for no picture when none can exist, and colours the initial from the colour key', () => {

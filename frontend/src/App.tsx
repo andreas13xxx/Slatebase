@@ -1328,6 +1328,7 @@ function AppContent() {
       onOpenRandomNote={() => window.dispatchEvent(new CustomEvent('slatebase:open-random-note'))}
       onInsertTemplate={() => window.dispatchEvent(new CustomEvent('slatebase:insert-template'))}
       onToggleDictation={() => window.dispatchEvent(new CustomEvent('slatebase:toggle-dictation'))}
+      onOpenWhatsApp={handleOpenWhatsApp}
       isAdmin={user?.role === 'admin'}
       isVaultOwner={selectedVault?.permission === 'owner'}
       globalUnreadCount={globalUnreadCount}

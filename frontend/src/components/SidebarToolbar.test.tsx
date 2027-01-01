@@ -125,6 +125,21 @@ describe('SidebarToolbar — built-in buttons', () => {
     expect(onInsertTemplate).toHaveBeenCalledOnce()
   })
 
+  it('shows the WhatsApp button only while the feature is on, and opens the chats', () => {
+    const onOpenWhatsApp = vi.fn()
+    const { unmount } = renderToolbar({ onOpenWhatsApp })
+    expect(screen.queryByLabelText('WhatsApp')).toBeNull()
+    unmount()
+    enabledFeatures = new Set(['obsidian-plugin-compat', 'whatsapp'])
+    try {
+      renderToolbar({ onOpenWhatsApp })
+      fireEvent.click(screen.getByLabelText('WhatsApp'))
+      expect(onOpenWhatsApp).toHaveBeenCalledOnce()
+    } finally {
+      enabledFeatures = new Set(['obsidian-plugin-compat'])
+    }
+  })
+
   it('marks vault-scoped buttons unavailable without a vault, without firing them', () => {
     const onOpenRandomNote = vi.fn()
     renderToolbar({ vaultId: null, onOpenRandomNote })

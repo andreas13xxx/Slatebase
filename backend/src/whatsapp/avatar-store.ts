@@ -1,7 +1,7 @@
 /**
  * AvatarStore — the profile pictures of one user's chats, under `data/whatsapp/avatars/<userId>/`.
  * A picture is kept as `<chat hash>.jpg`; a chat without one leaves an empty `<chat hash>.none` marker,
- * so WhatsApp is not asked again at once. Both expire (a picture after a week, the marker after a day).
+ * so WhatsApp is not asked again at once. Both expire (a picture and the marker after a day; a changed picture is dropped at once).
  * Only bytes that start like a JPEG are stored, whatever the server at the other end claims.
  */
 
@@ -10,7 +10,7 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isNodeError } from '../shared/fs-utils.js'
 
-const PICTURE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const PICTURE_TTL_MS = 24 * 60 * 60 * 1000
 const NONE_TTL_MS = 24 * 60 * 60 * 1000
 
 const key = (chatId: string): string => createHash('sha256').update(chatId).digest('hex').slice(0, 32)
@@ -62,6 +62,12 @@ export class AvatarStore {
   async saveNone(chatId: string): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: 0o700 })
     await writeFile(path.join(this.dir, `${key(chatId)}.none`), '', { mode: 0o600 })
+  }
+
+  /** Forgets a chat's picture and its "has none" marker, so the next request asks WhatsApp again. */
+  async invalidate(chatId: string): Promise<void> {
+    await rm(path.join(this.dir, `${key(chatId)}.jpg`), { force: true })
+    await rm(path.join(this.dir, `${key(chatId)}.none`), { force: true })
   }
 
   /** Removes every stored picture of the user. */

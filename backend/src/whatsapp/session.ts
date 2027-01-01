@@ -47,6 +47,8 @@ export interface WhatsAppSessionDeps {
   onLoggedOut?: () => void
   /** Called when something changed that an open client should show: a stored message, or the link state. */
   onUpdate?: (update: WhatsAppUpdate) => void
+  /** Called when a contact changed or removed its profile picture: the stored picture is stale. Gets the contact's ids. */
+  onAvatarChanged?: (ids: string[]) => void
   /** First reconnect delay in ms (it doubles up to a minute). Tests shorten it. */
   reconnectBaseMs?: number
 }
@@ -89,6 +91,10 @@ export class WhatsAppSession {
   private readonly contactNames = new Map<string, { name: string; book: boolean }>()
   /** Group subjects by id, kept for groups whose chat is not stored yet. */
   private readonly groupSubjects = new Map<string, string>()
+  /** What a person's presence said last: online now, and when they were last seen (epoch seconds) when they share it. */
+  private readonly presences = new Map<string, { online: boolean; lastSeen: number | null }>()
+  /** When the presence of a chat was last asked for (ms), so opening a chat again soon does not subscribe again. */
+  private readonly presenceAsked = new Map<string, number>()
   /** Set once the media quota was found full, so the log says it once per session. */
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
@@ -265,6 +271,14 @@ export class WhatsAppSession {
     socket.ev.on('groups.update', (groups) => { void this.safe('group updates', () => this.nameGroups(groups)) })
     socket.ev.on('contacts.upsert', (contacts) => { void this.safe('contacts', () => this.applyContacts(contacts)) })
     socket.ev.on('contacts.update', (contacts) => { void this.safe('contact updates', () => this.applyContacts(contacts as Contact[])) })
+    // `imgUrl` is 'changed' or 'removed' (or an address) when the person changed the picture.
+    socket.ev.on('contacts.update', (contacts) => {
+      for (const contact of contacts) {
+        if (contact.imgUrl === undefined) continue
+        this.deps.onAvatarChanged?.([contact.id, contact.lid, contact.phoneNumber].filter((id): id is string => Boolean(id)))
+      }
+    })
+    socket.ev.on('presence.update', ({ id, presences }) => { void this.safe('presence', () => this.storePresence(id, presences)) })
     // Media is only downloaded for live messages: the links of the history sync are mostly expired.
     socket.ev.on('messages.reaction', (events) => { void this.safe('reactions', () => this.storeEventReactions(events)) })
     socket.ev.on('messages.update', (updates) => { void this.safe('message states', () => this.statusTracker.onUpdates(updates)) })
@@ -414,9 +428,10 @@ export class WhatsAppSession {
   private async nameChat(id: string, name: string, book: boolean, replaceable: string | undefined, create: boolean): Promise<boolean> {
     const chat = await this.deps.chats.getChat(await this.deps.chats.resolve(id))
     if (!chat && !create) return false
-    if (chat && !book && chat.name !== '' && chat.name !== replaceable) return false
+    // A push name replaces only a push name (known by its stored kind, or by the value it had in this run).
+    if (chat && !book && chat.name !== '' && chat.nameKind !== 'push' && chat.name !== replaceable) return false
     const before = chat?.name
-    await this.deps.chats.upsertChat(id, { name })
+    await this.deps.chats.upsertChat(id, { name, nameKind: book ? 'book' : 'push' })
     return (await this.deps.chats.getChat(await this.deps.chats.resolve(id)))?.name !== before
   }
 
@@ -488,8 +503,16 @@ export class WhatsAppSession {
     for (const chat of chats ?? []) {
       if (!isConversationJid(chat.id)) continue
       const id = await this.deps.chats.resolve(jidNormalizedUser(chat.id))
-      const name = chat.name || chat.displayName || this.contactNames.get(id)?.name || this.groupSubjects.get(id)
-      await this.deps.chats.upsertChat(id, { name: name ?? undefined })
+      if (id.endsWith('@g.us')) {
+        const name = chat.name || chat.displayName || this.groupSubjects.get(id)
+        await this.deps.chats.upsertChat(id, { name: name ?? undefined })
+      } else {
+        // The chat record's own name is often stale or only the number: it fills an unnamed chat, never replaces a name
+        // that came from the address book or from the person's own WhatsApp name.
+        const known = this.contactNames.get(id)
+        if (known) await this.nameChat(id, known.name, known.book, undefined, true)
+        else await this.deps.chats.upsertChat(id, { name: chat.name || chat.displayName || undefined, onlyIfUnnamed: true })
+      }
       // `pinned` is a time when pinned and null/0 when not; an update without the field says nothing about it.
       if (chat.pinned !== undefined) {
         const before = (await this.deps.chats.getChat(id))?.pinned
@@ -559,7 +582,7 @@ export class WhatsAppSession {
     }
     for (const [chatId, list] of byChat) {
       const contact = this.contactNames.get(chatId)
-      if (contact?.book) await this.deps.chats.upsertChat(chatId, { name: contact.name })
+      if (contact?.book) await this.deps.chats.upsertChat(chatId, { name: contact.name, nameKind: 'book' })
       else if (contact) await this.nameChat(chatId, contact.name, false, contact.name, true)
       else if (this.groupSubjects.has(chatId)) await this.nameChat(chatId, this.groupSubjects.get(chatId) ?? '', true, undefined, true)
       // Only live messages count as unread; the history a new link brings is not news.
@@ -704,6 +727,48 @@ export class WhatsAppSession {
     }
   }
 
+  private async storePresence(id: string, presences: Record<string, { lastKnownPresence?: string; lastSeen?: number }>): Promise<void> {
+    // A 1:1 chat's presence comes under the person's id; a group's carries one entry per participant (not used).
+    if (id.endsWith('@g.us')) return
+    const entry = presences[id] ?? Object.values(presences)[0]
+    if (!entry) return
+    // Kept under the chat's id, so a presence that came under the person's LID is found by the number's chat.
+    const key = await this.deps.chats.resolve(jidNormalizedUser(id))
+    const previous = this.presences.get(key)
+    const online = entry.lastKnownPresence === 'available' || entry.lastKnownPresence === 'composing' || entry.lastKnownPresence === 'recording'
+    const lastSeen = typeof entry.lastSeen === 'number' && entry.lastSeen > 0 ? entry.lastSeen : (previous?.lastSeen ?? null)
+    this.presences.set(key, { online, lastSeen })
+  }
+
+  /**
+   * Whether a person is online and when they were last seen. Subscribes to the person's presence (at most
+   * once a minute per chat); the answer of the first call is usually empty, the next one has the value.
+   * `lastSeen` stays `null` when the person hides it. Groups have no presence.
+   */
+  async presenceOf(rawChatId: string): Promise<{ online: boolean; lastSeen: number | null } | null> {
+    const chatId = await this.deps.chats.resolve(rawChatId)
+    if (chatId.endsWith('@g.us')) return null
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    const now = Date.now()
+    if (now - (this.presenceAsked.get(chatId) ?? 0) > 60_000) {
+      this.presenceAsked.set(chatId, now)
+      await socket.presenceSubscribe(chatId)
+    }
+    return this.presences.get(chatId) ?? null
+  }
+
+  /** The "about" text of a person (their status), or `null` when they have none or hide it. Needs an open connection. */
+  async aboutOf(rawChatId: string): Promise<string | null> {
+    const chatId = await this.deps.chats.resolve(rawChatId)
+    if (chatId.endsWith('@g.us')) return null
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    const result = await socket.fetchStatus(chatId)
+    const status = (result?.[0] as { status?: { status?: unknown } } | undefined)?.status?.status
+    return typeof status === 'string' && status.trim() !== '' ? status.trim().slice(0, 500) : null
+  }
+
   /**
    * Address of a chat's profile picture, or `undefined` when it has none or hides it. Needs an open
    * connection; any other failure is thrown so it is not mistaken for "no picture".
@@ -722,14 +787,13 @@ export class WhatsAppSession {
   }
 
   /**
-   * A phone linked before pins were read has none stored, and WhatsApp sends them only with the settings
-   * snapshot. When no chat is pinned, the stored sync version is dropped once and the snapshot fetched
-   * again, which re-delivers every pin. Runs once per start of the server.
+   * WhatsApp sends pins only with the settings snapshot. A pin that arrives before its chat is stored waits in
+   * memory and is lost on a restart, so on every start the stored sync version is dropped once and the
+   * snapshot fetched again, which re-delivers every pin. Runs once per start of the server.
    */
   private async syncPins(socket: WASocket): Promise<void> {
     if (this.pinsSynced) return
     this.pinsSynced = true
-    if (await this.deps.chats.hasPinned()) return
     await socket.authState.keys.set({ 'app-state-sync-version': { regular_low: null } })
     await socket.resyncAppState(['regular_low'], false)
     this.deps.onUpdate?.({ kind: 'status' })
