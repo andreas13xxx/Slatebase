@@ -133,7 +133,7 @@ describe('TimelineSection', () => {
     await screen.findByLabelText('Ordner')
     pickFile()
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
-    expect(await screen.findByText(/Routen-Datei fehlt/)).toBeInTheDocument()
+    expect(await screen.findByText(/fehlt die Routen-Datei/)).toBeInTheDocument()
     expect(screen.getByText('2026-09-05: Die Routen-Datei lässt sich nicht schreiben: EPERM.')).toBeInTheDocument()
   })
 
