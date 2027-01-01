@@ -14,7 +14,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { IModuleSecretKeyManager } from './secret-key-manager.js'
 import type { ILogger } from '../logger/index.js'
-import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 
 // ─── Interface ───────────────────────────────────────────────────────────────
 
@@ -37,6 +37,20 @@ export interface IListableModuleSecretStore extends IModuleSecretStore {
   listSecrets(vaultId: string, moduleId: string): Promise<string[]>
   /** Delete every secret of a module in a vault. */
   deleteAll(vaultId: string, moduleId: string): Promise<void>
+}
+
+/** A store that can also report its entry IDs strictly (used by orphan sweeps, which delete on what they find). */
+export interface IInspectableModuleSecretStore extends IListableModuleSecretStore {
+  /**
+   * Entry IDs of a module like {@link listSecrets}, but an unreadable or corrupt file is reported as such
+   * instead of as "no secrets" (only `missing` proves there are none). Never decrypts.
+   */
+  inspectSecretIds(vaultId: string, moduleId: string): Promise<JsonFileInspection<string[]>>
+  /**
+   * Checks the `module-secrets` root directory itself (value: its entries). A missing or unreadable root (volume
+   * not mounted, partial restore) makes "no secrets file" mean nothing, so sweeps must not delete on it.
+   */
+  inspectRoot(): Promise<JsonFileInspection<string[]>>
 }
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -89,7 +103,7 @@ function parseSecretsFile(raw: unknown): SecretsFile | null {
   return raw as SecretsFile
 }
 
-export class ModuleSecretStore implements IListableModuleSecretStore {
+export class ModuleSecretStore implements IInspectableModuleSecretStore {
   private readonly baseDir: string
   private readonly store: KeyedJsonFileStore<SecretsFile>
 
@@ -153,6 +167,20 @@ export class ModuleSecretStore implements IListableModuleSecretStore {
   async listSecrets(vaultId: string, moduleId: string): Promise<string[]> {
     const data = await this.store.read(this.key(vaultId, moduleId))
     return Object.keys(data.secrets)
+  }
+
+  async inspectRoot(): Promise<JsonFileInspection<string[]>> {
+    try {
+      return { status: 'ok', value: await fs.readdir(this.baseDir) }
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' }
+      return { status: 'unreadable', error }
+    }
+  }
+
+  async inspectSecretIds(vaultId: string, moduleId: string): Promise<JsonFileInspection<string[]>> {
+    const result = await this.store.inspect(this.key(vaultId, moduleId))
+    return result.status === 'ok' ? { status: 'ok', value: Object.keys(result.value.secrets) } : result
   }
 
   async deleteAll(vaultId: string, moduleId: string): Promise<void> {

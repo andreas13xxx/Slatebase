@@ -96,6 +96,7 @@ import type { ActivityEventInput } from './activity/types.js'
 import { createActivityRoutes } from './api/activityRoutes.js'
 import { createTrashRoutes } from './api/trashRoutes.js'
 import { CleanupJob } from './cleanup/index.js'
+import { OrphanAccountSweep } from './account-sweep/index.js'
 import { ErrorReportStore, createBackendTap } from './error-report/index.js'
 import { createErrorReportRoutes } from './api/errorReportRoutes.js'
 import { PreferencesStore } from './preferences/index.js'
@@ -151,9 +152,9 @@ import { ExplorerSortConfigService } from './obsidian-config/explorer-sort-confi
 import { BookmarksConfigService } from './obsidian-config/bookmarks-config.js'
 import { GitSyncConfigStore, GitSyncStatusStore, GitCli, GitSyncEngine, GIT_SYNC_SECRET_MODULE_ID, GitSyncScheduler, SshKeyGenerator, SyncSideEffects } from './git-sync/index.js'
 import { createGitSyncRoutes } from './api/gitSyncRoutes.js'
-import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners } from './mail-import/index.js'
+import { MailImportConfigStore, MailImportStatusStore, ImapClient, MailNoteWriter, MailImportEngine, MailImportScheduler, MailCredentialResolver, ImportedMessageStore, MailOAuthService, MailOAuthProviderStore, MailOAuthStateStore, MailImportOwnerData, migrateMailImportToOwners, MAIL_IMPORT_SECRET_MODULE_ID } from './mail-import/index.js'
 import { createMailOAuthRoutes } from './api/mailOAuthRoutes.js'
-import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CalendarOwnerData, migrateCalendarToOwners } from './calendar/index.js'
+import { CalendarAccountStore, CalendarCache, CalendarService, GoogleCalendarProvider, CalendarOAuthProviderStore, CalendarOAuthStateStore, CalendarOAuthService, CalendarOwnerData, migrateCalendarToOwners, CALENDAR_SECRET_MODULE_ID } from './calendar/index.js'
 import { createCalendarRoutes } from './api/calendarRoutes.js'
 import { createMailImportRoutes } from './api/mailImportRoutes.js'
 
@@ -1213,7 +1214,7 @@ const gitSyncRoutes = createGitSyncRoutes({
 app.route('/api/v1', gitSyncRoutes)
 
 // Mail-Import route registration (auth middleware applies via /api/v1/* pattern; feature-gated below)
-const mailImportConfigStore = new MailImportConfigStore(serverConfig.dataDir)
+const mailImportConfigStore = new MailImportConfigStore(serverConfig.dataDir, logger)
 const mailImportStatusStore = new MailImportStatusStore(serverConfig.dataDir)
 const imapClient = new ImapClient()
 const mailNoteWriter = new MailNoteWriter(
@@ -1278,7 +1279,7 @@ app.route('/api/v1', mailImportRoutes)
 app.route('/api/v1', createMailOAuthRoutes({ service: mailOAuthService, providers: mailOAuthProviders, vaultRegistry, logger }))
 
 // Calendar (read-only, Google Calendar via OAuth); feature-gated above
-const calendarAccountStore = new CalendarAccountStore(serverConfig.dataDir)
+const calendarAccountStore = new CalendarAccountStore(serverConfig.dataDir, logger)
 const calendarOAuthProviders = new CalendarOAuthProviderStore(serverConfig.dataDir, moduleSecretStore)
 const calendarOAuthService = new CalendarOAuthService({
   providers: calendarOAuthProviders,
@@ -1736,6 +1737,21 @@ await migrateCalendarToOwners({
   logger,
 }).catch((error: unknown) => {
   logger.error('Calendar migration failed', { error: error instanceof Error ? error.message : String(error) })
+})
+
+// Remove calendar/mail-import accounts, secrets and statuses that earlier failures left without their
+// counterpart. Runs before the server listens, so no create is in flight (idempotent, never throws).
+await new OrphanAccountSweep({
+  calendarAccounts: calendarAccountStore,
+  mailConfigs: mailImportConfigStore,
+  mailStatuses: mailImportStatusStore,
+  mailImported: mailImportedStore,
+  secrets: moduleSecretStore,
+  calendarSecretModuleId: CALENDAR_SECRET_MODULE_ID,
+  mailSecretModuleId: MAIL_IMPORT_SECRET_MODULE_ID,
+  logger,
+}).run().catch((error: unknown) => {
+  logger.error('Orphan account sweep failed', { error: error instanceof Error ? error.message : String(error) })
 })
 
 // Set up link index hook on VaultController for incremental updates.

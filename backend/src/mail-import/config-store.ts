@@ -8,7 +8,8 @@
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
-import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import type { ILogger } from '../logger/index.js'
+import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 import { MailImportConfigNotFoundError, MailImportConfigLimitExceededError } from './errors.js'
 import type { MailImportConfig } from './types.js'
 import type { CreateMailImportConfigInput, UpdateMailImportConfigInput } from './validation.js'
@@ -49,6 +50,13 @@ export interface IMailImportConfigStore {
   disableForVault(vaultId: string): Promise<number>
   /** Adds accounts moved over from the old per-vault layout; ids already present are skipped, the limit does not apply. */
   importConfigs(ownerId: string, configs: MailImportConfig[]): Promise<void>
+  /** Reads a user's accounts without a fallback: a missing file is told apart from an unreadable or corrupt one. */
+  inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportConfig[]>>
+  /**
+   * Removes the accounts with these ids in one locked write and returns the ids actually removed. Ids that are not
+   * there are ignored; with `confirm`, an id is dropped only if `confirm(id)` still says so inside the lock.
+   */
+  removeConfigs(ownerId: string, configIds: readonly string[], confirm?: (configId: string) => Promise<boolean>): Promise<string[]>
   /** Removes all accounts of a user and returns them (so their secrets can be removed too). */
   removeAllForOwner(ownerId: string): Promise<MailImportConfig[]>
 }
@@ -57,7 +65,7 @@ export class MailImportConfigStore implements IMailImportConfigStore {
   private readonly store: KeyedJsonFileStore<MailImportConfig[]>
   private readonly baseDir: string
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private readonly logger?: ILogger) {
     this.baseDir = join(dataDir, 'mail-import', 'config')
     this.store = new KeyedJsonFileStore<MailImportConfig[]>(
       (ownerId) => join(this.baseDir, `${ownerId}.json`),
@@ -68,6 +76,23 @@ export class MailImportConfigStore implements IMailImportConfigStore {
 
   async listByOwner(ownerId: string): Promise<MailImportConfig[]> {
     return this.store.read(ownerId)
+  }
+
+  async inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportConfig[]>> {
+    return this.store.inspect(ownerId)
+  }
+
+  async removeConfigs(ownerId: string, configIds: readonly string[], confirm?: (configId: string) => Promise<boolean>): Promise<string[]> {
+    const removed: string[] = []
+    if (configIds.length === 0) return removed
+    await this.store.mutate(ownerId, async (current) => {
+      removed.length = 0
+      for (const config of current) {
+        if (configIds.includes(config.id) && (!confirm || (await confirm(config.id)))) removed.push(config.id)
+      }
+      return current.filter((c) => !removed.includes(c.id))
+    })
+    return removed
   }
 
   async get(ownerId: string, configId: string): Promise<MailImportConfig | null> {
@@ -191,7 +216,11 @@ export class MailImportConfigStore implements IMailImportConfigStore {
     let files: string[]
     try {
       files = await readdir(this.baseDir)
-    } catch {
+    } catch (error: unknown) {
+      // ENOENT is normal (no account yet); anything else means the accounts could not be listed at all.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.logger?.warn('Mail-import config directory could not be listed', { reason: error instanceof Error ? error.message : String(error) })
+      }
       return []
     }
     return files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))

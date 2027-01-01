@@ -1,7 +1,7 @@
 // MailImportStatusStore — per-user persistence of last-run status per config
 
 import { join } from 'node:path'
-import { KeyedJsonFileStore } from '../shared/json-file-store.js'
+import { KeyedJsonFileStore, type JsonFileInspection } from '../shared/json-file-store.js'
 import type { MailImportRunStatus, MailImportStatusMap } from './types.js'
 
 function parseStatusMap(value: unknown): MailImportStatusMap | null {
@@ -12,6 +12,10 @@ function parseStatusMap(value: unknown): MailImportStatusMap | null {
 export interface IMailImportStatusStore {
   getStatus(ownerId: string, configId: string): Promise<MailImportRunStatus | null>
   setStatus(ownerId: string, status: MailImportRunStatus): Promise<void>
+  /** Reads a user's statuses without a fallback: a missing file is told apart from an unreadable or corrupt one. */
+  inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportStatusMap>>
+  /** Forgets the status of the given accounts in one locked write. */
+  removeStatuses(ownerId: string, configIds: readonly string[]): Promise<void>
   /** Forgets the status of every account of a user. */
   clearOwner(ownerId: string): Promise<void>
 }
@@ -25,6 +29,19 @@ export class MailImportStatusStore implements IMailImportStatusStore {
       {},
       parseStatusMap,
     )
+  }
+
+  async inspectOwner(ownerId: string): Promise<JsonFileInspection<MailImportStatusMap>> {
+    return this.store.inspect(ownerId)
+  }
+
+  async removeStatuses(ownerId: string, configIds: readonly string[]): Promise<void> {
+    if (configIds.length === 0) return
+    await this.store.mutate(ownerId, (current) => {
+      const next = { ...current }
+      for (const id of configIds) delete next[id]
+      return next
+    })
   }
 
   async getStatus(ownerId: string, configId: string): Promise<MailImportRunStatus | null> {
