@@ -249,7 +249,7 @@ export class ReplaceService implements IReplaceService {
 
   /**
    * Extracts all file paths (relative) from a directory tree recursively.
-   * Only includes files (not directories). Skips internal files (with _ prefix).
+   * Only includes files (not directories). `_`-prefixed files are normal vault content and are included.
    */
   private extractFilePaths(tree: import('../vault/index.js').DirectoryTree): string[] {
     const paths: string[] = []
@@ -259,15 +259,12 @@ export class ReplaceService implements IReplaceService {
 
   /**
    * Recursively collects file paths from a directory tree node.
-   * Skips files with _ prefix (internal files).
+   * Dot-prefixed files are already absent from the tree; `_`-prefixed ones are content.
    */
   private collectFiles(node: import('../vault/index.js').DirectoryTree, paths: string[]): void {
     if (node.type === 'file') {
       if (node.path) {
-        const fileName = this.getFileName(node.path)
-        if (!fileName.startsWith('_')) {
-          paths.push(node.path)
-        }
+        paths.push(node.path)
       }
       return
     }
@@ -277,14 +274,6 @@ export class ReplaceService implements IReplaceService {
         this.collectFiles(child, paths)
       }
     }
-  }
-
-  /**
-   * Gets the file name (last segment) from a relative path.
-   */
-  private getFileName(filePath: string): string {
-    const parts = filePath.split('/')
-    return parts[parts.length - 1] ?? filePath
   }
 }
 

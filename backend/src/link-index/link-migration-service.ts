@@ -4,12 +4,12 @@
  * (Prio 15 "Link-Migration", the largest unintentional gap vs. Obsidian's
  * core rename/move behavior — see .kiro/specs/graph-polish-link-integrity/).
  *
- * Candidate gathering combines two sources because the persisted Link_Index
- * only matches wikilinks by literal normalized target text:
- *  - `ILinkIndex.getBacklinks(oldPath)` — fast, catches exact-path links.
- *  - A vault-wide filename substring search (reusing `ISearchService`) —
- *    catches bare-name links (`[[Note]]`) to a file living in a subfolder,
- *    which the index's literal matching alone would miss entirely.
+ * Candidate gathering:
+ *  - `ILinkIndex.getBacklinks(oldPath)` — exact-path links.
+ *  - `ILinkIndex.getFilesLinkingByName()` — bare-name links (`[[Note]]`) to a
+ *    file living in a subfolder, matched on the last path segment. No size cap.
+ *  - Only while the index is not ready: a vault-wide filename substring search
+ *    (`ISearchService`, capped at 1000 files / 500 hits, the cut is reported).
  * Each candidate's wikilinks are then resolved against the pre-move
  * DirectoryTree via `resolveWikilinkTargetOnTree` to confirm which of them
  * actually targeted the moved/renamed file before rewriting.
@@ -128,7 +128,14 @@ export class LinkMigrationService implements ILinkMigrationService {
     }
 
     const baseName = extractBaseName(oldPath)
-    if (baseName !== '') {
+    // A ready index knows every link target of every note (`_` files too), with no file or hit cap:
+    // bare-name links come from it. The capped search is only the fallback while the index is not ready.
+    if (linkIndex?.isReady()) {
+      const lastSegment = oldPath.split('/').pop() ?? ''
+      for (const source of linkIndex.getFilesLinkingByName(lastSegment)) {
+        candidates.add(source)
+      }
+    } else if (baseName !== '') {
       try {
         const searchResult = await this.searchService.search(vaultId, {
           query: baseName,

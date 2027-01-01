@@ -34,6 +34,16 @@ describe('LinkIndexService audit fixes', () => {
     expect(second.getForwardLinks('Locked/Secret.md')).toContain('Other.md')
   })
 
+  it('finds bare-name and path links by file name, in `_` files too, without a cap', async () => {
+    await fs.mkdir(path.join(dir, 'Sub'))
+    await fs.writeFile(path.join(dir, '_under.md'), 'x [[Hello]]')
+    await fs.writeFile(path.join(dir, 'Sub', 'Deep.md'), 'x [[Sub/hello|alias]]')
+    await fs.writeFile(path.join(dir, 'Other.md'), 'x [[Hellos]]')
+    const service = new LinkIndexService(dir, 'v', 'V', logger)
+    await service.rebuild()
+    expect(service.getFilesLinkingByName('Hello.md').sort()).toEqual(['Sub/Deep.md', '_under.md'])
+  })
+
   it('overlapping updates leave the newest state on disk', async () => {
     const service = new LinkIndexService(dir, 'v', 'V', logger)
     await service.rebuild()

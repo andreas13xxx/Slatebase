@@ -32,7 +32,7 @@ function search(response: Partial<SearchResponse> | Error): ISearchService {
   }
 }
 
-const index = { getBacklinks: () => ['Ref.md'], updateFile: vi.fn() } as unknown as ILinkIndex
+const index = { getBacklinks: () => ['Ref.md'], isReady: () => false, updateFile: vi.fn() } as unknown as ILinkIndex
 
 describe('LinkMigrationService write safety', () => {
   it('does not save a rewrite of a truncated read', async () => {
@@ -82,5 +82,40 @@ describe('LinkMigrationService write safety', () => {
     const result = await new LinkMigrationService(vault, search({ skippedFiles: [{ path: 'Locked.md', reason: 'unreadable' }] }), () => index, logger)
       .migrateLinks('v', 'Hello.md', 'New.md', tree)
     expect(result.failedFiles).toContainEqual({ path: 'Locked.md', reason: expect.any(String) })
+  })
+})
+
+describe('bare-name links come from the link index, not the capped search', () => {
+  const COUNT = 1200
+  const sources = Array.from({ length: COUNT }, (_, i) => (i % 2 === 0 ? `Notes/n${i}.md` : `Notes/_n${i}.md`))
+  const bigTree: DirectoryTree = {
+    name: 'vault', type: 'directory', path: '', children: [
+      { name: 'Sub', type: 'directory', path: 'Sub', children: [{ name: 'Hello.md', type: 'file', path: 'Sub/Hello.md' }] },
+      { name: 'Notes', type: 'directory', path: 'Notes', children: sources.map((p) => ({ name: p.split('/')[1]!, type: 'file' as const, path: p })) },
+    ],
+  }
+
+  it('rewrites every bare-name link in a vault with more than 1000 notes and never runs the search', { timeout: 60000 }, async () => {
+    const saveFile = vi.fn(async () => ({ path: '', name: '', size: 0, etag: 'n', created: false }))
+    const vault = {
+      getFileContent: vi.fn(async (_v: string, p: string) => ({ path: p, name: p, content: 'See [[Hello]]', size: 13, encoding: 'utf-8', isBinary: false, isTruncated: false, etag: 'e' })),
+      saveFile,
+    } as unknown as IVaultService
+    const idx = { getBacklinks: () => [], isReady: () => true, getFilesLinkingByName: vi.fn(() => sources), updateFile: vi.fn() } as unknown as ILinkIndex
+    const searchService = search({})
+    const result = await new LinkMigrationService(vault, searchService, () => idx, logger).migrateLinks('v', 'Sub/Hello.md', 'Sub/Moved.md', bigTree)
+    expect(result.migratedFiles).toHaveLength(COUNT)
+    expect(result.failedFiles).toEqual([])
+    expect(saveFile).toHaveBeenCalledTimes(COUNT)
+    expect(searchService.search).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the search while the index is not ready', async () => {
+    const { vault } = vaultWith('See [[Hello]]')
+    const idx = { getBacklinks: () => [], isReady: () => false, getFilesLinkingByName: vi.fn(() => []), updateFile: vi.fn() } as unknown as ILinkIndex
+    const searchService = search({ results: [{ filePath: 'Ref.md', matches: [], matchCount: 0 }] as never })
+    const result = await new LinkMigrationService(vault, searchService, () => idx, logger).migrateLinks('v', 'Hello.md', 'New.md', tree)
+    expect(searchService.search).toHaveBeenCalled()
+    expect(result.migratedFiles.map((f) => f.path)).toEqual(['Ref.md'])
   })
 })

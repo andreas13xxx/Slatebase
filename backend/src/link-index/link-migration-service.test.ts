@@ -145,7 +145,7 @@ function createMockSearchService(response: Partial<SearchResponse>): ISearchServ
   }
 }
 
-function createMockLinkIndex(backlinks: string[]): ILinkIndex {
+function createMockLinkIndex(backlinks: string[], ready = false, byName: string[] = []): ILinkIndex {
   return {
     rebuild: vi.fn(),
     updateFile: vi.fn().mockResolvedValue(undefined),
@@ -155,7 +155,8 @@ function createMockLinkIndex(backlinks: string[]): ILinkIndex {
     getBacklinks: vi.fn().mockReturnValue(backlinks),
     getGraph: vi.fn(),
     getGraphMeta: vi.fn(),
-    isReady: vi.fn().mockReturnValue(true),
+    isReady: vi.fn().mockReturnValue(ready),
+    getFilesLinkingByName: vi.fn().mockReturnValue(byName),
   } as unknown as ILinkIndex
 }
 

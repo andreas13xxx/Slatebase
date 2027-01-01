@@ -427,6 +427,21 @@ export class LinkIndexService implements ILinkIndex {
     return sources ? Array.from(sources) : []
   }
 
+  /** @inheritdoc */
+  getFilesLinkingByName(fileName: string): string[] {
+    const wanted = normalizeLinkPath(fileName).split('/').pop()?.toLowerCase() ?? ''
+    const sources: string[] = []
+    for (const [source, targets] of this.forwardLinks) {
+      for (const target of targets) {
+        if ((target.split('/').pop() ?? '').toLowerCase() === wanted) {
+          sources.push(source)
+          break
+        }
+      }
+    }
+    return sources
+  }
+
   /**
    * Returns the full graph structure for visualization.
    * Optionally includes tag nodes and property nodes based on query options.

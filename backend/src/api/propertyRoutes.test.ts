@@ -46,6 +46,7 @@ function createMockLinkIndex(overrides: Partial<ILinkIndex> = {}): ILinkIndex {
     renameDirectory: async () => {},
     getForwardLinks: () => [],
     getBacklinks: () => [],
+    getFilesLinkingByName: () => [],
     getGraph: () => ({ nodes: [], edges: [] }),
     getGraphMeta: () => ({ tags: [], propertyKeys: [] }),
     isReady: () => true,
