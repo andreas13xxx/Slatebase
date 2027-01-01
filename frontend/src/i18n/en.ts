@@ -3727,6 +3727,7 @@ export const en: TranslationShape = {
     resultSkippedDays: 'These days were not changed:',
     resultOverviewSkipped: 'Overview not written: {reason}',
     resultSkippedDay: '{date}: {reason}',
+    resultRoutesSkipped: 'The route file is missing for these days (the day itself was written):',
   },
   pluginLeafEditor: {
     loading: 'Loading note …',

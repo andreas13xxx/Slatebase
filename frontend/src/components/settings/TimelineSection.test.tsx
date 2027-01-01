@@ -126,6 +126,17 @@ describe('TimelineSection', () => {
     await waitFor(() => expect(api.fetchVaultTree).toHaveBeenCalledWith('v1'))
   })
 
+  it('shows the days whose route file was not written, with the reason', async () => {
+    const api = createApi()
+    api.importTimeline.mockResolvedValueOnce({ ...RESULT, routesSkipped: [{ date: '2026-09-05', reason: 'Die Routen-Datei lässt sich nicht schreiben: EPERM.' }] })
+    renderSection(api)
+    await screen.findByLabelText('Ordner')
+    pickFile()
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+    expect(await screen.findByText(/fehlt die Routen-Datei/)).toBeInTheDocument()
+    expect(screen.getByText('2026-09-05: Die Routen-Datei lässt sich nicht schreiben: EPERM.')).toBeInTheDocument()
+  })
+
   it('shows why an import failed', async () => {
     const api = createApi()
     api.importTimeline.mockRejectedValueOnce(new Error('Die Datei muss eine JSON-Liste sein'))

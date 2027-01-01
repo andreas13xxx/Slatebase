@@ -314,6 +314,38 @@ export function renderDay(day: ParsedDay, geojsonPath?: string): string {
   return out
 }
 
+// ─── Tombstones ─────────────────────────────────────────────────────────────
+
+interface ParsedTombstone { startMs: number; endMs: number; place: string }
+
+/**
+ * Tombstone text of a deleted entry. A stay with a place gets the extended form
+ * `v,START,STARTMS,ENDMS,LAT,LON`, so a re-export with shifted times is still recognised.
+ * Everything else (and every tombstone written before) is just the key `KIND,START`.
+ */
+export function tombstoneFor(e: TimelineEntry): string {
+  const key = entryKey(e)
+  if (e.kind !== 'visit' || !e.point) return key
+  return `${key},${e.startMs},${e.endMs},${placeKey(e.point)}`
+}
+
+/** The key (`KIND,START`) at the front of a tombstone of either form. */
+export function tombstoneKey(t: string): string {
+  return t.split(',').slice(0, 2).join(',')
+}
+
+/** Reads the extended form; undefined for the plain key or a damaged one. */
+function parseTombstone(t: string): ParsedTombstone | undefined {
+  const parts = t.split(',')
+  if (parts.length !== 6 || parts[0] !== 'v') return undefined
+  // `Number('')` is 0, so an empty field must be refused before the conversion.
+  if (!parts.slice(2).every((x) => x.trim() !== '')) return undefined
+  const startMs = Number(parts[2])
+  const endMs = Number(parts[3])
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return undefined
+  return { startMs, endMs, place: `${parts[4]},${parts[5]}` }
+}
+
 // ─── Merging ────────────────────────────────────────────────────────────────
 
 /**
@@ -321,7 +353,7 @@ export function renderDay(day: ParsedDay, geojsonPath?: string): string {
  * that a later export has made longer (an ongoing visit) still counts as the one already there.
  * A zero-length entry counts as covered when it lies within a minute of the other.
  */
-function overlapRatio(a: TimelineEntry, b: TimelineEntry): number {
+function overlapRatio(a: Pick<TimelineEntry, 'startMs' | 'endMs'>, b: Pick<TimelineEntry, 'startMs' | 'endMs'>): number {
   const shorter = Math.min(a.endMs - a.startMs, b.endMs - b.startMs)
   if (shorter <= 0) {
     const [point, other] = a.endMs - a.startMs <= 0 ? [a, b] : [b, a]
@@ -342,13 +374,17 @@ export function mergeEntries(
   incoming: TimelineEntry[],
   tombstones: string[] = [],
 ): MergeResult {
-  const dead = new Set(tombstones)
+  const dead = new Set(tombstones.map(tombstoneKey))
+  const deadVisits = tombstones.map(parseTombstone).filter((t): t is ParsedTombstone => t !== undefined)
   const result = [...existing]
   let added = 0
   let skipped = 0
   for (const e of incoming) {
     const key = entryKey(e)
-    const present = dead.has(key) || result.some((x) => x.kind === e.kind && overlapRatio(x, e) >= 0.5)
+    // A deleted stay stays deleted when a later export shifts its times: same place, at least half overlap.
+    const buried = dead.has(key) || (e.kind === 'visit' && e.point !== undefined &&
+      deadVisits.some((t) => t.place === placeKey(e.point as TimelinePoint) && overlapRatio(t, e) >= 0.5))
+    const present = buried || result.some((x) => x.kind === e.kind && overlapRatio(x, e) >= 0.5)
     if (present) {
       skipped += 1
       continue
@@ -430,8 +466,8 @@ export function patchEntry(entry: TimelineEntry, patch: EntryPatch): boolean {
 export function removeEntry(day: ParsedDay, key: string): boolean {
   const at = day.entries.findIndex((e) => entryKey(e) === key)
   if (at < 0) return false
-  day.entries.splice(at, 1)
-  if (!day.tombstones.includes(key)) day.tombstones.push(key)
+  const [gone] = day.entries.splice(at, 1)
+  if (gone && !day.tombstones.some((t) => tombstoneKey(t) === key)) day.tombstones.push(tombstoneFor(gone))
   return true
 }
 

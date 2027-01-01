@@ -20,6 +20,7 @@ import {
   renderDay,
   localOf,
   dayOffset,
+  tombstoneKey,
 } from '@slatebase/shared-contracts'
 import type { EntryPatch, NewEntry, ParsedDay, TimelineEntry, TimelineMode, TimelinePoint } from '@slatebase/shared-contracts'
 import { TimelineConfigError } from './errors.js'
@@ -175,7 +176,7 @@ export class TimelineEditor {
         throw new TimelineConfigError('Zu dieser Anfangszeit gibt es schon einen Eintrag dieser Art.')
       }
       // Someone adds back what they once deleted: the tombstone must not hide it again.
-      day.tombstones = day.tombstones.filter((t) => t !== key)
+      day.tombstones = day.tombstones.filter((t) => tombstoneKey(t) !== key)
       day.entries.push(built)
     })
   }

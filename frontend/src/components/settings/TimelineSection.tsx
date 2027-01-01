@@ -319,6 +319,14 @@ function ImportResult({ result }: { result: TimelineImportResultInfo }) {
           </ul>
         </>
       )}
+      {result.routesSkipped && result.routesSkipped.length > 0 && (
+        <>
+          <p>{t('timeline.resultRoutesSkipped')}</p>
+          <ul>
+            {result.routesSkipped.map((d) => <li key={d.date}>{t('timeline.resultSkippedDay', { date: d.date, reason: d.reason })}</li>)}
+          </ul>
+        </>
+      )}
       {result.overviewSkipped && <p>{t('timeline.resultOverviewSkipped', { reason: result.overviewSkipped })}</p>}
     </div>
   )
