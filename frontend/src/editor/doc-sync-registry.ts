@@ -85,3 +85,10 @@ export function broadcastChanges(tabId: string, source: EditorView, changes: Cha
 export function resetDocSyncRegistry(): void {
   viewsByTab.clear()
 }
+
+/**
+ * Marks a transaction that changes the document without being a user edit: a reload of newer content from the
+ * server, or Obsidian's `clear()`. The editor mirrors it to sibling panes but does not report it through
+ * `onContentChange`, so it neither marks the tab dirty nor arms the auto-save.
+ */
+export const externalContentSync = Annotation.define<boolean>()

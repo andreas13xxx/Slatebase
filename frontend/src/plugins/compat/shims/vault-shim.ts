@@ -436,19 +436,25 @@ export class VaultShim implements IVaultShim {
    * If the file is not yet in the local directory tree (e.g. just created),
    * we still send the write to the backend which validates independently.
    *
-   * `options` (Obsidian 1.4.4+) is accepted for signature compatibility but
-   * mtime/ctime are not persisted — the backend always stamps the actual
-   * write time.
+   * `options.mtime` (Obsidian 1.4.4+) is stored as the file's modification time.
+   * `options.ctime` cannot be stored (a file system does not let anyone set the
+   * creation time), so it is reported and ignored.
    */
   async modify(file: TFile, content: string, options?: DataWriteOptions): Promise<void> {
     validatePath(file.path);
     if (skipWriteToDeletedFile(file)) return;
-    if (options?.mtime !== undefined || options?.ctime !== undefined) {
-      warnNoOp('Vault', 'modify(..., options)', 'Custom mtime/ctime are not persisted; the write is timestamped normally.')
+    if (options?.ctime !== undefined) {
+      warnNoOp('Vault', 'modify(..., { ctime })', 'A file system cannot store a chosen creation time; only mtime is set.')
     }
 
     try {
-      await this.apiClient.saveFile(this.vaultId, file.path, content);
+      await this.apiClient.saveFile(
+        this.vaultId,
+        file.path,
+        content,
+        undefined,
+        options?.mtime !== undefined ? { mtime: options.mtime } : undefined,
+      );
       markPluginWrite(file.path);
       this.events.trigger('modify', file);
       this.onFileWrite?.(file, content);
@@ -1109,9 +1115,9 @@ export class VaultShim implements IVaultShim {
   /**
    * Append text to the end of a file.
    */
-  async append(file: TFile, data: string): Promise<void> {
+  async append(file: TFile, data: string, options?: DataWriteOptions): Promise<void> {
     const content = await this.read(file);
-    await this.modify(file, content + data);
+    await this.modify(file, content + data, options);
   }
 
   /**
@@ -1119,11 +1125,14 @@ export class VaultShim implements IVaultShim {
    * files (audio recordings, attachment logs, etc.) — read the existing bytes,
    * concatenate, and write back via modifyBinary.
    *
-   * `options` (Obsidian API since 1.12.3) is accepted for arity compatibility,
-   * same simplification as `modify()`'s: the backend always stamps writes with
-   * the actual write time, so a custom mtime/ctime is accepted but not persisted.
+   * `options` (Obsidian API since 1.12.3): binary files are written through the
+   * multipart upload, which carries no modification time, so a custom mtime/ctime
+   * is reported and ignored.
    */
-  async appendBinary(file: TFile, data: ArrayBuffer, _options?: DataWriteOptions): Promise<void> {
+  async appendBinary(file: TFile, data: ArrayBuffer, options?: DataWriteOptions): Promise<void> {
+    if (options?.mtime !== undefined || options?.ctime !== undefined) {
+      warnNoOp('Vault', 'appendBinary(..., options)', 'Binary writes cannot carry a chosen mtime/ctime; the write is timestamped normally.')
+    }
     const existing = await this.readBinary(file);
     const combined = new Uint8Array(existing.byteLength + data.byteLength);
     combined.set(new Uint8Array(existing), 0);

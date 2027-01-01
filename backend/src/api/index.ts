@@ -374,6 +374,12 @@ export class VaultController implements IVaultController {
         return c.json(createApiError('VALIDATION_ERROR', 'If-Match and If-None-Match cannot be combined'), 400)
       }
 
+      // Optional modification time in ms since the epoch (Obsidian's `DataWriteOptions.mtime`).
+      const mtime = (body as { mtime?: unknown }).mtime
+      if (mtime !== undefined && (typeof mtime !== 'number' || !Number.isFinite(mtime) || mtime < 0)) {
+        return c.json(createApiError('VALIDATION_ERROR', 'mtime must be a non-negative number of milliseconds'), 400)
+      }
+
       const result = await this.vaultService.saveFile(
         vaultId,
         filePath,
@@ -381,6 +387,7 @@ export class VaultController implements IVaultController {
         ifMatch,
         undefined,
         createOnly,
+        mtime,
       )
 
       // Notify link index hook for markdown files (fire-and-forget)

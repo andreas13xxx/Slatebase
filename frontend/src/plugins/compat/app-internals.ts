@@ -16,7 +16,8 @@ import { SPELLCHECK_LANGUAGES } from '../../editor/spellcheck/protocol'
 import { getAppearanceValue, updateAppearance } from '../../state/vaultAppearanceStore'
 import { getAppConfigValue } from '../../state/vaultAppConfigStore'
 import { debugOnce, warnNoOp } from './log'
-import { addAppSettingTab, pluginSettingTabs, removeAppSettingTab } from './setting-tab-registry'
+import { addAppSettingTab, pluginSettingTabs, removeAppSettingTab, SettingTabRegistry } from './setting-tab-registry'
+import { requestSettingsReveal } from '../../state/settingsSearchTarget'
 
 type FileLike = { path?: string } | string | null | undefined
 
@@ -157,15 +158,26 @@ export function createSettingController() {
         warnNoOp('app.setting', 'open', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
       }
     },
-    close: (): void => { warnNoOp('app.setting', 'close', 'The settings close with Escape or their close button; a plugin cannot close them.') },
+    /** Closes Slatebase's settings (App.tsx listens for the event and closes the panel). */
+    close: (): void => { window.dispatchEvent(new CustomEvent('slatebase:close-settings')) },
     /**
-     * Opens the settings. Slatebase cannot jump to one tab by id from here, so the settings open
-     * where the user left them; the return value says whether they opened.
+     * Opens the settings at a plugin's own tab (Obsidian: the tab's id is the plugin id) by asking the
+     * plugin page to show that plugin's settings dialog. Other ids are Obsidian's core tabs, which
+     * Slatebase does not have; the settings open where the user left them and the return value is `false`.
+     * `true` means the plugin's tab was opened.
      */
-    openTabById: (_id: string): boolean => {
-      const opened = runAppCommand('app:open-settings')
-      if (!opened) warnNoOp('app.setting', 'openTabById', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
-      return opened
+    openTabById: (id: string): boolean => {
+      if (SettingTabRegistry.current?.has(id)) {
+        requestSettingsReveal('plugins', '', id)
+        window.dispatchEvent(new CustomEvent('slatebase:open-settings', { detail: { category: 'vault', section: 'plugins' } }))
+        return true
+      }
+      if (!runAppCommand('app:open-settings')) {
+        warnNoOp('app.setting', 'openTabById', 'The `app:open-settings` command is not registered, so the settings cannot be opened.')
+      } else {
+        warnNoOp('app.setting', 'openTabById', `"${id}" is not a loaded plugin's settings tab; the settings opened where they were left.`)
+      }
+      return false
     },
     addSettingTab: (tab: unknown): void => addAppSettingTab(tab),
     removeSettingTab: (tab: unknown): void => removeAppSettingTab(tab),

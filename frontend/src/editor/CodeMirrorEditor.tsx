@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useImperativeHandle, useCallback, useState, useMemo } from 'react'
 import { ExternalLink, Copy, FileText, FolderOpen } from 'lucide-react'
-import { EditorState, Compartment, Annotation, type Extension } from '@codemirror/state'
+import { EditorState, Compartment, type Extension } from '@codemirror/state'
 import { tableLineNumbers } from './live-preview/table-line-numbers'
 import { EditorView, lineNumbers as cmLineNumbers, dropCursor, drawSelection, rectangularSelection, keymap } from '@codemirror/view'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
@@ -37,7 +37,8 @@ import type { IEditorHandle, EditorFormattingAction } from './types'
 import { createSlatebaseTheme, createSlatebaseHighlightStyle } from './theme'
 import { cmSearchPhrases } from './search-phrases'
 import { getEditorState, saveEditorState, editorHistoryExtension } from './state-store'
-import { registerSyncView, unregisterSyncView, broadcastChanges, remoteSync } from './doc-sync-registry'
+import { isFileEventHandled } from './handled-file-events'
+import { registerSyncView, unregisterSyncView, broadcastChanges, remoteSync, externalContentSync } from './doc-sync-registry'
 import { applyFormatting as applyFormattingAction } from './formatting'
 import { inlineTitleExtension, type InlineTitleOptions } from './inline-title'
 import { createLivePreviewCompartmentExtension, createLivePreviewField, createLivePreviewClickHandler, createLinkContextMenuHandler, createLinkHoverPreviewHandler, type LivePreviewOptions } from './live-preview'
@@ -74,17 +75,6 @@ import { clipboardFailure } from '../utils/reportFailure'
 function isPasteableFile(file: File): boolean {
   return file.type.startsWith('image/') || file.type === 'application/pdf'
 }
-
-/**
- * Marks a dispatch that replaces the document to match an externally-changed
- * `content` prop (e.g. a realtime reload after another client/MCP tool saved
- * the file) rather than the user typing. The updateListener checks for this
- * annotation so that sync doesn't get reported back through onContentChange —
- * without it, syncing content would look like a user edit, arming the
- * auto-save debounce and marking the tab's editBuffer non-null, which would
- * then block the *next* realtime reload (see EditMode's "no unsaved edits" guard).
- */
-const externalContentSync = Annotation.define<boolean>()
 
 /** Obsidian marker classes the editor puts on its area (`mod-cm6`, plus the two that follow props). */
 const OBSIDIAN_EDITOR_AREA_CLASSES = ['mod-cm6', 'is-live-preview', 'is-readable-line-width'] as const
@@ -454,6 +444,8 @@ export function CodeMirrorEditor({
         },
         paste(event, view) {
           if (readOnlyRef.current) return false
+          // A plugin already stored these files (ClipboardManager.handlePaste): do not insert them twice.
+          if (isFileEventHandled(event)) return true
           // autoConvertHtml: turn pasted rich text (clipboard text/html) into Markdown. Runs before
           // the image-paste branch returns, and only when the clipboard carries no files.
           const files = event.clipboardData?.files

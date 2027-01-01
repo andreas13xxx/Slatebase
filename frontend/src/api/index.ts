@@ -1159,6 +1159,8 @@ export interface SaveFileOptions {
   encoding?: 'base64'
   /** Exclusive create (`If-None-Match: *`): the server answers 409 `CONFLICT` instead of overwriting an existing file. */
   createOnly?: boolean
+  /** Modification time to set after the write, in ms since the epoch (`DataWriteOptions.mtime`). */
+  mtime?: number
 }
 
 /** One direct child of a folder in a {@link VaultEntry} listing. */
@@ -1896,7 +1898,12 @@ export class ApiClient implements IApiClient {
     const extraHeaders: Record<string, string> | undefined = ifMatch
       ? { 'If-Match': ifMatch }
       : options?.createOnly ? { 'If-None-Match': '*' } : undefined
-    const body = options?.encoding ? { path: filePath, content, encoding: options.encoding } : { path: filePath, content }
+    const body = {
+      path: filePath,
+      content,
+      ...(options?.encoding ? { encoding: options.encoding } : {}),
+      ...(options?.mtime !== undefined ? { mtime: options.mtime } : {}),
+    }
     return this.request<FileSaveResult>('PUT', `/api/v1/vaults/${vaultId}/files`, body, extraHeaders)
   }
 

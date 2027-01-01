@@ -1130,7 +1130,7 @@ export class ExtraButtonComponent extends BaseComponent {
     this.extraSettingsEl.style.pointerEvents = disabled ? 'none' : '';
     return super.setDisabled(disabled);
   }
-  setTooltip(tooltip: string): this { this.extraSettingsEl.title = tooltip; return this; }
+  setTooltip(tooltip: string): this { setTooltip(this.extraSettingsEl, tooltip); return this; }
   setIcon(icon: string): this { renderComponentIcon(this.extraSettingsEl, icon); return this; }
   onClick(callback: (evt: MouseEvent) => void): this { this._callback = callback; return this; }
 }

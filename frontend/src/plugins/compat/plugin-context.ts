@@ -612,10 +612,21 @@ export function PluginProvider({
         // Duck-typed as file-backed (see setOnViewActivated below) so it's
         // treated like Kanban's TextFileView and never surfaces in the
         // plugin-view sidebar — it renders nothing of its own.
-        getViewData: () => '',
-        setViewData: () => {},
+        // The note lives in the tab's editor, so the stand-in reads and writes that editor.
+        getViewData: () => getActiveEditorView()?.state.doc.toString() ?? '',
+        setViewData: (data: string) => {
+          const view = getActiveEditorView()
+          if (!view) {
+            warnNoOp('MarkdownView (stand-in)', 'setViewData', 'No editor is open, so the data was not applied.')
+            return
+          }
+          view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: data } })
+        },
+        // Every editor change is auto-saved after a short delay, so there is nothing left to request.
         requestSave: () => {},
-        setState: async () => {},
+        setState: async () => {
+          warnNoOp('MarkdownView (stand-in)', 'setState', 'This leaf holds no document; the state was not applied.')
+        },
       } as unknown as ItemView
     }, 'core')
 

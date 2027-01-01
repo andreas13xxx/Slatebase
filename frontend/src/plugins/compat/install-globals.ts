@@ -142,7 +142,7 @@ import { getMetadataTypeManager } from './metadata-type-manager'
 import { getPluginFolder, withPluginDir } from './plugin-dir'
 import type { PluginManifestData } from './types'
 import { createMetadataEditorShim, type MetadataEditorHost } from './metadata-editor-shim'
-import { ClipboardManager, inlineTitleElFor, type MarkdownViewMemberHost } from './markdown-view-members'
+import { ClipboardManager, clearEditorFor, inlineTitleElFor, type MarkdownViewMemberHost } from './markdown-view-members'
 import { closingMarkType } from '../../editor/token-class-node-prop'
 import { buildCm5ModeInfo } from './cm5-mode-info'
 // Aliased: the Plugin methods below carry the same names and would read as
@@ -1562,25 +1562,28 @@ export function installObsidianGlobals(): void {
       configurable: true,
     })
   }
-  if (!Object.hasOwn(HTMLElement.prototype, 'setCssProps')) {
-    Object.defineProperty(HTMLElement.prototype, 'setCssProps', {
-      value: function (this: HTMLElement, props: Record<string, string>) {
-        for (const [key, value] of Object.entries(props)) {
-          this.style.setProperty(key, value)
-        }
-      },
-      writable: true,
-      configurable: true,
-    })
-  }
-  if (!Object.hasOwn(HTMLElement.prototype, 'setCssStyles')) {
-    Object.defineProperty(HTMLElement.prototype, 'setCssStyles', {
-      value: function (this: HTMLElement, styles: Partial<CSSStyleDeclaration>) {
-        Object.assign(this.style, styles)
-      },
-      writable: true,
-      configurable: true,
-    })
+  // Obsidian declares both on HTMLElement and on SVGElement (obsidian.d.ts).
+  for (const proto of [HTMLElement.prototype, SVGElement.prototype]) {
+    if (!Object.hasOwn(proto, 'setCssProps')) {
+      Object.defineProperty(proto, 'setCssProps', {
+        value: function (this: HTMLElement | SVGElement, props: Record<string, string>) {
+          for (const [key, value] of Object.entries(props)) {
+            this.style.setProperty(key, value)
+          }
+        },
+        writable: true,
+        configurable: true,
+      })
+    }
+    if (!Object.hasOwn(proto, 'setCssStyles')) {
+      Object.defineProperty(proto, 'setCssStyles', {
+        value: function (this: HTMLElement | SVGElement, styles: Partial<CSSStyleDeclaration>) {
+          Object.assign(this.style, styles)
+        },
+        writable: true,
+        configurable: true,
+      })
+    }
   }
   if (!Object.hasOwn(HTMLElement.prototype, 'onWindowMigrated')) {
     Object.defineProperty(HTMLElement.prototype, 'onWindowMigrated', {
@@ -2492,8 +2495,17 @@ export function installObsidianGlobals(): void {
         this.data = data
         ;(this.editor as { setValue?: (v: string) => void } | null)?.setValue?.(data)
       }
-      /** Clear the view state. No-op — Slatebase re-renders from the editor directly. */
-      clear(): void { /* no-op */ }
+      /**
+       * Obsidian empties the editor before it loads another file, without changing the file. Here the editor is
+       * emptied the same way: the change is not reported as an edit, so nothing is saved until the user types.
+       */
+      clear(): void {
+        this.data = ''
+        const path = (this.file as { path?: string } | null | undefined)?.path
+        if (path && !clearEditorFor(path)) {
+          warnNoOp('MarkdownView', 'clear', 'The note is not open in the editor, so there was no editor to empty.')
+        }
+      }
       /** Show the in-file search bar (CM6's search panel; find and replace share it). */
       showSearch(_replace?: boolean): void {
         const view = getActiveEditorView()
