@@ -13,6 +13,7 @@ class FakeSocket {
   user: { id: string } | undefined = { id: '4915112345678:7@s.whatsapp.net' }
   end = vi.fn()
   logout = vi.fn(async () => {})
+  presenceSubscribe = vi.fn(async () => {})
 }
 
 const sockets: FakeSocket[] = []
@@ -178,6 +179,48 @@ describe('WhatsAppSession', () => {
       last().ev.emit('chats.upsert', [{ id: CHAT, name: '' }])
       await settle()
       expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('lets a chat event fill an unnamed chat but never replace the address-book name after a restart', async () => {
+      await session.start()
+      last().ev.emit('chats.upsert', [{ id: CHAT, name: 'Anna W' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna W')
+      // The address book arrives later (or after a restart, when the run holds no names yet).
+      last().ev.emit('contacts.upsert', [{ id: CHAT, name: 'Anna' }])
+      await settle()
+      expect((await chats.getChat(CHAT))).toMatchObject({ name: 'Anna', nameKind: 'book' })
+      last().ev.emit('chats.update', [{ id: CHAT, name: 'Stale Name' }])
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('Anna')
+    })
+
+    it('follows a changed push name after a restart because the stored kind says it is one', async () => {
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M1', { key: { remoteJid: CHAT, id: 'M1', fromMe: false }, pushName: 'anna_1' })] })
+      await settle()
+      expect(await chats.getChat(CHAT)).toMatchObject({ name: 'anna_1', nameKind: 'push' })
+      await session.stop()
+      await session.start()
+      last().ev.emit('messages.upsert', { type: 'notify', messages: [msg(CHAT, 'M2', { key: { remoteJid: CHAT, id: 'M2', fromMe: false }, pushName: 'anna_2' })] })
+      await settle()
+      expect((await chats.getChat(CHAT))?.name).toBe('anna_2')
+    })
+
+    it('reads online state and last seen of a person, subscribing at most once a minute', async () => {
+      await session.start()
+      last().ev.emit('connection.update', { connection: 'open' })
+      await settle()
+      expect(await session.presenceOf(CHAT)).toBeNull()
+      expect(await session.presenceOf(CHAT)).toBeNull()
+      expect(last().presenceSubscribe).toHaveBeenCalledTimes(1)
+      last().ev.emit('presence.update', { id: CHAT, presences: { [CHAT]: { lastKnownPresence: 'unavailable', lastSeen: 1_700_000_000 } } })
+      await settle()
+      expect(await session.presenceOf(CHAT)).toEqual({ online: false, lastSeen: 1_700_000_000 })
+      last().ev.emit('presence.update', { id: CHAT, presences: { [CHAT]: { lastKnownPresence: 'available' } } })
+      await settle()
+      expect(await session.presenceOf(CHAT)).toEqual({ online: true, lastSeen: 1_700_000_000 })
+      expect(await session.presenceOf('123-456@g.us')).toBeNull()
     })
 
     it('names an existing group by its subject', async () => {

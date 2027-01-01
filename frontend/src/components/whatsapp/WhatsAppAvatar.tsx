@@ -6,7 +6,8 @@
  */
 import { useEffect, useState } from 'react'
 import { useAppContext } from '../../state'
-import { loadAvatar, settled } from './avatar-cache'
+import { onWhatsAppUpdate } from '../../state/whatsappBridge'
+import { forgetAvatar, loadAvatar, settled } from './avatar-cache'
 import { senderHue } from './message-layout'
 
 interface Props {
@@ -23,6 +24,17 @@ interface Props {
 export function WhatsAppAvatar({ chatId, name, isGroup, size = 40, picture = true, colorKey }: Props) {
   const { apiClient } = useAppContext()
   const [url, setUrl] = useState<string | null>(settled.get(chatId) ?? null)
+  /** Raised when the picture changed on the phone: the effect below asks the server again. */
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    if (!picture) return
+    return onWhatsAppUpdate((update) => {
+      if (update.kind !== 'avatar' || update.chatId !== chatId) return
+      forgetAvatar(chatId)
+      setRefresh((n) => n + 1)
+    })
+  }, [chatId, picture])
 
   useEffect(() => {
     if (!apiClient || !picture) return
@@ -36,7 +48,7 @@ export function WhatsAppAvatar({ chatId, name, isGroup, size = 40, picture = tru
         console.warn('WhatsApp: the profile picture could not be loaded', err)
       })
     return () => { cancelled = true }
-  }, [apiClient, chatId, picture])
+  }, [apiClient, chatId, picture, refresh])
 
   const initial = (name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? (isGroup ? 'G' : '#')).toUpperCase()
   const colored = !url && colorKey !== undefined

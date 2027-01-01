@@ -18,6 +18,10 @@ function setup(overrides: Partial<Record<keyof WhatsAppService, unknown>> = {}) 
     connect: vi.fn(async () => ({ ...STATUS, state: 'qr', qr: 'QR' })),
     disconnect: vi.fn(async () => STATUS),
     logout: vi.fn(async () => STATUS),
+    reset: vi.fn(async () => STATUS),
+    getAvatar: vi.fn(async () => null),
+    getPresence: vi.fn(async () => ({ online: false, lastSeen: 1_700_000_000 })),
+    getContact: vi.fn(async () => ({ id: CHAT, name: 'Anna', nameKind: 'book', isGroup: false, phone: '4915112345678', about: 'Hi' })),
     listChats: vi.fn(async () => []),
     getMessages: vi.fn(async () => ({ messages: [], hasMore: false })),
     importNow: vi.fn(async () => ({ chats: 1, messages: 2, files: 1 })),
@@ -196,5 +200,44 @@ describe('whatsapp routes', () => {
     const boom = await setup({ connect: vi.fn(async () => { throw new Error('socket') }) }).app.request('/api/v1/whatsapp/connect', { method: 'POST' })
     expect(boom.status).toBe(500)
     expect(JSON.stringify(await boom.json())).not.toContain('socket')
+  })
+
+  it('answers 204, not 404, when a chat has no picture or is not stored', async () => {
+    const { app } = setup()
+    expect((await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/avatar`)).status).toBe(204)
+    const gone = setup({ getAvatar: vi.fn(async () => { throw new WhatsAppChatNotFoundError() }) })
+    expect((await gone.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/avatar`)).status).toBe(204)
+    const some = setup({ getAvatar: vi.fn(async () => Buffer.from([0xff, 0xd8, 0xff])) })
+    const ok = await some.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/avatar`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('image/jpeg')
+  })
+
+  it('resets the link and its data', async () => {
+    const { app, service } = setup()
+    expect((await app.request('/api/v1/whatsapp/reset', { method: 'POST' })).status).toBe(200)
+    expect(service.reset).toHaveBeenCalledWith(U)
+    expect((await app.request('/api/v1/whatsapp/reset', { method: 'POST', headers: { 'x-user': 'none' } })).status).toBe(401)
+  })
+
+  it('reads the presence, and answers "nothing known" without a connection', async () => {
+    const { app, service } = setup()
+    const res = await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/presence`)
+    expect(await res.json()).toEqual({ presence: { online: false, lastSeen: 1_700_000_000 } })
+    expect(service.getPresence).toHaveBeenCalledWith(U, CHAT)
+    const off = setup({ getPresence: vi.fn(async () => { throw new WhatsAppNotConnectedError() }) })
+    const none = await off.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/presence`)
+    expect(none.status).toBe(200)
+    expect(await none.json()).toEqual({ presence: null })
+    expect((await app.request('/api/v1/whatsapp/chats/..%2Fx/presence')).status).toBe(400)
+  })
+
+  it('reads the contact of a chat', async () => {
+    const { app } = setup()
+    const res = await app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/contact`)
+    expect(await res.json()).toMatchObject({ name: 'Anna', phone: '4915112345678', about: 'Hi' })
+    expect((await app.request('/api/v1/whatsapp/chats/..%2Fx/contact')).status).toBe(400)
+    const missing = setup({ getContact: vi.fn(async () => { throw new WhatsAppChatNotFoundError() }) })
+    expect((await missing.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/contact`)).status).toBe(404)
   })
 })

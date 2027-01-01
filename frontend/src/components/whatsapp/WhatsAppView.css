@@ -375,7 +375,11 @@ button.whatsapp-preview { cursor: pointer; }
 /* Filter chips above the chat list */
 .whatsapp-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 .whatsapp-filter {
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 4px 10px;
   border: 1px solid var(--border-default);
   border-radius: 999px;
   background: transparent;
@@ -415,3 +419,19 @@ button.whatsapp-preview { cursor: pointer; }
 .whatsapp-status { display: inline-flex; align-items: center; color: var(--text-subtle); }
 .whatsapp-status--read, .whatsapp-status--played { color: var(--whatsapp-read); }
 .whatsapp-status--error { color: var(--danger-text); }
+
+/* Contact modal (click on the name in the chat header) */
+.whatsapp-contact { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; }
+.whatsapp-contact__name { margin: 0; font-size: 1.15em; color: var(--text-primary); text-align: center; overflow-wrap: anywhere; }
+.whatsapp-contact__facts { align-self: stretch; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 8px 0 0; }
+.whatsapp-contact__facts dt { color: var(--text-subtle); }
+.whatsapp-contact__facts dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.whatsapp-contact__note { display: block; font-size: 0.85em; color: var(--text-subtle); }
+
+/* Chat header: the name is a button, the presence line sits under it */
+.whatsapp-header__who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.whatsapp-header__name-button { all: unset; cursor: pointer; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whatsapp-header__name-button:hover { text-decoration: underline; }
+.whatsapp-header__name-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.whatsapp-header__presence { font-size: 0.8em; color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.whatsapp-header__who .whatsapp-header__title { flex: none; }

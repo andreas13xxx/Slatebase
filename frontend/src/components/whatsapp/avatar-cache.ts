@@ -53,3 +53,11 @@ export function resetWhatsAppAvatars(): void {
   inflight.clear()
 }
 
+
+/** Drops what is known of one chat's picture (it changed on the phone), so the next mount asks the server again. */
+export function forgetAvatar(chatId: string): void {
+  const url = settled.get(chatId)
+  if (url) URL.revokeObjectURL(url)
+  settled.delete(chatId)
+  inflight.delete(chatId)
+}

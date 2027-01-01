@@ -181,7 +181,14 @@ Eigene Nachrichten zeigen neben der Uhrzeit den Stand: Uhr (wird gesendet), ein 
 
 ## Chatnamen
 
-Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders oder dem Gruppenbetreff und wird nachgetragen, sobald er ankommt. Ein Adressbuchname wird nicht durch einen Anzeigenamen ersetzt. Ein Name, der nur unter der LID oder nur unter der Nummer bekannt ist, gilt für beide. Ist kein Name bekannt, zeigt die Liste die Nummer lesbar (`+49 151 2345678`), bei einer reinen LID „Unbekannter Kontakt“ und bei einer Gruppe ohne Betreff „Unbekannte Gruppe“.
+Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders oder dem Gruppenbetreff und wird nachgetragen, sobald er ankommt. Ein Adressbuchname wird nicht durch einen Anzeigenamen ersetzt. Der Chat merkt sich, woher sein Name kam (`nameKind`: `book` oder `push`): ein Anzeigenamen-Wechsel wird übernommen, auch nach einem Neustart, der Name aus dem Chat-Datensatz von WhatsApp füllt nur einen noch unbenannten Chat und ersetzt nie einen vorhandenen Namen. Ein Klick auf den Namen im Chatkopf öffnet die Kontaktinfo (Bild, Name samt Herkunft, Nummer, Info-Text; der Info-Text braucht eine offene Verbindung). Ein Name, der nur unter der LID oder nur unter der Nummer bekannt ist, gilt für beide. Ist kein Name bekannt, zeigt die Liste die Nummer lesbar (`+49 151 2345678`), bei einer reinen LID „Unbekannter Kontakt“ und bei einer Gruppe ohne Betreff „Unbekannte Gruppe“.
+
+## Zuletzt online, Profilbilder, Zurücksetzen
+
+- **Zuletzt online:** Unter dem Namen im Chatkopf steht „online“ oder „zul. online heute um 12:48“. Der Server abonniert dafür die Anwesenheit der Person (`GET /whatsapp/chats/:id/presence`, die erste Antwort ist meist leer, der Client fragt nach 3 s noch einmal, danach alle 30 s). Versteckt die Person die Angabe, bleibt die Zeile leer.
+- **Profilbilder:** Ein Chat ohne Bild antwortet mit `204`, nicht mit `404` (keine roten Einträge in der Browser-Konsole). Bilder und „hat keins“-Marken gelten einen Tag. Meldet WhatsApp ein geändertes oder entferntes Bild (`contacts.update` mit `imgUrl`), wird das gespeicherte Bild verworfen, und offene Clients laden es neu (SSE `whatsapp:update`, `kind: 'avatar'`).
+- **Angepinnt:** Die Anheftungen liefert WhatsApp nur mit dem Einstellungs-Abgleich; eine Anheftung vor ihrem Chat wartet im Speicher. Bei jedem Serverstart wird der Abgleich deshalb neu angefordert.
+- **Alles zurücksetzen** (Einstellungen → WhatsApp, `POST /whatsapp/reset`): wie „Abmelden und alles löschen“, dazu gehen die WhatsApp-Einstellungen auf den Anfang. Notizen im Vault bleiben.
 
 ## Notizen im Vault
 
@@ -190,7 +197,7 @@ Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders od
 `<Zielordner>/<Chatname>/YYYY-MM-DD.md`, eine Datei je Tag (in der eingestellten Zeitzone). Der Ordnername eines
 Chats wird beim ersten Import festgelegt und bleibt, auch wenn der Chat später umbenannt wird; zwei Chats mit
 gleichem Namen bekommen verschiedene Ordner (der zweite mit der Nummer). Medien liegen in
-`<Zielordner>/<Chatname>/attachments/` und sind eingebettet (`![[…]]`, Dokumente als Link):
+`<Zielordner>/<Chatname>/attachments/` und sind eingebettet (`![[…]]`, Bilder und Videos klein mit `|240`, Dokumente als Link):
 
 ```
 # Anna – 2026-03-10

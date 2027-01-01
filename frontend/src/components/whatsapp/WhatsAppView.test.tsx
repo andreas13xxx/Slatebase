@@ -25,6 +25,7 @@ function createApi() {
     sendWhatsAppFile: vi.fn(async () => {}),
     loadWhatsAppMedia: vi.fn(async () => ({ mime: 'image/jpeg', size: 4 })),
     fetchWhatsAppAvatar: vi.fn(async (chatId: string): Promise<Blob | null> => (chatId.startsWith('4915111') ? new Blob(['x'], { type: 'image/jpeg' }) : null)),
+    getWhatsAppPresence: vi.fn(async () => null),
     importWhatsApp: vi.fn(async () => ({ chats: 1, messages: 5, files: 2 })),
     fetchWhatsAppMedia: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
     listWhatsAppChats: vi.fn(async () => CHATS),

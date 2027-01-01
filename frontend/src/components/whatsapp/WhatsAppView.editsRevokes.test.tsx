@@ -16,6 +16,7 @@ function renderView(status: WhatsAppStatusInfo = STATUS, chats: WhatsAppChatInfo
     getWhatsAppPreviewReload: vi.fn(async () => ({ state: 'idle' as const, missing: 0, filled: 0, reason: null })),
     markWhatsAppChatRead: vi.fn(async () => {}),
     fetchWhatsAppAvatar: vi.fn(async () => null),
+    getWhatsAppPresence: vi.fn(async () => null),
     listWhatsAppChats: vi.fn(async () => chats),
     getWhatsAppMessages: vi.fn(async () => ({ messages: [msg('plain'), msg('fixed', { text: 'neuer Text', edited: true }), msg('gone', { text: '', deleted: true })], hasMore: false })),
   }

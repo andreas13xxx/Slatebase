@@ -18,6 +18,7 @@ function setup(status: WhatsAppStatusInfo = STATUS, react: () => Promise<void> =
     getWhatsAppPreviewReload: vi.fn(async () => ({ state: 'idle' as const, missing: 0, filled: 0, reason: null })),
     markWhatsAppChatRead: vi.fn(async () => {}),
     fetchWhatsAppAvatar: vi.fn(async () => null),
+    getWhatsAppPresence: vi.fn(async () => null),
     listWhatsAppChats: vi.fn(async () => CHATS),
     getWhatsAppMessages: vi.fn(async () => ({ messages: [message], hasMore: false })),
     reactToWhatsAppMessage: vi.fn(react),

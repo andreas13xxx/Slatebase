@@ -165,6 +165,6 @@ describe('import of deleted messages and link syntax', () => {
   })
   it('keeps the embed of an attachment the importer wrote itself', () => {
     const text = renderMessage(msg('C', 1_000_000, { kind: 'image', media: { file: 'C.jpg', mime: 'image/jpeg', size: 1 } }), CHAT_INFO, 'Europe/Berlin', 'WhatsApp/Anna/attachments/C.jpg')
-    expect(text).toContain('![[WhatsApp/Anna/attachments/C.jpg]]')
+    expect(text).toContain('![[WhatsApp/Anna/attachments/C.jpg|240]]')
   })
 })

@@ -229,7 +229,7 @@ function RealtimeInner({
 
       case 'whatsapp:update': {
         const kind = payload.kind
-        if (kind === 'message' || kind === 'status') {
+        if (kind === 'message' || kind === 'status' || kind === 'avatar') {
           const chatId = payload.chatId
           dispatchWhatsAppUpdate(typeof chatId === 'string' ? { kind, chatId } : { kind })
         }

@@ -28,6 +28,7 @@ function createApi() {
     connectWhatsApp: vi.fn(async () => (current = { ...STATUS, state: 'qr' as const, qr: '2@pairing,code' })),
     disconnectWhatsApp: vi.fn(async () => (current = STATUS)),
     logoutWhatsApp: vi.fn(async () => (current = STATUS)),
+    resetWhatsApp: vi.fn(async () => (current = STATUS)),
     importWhatsApp: vi.fn(async () => ({ chats: 2, messages: 5, files: 3 })),
     fetchVaultTree: vi.fn(async () => ({ name: 'My Vault', path: '', type: 'directory', children: [] })),
   }
@@ -72,6 +73,24 @@ describe('WhatsAppSection', () => {
     expect(api.connectWhatsApp).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Abmelden und alles löschen|Log out and delete everything/ }))
     await waitFor(() => expect(api.logoutWhatsApp).toHaveBeenCalledTimes(1))
+  })
+
+  it('resets everything only after a confirmation, then reads the defaults again', async () => {
+    const api = createApi()
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: /Alles zurücksetzen|Reset everything/ }))
+    expect(api.resetWhatsApp).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: /^(Zurücksetzen|Reset)$/ }))
+    await waitFor(() => expect(api.resetWhatsApp).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(api.getWhatsAppConfig).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not reset when the confirmation is cancelled', async () => {
+    const api = createApi()
+    renderSection(api)
+    fireEvent.click(await screen.findByRole('button', { name: /Alles zurücksetzen|Reset everything/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Abbrechen|Cancel/ }))
+    expect(api.resetWhatsApp).not.toHaveBeenCalled()
   })
 
   it('saves the automatic import switch', async () => {

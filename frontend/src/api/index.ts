@@ -450,6 +450,25 @@ export interface WhatsAppChatInfo {
   lastDeleted?: boolean
 }
 
+/** Whether a person is online; `lastSeen` (epoch seconds) is `null` when they hide it. */
+export interface WhatsAppPresenceInfo {
+  online: boolean
+  lastSeen: number | null
+}
+
+/** What the contact modal shows. */
+export interface WhatsAppContactInfoData {
+  id: string
+  name: string
+  /** `book`: saved in the phone's address book; `push`: the name the person chose in WhatsApp. */
+  nameKind: 'book' | 'push' | null
+  isGroup: boolean
+  /** Digits of the phone number; `null` when the chat is not known by its number. */
+  phone: string | null
+  /** The person's "about" text; `null` when none, hidden, or the connection is down. */
+  about: string | null
+}
+
 export interface WhatsAppMessageInfo {
   id: string
   /** Epoch seconds. */
@@ -1585,6 +1604,12 @@ export interface IApiClient {
   disconnectWhatsApp(): Promise<WhatsAppStatusInfo>
   /** Unlinks the phone and removes the login and the stored chats. */
   logoutWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Unlinks the phone, removes everything stored of the link and puts the WhatsApp settings back to their defaults. */
+  resetWhatsApp(): Promise<WhatsAppStatusInfo>
+  /** Whether a person is online and when they were last seen; `null` for a group or while nothing is known. */
+  getWhatsAppPresence(chatId: string): Promise<WhatsAppPresenceInfo | null>
+  /** Name, number and "about" text of a chat's contact. */
+  getWhatsAppContact(chatId: string): Promise<WhatsAppContactInfoData>
   /** The stored chats, newest first. */
   listWhatsAppChats(): Promise<WhatsAppChatInfo[]>
   /** A page of one chat's messages, oldest first; `before` pages back (epoch seconds). */
@@ -2141,6 +2166,19 @@ export class ApiClient implements IApiClient {
     return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/logout')
   }
 
+  async resetWhatsApp(): Promise<WhatsAppStatusInfo> {
+    return this.request<WhatsAppStatusInfo>('POST', '/api/v1/whatsapp/reset')
+  }
+
+  async getWhatsAppPresence(chatId: string): Promise<WhatsAppPresenceInfo | null> {
+    const answer = await this.request<{ presence: WhatsAppPresenceInfo | null }>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/presence`)
+    return answer.presence
+  }
+
+  async getWhatsAppContact(chatId: string): Promise<WhatsAppContactInfoData> {
+    return this.request<WhatsAppContactInfoData>('GET', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/contact`)
+  }
+
   async listWhatsAppChats(): Promise<WhatsAppChatInfo[]> {
     return this.request<WhatsAppChatInfo[]>('GET', '/api/v1/whatsapp/chats')
   }
@@ -2181,7 +2219,8 @@ export class ApiClient implements IApiClient {
     if (response.status === 401) {
       await this.handleAuthFailure()
     }
-    if (response.status === 404) return null
+    // 204 (and 404 from an older server): the chat has no picture.
+    if (response.status === 204 || response.status === 404) return null
     if (!response.ok) {
       await handleErrorResponse(response)
     }
