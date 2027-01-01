@@ -150,7 +150,7 @@ export async function loadUnlinkedMentions(
       contextLines: '0',
       maxResults: '50',
     }
-    const rawResult = await apiClient.searchVault(vaultId, params)
+    const rawResult = await apiClient.searchVault(vaultId, params, signal)
     if (signal?.aborted) return
 
     const { results } = rawResult as SearchVaultResponse

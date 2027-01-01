@@ -26,6 +26,20 @@ function collectActions(dispatch: ReturnType<typeof vi.fn>): DocumentPanelAction
 }
 
 describe('loadUnlinkedMentions', () => {
+  it('passes the signal to searchVault and dispatches no result once aborted', async () => {
+    const controller = new AbortController()
+    const searchVault = vi.fn().mockImplementation(async () => {
+      controller.abort()
+      return { results: [{ filePath: 'Unlinked.md', fileName: 'Unlinked.md', hitCount: 1, hits: [{ line: 3, matchText: 'Hello', contextBefore: [], contextAfter: [], matchLine: 'Hello' }] }] }
+    })
+    const dispatch = vi.fn()
+
+    await loadUnlinkedMentions(dispatch, createMockApiClient({ searchVault }), 'vault-1', 'Hello.md', tree, controller.signal)
+
+    expect(searchVault).toHaveBeenCalledWith('vault-1', expect.any(Object), controller.signal)
+    expect(collectActions(dispatch).map((a) => a.type)).not.toContain('SET_UNLINKED_MENTIONS')
+  })
+
   it('finds a plain-text mention and dispatches it as an unlinked mention', async () => {
     const dispatch = vi.fn()
     const searchVault = vi.fn().mockResolvedValue({
@@ -42,7 +56,7 @@ describe('loadUnlinkedMentions', () => {
 
     await loadUnlinkedMentions(dispatch, apiClient, 'vault-1', 'Hello.md', tree)
 
-    expect(searchVault).toHaveBeenCalledWith('vault-1', expect.objectContaining({ query: 'Hello' }))
+    expect(searchVault).toHaveBeenCalledWith('vault-1', expect.objectContaining({ query: 'Hello' }), undefined)
     const actions = collectActions(dispatch)
     expect(actions).toContainEqual({
       type: 'SET_UNLINKED_MENTIONS',

@@ -1474,8 +1474,6 @@ export interface IApiClient {
   // --- Plugin Store methods ---
   /** Get community plugin list from store. */
   getStorePlugins(): Promise<{ plugins: CommunityPluginEntry[]; cachedAt: string; total: number }>
-  /** Get remote manifest for a community plugin. */
-  getStorePluginManifest(pluginId: string): Promise<{ manifest: RemotePluginManifest }>
   /** Install a plugin from the community store. */
   installFromStore(vaultId: string, pluginId: string, repo: string): Promise<PluginInstallResult>
   /** Check for updates for installed plugins. */
@@ -2923,11 +2921,6 @@ export class ApiClient implements IApiClient {
   /** Get community plugin list from store. */
   async getStorePlugins(): Promise<{ plugins: CommunityPluginEntry[]; cachedAt: string; total: number }> {
     return this.request<{ plugins: CommunityPluginEntry[]; cachedAt: string; total: number }>('GET', '/api/v1/plugin-store/plugins')
-  }
-
-  /** Get remote manifest for a community plugin. */
-  async getStorePluginManifest(pluginId: string): Promise<{ manifest: RemotePluginManifest }> {
-    return this.request<{ manifest: RemotePluginManifest }>('GET', `/api/v1/plugin-store/plugins/${encodeURIComponent(pluginId)}/manifest`)
   }
 
   /** Install a plugin from the community store. */

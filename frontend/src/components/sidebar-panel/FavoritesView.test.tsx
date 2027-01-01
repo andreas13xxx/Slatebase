@@ -96,7 +96,7 @@ describe('FavoritesView', () => {
     fireEvent.click(screen.getByText('TODO'))
 
     expect(handler).toHaveBeenCalled()
-    expect(searchVault).toHaveBeenCalledWith('vault1', expect.objectContaining({ query: 'TODO', caseSensitive: 'true', regex: 'false' }))
+    expect(searchVault).toHaveBeenCalledWith('vault1', expect.objectContaining({ query: 'TODO', caseSensitive: 'true', regex: 'false' }), undefined)
     window.removeEventListener('slatebase:open-search', handler)
   })
 
