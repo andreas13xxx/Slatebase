@@ -19,7 +19,7 @@ import { applyStatus, mergeStatus, parseStatusPatch, setStatusFields } from './m
 import type { StatusChange, StatusFields } from './message-status.js'
 import { aliasReactionSenders, applyReaction, mergeReactions } from './reactions.js'
 import { WHATSAPP_LIMITS } from './types.js'
-import type { WhatsAppChat, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
+import type { WhatsAppChat, WhatsAppContentChange, WhatsAppMedia, WhatsAppMessage, WhatsAppMessagePage, WhatsAppMessageView } from './types.js'
 
 /** How long chat-list changes are collected before `chats.json` is written. */
 const FLUSH_DELAY_MS = 2_000
@@ -65,9 +65,27 @@ function parseStatusLine(line: string): { p: string; st: StatusChange } | null {
 /** How long a reaction waits for its message, and how many wait per chat. */
 const PENDING_REACTION_MS = 60_000
 const MAX_PENDING_REACTIONS = 200
+/** How long an edit or revoke waits for its message (a medium may still be downloading), and how many wait per chat. */
+const PENDING_CONTENT_MS = 5 * 60_000
+const MAX_PENDING_CONTENT = 200
 
 /** A reaction that came after the message was stored (`r.emoji` empty: taken back). */
 interface ReactionPatch { p: string; r: { sender: string; emoji: string; ts: number } }
+
+/** A later edit (`text`, the newest version) or revoke (`del`) of a stored message. The original line is never changed. */
+interface ContentPatch { p: string; c: { text?: string; del?: true } }
+
+function parseContentLine(line: string): ContentPatch | null {
+  try {
+    const value = JSON.parse(line) as Partial<ContentPatch>
+    const c = value.c
+    if (typeof value.p !== 'string' || !c || typeof c !== 'object') return null
+    if (c.del !== true && typeof c.text !== 'string') return null
+    return value as ContentPatch
+  } catch {
+    return null
+  }
+}
 
 function parseReactionPatchLine(line: string): ReactionPatch | null {
   try {
@@ -93,6 +111,8 @@ function parseMessageLine(line: string): WhatsAppMessage | null {
 /** A message as a client sees it: the media reference stays on the server and shows as "can be fetched". */
 export function toView(message: WhatsAppMessage): WhatsAppMessageView {
   const { mediaRef, origin: _origin, ...rest } = message
+  // Deleted for everyone: the text stays on disk, but no client gets it.
+  if (message.deleted) return { ...rest, text: '', fileName: undefined, media: undefined, thumb: undefined }
   return mediaRef && !message.media ? { ...rest, mediaLoadable: true } : rest
 }
 
@@ -124,6 +144,10 @@ export class ChatStore {
   /** Pin changes that arrived before their chat was stored (the phone's settings sync comes first); applied when the chat appears. */
   private readonly pendingPins = new Map<string, boolean>()
   /** Reactions whose message is not stored yet (the events can come in either order), per chat; applied when the message is stored. */
+  /** Edits and revokes whose message is not stored yet, per chat. */
+  private readonly pendingContent = new Map<string, Array<{ messageId: string; change: WhatsAppContentChange; at: number }>>()
+  /** Ids of deleted messages per chat, read once (see `isDeleted`). */
+  private readonly deletedIds = new Map<string, Set<string>>()
   private readonly pendingReactions = new Map<string, Array<{ messageId: string; change: { sender: string; emoji: string; ts: number }; at: number }>>()
 
   constructor(private readonly dir: string, private readonly logger: ILogger, private readonly siblings: ChatStoreSiblings = {}) {}
@@ -297,6 +321,10 @@ export class ChatStore {
         const next = !kept || (!kept.media && message.media) ? { ...message, sender: this.aliases[message.sender] ?? message.sender } : kept
         // The preview file moves along with the merge; the flag that points to it must not get lost with the losing record.
         if (kept?.thumb || message.thumb) next.thumb = true
+        // A deletion for everyone must survive a merge, whichever record wins.
+        if (kept?.deleted || message.deleted) next.deleted = true
+        const editedOne = message.edited ? message : kept?.edited ? kept : null
+        if (editedOne) { next.edited = true; next.text = editedOne.text }
         const reactions = mergeReactions(aliasReactionSenders(kept?.reactions, this.aliases), aliasReactionSenders(message.reactions, this.aliases))
         if (reactions) next.reactions = reactions
         if (kept?.status || message.status) setStatusFields(next, mergeStatus(kept ?? {}, message))
@@ -313,6 +341,8 @@ export class ChatStore {
       this.statuses.delete(from)
       this.lines.set(to, merged.length)
       this.ids.delete(from)
+      this.deletedIds.delete(from)
+      this.deletedIds.delete(to)
       this.lines.delete(from)
 
       const target = chats[to]
@@ -519,6 +549,7 @@ export class ChatStore {
         throw error
       }
       await this.applyPendingReactions(chatId, fresh)
+      await this.applyPendingContentChanges(chatId, fresh)
       const cache = this.statuses.get(chatId)
       if (cache) for (const m of fresh) if (m.fromMe) cache.set(m.id, { status: m.status, ...(m.statusError ? { statusError: m.statusError } : {}) })
       const total = (this.lines.get(chatId) ?? 0) + fresh.length
@@ -528,7 +559,8 @@ export class ChatStore {
       const newest = fresh.reduce((best, m) => (m.ts >= best.ts ? m : best), fresh[0]!)
       // The preview follows the newest message; older ones that arrive later (history) leave it alone.
       if (newest.ts >= chat.lastTs) {
-        chat.lastText = newest.text.replace(/\s+/g, ' ').trim().slice(0, WHATSAPP_LIMITS.previewChars)
+        chat.lastText = newest.deleted ? '' : newest.text.replace(/\s+/g, ' ').trim().slice(0, WHATSAPP_LIMITS.previewChars)
+        chat.lastDeleted = newest.deleted === true ? true : undefined
         chat.lastKind = newest.kind
         chat.lastFromMe = newest.fromMe
       }
@@ -581,6 +613,7 @@ export class ChatStore {
     const patches = new Map<string, WhatsAppMedia>()
     const thumbs = new Set<string>()
     const reactions: ReactionPatch[] = []
+    const contents: ContentPatch[] = []
     const stats: Array<{ p: string; st: StatusChange }> = []
     let unreadable = 0
     for (const line of text.split('\n')) {
@@ -593,6 +626,8 @@ export class ChatStore {
       if (thumbPatch) { thumbs.add(thumbPatch.p); continue }
       const reactionPatch = parseReactionPatchLine(line)
       if (reactionPatch) { reactions.push(reactionPatch); continue }
+      const contentPatch = parseContentLine(line)
+      if (contentPatch) { contents.push(contentPatch); continue }
       const statusPatch = parseStatusLine(line)
       if (statusPatch) stats.push(statusPatch)
       else unreadable++
@@ -611,6 +646,15 @@ export class ChatStore {
         const list = applyReaction(message.reactions, { ...r, sender: this.aliases[r.sender] ?? r.sender }, true)
         if (list.length > 0) message.reactions = list
         else delete message.reactions
+      }
+    }
+    if (contents.length > 0) {
+      const byId = new Map(out.map((m) => [m.id, m]))
+      for (const { p, c } of contents) {
+        const message = byId.get(p)
+        if (!message) continue
+        if (c.del) message.deleted = true
+        else if (typeof c.text === 'string') { message.text = c.text; message.edited = true }
       }
     }
     if (stats.length > 0) {
@@ -691,6 +735,88 @@ export class ChatStore {
       await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
       return true
     })
+  }
+
+  /**
+   * Takes over an edit (new text, `edited` set) or a delete-for-everyone (`deleted` set) of a stored message.
+   * Nothing is removed from disk: a patch line is appended. Returns true when something changed.
+   * Who may change what: an edit needs the sender of the original; a revoke too in a one-to-one chat, while
+   * in a group any member's revoke counts (an admin can delete for everyone; only a flag is set).
+   * A change for a message that is not stored yet (its medium is still downloading) is held and applied when
+   * the message is stored. A deleted message ignores later edits.
+   */
+  async setContentChange(rawChatId: string, messageId: string, change: WhatsAppContentChange): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      const message = await this.findMessage(chatId, messageId)
+      if (!message) {
+        this.holdContentChange(chatId, messageId, change)
+        return false
+      }
+      return this.writeContentChange(chatId, message, change)
+    })
+  }
+
+  /** Whether a message was deleted for everyone (a set per chat, read once, so media routes need no file read each). */
+  async isDeleted(rawChatId: string, messageId: string): Promise<boolean> {
+    const chatId = await this.resolve(rawChatId)
+    let set = this.deletedIds.get(chatId)
+    if (!set) {
+      set = new Set((await this.readAll(chatId)).filter((m) => m.deleted).map((m) => m.id))
+      this.deletedIds.set(chatId, set)
+    }
+    return set.has(messageId)
+  }
+
+  private mayChange(chatId: string, message: WhatsAppMessage, change: WhatsAppContentChange): boolean {
+    if (change.kind === 'revoke' && chatId.endsWith('@g.us')) return true
+    return (this.aliases[message.sender] ?? message.sender) === (this.aliases[change.sender] ?? change.sender)
+  }
+
+  /** Checks and writes one change; `message` is updated in place. Call inside the chat's lock. */
+  private async writeContentChange(chatId: string, message: WhatsAppMessage, change: WhatsAppContentChange, options: { preview?: boolean } = {}): Promise<boolean> {
+    if (message.deleted || !this.mayChange(chatId, message, change)) return false
+    if (change.kind === 'edit' && message.text === change.text) return false
+    const patch: ContentPatch = { p: message.id, c: change.kind === 'revoke' ? { del: true } : { text: change.text } }
+    await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+    if (change.kind === 'revoke') {
+      message.deleted = true
+      this.deletedIds.get(chatId)?.add(message.id)
+    } else {
+      message.text = change.text
+      message.edited = true
+    }
+    const chat = (await this.load())[chatId]
+    // The list preview must not keep showing a deleted text, or the old text of an edited one.
+    if (options.preview !== false && chat && message.ts === chat.lastTs) {
+      chat.lastText = change.kind === 'revoke' ? '' : change.text.replace(/\s+/g, ' ').trim().slice(0, WHATSAPP_LIMITS.previewChars)
+      if (change.kind === 'revoke') chat.lastDeleted = true
+      this.markDirty()
+    }
+    return true
+  }
+
+  /** Keeps an edit or revoke for a message that is not stored yet: a few minutes, a capped number per chat. */
+  private holdContentChange(chatId: string, messageId: string, change: WhatsAppContentChange): void {
+    const now = Date.now()
+    const list = (this.pendingContent.get(chatId) ?? []).filter((p) => now - p.at < PENDING_CONTENT_MS)
+    list.push({ messageId, change, at: now })
+    this.pendingContent.set(chatId, list.slice(-MAX_PENDING_CONTENT))
+  }
+
+  /** Applies the changes that waited for these messages (in arrival order). Call inside the chat's lock, after they are written. */
+  private async applyPendingContentChanges(chatId: string, stored: WhatsAppMessage[]): Promise<void> {
+    const list = this.pendingContent.get(chatId)
+    if (!list) return
+    const now = Date.now()
+    const byId = new Map(stored.map((m) => [m.id, m]))
+    const rest = list.filter((p) => !byId.has(p.messageId) && now - p.at < PENDING_CONTENT_MS)
+    if (rest.length > 0) this.pendingContent.set(chatId, rest)
+    else this.pendingContent.delete(chatId)
+    for (const p of list) {
+      const message = byId.get(p.messageId)
+      if (message && now - p.at < PENDING_CONTENT_MS) await this.writeContentChange(chatId, message, p.change, { preview: false })
+    }
   }
 
   /** The state of the own messages of a chat, read from the file once. Call inside the chat's lock. */
@@ -791,6 +917,7 @@ export class ChatStore {
     this.chats = null
     this.loading = null
     this.ids.clear()
+    this.deletedIds.clear()
     this.statuses.clear()
     this.lines.clear()
     this.aliases = {}

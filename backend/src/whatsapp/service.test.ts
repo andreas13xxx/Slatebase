@@ -156,7 +156,8 @@ describe('WhatsAppService', () => {
       await service.setConfig(U, { vaultId: V, autoImport: true })
       update(service)
       update(service)
-      await wait(120)
+      // Polled, not a fixed sleep: a loaded host can take longer than the 20 ms delay plus the write.
+      for (let i = 0; i < 100 && files.size === 0; i++) await wait(50)
       expect([...files.keys()]).toEqual(['WhatsApp/Anna/2026-03-10.md'])
     })
 

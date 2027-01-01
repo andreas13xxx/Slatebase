@@ -290,7 +290,8 @@ export class WhatsAppService {
   async getMedia(ownerId: string, rawChatId: string, messageId: string): Promise<{ data: Buffer; mime: string; inline: boolean; name: string }> {
     const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const message = await this.chatsOf(ownerId).findMessage(chatId, messageId)
-    if (!message?.media) throw new WhatsAppChatNotFoundError()
+    // A message deleted for everyone serves no medium, even to someone who knows the URL.
+    if (!message?.media || message.deleted) throw new WhatsAppChatNotFoundError()
     const data = await this.mediaOf(ownerId).read(chatId, message.media.file)
     if (data === null) throw new WhatsAppChatNotFoundError()
     const inline = message.media.mime !== DOWNLOAD_TYPE && message.media.mime !== 'application/pdf'
@@ -300,6 +301,7 @@ export class WhatsAppService {
   /** The preview picture (JPEG) of an image or video message; same owner check as {@link getMedia}. */
   async getThumb(ownerId: string, rawChatId: string, messageId: string): Promise<Buffer> {
     const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
+    if (await this.chatsOf(ownerId).isDeleted(chatId, messageId)) throw new WhatsAppChatNotFoundError()
     // The file is looked up by name: no read of the whole message file per preview (a chat shows dozens).
     // Only this user's own media folder is read, and a message that has no preview has no file.
     const data = await this.mediaOf(ownerId).read(chatId, thumbFileName(messageId))
@@ -370,7 +372,8 @@ export class WhatsAppService {
   private async quoteOf(ownerId: string, chatId: string, replyTo: string | undefined): Promise<{ id: string; fromMe: boolean; sender: string; preview: string } | undefined> {
     if (replyTo === undefined) return undefined
     const original = await this.chatsOf(ownerId).findMessage(chatId, replyTo)
-    if (!original) throw new WhatsAppChatNotFoundError()
+    // An answer to a deleted message would send the deleted text back into the chat.
+    if (!original || original.deleted) throw new WhatsAppChatNotFoundError()
     const label = original.text !== '' ? original.text : `[${original.kind}]`
     return { id: original.id, fromMe: original.fromMe, sender: original.origin?.sender ?? original.sender, preview: label.slice(0, 200) }
   }
@@ -394,7 +397,7 @@ export class WhatsAppService {
     const chatId = await store.resolve(rawChatId)
     const session = await this.sessionForSend(ownerId, chatId)
     const target = await store.findMessage(chatId, messageId)
-    if (!target) throw new WhatsAppMessageNotFoundError()
+    if (!target || target.deleted) throw new WhatsAppMessageNotFoundError()
     if (!this.reactionLimiter.checkLimit(ownerId).allowed) throw new WhatsAppRateLimitedError()
     this.reactionLimiter.recordRequest(ownerId)
     await session.sendReaction(chatId, target, emoji)
@@ -427,7 +430,7 @@ export class WhatsAppService {
     const chatId = await this.chatsOf(ownerId).resolve(rawChatId)
     const store = this.chatsOf(ownerId)
     const message = await store.findMessage(chatId, messageId)
-    if (!message) throw new WhatsAppChatNotFoundError()
+    if (!message || message.deleted) throw new WhatsAppChatNotFoundError()
     if (message.media) return message.media
     const existing = this.entries.get(ownerId)
     if (!existing) throw new WhatsAppNotConnectedError()

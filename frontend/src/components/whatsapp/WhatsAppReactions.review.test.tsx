@@ -59,7 +59,7 @@ describe('keyboard in the message menu', () => {
 
 const ANNA = '4915111@s.whatsapp.net'
 const CHATS: WhatsAppChatInfo[] = [{ id: ANNA, name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 1, unread: 0, pinned: false, lastText: 'hi', lastKind: 'text', lastFromMe: false }]
-const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, account: '4915', lastError: null, historyProgress: null, chats: 1, messages: 1 }
+const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, account: '4915', lastError: null, historyProgress: null, chats: 1, messages: 1, chatLimit: 2000 }
 const message: WhatsAppMessageInfo = { id: 'm1', ts: 1_700_000_000, fromMe: false, sender: ANNA, kind: 'text', text: 'hi' }
 
 describe('reacting in the view', () => {

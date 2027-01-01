@@ -130,6 +130,9 @@
 .whatsapp-message__media { color: var(--text-secondary); font-style: italic; }
 .whatsapp-message__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .whatsapp-message__time { font-size: 10px; color: var(--text-subtle); white-space: nowrap; margin-inline-start: auto; }
+.whatsapp-message__edited { font-size: 10px; color: var(--text-subtle); white-space: nowrap; margin-inline-start: auto; }
+.whatsapp-message__edited + .whatsapp-message__time { margin-inline-start: 0; }
+.whatsapp-message__deleted { font-style: italic; color: var(--text-subtle); }
 .whatsapp-message__menu { display: inline-flex; align-items: center; padding: 0 2px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-subtle); cursor: pointer; }
 @media (pointer: coarse) { .whatsapp-message__menu { min-width: 32px; min-height: 32px; justify-content: center; margin: -9px -4px; } }
 .whatsapp-message--media { min-width: min(220px, 100%); }

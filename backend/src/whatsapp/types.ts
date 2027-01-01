@@ -52,6 +52,8 @@ export interface WhatsAppStatus {
   /** Stored chats and messages. */
   chats: number
   messages: number
+  /** Most chats kept ({@link WHATSAPP_LIMITS.maxChats}); messages of further chats are dropped. */
+  chatLimit: number
 }
 
 export type WhatsAppMessageKind = 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location' | 'contact' | 'other'
@@ -92,6 +94,19 @@ export interface WhatsAppMessage {
   status?: WhatsAppMessageStatus | undefined
   /** Why a message has the state `error`: WhatsApp's text, or the code word `not_delivered`. */
   statusError?: string | undefined
+  /** True when the sender changed the text after sending it; `text` is then the newest version. */
+  edited?: boolean | undefined
+  /** True when the sender deleted the message for everyone. The text stays on disk, but clients and later imports leave it out. */
+  deleted?: boolean | undefined
+}
+
+/** An edit or a delete-for-everyone as a protocol message brings it. */
+export interface WhatsAppContentChange {
+  kind: 'edit' | 'revoke'
+  /** The new text of an edit; empty for a revoke. */
+  text: string
+  /** Who sent the protocol message: `me` or the person's id. */
+  sender: string
 }
 
 /** Delivery state of an own message, in the order it moves (`error` is outside it). */
@@ -176,6 +191,8 @@ export interface WhatsAppChat {
   lastKind: WhatsAppMessageKind
   /** True when the newest message is the user's own. */
   lastFromMe: boolean
+  /** True when the newest message was deleted for everyone, so the preview has no text to show. */
+  lastDeleted?: boolean | undefined
 }
 
 /** What a live update tells the client: something changed in one chat, or in the link itself. */

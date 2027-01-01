@@ -3,7 +3,7 @@
  * and the import need is kept: who, when, what kind, and the text. Media bodies are never downloaded.
  */
 
-import { BufferJSON, extractMessageContent, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
+import { BufferJSON, extractMessageContent, proto, getContentType, isJidBroadcast, isJidNewsletter, jidNormalizedUser } from '@whiskeysockets/baileys'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { isJpeg } from './media.js'
 import { WHATSAPP_LIMITS } from './types.js'
@@ -55,6 +55,44 @@ export function lidPairsOf(key: WAMessage['key']): Array<{ lid: string; pn: stri
     else if (y.endsWith('@lid') && x.endsWith('@s.whatsapp.net')) out.push({ lid: y, pn: x })
   }
   return out
+}
+
+/** A later change a protocol message brings: the sender edited a message, or deleted it for everyone. */
+export interface ContentChange {
+  chatId: string
+  targetId: string
+  kind: 'edit' | 'revoke'
+  /** The new text of an edit (cut to the text limit); empty for a revoke. */
+  text: string
+  /** Who sent the protocol message: `me` or the person's id (the chat's id in a one-to-one chat). */
+  sender: string
+}
+
+/** The text or caption of message content, as `normalizeMessage` reads it. */
+function textOfContent(content: ReturnType<typeof extractMessageContent>): string {
+  const type = content ? getContentType(content) : undefined
+  if (!content || !type) return ''
+  const body = content[type] as { text?: string | null; caption?: string | null } | string | null | undefined
+  if (typeof body === 'string') return body
+  return body && typeof body === 'object' ? (body.text ?? body.caption ?? '') : ''
+}
+
+/** What a protocol message edits or revokes, or `null` when the message is no edit or revoke. */
+export function contentChangeOfMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): ContentChange | null {
+  const rawChatId = message.key.remoteJid
+  if (!isConversationJid(rawChatId)) return null
+  const protocol = extractMessageContent(message.message ?? undefined)?.protocolMessage
+  const targetId = protocol?.key?.id
+  if (!protocol || !targetId) return null
+  const chatId = canonicalJid(rawChatId, message.key.remoteJidAlt, resolve)
+  const sender = message.key.fromMe === true ? 'me' : (message.key.participant ? canonicalJid(message.key.participant, message.key.participantAlt, resolve) : chatId)
+  const type = protocol.type
+  if (type === proto.Message.ProtocolMessage.Type.REVOKE) return { chatId, targetId, kind: 'revoke', text: '', sender }
+  if (type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT) {
+    const edited = protocol.editedMessage
+    return { chatId, targetId, kind: 'edit', sender, text: textOfContent(extractMessageContent(edited ?? undefined)).slice(0, WHATSAPP_LIMITS.maxTextChars) }
+  }
+  return null
 }
 
 /** The id of a person or chat to store under: the number's id when the LID's number is known. */

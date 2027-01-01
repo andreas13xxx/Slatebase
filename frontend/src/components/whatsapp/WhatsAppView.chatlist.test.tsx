@@ -8,7 +8,7 @@ const ANNA = '4915111@s.whatsapp.net'
 const CHATS: WhatsAppChatInfo[] = [
   { id: ANNA, name: 'Anna', isGroup: false, lastTs: 1_700_000_000, count: 2, unread: 3, pinned: false, lastText: 'Bis morgen', lastKind: 'text', lastFromMe: false },
 ]
-const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, account: '4915', lastError: null, historyProgress: null, chats: 1, messages: 2 }
+const STATUS: WhatsAppStatusInfo = { state: 'open', qr: null, linked: true, account: '4915', lastError: null, historyProgress: null, chats: 1, messages: 2, chatLimit: 2000 }
 
 function setup(over: Record<string, unknown> = {}) {
   const api = {
