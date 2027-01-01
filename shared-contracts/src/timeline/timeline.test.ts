@@ -76,9 +76,132 @@ describe('parseGoogleTimeline', () => {
     expect(r.invalid[2]?.reason).toContain('endTime')
   })
 
-  it('refuses data that is not a list and the new segments format', () => {
+  it('refuses unknown data with the reason and what was found', () => {
     expect(() => parseGoogleTimeline({ a: 1 })).toThrow(TimelineFormatError)
-    expect(() => parseGoogleTimeline({ semanticSegments: [] })).toThrow(/semanticSegments/)
+    expect(() => parseGoogleTimeline({ a: 1 })).toThrow(/Gefunden: "a"/)
+    expect(() => parseGoogleTimeline('x')).toThrow(/Gefunden: string/)
+    const long = { ['k'.repeat(5000) + '\n']: 1 }
+    let msg = ''
+    try { parseGoogleTimeline(long) } catch (e) { msg = (e as Error).message }
+    expect(msg.length).toBeLessThan(500)
+    expect(msg).not.toContain('\n')
+    expect(() => parseGoogleTimeline({ semanticSegments: 5 })).toThrow(/muss eine Liste sein/)
+  })
+})
+
+describe('semanticSegments format', () => {
+  const SEGMENTS = {
+    semanticSegments: [
+      { startTime: '2026-09-01T18:00:00.000+02:00', endTime: '2026-09-01T18:30:00.000+02:00', timelinePath: [{ point: '50.1°, 8.5°', time: 'x' }] },
+      {
+        startTime: '2026-09-01T18:35:21.164+02:00', endTime: '2026-09-01T18:55:53.158+02:00',
+        startTimeTimezoneUtcOffsetMinutes: 120, endTimeTimezoneUtcOffsetMinutes: 120,
+        activity: {
+          start: { latLng: '50.135720°, 8.510418°' }, end: { latLng: '50.066458°, 8.491977°' },
+          distanceMeters: '10435.09', topCandidate: { type: 'IN_PASSENGER_VEHICLE', probability: 0.9 },
+        },
+      },
+      {
+        startTime: '2026-09-01T18:55:53.158+02:00', endTime: '2026-09-01T18:58:10.855+02:00',
+        visit: { hierarchyLevel: 0, topCandidate: { semanticType: 'INFERRED_HOME', placeLocation: { latLng: ' 50.066650°, 8.491090°' } } },
+      },
+    ],
+    rawSignals: [],
+  }
+
+  it('reads visits and trips like the array format', () => {
+    const r = parseGoogleTimeline(SEGMENTS)
+    expect(r.ignored).toBe(1)
+    expect(r.invalid).toEqual([])
+    const [trip, visit] = r.entries
+    expect(trip).toMatchObject({ kind: 'trip', mode: 'car', start: '2026-09-01T18:35:21+02:00', from: { lat: 50.13572, lon: 8.510418 } })
+    expect(trip?.distanceM).toBeCloseTo(10435.09)
+    expect(visit).toMatchObject({ kind: 'visit', semantic: 'home', point: { lat: 50.06665, lon: 8.49109 } })
+  })
+
+  it('gives the same day and key as the array format for one stay', () => {
+    const old = parseGoogleTimeline([
+      {
+        startTime: '2026-09-01T23:50:10.000-04:00', endTime: '2026-09-02T01:10:00.000-04:00',
+        visit: { topCandidate: { semanticType: 'Home', placeLocation: 'geo:40.7,-74.0' } },
+      },
+    ])
+    const seg = parseGoogleTimeline({
+      semanticSegments: [{
+        startTime: '2026-09-01T23:50:10.000-04:00', endTime: '2026-09-02T01:10:00.000-04:00',
+        visit: { topCandidate: { semanticType: 'HOME', placeLocation: { latLng: '40.7°, -74.0°' } } },
+      }],
+    })
+    const a = old.entries[0]
+    const b = seg.entries[0]
+    if (!a || !b) throw new Error('no entry')
+    expect(entryKey(b)).toBe(entryKey(a))
+    expect([...groupByDay(seg.entries).keys()]).toEqual([...groupByDay(old.entries).keys()])
+    expect([...groupByDay(seg.entries).keys()]).toEqual(['2026-09-01'])
+    expect(mergeEntries(groupByDay(old.entries).get('2026-09-01') ?? [], seg.entries, []).added).toBe(0)
+  })
+
+  const SEG_STAY = {
+    semanticSegments: [{
+      startTime: '2026-09-01T18:55:53.158+02:00', endTime: '2026-09-01T19:30:00.000+02:00',
+      visit: { topCandidate: { placeLocation: { latLng: '50.0°, 8.0°' } } },
+    }],
+  }
+
+  it('keeps an edited row and does not revive a deleted entry when a segments file is merged', () => {
+    const incoming = parseGoogleTimeline(SEG_STAY).entries
+    const key = entryKey(incoming[0] as TimelineEntry)
+    const edited: TimelineEntry = { ...(incoming[0] as TimelineEntry), name: 'Mein Ort', edited: true }
+    const kept = mergeEntries([edited], incoming, [])
+    expect(kept.added).toBe(0)
+    expect(kept.entries).toEqual([edited])
+    const dead = mergeEntries([], incoming, [key])
+    expect(dead.added).toBe(0)
+    expect(dead.entries).toEqual([])
+  })
+
+  it('maps work, train and subway types, numeric distance and a null visit', () => {
+    const t = { startTime: '2026-09-01T10:00:00+02:00', endTime: '2026-09-01T11:00:00+02:00' }
+    const trip = (type: string, distanceMeters: unknown) => ({
+      ...t, activity: { start: { latLng: '1°, 2°' }, end: { latLng: '3°, 4°' }, distanceMeters, topCandidate: { type } },
+    })
+    const r = parseGoogleTimeline({
+      semanticSegments: [
+        { ...t, visit: { topCandidate: { semanticType: 'WORK', placeLocation: { latLng: '1°, 2°' } } } },
+        { ...t, visit: { topCandidate: { semanticType: 'INFERRED_WORK', placeLocation: { latLng: '1°, 2°' } } } },
+        trip('IN_TRAIN', 1500),
+        trip('IN_SUBWAY', '20'),
+        { ...t, visit: null },
+      ],
+    })
+    expect(r.entries.map((e) => e.semantic ?? e.mode)).toEqual(['work', 'work', 'train', 'metro'])
+    expect(r.entries[2]?.distanceM).toBe(1500)
+    expect(r.invalid).toEqual([{ row: 5, reason: 'visit oder activity ist kein Objekt' }])
+  })
+
+  it('uses the offset minutes when the time text has none', () => {
+    const r = parseGoogleTimeline({
+      semanticSegments: [{
+        startTime: '2026-09-01T22:30:00Z', endTime: '2026-09-01T23:00:00Z',
+        startTimeTimezoneUtcOffsetMinutes: 120, endTimeTimezoneUtcOffsetMinutes: 120,
+        visit: { topCandidate: { placeLocation: { latLng: '1°, 2°' } } },
+      }],
+    })
+    expect(r.entries[0]?.start).toBe('2026-09-02T00:30:00+02:00')
+  })
+
+  it('collects broken segments with a reason', () => {
+    const r = parseGoogleTimeline({
+      semanticSegments: [
+        7,
+        { startTime: '2026-09-01T10:00:00Z', endTime: '2026-09-01T11:00:00Z' },
+        { startTime: '2026-09-01T10:00:00Z', endTime: '2026-09-01T11:00:00Z', visit: { topCandidate: { placeLocation: { latLng: 'oops' } } } },
+        { startTime: '2026-09-01T10:00:00Z', endTime: '2026-09-01T11:00:00Z', activity: { start: { latLng: '1°, 2°' } } },
+      ],
+    })
+    expect(r.entries).toEqual([])
+    expect(r.invalid.map((i) => i.row)).toEqual([1, 2, 3, 4])
+    expect(r.invalid[2]?.reason).toContain('latLng')
   })
 })
 

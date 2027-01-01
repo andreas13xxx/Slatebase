@@ -174,5 +174,5 @@ im Block nicht. Darum die `.geojson`-Datei daneben (6.2). Format der `marker:`-Z
 
 - Exportformat des **neuen** Google-Timeline-Formats auf dem Gerät (`Timeline.json` mit `semanticSegments`) weicht ab.
   Die vorliegende Datei ist das ältere Array-Format (`visit`/`activity`/`timelinePath`). v1 liest dieses.
-  Phase 2 prüft zusätzlich `semanticSegments` und meldet sonst klar „Format nicht erkannt“.
+  Seit dem Follow-up A2 liest der Parser `semanticSegments` (`visit`/`activity`, `latLng` als `"lat°, lng°"`, Zeit mit Offset). Gleicher Aufenthalt in beiden Formaten = gleicher lokaler Tag und gleicher Schlüssel. Unbekannte Dateien werden mit den gefundenen Schlüsseln abgelehnt.
 - Zeitzone: gelöst. Jede Zeit wird im Offset gelesen, den der Export mitliefert; Berlin nur ohne Offset. Schlüssel bleiben dadurch stabil, auch wenn später eine Zone je Vault dazukommt. Der Tabellenkopf wird auch in anderer Sprache gelesen (vier Spalten über `|---`).

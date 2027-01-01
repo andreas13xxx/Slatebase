@@ -43,7 +43,7 @@ const GOOGLE_MODE: Record<string, TimelineMode> = {
 
 /** Maps Google's activity type to a mode. Unknown labels become `other`. */
 export function modeFromGoogle(type: string): TimelineMode {
-  return GOOGLE_MODE[type.trim().toLowerCase()] ?? 'other'
+  return GOOGLE_MODE[type.trim().toLowerCase().replace(/_/g, ' ')] ?? 'other'
 }
 
 /** Finds the mode a label or icon in a table cell stands for. */
