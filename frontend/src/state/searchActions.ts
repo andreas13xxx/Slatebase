@@ -15,8 +15,8 @@ import { extractErrorMessage } from '../utils/error'
  * Returns Promise<unknown> to be compatible with the IApiClient implementation.
  */
 export interface ISearchApiClient {
-  searchVault(vaultId: string, params: Record<string, string>): Promise<unknown>
-  searchMultiVault(params: Record<string, string>): Promise<unknown>
+  searchVault(vaultId: string, params: Record<string, string>, signal?: AbortSignal): Promise<unknown>
+  searchMultiVault(params: Record<string, string>, signal?: AbortSignal): Promise<unknown>
   replaceInVault(vaultId: string, body: ReplaceRequestBody): Promise<unknown>
 }
 
@@ -97,7 +97,7 @@ export async function performSearch(
 
     if (signal?.aborted) return
 
-    const rawResult = await apiClient.searchVault(vaultId, params)
+    const rawResult = await apiClient.searchVault(vaultId, params, signal)
 
     if (signal?.aborted) return
 
@@ -148,7 +148,7 @@ export async function performMultiVaultSearch(
 
     if (signal?.aborted) return
 
-    const rawResult = await apiClient.searchMultiVault(params)
+    const rawResult = await apiClient.searchMultiVault(params, signal)
 
     if (signal?.aborted) return
 
