@@ -44,12 +44,15 @@ function semanticOf(value: unknown): TimelineSemantic {
 
 /** Reads `50.1°, 8.4°` (semanticSegments) into a point. Null for anything else or out-of-range numbers. */
 export function parseLatLng(value: unknown): TimelinePoint | null {
-  if (typeof value !== 'string') return null
-  const m = /^\s*(-?\d+(?:\.\d+)?)\s*°?\s*,\s*(-?\d+(?:\.\d+)?)\s*°?\s*$/.exec(value)
-  if (!m) return null
-  const lat = Number(m[1])
-  const lon = Number(m[2])
-  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
+  if (typeof value !== 'string' || value.length > 100) return null
+  const parts = value.split(',')
+  if (parts.length !== 2) return null
+  // Plain split instead of a regex: the input is foreign and a regex here was flagged as ReDoS-prone.
+  const [lat, lon] = parts.map((p) => {
+    const t = p.replace('°', '').trim()
+    return t === '' ? Number.NaN : Number(t)
+  }) as [number, number]
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
   return { lat, lon }
 }
 
