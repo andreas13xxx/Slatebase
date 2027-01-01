@@ -338,6 +338,8 @@ export function tombstoneKey(t: string): string {
 function parseTombstone(t: string): ParsedTombstone | undefined {
   const parts = t.split(',')
   if (parts.length !== 6 || parts[0] !== 'v') return undefined
+  // `Number('')` is 0, so an empty field must be refused before the conversion.
+  if (!parts.slice(2).every((x) => x.trim() !== '')) return undefined
   const startMs = Number(parts[2])
   const endMs = Number(parts[3])
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return undefined

@@ -403,6 +403,21 @@ describe('editing a day', () => {
     expect(parseDay(renderDay({ ...emptyDay('2026-09-01'), tombstones: old })).tombstones).toEqual(old)
   })
 
+  it.each([
+    ['too few parts', 'v,2026-09-01T10:00,1,2,50.0000'],
+    ['too many parts', 'v,2026-09-01T10:00,1,2,50.0000,8.0000,9'],
+    ['a trip with parts', 't,2026-09-01T10:00,1,2,50.0000,8.0000'],
+    ['not a number', 'v,2026-09-01T10:00,abc,2,50.0000,8.0000'],
+    ['empty numbers', 'v,2026-09-01T10:00,,,50.0000,8.0000'],
+    ['end before start', 'v,2026-09-01T10:00,5,2,50.0000,8.0000'],
+  ])('a malformed tombstone (%s) matches only its exact key and survives a round trip', (_name, line) => {
+    const day = parseDay(renderDay({ ...emptyDay('2026-09-01'), tombstones: [line] }))
+    expect(day.tombstones).toEqual([line])
+    const v = sample().find((e) => e.kind === 'visit') as TimelineEntry
+    expect(() => mergeEntries([], [v], day.tombstones)).not.toThrow()
+    expect(mergeEntries([], [v], day.tombstones).added).toBe(1)
+  })
+
   it('builds an entry typed by hand', () => {
     const visit = buildEntry('2026-09-01', { kind: 'visit', startTime: '08:00', endTime: '09:30', name: 'Frühstück', point: { lat: 50, lon: 8 } })
     expect(typeof visit).toBe('object')

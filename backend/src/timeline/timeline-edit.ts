@@ -17,10 +17,10 @@ import {
   parseDay,
   patchEntry,
   removeEntry,
-  tombstoneKey,
   renderDay,
   localOf,
   dayOffset,
+  tombstoneKey,
 } from '@slatebase/shared-contracts'
 import type { EntryPatch, NewEntry, ParsedDay, TimelineEntry, TimelineMode, TimelinePoint } from '@slatebase/shared-contracts'
 import { TimelineConfigError } from './errors.js'

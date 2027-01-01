@@ -155,6 +155,18 @@ describe('TimelineEditor', () => {
     expect(files.get(dayPath('Timeline', DATE))).not.toContain('deleted t,2026-09-01T08:00')
   })
 
+  it('deleting a stay writes the extended tombstone; adding it back by hand removes that line', async () => {
+    const visit = view.entries.find((e) => e.kind === 'visit')
+    expect(visit).toBeDefined()
+    const gone = await editor.remove(VAULT, DATE, (visit as { key: string }).key, view.etag, ACTOR)
+    const file = () => files.get(dayPath('Timeline', DATE)) ?? ''
+    expect(file()).toMatch(/<!--tl:deleted v,2026-09-01T08:30,\d+,\d+,50\.2000,8\.6000-->/)
+    expect((await service.importExport(VAULT, exportRows(), ACTOR)).entriesAdded).toBe(0)
+    const back = await editor.add(VAULT, DATE, { kind: 'visit', startTime: '08:30', endTime: '10:00', name: 'Zurück', point: { lat: 50.2, lon: 8.6 } }, gone.etag, ACTOR)
+    expect(back.entries.filter((e) => e.kind === 'visit')).toHaveLength(1)
+    expect(file()).not.toContain('tl:deleted v,')
+  })
+
   it('refuses an entry that clashes or is not usable, with the reason', async () => {
     await expect(editor.add(VAULT, DATE, { kind: 'visit', startTime: '08:30', endTime: '09:00', point: { lat: 1, lon: 2 } }, view.etag, ACTOR)).rejects.toThrow(/schon einen Eintrag/)
     await expect(editor.add(VAULT, DATE, { kind: 'visit', startTime: '10:00', endTime: '09:00', point: { lat: 1, lon: 2 } }, view.etag, ACTOR)).rejects.toThrow(/Ende/)
