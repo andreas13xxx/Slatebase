@@ -44,6 +44,16 @@ const TAG_RULES_VERSION = 2
 type LinkIndexJson = LinkIndexJsonV2
 
 /**
+ * Comparison key of a link target or file name: last path segment, lower case, trailing `.md` dropped.
+ * `normalizeLinkPath` adds `.md` only to names without a dot, so `[[v1.2]]` is stored as `v1.2`
+ * while the file is `v1.2.md`; both map to `v1.2`. Other extensions (`.canvas`, `.png`) are kept.
+ */
+export function linkNameStem(pathOrName: string): string {
+  const last = pathOrName.replace(/\\/g, '/').split('/').pop() ?? ''
+  return last.replace(/\.md$/i, '').toLowerCase()
+}
+
+/**
  * Normalizes a file path for index storage.
  * - Uses forward slashes as separator
  * - Removes leading `./`
@@ -114,6 +124,8 @@ const QUERY_YIELD_EVERY = 500
 
 export class LinkIndexService implements ILinkIndex {
   private readonly forwardLinks: Map<string, Set<string>> = new Map()
+  /** Lazy cache for `getFilesLinkingByName`; null = rebuild on next use. */
+  private nameIndex: Map<string, Set<string>> | null = null
   /** Embed targets (`![[x]]`) per file — a subset of what `forwardLinks` holds. */
   private readonly fileEmbeds: Map<string, Set<string>> = new Map()
   private readonly backlinks: Map<string, Set<string>> = new Map()
@@ -429,17 +441,27 @@ export class LinkIndexService implements ILinkIndex {
 
   /** @inheritdoc */
   getFilesLinkingByName(fileName: string): string[] {
-    const wanted = normalizeLinkPath(fileName).split('/').pop()?.toLowerCase() ?? ''
-    const sources: string[] = []
+    const sources = this.getNameIndex().get(linkNameStem(fileName))
+    return sources ? Array.from(sources) : []
+  }
+
+  /**
+   * Last-segment stem (lower case, trailing `.md` dropped) -> files linking to such a target.
+   * Built once and dropped on every change, so a folder move does not scan all links per file.
+   */
+  private getNameIndex(): Map<string, Set<string>> {
+    if (this.nameIndex) return this.nameIndex
+    const map = new Map<string, Set<string>>()
     for (const [source, targets] of this.forwardLinks) {
       for (const target of targets) {
-        if ((target.split('/').pop() ?? '').toLowerCase() === wanted) {
-          sources.push(source)
-          break
-        }
+        const stem = linkNameStem(target)
+        const set = map.get(stem)
+        if (set) set.add(source)
+        else map.set(stem, new Set([source]))
       }
     }
-    return sources
+    this.nameIndex = map
+    return map
   }
 
   /**
@@ -867,6 +889,7 @@ export class LinkIndexService implements ILinkIndex {
    * renameDirectory), so the cache can never serve a stale set.
    */
   private invalidateObservedListKeys(): void {
+    this.nameIndex = null
     this.observedListKeysCache = null
   }
 
@@ -1541,6 +1564,7 @@ export class LinkIndexService implements ILinkIndex {
    * Rebuilds the reverse map (backlinks) from the forward links map.
    */
   private rebuildReverseMap(): void {
+    this.nameIndex = null
     this.backlinks.clear()
 
     for (const [source, targets] of this.forwardLinks) {

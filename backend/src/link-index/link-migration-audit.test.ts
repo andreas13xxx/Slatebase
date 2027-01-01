@@ -95,7 +95,7 @@ describe('bare-name links come from the link index, not the capped search', () =
     ],
   }
 
-  it('rewrites every bare-name link in a vault with more than 1000 notes and never runs the search', { timeout: 60000 }, async () => {
+  it('rewrites every bare-name link in a vault with more than 1000 notes when the search finds none', { timeout: 60000 }, async () => {
     const saveFile = vi.fn(async () => ({ path: '', name: '', size: 0, etag: 'n', created: false }))
     const vault = {
       getFileContent: vi.fn(async (_v: string, p: string) => ({ path: p, name: p, content: 'See [[Hello]]', size: 13, encoding: 'utf-8', isBinary: false, isTruncated: false, etag: 'e' })),
@@ -107,7 +107,24 @@ describe('bare-name links come from the link index, not the capped search', () =
     expect(result.migratedFiles).toHaveLength(COUNT)
     expect(result.failedFiles).toEqual([])
     expect(saveFile).toHaveBeenCalledTimes(COUNT)
-    expect(searchService.search).not.toHaveBeenCalled()
+  })
+
+  it('unites index and search: a link only the search sees (stale index) is rewritten too', async () => {
+    const { vault, saveFile } = vaultWith('See [[Hello]]')
+    const idx = { getBacklinks: () => [], isReady: () => true, getFilesLinkingByName: vi.fn(() => []), updateFile: vi.fn() } as unknown as ILinkIndex
+    const searchService = search({ results: [{ filePath: 'Ref.md', matches: [], matchCount: 0 }] as never })
+    const result = await new LinkMigrationService(vault, searchService, () => idx, logger).migrateLinks('v', 'Hello.md', 'New.md', tree)
+    expect(result.migratedFiles.map((f) => f.path)).toEqual(['Ref.md'])
+    expect(saveFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cut search is no notice while the index is ready, but is one without the index', async () => {
+    const cut = { truncated: true, truncationMessage: 'Dateilimit' }
+    const ready = { getBacklinks: () => [], isReady: () => true, getFilesLinkingByName: () => [], updateFile: vi.fn() } as unknown as ILinkIndex
+    const a = await new LinkMigrationService(vaultWith('x').vault, search(cut), () => ready, logger).migrateLinks('v', 'Hello.md', 'New.md', tree)
+    expect(a.failedFiles).toEqual([])
+    const b = await new LinkMigrationService(vaultWith('x').vault, search(cut), () => index, logger).migrateLinks('v', 'Hello.md', 'New.md', tree)
+    expect(b.failedFiles.some((f) => f.path === SEARCH_NOTICE_PATH)).toBe(true)
   })
 
   it('falls back to the search while the index is not ready', async () => {
