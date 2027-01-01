@@ -76,7 +76,8 @@ function readTimes(e: Record<string, unknown>): { startMs: number; endMs: number
 export function parseGoogleTimeline(json: unknown, zone: string = TIMELINE_ZONE): ParsedGoogleTimeline {
   if (isRecord(json) && json['semanticSegments'] !== undefined) return parseSemanticSegments(json, zone)
   if (!Array.isArray(json)) {
-    const keys = isRecord(json) ? Object.keys(json).slice(0, 8).join(', ') : typeof json
+    // Foreign key names: at most 8, each cut and quoted, so the message stays short and free of control characters.
+    const keys = isRecord(json) ? Object.keys(json).slice(0, 8).map((k) => JSON.stringify(k.slice(0, 40))).join(', ') : typeof json
     throw new TimelineFormatError(
       `Unbekanntes Format: erwartet wird eine JSON-Liste mit "visit"/"activity" oder ein Objekt mit "semanticSegments" (Google-Export "Timeline.json"). Gefunden: ${keys || 'leeres Objekt'}.`,
     )

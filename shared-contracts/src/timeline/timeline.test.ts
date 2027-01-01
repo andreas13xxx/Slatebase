@@ -78,8 +78,13 @@ describe('parseGoogleTimeline', () => {
 
   it('refuses unknown data with the reason and what was found', () => {
     expect(() => parseGoogleTimeline({ a: 1 })).toThrow(TimelineFormatError)
-    expect(() => parseGoogleTimeline({ a: 1 })).toThrow(/Gefunden: a/)
+    expect(() => parseGoogleTimeline({ a: 1 })).toThrow(/Gefunden: "a"/)
     expect(() => parseGoogleTimeline('x')).toThrow(/Gefunden: string/)
+    const long = { ['k'.repeat(5000) + '\n']: 1 }
+    let msg = ''
+    try { parseGoogleTimeline(long) } catch (e) { msg = (e as Error).message }
+    expect(msg.length).toBeLessThan(500)
+    expect(msg).not.toContain('\n')
     expect(() => parseGoogleTimeline({ semanticSegments: 5 })).toThrow(/muss eine Liste sein/)
   })
 })
@@ -134,6 +139,44 @@ describe('semanticSegments format', () => {
     expect([...groupByDay(seg.entries).keys()]).toEqual([...groupByDay(old.entries).keys()])
     expect([...groupByDay(seg.entries).keys()]).toEqual(['2026-09-01'])
     expect(mergeEntries(groupByDay(old.entries).get('2026-09-01') ?? [], seg.entries, []).added).toBe(0)
+  })
+
+  const SEG_STAY = {
+    semanticSegments: [{
+      startTime: '2026-09-01T18:55:53.158+02:00', endTime: '2026-09-01T19:30:00.000+02:00',
+      visit: { topCandidate: { placeLocation: { latLng: '50.0°, 8.0°' } } },
+    }],
+  }
+
+  it('keeps an edited row and does not revive a deleted entry when a segments file is merged', () => {
+    const incoming = parseGoogleTimeline(SEG_STAY).entries
+    const key = entryKey(incoming[0] as TimelineEntry)
+    const edited: TimelineEntry = { ...(incoming[0] as TimelineEntry), name: 'Mein Ort', edited: true }
+    const kept = mergeEntries([edited], incoming, [])
+    expect(kept.added).toBe(0)
+    expect(kept.entries).toEqual([edited])
+    const dead = mergeEntries([], incoming, [key])
+    expect(dead.added).toBe(0)
+    expect(dead.entries).toEqual([])
+  })
+
+  it('maps work, train and subway types, numeric distance and a null visit', () => {
+    const t = { startTime: '2026-09-01T10:00:00+02:00', endTime: '2026-09-01T11:00:00+02:00' }
+    const trip = (type: string, distanceMeters: unknown) => ({
+      ...t, activity: { start: { latLng: '1°, 2°' }, end: { latLng: '3°, 4°' }, distanceMeters, topCandidate: { type } },
+    })
+    const r = parseGoogleTimeline({
+      semanticSegments: [
+        { ...t, visit: { topCandidate: { semanticType: 'WORK', placeLocation: { latLng: '1°, 2°' } } } },
+        { ...t, visit: { topCandidate: { semanticType: 'INFERRED_WORK', placeLocation: { latLng: '1°, 2°' } } } },
+        trip('IN_TRAIN', 1500),
+        trip('IN_SUBWAY', '20'),
+        { ...t, visit: null },
+      ],
+    })
+    expect(r.entries.map((e) => e.semantic ?? e.mode)).toEqual(['work', 'work', 'train', 'metro'])
+    expect(r.entries[2]?.distanceM).toBe(1500)
+    expect(r.invalid).toEqual([{ row: 5, reason: 'visit oder activity ist kein Objekt' }])
   })
 
   it('uses the offset minutes when the time text has none', () => {

@@ -288,7 +288,7 @@ describe('TimelineService', () => {
   })
 
   it('names the found keys when the file is neither format', async () => {
-    await expect(service.importExport(VAULT, { foo: 1 }, ACTOR)).rejects.toThrow(/Gefunden: foo/)
+    await expect(service.importExport(VAULT, { foo: 1 }, ACTOR)).rejects.toThrow(/Gefunden: "foo"/)
   })
 
   it('refuses a format it cannot read before writing anything', async () => {
