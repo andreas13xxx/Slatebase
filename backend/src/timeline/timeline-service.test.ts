@@ -271,6 +271,26 @@ describe('TimelineService', () => {
     expect(r.rowsInvalid).toHaveLength(50)
   })
 
+  it('imports the semanticSegments format and does not duplicate a stay exported in both formats', async () => {
+    const segments = {
+      semanticSegments: [{
+        startTime: '2026-09-01T18:20:00.000+02:00', endTime: '2026-09-01T19:30:00.000+02:00',
+        startTimeTimezoneUtcOffsetMinutes: 120, endTimeTimezoneUtcOffsetMinutes: 120,
+        visit: { topCandidate: { semanticType: 'UNKNOWN', placeLocation: { latLng: '50.2°, 8.6°' } } },
+      }],
+    }
+    const first = await service.importExport(VAULT, exportRows(), ACTOR)
+    expect(first.entriesAdded).toBe(2)
+    const second = await service.importExport(VAULT, segments, ACTOR)
+    expect(second.entriesAdded).toBe(0)
+    expect(second.entriesSkipped).toBe(1)
+    expect(second.daysUnchanged).toBe(1)
+  })
+
+  it('names the found keys when the file is neither format', async () => {
+    await expect(service.importExport(VAULT, { foo: 1 }, ACTOR)).rejects.toThrow(/Gefunden: "foo"/)
+  })
+
   it('refuses a format it cannot read before writing anything', async () => {
     await expect(service.importExport(VAULT, { foo: 1 }, ACTOR)).rejects.toThrow(TimelineFormatError)
     expect(vault.writes).toEqual([])
