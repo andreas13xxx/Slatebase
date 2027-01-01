@@ -691,7 +691,9 @@ export function TabContent() {
   }
 
   // Binary file — render BinaryViewer (unless a plugin file view claimed its extension)
-  if (activeTab.isBinary && !fileViewMatch) {
+  // An SVG is plain text (no NUL bytes), so the backend reports it as non-binary; it is
+  // still an image and belongs in the viewer, not the text editor.
+  if ((activeTab.isBinary || /\.svg$/i.test(activeTab.fileName)) && !fileViewMatch) {
     const extension = getFileExtension(activeTab.fileName)
     return (
       <div className="tab-content tab-content--binary" role="tabpanel" aria-label={activeTab.fileName}>
