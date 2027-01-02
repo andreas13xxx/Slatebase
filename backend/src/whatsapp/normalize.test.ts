@@ -77,6 +77,11 @@ describe('HD copies of photos and videos', () => {
   it('names the normal message an HD copy belongs to', () => {
     expect(hdParentOf(hd('HD_IMAGE_DUAL_UPLOAD'))).toBe('PARENT1')
     expect(hdParentOf(hd('HD_VIDEO_DUAL_UPLOAD'))).toBe('PARENT1')
+    expect(hdParentOf(hd('MOTION_PHOTO'))).toBe('PARENT1')
+    // as a decoded message brings it: the enum is a number
+    expect(hdParentOf(hd(10 as unknown as string))).toBe('PARENT1')
+    expect(hdParentOf(hd(12 as unknown as string))).toBe('PARENT1')
+    expect(hdParentOf(hd(1 as unknown as string))).toBeNull()
     expect(normalizeMessage(hd('HD_IMAGE_DUAL_UPLOAD'))?.hdParentId).toBe('PARENT1')
   })
 

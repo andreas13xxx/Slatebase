@@ -151,15 +151,22 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   return result
 }
 
+/** Names of the association enum (the WhatsApp typings do not declare it, the runtime has it). */
+const ASSOCIATION_TYPES = (proto as unknown as { MessageAssociation?: { AssociationType?: Record<number, string> } }).MessageAssociation?.AssociationType ?? {}
+
 /**
  * A photo or video sent in HD goes out twice: the normal message and, a moment later, an HD copy that points back at it
- * (`messageAssociation`, type `HD_IMAGE_DUAL_UPLOAD` / `HD_VIDEO_DUAL_UPLOAD`). The phone shows one message. Returns the id of
+ * (`messageAssociation`, a `*_DUAL_UPLOAD` type such as `HD_IMAGE_DUAL_UPLOAD`). A motion (live) photo likewise brings its short
+ * video as a child (`MOTION_PHOTO`). The phone shows one message. Returns the id of
  * the normal message when `message` is such a copy.
  */
 export function hdParentOf(message: WAMessage): string | null {
   const association = (message.message?.messageContextInfo as { messageAssociation?: { associationType?: unknown; parentMessageKey?: { id?: string | null } | null } | null } | null | undefined)?.messageAssociation
-  const type = association?.associationType
-  if (typeof type !== 'string' || !type.startsWith('HD_') || !type.endsWith('_DUAL_UPLOAD')) return null
+  const raw = association?.associationType
+  // A decoded message carries the enum as a number; a plain object (tests, JSON) as its name.
+  const type = typeof raw === 'number' ? ASSOCIATION_TYPES[raw] : raw
+  const isCopy = typeof type === 'string' && (type.endsWith('_DUAL_UPLOAD') || type === 'MOTION_PHOTO')
+  if (!isCopy) return null
   return association?.parentMessageKey?.id ?? null
 }
 
