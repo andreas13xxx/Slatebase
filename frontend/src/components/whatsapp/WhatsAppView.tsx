@@ -40,7 +40,8 @@ const PAGE = 50
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
 /** Newest media of these kinds that is only on the phone is fetched by itself when a chat opens. */
-const AUTO_LOAD_KINDS: ReadonlySet<WhatsAppMessageKindInfo> = new Set(['image', 'sticker'])
+const AUTO_LOAD_KINDS: ReadonlySet<WhatsAppMessageKindInfo> = new Set(['image', 'sticker', 'video'])
+/** Per group: pictures (image, sticker) and videos. The history brings no preview picture for them, so the newest are fetched. */
 const AUTO_LOAD_MAX = 8
 
 /** Most previews in the media panel (the newest ones). */
@@ -364,7 +365,8 @@ export function WhatsAppView() {
   useEffect(() => {
     if (!apiClient || selected === null || loadedFor !== selected || status?.state !== 'open') return
     if (autoLoaded.current.has(selected)) return
-    const wanted = messages.filter((m) => m.mediaLoadable && !m.media && AUTO_LOAD_KINDS.has(m.kind)).slice(-AUTO_LOAD_MAX)
+    const loadable = messages.filter((m) => m.mediaLoadable && !m.media && AUTO_LOAD_KINDS.has(m.kind))
+    const wanted = [...loadable.filter((m) => m.kind !== 'video').slice(-AUTO_LOAD_MAX), ...loadable.filter((m) => m.kind === 'video').slice(-AUTO_LOAD_MAX)]
     autoLoaded.current.add(selected)
     if (wanted.length === 0) return
     const chatAtStart = selected

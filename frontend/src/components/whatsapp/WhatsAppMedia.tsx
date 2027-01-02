@@ -59,6 +59,6 @@ function WhatsAppMediaBody({ chatId, messageId, mime, name, autoPlay }: Omit<Pro
   // eslint-disable-next-line jsx-a11y-x/media-has-caption
   if (mime.startsWith('audio/')) return <audio className="whatsapp-media" src={url} controls preload="none" aria-label={name} />
   // eslint-disable-next-line jsx-a11y-x/media-has-caption
-  if (mime.startsWith('video/')) return <video className="whatsapp-media whatsapp-media--video" src={url} controls autoPlay={autoPlay} preload="none" aria-label={name} />
+  if (mime.startsWith('video/')) return <video className="whatsapp-media whatsapp-media--video" src={`${url}#t=0.1`} controls autoPlay={autoPlay} preload="metadata" aria-label={name} />
   return <a className="whatsapp-media whatsapp-media--file" href={url} download={name}>{t('whatsapp.download')}: {name}</a>
 }

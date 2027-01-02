@@ -153,13 +153,25 @@ describe('WhatsAppView', () => {
     expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join(' ')).toContain('Wähle zuerst')
   })
 
+  it('fetches the newest phone-only videos too, apart from the pictures', async () => {
+    const api = createApi()
+    const videos = Array.from({ length: 10 }, (_, i) => msg(`v${i}`, 1_600_000_000 + i, { kind: 'video', text: '', mediaLoadable: true }))
+    api.getWhatsAppMessages.mockResolvedValue({ messages: [msg('p1', 1_599_999_999, { kind: 'image', text: '', mediaLoadable: true }), ...videos], hasMore: false })
+    renderView(api)
+    fireEvent.click(await screen.findByText('Anna'))
+    await waitFor(() => expect(api.loadWhatsAppMedia).toHaveBeenCalledTimes(9))
+    expect(api.loadWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1')
+    expect(api.loadWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'v9')
+    expect(api.loadWhatsAppMedia).not.toHaveBeenCalledWith('4915111@s.whatsapp.net', 'v1')
+  })
+
   it('fetches the newest phone-only images of a chat by itself, once', async () => {
     const api = createApi()
     api.getWhatsAppMessages.mockResolvedValue({ messages: [msg('p1', 1_600_000_000, { kind: 'image', text: '', mediaLoadable: true }), msg('p2', 1_600_000_100, { kind: 'document', text: '', mediaLoadable: true })], hasMore: false })
     renderView(api)
     fireEvent.click(await screen.findByText('Anna'))
     await waitFor(() => expect(api.loadWhatsAppMedia).toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p1'))
-    // Only images and stickers: the document keeps its button.
+    // Only images, stickers and videos: the document keeps its button.
     expect(api.loadWhatsAppMedia).not.toHaveBeenCalledWith('4915111@s.whatsapp.net', 'p2')
     expect(api.loadWhatsAppMedia).toHaveBeenCalledTimes(1)
   })
