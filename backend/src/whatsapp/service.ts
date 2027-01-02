@@ -242,12 +242,12 @@ export class WhatsAppService {
 
   /**
    * Unlinks the phone, removes everything stored of the link (login, chats, media, pictures, import memory)
-   * and puts the settings back to their defaults.
+   * and starts a new link at once, so a fresh QR code appears and WhatsApp sends the history again.
+   * The settings stay: the history is only sent when a device is linked.
    */
   async reset(ownerId: string): Promise<WhatsAppStatus> {
     await this.logout(ownerId)
-    await this.deps.config.removeOwner(ownerId)
-    return this.getStatus(ownerId)
+    return this.connect(ownerId)
   }
 
   /** Starts the link of every user who has stored keys (server start). Returns how many. */
@@ -430,6 +430,33 @@ export class WhatsAppService {
     this.reactionLimiter.recordRequest(ownerId)
     await session.sendReaction(chatId, target, emoji)
     if (await store.setReaction(chatId, messageId, { sender: 'me', emoji, ts: Math.floor(Date.now() / 1000) })) this.handleUpdate(ownerId, { kind: 'message', chatId })
+  }
+
+  /**
+   * Deletes a message. `me` removes it from Slatebase only (the phone keeps it, the medium and preview are freed);
+   * `everyone` asks WhatsApp to delete an own message for all, which WhatsApp allows for a limited time only.
+   */
+  async deleteMessage(ownerId: string, rawChatId: string, messageId: string, scope: 'me' | 'everyone'): Promise<void> {
+    const store = this.chatsOf(ownerId)
+    const chatId = await store.resolve(rawChatId)
+    const target = await store.findMessage(chatId, messageId)
+    if (!target) throw new WhatsAppMessageNotFoundError()
+    if (scope === 'everyone') {
+      if (!target.fromMe) throw new WhatsAppConfigError('Für alle löschen geht nur bei eigenen Nachrichten.')
+      if (!target.deleted) {
+        const session = await this.sessionForSend(ownerId, chatId)
+        await session.sendRevoke(chatId, target)
+        await store.setContentChange(chatId, messageId, { kind: 'revoke', text: '', sender: 'me' })
+      }
+      this.handleUpdate(ownerId, { kind: 'message', chatId })
+      return
+    }
+    const removed = await store.removeMessage(chatId, messageId)
+    if (!removed) throw new WhatsAppMessageNotFoundError()
+    const media = new MediaStore(this.mediaDir(ownerId))
+    if (removed.media) await media.remove(chatId, removed.media.file)
+    if (removed.thumb) await media.remove(chatId, thumbFileName(removed.id))
+    this.handleUpdate(ownerId, { kind: 'message', chatId })
   }
 
   /**

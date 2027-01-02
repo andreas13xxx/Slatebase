@@ -106,7 +106,7 @@ function canonicalJid(jid: string, alt: string | null | undefined, resolve: (jid
  * The record of a message, or `null` when it is not a message a person wrote (a protocol message such
  * as a key distribution or a deletion notice, a reaction, the status feed).
  */
-export function normalizeMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer } | null {
+export function normalizeMessage(message: WAMessage, resolve: (jid: string) => string = (jid) => jid): { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer; hdParentId?: string } | null {
   const rawChatId = message.key.remoteJid
   const id = message.key.id
   if (!isConversationJid(rawChatId) || !id) return null
@@ -136,7 +136,7 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   if (origin.chat || origin.sender) record.origin = origin
   if (!fromMe && message.pushName) record.senderName = message.pushName
   if (body && typeof body === 'object' && body.fileName) record.fileName = body.fileName
-  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer } = { chatId, message: record }
+  const result: { chatId: string; message: WhatsAppMessage; claim?: { mime: string | undefined; size: number | null }; ref?: WhatsAppMediaRef; thumb?: Buffer; hdParentId?: string } = { chatId, message: record }
   if (body && typeof body === 'object' && kind !== 'text' && kind !== 'other' && kind !== 'location' && kind !== 'contact') {
     const size = timestampOf(body.fileLength)
     result.claim = { mime: body.mimetype ?? undefined, size: size > 0 ? size : null }
@@ -146,7 +146,21 @@ export function normalizeMessage(message: WAMessage, resolve: (jid: string) => s
   // View-once media keep no preview picture: it would stay readable after the medium is meant to be gone.
   const viewOnce = body && typeof body === 'object' && body.viewOnce === true
   if ((kind === 'image' || kind === 'video') && !viewOnce && thumb && thumb.length <= WHATSAPP_LIMITS.maxThumbBytes && isJpeg(thumb)) result.thumb = Buffer.from(thumb)
+  const hdParentId = hdParentOf(message)
+  if (hdParentId) result.hdParentId = hdParentId
   return result
+}
+
+/**
+ * A photo or video sent in HD goes out twice: the normal message and, a moment later, an HD copy that points back at it
+ * (`messageAssociation`, type `HD_IMAGE_DUAL_UPLOAD` / `HD_VIDEO_DUAL_UPLOAD`). The phone shows one message. Returns the id of
+ * the normal message when `message` is such a copy.
+ */
+export function hdParentOf(message: WAMessage): string | null {
+  const association = (message.message?.messageContextInfo as { messageAssociation?: { associationType?: unknown; parentMessageKey?: { id?: string | null } | null } | null } | null | undefined)?.messageAssociation
+  const type = association?.associationType
+  if (typeof type !== 'string' || !type.startsWith('HD_') || !type.endsWith('_DUAL_UPLOAD')) return null
+  return association?.parentMessageKey?.id ?? null
 }
 
 /** The fields of a media descriptor that fetching needs; thumbnails and sidecars are left out (the preview is kept apart, see `thumb`). */

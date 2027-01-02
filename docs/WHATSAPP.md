@@ -15,7 +15,7 @@ passiert nichts: es wird nichts gestartet, bis jemand in den Einstellungen verbi
   Chat-Tab auf „Senden“ drückst: Text oder eine Datei (Bild, Video, Audio, Dokument, bis 25 MB), auch als
   Antwort auf eine Nachricht, und nur in einen Chat, der schon gespeichert ist (nicht an beliebige Nummern).
   Höchstens 20 pro Minute. Es markiert keinen Chat als gelesen und schaltet dich nicht
-  „online“ (`markOnlineOnConnect: false`). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
+  dauerhaft „online“ (`markOnlineOnConnect: false`). Nur solange du einen Chat ansiehst, geht die Verbindung für „zuletzt online“ auf „available“ und fällt nach 2 Minuten ohne Anfrage zurück (sonst schweigt das Telefon nicht mehr bei neuen Nachrichten). Die Zustellbestätigungen, die das Protokoll beim Empfang selbst
   verschickt, bleiben. Wer viel oder automatisch sendet, riskiert die Sperre am meisten.
 - **Der Login-Schlüssel ist ein Zugang zu deinem WhatsApp.** Er liegt verschlüsselt auf dem Server
   (siehe „Sicherheit“). Wer den Server und den Modul-Schlüssel hat, hat auch ihn.
@@ -185,10 +185,12 @@ Der Name eines Chats kommt aus dem Adressbuch, dem Anzeigenamen des Absenders od
 
 ## Zuletzt online, Profilbilder, Zurücksetzen
 
-- **Zuletzt online:** Unter dem Namen im Chatkopf steht „online“ oder „zul. online heute um 12:48“. Der Server abonniert dafür die Anwesenheit der Person (`GET /whatsapp/chats/:id/presence`, die erste Antwort ist meist leer, der Client fragt nach 3 s noch einmal, danach alle 30 s). Versteckt die Person die Angabe, bleibt die Zeile leer.
+- **Zuletzt online:** Unter dem Namen im Chatkopf steht „online“ oder „zul. online heute um 12:48“. WhatsApp schickt die Anwesenheit nur an einen Client, der selbst „online“ ist, und unter der LID der Person, nicht unter der Nummer: der Server geht dafür kurz auf „available“ und abonniert Nummer und LID (`GET /whatsapp/chats/:id/presence`, die erste Antwort ist meist leer, der Client fragt nach 3 s noch einmal, danach alle 30 s). Versteckt die Person die Angabe, bleibt die Zeile leer.
 - **Profilbilder:** Ein Chat ohne Bild antwortet mit `204`, nicht mit `404` (keine roten Einträge in der Browser-Konsole). Bilder und „hat keins“-Marken gelten einen Tag. Meldet WhatsApp ein geändertes oder entferntes Bild (`contacts.update` mit `imgUrl`), wird das gespeicherte Bild verworfen, und offene Clients laden es neu (SSE `whatsapp:update`, `kind: 'avatar'`).
-- **Angepinnt:** Die Anheftungen liefert WhatsApp nur mit dem Einstellungs-Abgleich; eine Anheftung vor ihrem Chat wartet im Speicher. Bei jedem Serverstart wird der Abgleich deshalb neu angefordert.
-- **Alles zurücksetzen** (Einstellungen → WhatsApp, `POST /whatsapp/reset`): wie „Abmelden und alles löschen“, dazu gehen die WhatsApp-Einstellungen auf den Anfang. Notizen im Vault bleiben.
+- **Angepinnt:** Die Anheftungen liefert WhatsApp nur mit dem Einstellungs-Abgleich; eine Anheftung vor ihrem Chat wartet im Speicher. Der Abgleich wird deshalb neu angefordert: bei jedem Serverstart und ein zweites Mal, sobald der Verlauf einer neuen Verknüpfung gespeichert ist (vorher gibt es die Chats noch nicht).
+- **HD-Kopien:** Ein Foto oder Video, das in HD gesendet wird, geht zweimal ein: die normale Nachricht und kurz danach eine HD-Kopie mit Verweis auf sie (`messageAssociation`, `HD_IMAGE_DUAL_UPLOAD`/`HD_VIDEO_DUAL_UPLOAD`). Das Telefon zeigt eine Nachricht. Die Kopie wird deshalb nicht als eigene Nachricht gespeichert; ihr Vorschaubild (die normale Nachricht hat oft keins) geht auf die normale Nachricht. Eine von einer älteren Version gespeicherte Kopie wird beim nächsten Eintreffen entfernt.
+- **Nachrichten löschen** (Menü der Nachricht, `DELETE /whatsapp/chats/:chatId/messages/:messageId?scope=me|everyone`): „Für mich löschen“ entfernt die Nachricht nur aus Slatebase (Grabstein in der Chatdatei, damit eine erneute Lieferung sie nicht zurückbringt; Medium und Vorschau werden freigegeben; sie fehlt auch im Import). „Für alle löschen“ geht nur bei eigenen Nachrichten und nur solange WhatsApp es erlaubt; WhatsApp meldet eine Ablehnung nicht zurück.
+- **Alles zurücksetzen** (Einstellungen → WhatsApp, `POST /whatsapp/reset`): wie „Abmelden und alles löschen“, startet danach aber sofort eine neue Verknüpfung (neuer QR-Code), damit WhatsApp den Verlauf neu schickt. Die Einstellungen bleiben. Notizen im Vault bleiben.
 
 ## Notizen im Vault
 

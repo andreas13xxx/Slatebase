@@ -32,6 +32,9 @@ export const reactionBodySchema = z.strictObject({
   emoji: z.string().max(MAX_REACTION_CHARS).refine((text) => text === '' || isValidReactionEmoji(text), { message: 'Keine gültige Reaktion' }),
 })
 
+/** Where a message is deleted: `me` in Slatebase only, `everyone` on WhatsApp too (own messages). */
+export const deleteQuerySchema = z.strictObject({ scope: z.enum(['me', 'everyone']) })
+
 /** Paging of a chat's messages: `before` is the epoch-seconds timestamp to page back from. */
 export const messagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

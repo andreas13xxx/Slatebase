@@ -55,4 +55,39 @@ describe('WhatsAppView group avatars and menu', () => {
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('button', { name: /Medium laden|Load media/ }))
     await waitFor(() => expect(a.loadWhatsAppMedia).toHaveBeenCalledWith('123-1@g.us', 'a3'))
   })
+
+  it('shows the stored name of a group sender on a message that carries none, not the number', async () => {
+    const a = api()
+    a.getWhatsAppMessages.mockResolvedValue({ messages: [msg('x1', 10, { sender: '4915111@s.whatsapp.net', kind: 'image', text: '' })].map(({ senderName: _name, ...rest }) => rest as WhatsAppMessageInfo), hasMore: false })
+    const { container } = render(<AppProvider apiClient={a as unknown as IApiClient}><WhatsAppView /></AppProvider>)
+    fireEvent.click(await screen.findByText('Familie'))
+    await waitFor(() => expect(container.querySelector('.whatsapp-message__sender')?.textContent).toBe('Anna'))
+  })
+
+  it('deletes a message for me after a confirmation and drops it from the list', async () => {
+    const a = { ...api(), deleteWhatsAppMessage: vi.fn(async () => {}) }
+    render(<AppProvider apiClient={a as unknown as IApiClient}><WhatsAppView /></AppProvider>)
+    fireEvent.click(await screen.findByText('Familie'))
+    await screen.findByText('a1')
+    const buttons = await screen.findAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ })
+    fireEvent.click(buttons[0]!)
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('button', { name: /Für mich löschen|Delete for me/ }))
+    expect(a.deleteWhatsAppMessage).not.toHaveBeenCalled()
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^(Löschen|Delete)$/ }))
+    await waitFor(() => expect(a.deleteWhatsAppMessage).toHaveBeenCalledWith('123-1@g.us', 'a1', 'me'))
+    await waitFor(() => expect(screen.queryByText('a1')).toBeNull())
+  })
+
+  it('offers delete for everyone only on an own message', async () => {
+    const a = { ...api(), deleteWhatsAppMessage: vi.fn(async () => {}) }
+    render(<AppProvider apiClient={a as unknown as IApiClient}><WhatsAppView /></AppProvider>)
+    fireEvent.click(await screen.findByText('Familie'))
+    await screen.findByText('a1')
+    const buttons = await screen.findAllByRole('button', { name: /^(Nachrichtenmenü|Message menu)$/ })
+    fireEvent.click(buttons[0]!)
+    expect(within(await screen.findByRole('menu')).queryByRole('button', { name: /Für alle löschen|Delete for everyone/ })).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(buttons[1]!)
+    expect(within(await screen.findByRole('menu')).getByRole('button', { name: /Für alle löschen|Delete for everyone/ })).toBeTruthy()
+  })
 })

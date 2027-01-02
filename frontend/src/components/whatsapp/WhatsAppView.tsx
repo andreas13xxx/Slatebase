@@ -12,6 +12,7 @@ import { ArrowLeft, Download, Images, ImageDown, Plus, SendHorizontal, Smile } f
 import { translateNow, useTranslation } from '../../i18n'
 import { chatTitleOf } from './chatTitle'
 import { useAppContext } from '../../state'
+import { ConfirmModal } from '../ConfirmModal'
 import { onWhatsAppUpdate } from '../../state/whatsappBridge'
 import type { WhatsAppChatInfo, WhatsAppMessageInfo, WhatsAppMessageKindInfo, WhatsAppStatusInfo } from '../../api'
 import { extractErrorMessage } from '../../utils/error'
@@ -110,6 +111,7 @@ export function WhatsAppView() {
   const [replyTo, setReplyTo] = useState<WhatsAppMessageInfo | null>(null)
   const [attachment, setAttachment] = useState<File | null>(null)
   const [loadingMedia, setLoadingMedia] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<{ message: WhatsAppMessageInfo; scope: 'me' | 'everyone' } | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const composeInput = useRef<HTMLTextAreaElement | null>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
@@ -319,7 +321,7 @@ export function WhatsAppView() {
     }
   }
 
-  /** The name of a reaction's author: the chat's title in a 1:1 chat, else the name its messages carry or a known chat's. */
+  /** The name of a message's or reaction's author: a known chat's name, else the name the sender's messages carry. */
   const reactorNames = useMemo(() => {
     const names = new Map<string, string>()
     for (const x of messages) if (x.senderName && !names.has(x.sender)) names.set(x.sender, x.senderName)
@@ -327,6 +329,21 @@ export function WhatsAppView() {
     return names
   }, [messages, chats])
   const reactorName = (sender: string): string => chatTitleOf({ id: sender, name: reactorNames.get(sender) ?? '', isGroup: false }, t)
+
+  const handleDelete = async (message: WhatsAppMessageInfo, scope: 'me' | 'everyone') => {
+    if (!apiClient || selected === null) return
+    const chatAtStart = selected
+    setConfirmDelete(null)
+    try {
+      await apiClient.deleteWhatsAppMessage(chatAtStart, message.id, scope)
+      if (selectedNow.current !== chatAtStart) return
+      setMessages((current) => scope === 'me'
+        ? current.filter((m) => m.id !== message.id)
+        : current.map((m) => (m.id === message.id ? { ...m, deleted: true, text: '', media: undefined, thumb: undefined, mediaLoadable: false } : m)))
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err, translateNow('whatsapp.deleteFailed')))
+    }
+  }
 
   const handleLoadMedia = async (message: WhatsAppMessageInfo) => {
     if (!apiClient || selected === null) return
@@ -515,7 +532,8 @@ export function WhatsAppView() {
                 const newDay = !previous || dayKey(previous.ts) !== dayKey(m.ts)
                 const media = MEDIA_KEY[m.kind]
                 const slot = avatarSlot(messages, index, chat.isGroup)
-                const senderName = chatTitleOf({ id: m.sender, name: m.senderName ?? '', isGroup: false }, t)
+                // The name the message carries, else one known for this sender (another message of theirs, or their chat), else the number.
+                const senderName = chatTitleOf({ id: m.sender, name: m.senderName ?? reactorNames.get(m.sender) ?? '', isGroup: false }, t)
                 return (
                   <div key={m.id}>
                     {newDay && <div className="whatsapp-day">{dayKey(m.ts)}</div>}
@@ -551,11 +569,15 @@ export function WhatsAppView() {
                             importing={importing}
                             mediaLoadable={m.mediaLoadable === true && !m.media}
                             loadingMedia={loadingMedia === m.id}
+                            mine={m.fromMe}
+                            deleted={m.deleted === true}
                             ownReaction={ownReaction(m.reactions)}
                             onReact={(emoji) => void handleReact(m, emoji)}
                             onAction={(action) => {
                               if (action === 'reply') setReplyTo(m)
                               else if (action === 'import') void handleImport(m.id)
+                              else if (action === 'deleteMe') setConfirmDelete({ message: m, scope: 'me' })
+                              else if (action === 'deleteAll') setConfirmDelete({ message: m, scope: 'everyone' })
                               else void handleLoadMedia(m)
                             }}
                           />
@@ -616,6 +638,14 @@ export function WhatsAppView() {
           </>
         )}
       </section>
+      <ConfirmModal
+        open={confirmDelete !== null}
+        title={t('whatsapp.deleteTitle')}
+        message={confirmDelete?.scope === 'everyone' ? t('whatsapp.deleteAllMessage') : t('whatsapp.deleteMeMessage')}
+        confirmLabel={t('whatsapp.deleteConfirm')}
+        onConfirm={() => { if (confirmDelete) void handleDelete(confirmDelete.message, confirmDelete.scope) }}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   )
 }

@@ -7,7 +7,8 @@
  *   GET     /whatsapp/status            — link state; carries the QR code text while pairing
  *   POST    /whatsapp/connect           — start the link (QR code when the phone is not linked)
  *   POST    /whatsapp/disconnect        — close the connection, keep the login keys
- *   POST    /whatsapp/reset             — logout, plus the settings back to their defaults
+ *   DELETE  /whatsapp/chats/:chatId/messages/:messageId?scope=me|everyone — delete a message
+ *   POST    /whatsapp/reset             — logout, wipe, then a new link (new QR code); the settings stay
  *   GET     /whatsapp/chats/:chatId/presence — online / last seen (subscribes on the first call)
  *   GET     /whatsapp/chats/:chatId/contact  — name, number and about text for the contact modal
  *   POST    /whatsapp/logout            — unlink the phone, remove keys and stored chats
@@ -42,6 +43,7 @@ import {
   messageIdParamSchema,
   messagesQuerySchema,
   reactionBodySchema,
+  deleteQuerySchema,
   sendBodySchema,
   updateWhatsAppConfigSchema,
 } from '../whatsapp/index.js'
@@ -289,6 +291,15 @@ export function createWhatsAppRoutes(deps: WhatsAppRoutesDeps): Hono {
     const parsed = reactionBodySchema.safeParse(body)
     if (!parsed.success) return c.json(createApiError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Ungültige Reaktion'), 400)
     await service.sendReaction(userId, chat.data.chatId, message.data.messageId, parsed.data.emoji)
+    return c.body(null, 204)
+  }))
+
+  app.delete('/whatsapp/chats/:chatId/messages/:messageId', handle('delete a message in', async (c, userId) => {
+    const chat = chatIdParamSchema.safeParse({ chatId: c.req.param('chatId') })
+    const message = messageIdParamSchema.safeParse({ messageId: c.req.param('messageId') })
+    const query = deleteQuerySchema.safeParse({ scope: c.req.query('scope') })
+    if (!chat.success || !message.success || !query.success) return c.json(createApiError('VALIDATION_ERROR', 'Ungültige Anfrage'), 400)
+    await service.deleteMessage(userId, chat.data.chatId, message.data.messageId, query.data.scope)
     return c.body(null, 204)
   }))
 

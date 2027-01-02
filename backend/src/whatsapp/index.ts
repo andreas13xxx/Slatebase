@@ -4,6 +4,6 @@ export { WhatsAppConfigStore, checkWhatsAppFolder, isKnownTimeZone, sanitizeWhat
 export { WhatsAppOwnerData } from './owner-data.js'
 export type { IWhatsAppOwnerData } from './owner-data.js'
 export { WhatsAppConfigError, WhatsAppVaultNotFoundError, WhatsAppChatNotFoundError, WhatsAppMessageNotFoundError, WhatsAppNotConnectedError, WhatsAppMediaUnavailableError, WhatsAppRateLimitedError } from './errors.js'
-export { updateWhatsAppConfigSchema, chatIdParamSchema, messageIdParamSchema, messagesQuerySchema, importBodySchema, sendBodySchema, reactionBodySchema } from './validation.js'
+export { updateWhatsAppConfigSchema, chatIdParamSchema, messageIdParamSchema, messagesQuerySchema, importBodySchema, sendBodySchema, reactionBodySchema, deleteQuerySchema } from './validation.js'
 export * from './types.js'
 export { cleanFileName } from './service.js'

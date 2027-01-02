@@ -5,7 +5,7 @@
  * @module components/whatsapp/WhatsAppMessageMenu
  */
 import { useEffect, useRef, useState } from 'react'
-import { CornerUpLeft, Download, EllipsisVertical, ImageDown } from 'lucide-react'
+import { CornerUpLeft, Download, EllipsisVertical, ImageDown, Trash2 } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu'
 import { WhatsAppReactionBar } from './WhatsAppReactionBar'
@@ -23,6 +23,8 @@ const ICONS: Record<MessageMenuAction, React.ReactNode> = {
   reply: <CornerUpLeft size={14} aria-hidden="true" />,
   import: <Download size={14} aria-hidden="true" />,
   loadMedia: <ImageDown size={14} aria-hidden="true" />,
+  deleteMe: <Trash2 size={14} aria-hidden="true" />,
+  deleteAll: <Trash2 size={14} aria-hidden="true" />,
 }
 
 export function WhatsAppMessageMenu({ onAction, ownReaction, onReact, ...state }: Props) {
@@ -34,6 +36,8 @@ export function WhatsAppMessageMenu({ onAction, ownReaction, onReact, ...state }
     reply: t('whatsapp.reply'),
     import: t('whatsapp.importMessage'),
     loadMedia: t('whatsapp.loadMedia'),
+    deleteMe: t('whatsapp.deleteForMe'),
+    deleteAll: t('whatsapp.deleteForAll'),
   }
   const items: ContextMenuItem[] = messageMenuItems(state, (a) => labels[a]).map((i) => ({ ...i, icon: ICONS[i.id as MessageMenuAction] }))
 

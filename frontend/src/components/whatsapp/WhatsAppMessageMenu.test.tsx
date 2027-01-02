@@ -35,7 +35,11 @@ describe('WhatsAppMessageMenu', () => {
     const { button } = setup({ canSend: false, loadingMedia: true, importing: true })
     fireEvent.click(button)
     const menu = await screen.findByRole('menu')
-    for (const item of within(menu).getAllByRole('menuitem')) expect(item.getAttribute('aria-disabled')).toBe('true')
+    // Removing a message from Slatebase needs no connection, the rest does (or is busy).
+    for (const item of within(menu).getAllByRole('menuitem')) {
+      if (/löschen|delete/i.test(item.textContent ?? '')) continue
+      expect(item.getAttribute('aria-disabled')).toBe('true')
+    }
   })
 
   it('closes on a click outside and leaves the focus where the user clicked', async () => {

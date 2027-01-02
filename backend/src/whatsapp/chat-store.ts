@@ -73,14 +73,14 @@ const MAX_PENDING_CONTENT = 200
 interface ReactionPatch { p: string; r: { sender: string; emoji: string; ts: number } }
 
 /** A later edit (`text`, the newest version) or revoke (`del`) of a stored message. The original line is never changed. */
-interface ContentPatch { p: string; c: { text?: string; del?: true } }
+interface ContentPatch { p: string; c: { text?: string; del?: true; gone?: true } }
 
 function parseContentLine(line: string): ContentPatch | null {
   try {
     const value = JSON.parse(line) as Partial<ContentPatch>
     const c = value.c
     if (typeof value.p !== 'string' || !c || typeof c !== 'object') return null
-    if (c.del !== true && typeof c.text !== 'string') return null
+    if (c.del !== true && c.gone !== true && typeof c.text !== 'string') return null
     return value as ContentPatch
   } catch {
     return null
@@ -657,7 +657,8 @@ export class ChatStore {
       for (const { p, c } of contents) {
         const message = byId.get(p)
         if (!message) continue
-        if (c.del) message.deleted = true
+        if (c.gone) message.gone = true
+        else if (c.del) message.deleted = true
         else if (typeof c.text === 'string') { message.text = c.text; message.edited = true }
       }
     }
@@ -694,7 +695,7 @@ export class ChatStore {
    * from (exclusive); without it the newest page comes.
    */
   async getMessages(chatId: string, limit: number, before?: number): Promise<WhatsAppMessagePage> {
-    const all = (await this.readAll(chatId)).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
+    const all = (await this.readAll(chatId)).filter((m) => !m.gone).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
     const older = before === undefined ? all : all.filter((m) => m.ts < before)
     const page = older.slice(-limit).map(toView)
     return { messages: page, hasMore: older.length > page.length }
@@ -906,12 +907,27 @@ export class ChatStore {
 
   /** One stored message of a chat, or `null`. */
   async findMessage(chatId: string, messageId: string): Promise<WhatsAppMessage | null> {
-    return (await this.readAll(chatId)).find((m) => m.id === messageId) ?? null
+    return (await this.readAll(chatId)).find((m) => m.id === messageId && !m.gone) ?? null
+  }
+
+  /**
+   * Removes a message from Slatebase only (WhatsApp and the phone keep it). A tombstone stays in the file, so the
+   * same message arriving again (history, an HD copy) is not stored a second time. Returns the removed message.
+   */
+  async removeMessage(rawChatId: string, messageId: string): Promise<WhatsAppMessage | null> {
+    const chatId = await this.resolve(rawChatId)
+    return this.locks.runExclusive(chatId, async () => {
+      const message = await this.findMessage(chatId, messageId)
+      if (!message) return null
+      const patch: ContentPatch = { p: messageId, c: { gone: true } }
+      await appendFile(this.messagesFile(chatId), `${JSON.stringify(patch)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      return message
+    })
   }
 
   /** Every stored message of a chat, oldest first (for the import). */
   async getAllMessages(chatId: string): Promise<WhatsAppMessage[]> {
-    return (await this.readAll(chatId)).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
+    return (await this.readAll(chatId)).filter((m) => !m.gone).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
   }
 
   /** Removes everything stored for the user (after a logout or when the user is deleted). */

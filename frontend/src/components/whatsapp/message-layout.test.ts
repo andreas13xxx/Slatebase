@@ -27,11 +27,17 @@ describe('messageMenuItems', () => {
   const label = (a: string) => a
   const base = { canSend: true, importing: false, mediaLoadable: false, loadingMedia: false }
   it('lists reply and import, and the medium fetch only when it is possible', () => {
-    expect(messageMenuItems(base, label).map((i) => i.id)).toEqual(['reply', 'import'])
-    expect(messageMenuItems({ ...base, mediaLoadable: true }, label).map((i) => i.id)).toEqual(['reply', 'import', 'loadMedia'])
+    expect(messageMenuItems(base, label).map((i) => i.id)).toEqual(['reply', 'import', 'deleteMe'])
+    expect(messageMenuItems({ ...base, mediaLoadable: true }, label).map((i) => i.id)).toEqual(['reply', 'import', 'loadMedia', 'deleteMe'])
+  })
+  it('offers delete for everyone only on an own message that is not deleted yet, and only while connected', () => {
+    expect(messageMenuItems({ ...base, mine: true }, label).map((i) => i.id)).toEqual(['reply', 'import', 'deleteMe', 'deleteAll'])
+    expect(messageMenuItems({ ...base, mine: true, deleted: true }, label).map((i) => i.id)).toEqual(['reply', 'import', 'deleteMe'])
+    expect(messageMenuItems({ ...base, canSend: false, mine: true }, label).at(-1)?.disabled).toBe(true)
+    expect(messageMenuItems({ ...base, canSend: false }, label).find((i) => i.id === 'deleteMe')?.disabled).toBeUndefined()
   })
   it('disables reply when not connected and import while importing', () => {
     const items = messageMenuItems({ ...base, canSend: false, importing: true }, label)
-    expect(items.map((i) => i.disabled)).toEqual([true, true])
+    expect(items.map((i) => i.disabled)).toEqual([true, true, undefined])
   })
 })

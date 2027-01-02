@@ -75,7 +75,7 @@ describe('WhatsAppSection', () => {
     await waitFor(() => expect(api.logoutWhatsApp).toHaveBeenCalledTimes(1))
   })
 
-  it('resets everything only after a confirmation, then reads the defaults again', async () => {
+  it('resets only after a confirmation, then reads the settings again', async () => {
     const api = createApi()
     renderSection(api)
     fireEvent.click(await screen.findByRole('button', { name: /Alles zurücksetzen|Reset everything/ }))
