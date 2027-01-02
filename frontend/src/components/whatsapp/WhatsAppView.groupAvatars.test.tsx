@@ -28,7 +28,7 @@ describe('WhatsAppView group avatars and menu', () => {
       getWhatsAppPreviewReload: vi.fn(async () => ({ state: 'idle' as const, missing: 0, filled: 0, reason: null })),
       loadWhatsAppMedia: vi.fn(async () => ({ mime: 'image/jpeg', size: 4 })),
       getWhatsAppMessages: vi.fn(async () => ({
-        messages: [msg('a1', 10), msg('b1', 11, { fromMe: true }), msg('a2', 12), msg('b2', 13, { fromMe: true }), msg('a3', 14, { mediaLoadable: true, kind: 'video', text: '' })],
+        messages: [msg('a1', 10), msg('b1', 11, { fromMe: true }), msg('a2', 12), msg('b2', 13, { fromMe: true }), msg('a3', 14, { mediaLoadable: true, kind: 'document', text: '' })],
         hasMore: false,
       })),
     }
