@@ -59,6 +59,10 @@ function createApiError(code: string, message: string): ApiError {
   }
 }
 
+/** Marks a request body that is not valid JSON (a parse error is a 400, not an internal error). */
+const INVALID_JSON = Symbol('invalid-json')
+const INVALID_JSON_ERROR = (): ApiError => createApiError('VALIDATION_ERROR', 'Request body must be valid JSON')
+
 // --- Zod Schemas for Request Validation ---
 
 /**
@@ -267,14 +271,9 @@ export class VaultController implements IVaultController {
       return c.json(error, 400)
     }
 
-    // URL-decode the path parameter
-    let decodedPath: string
-    try {
-      decodedPath = decodeURIComponent(rawPath)
-    } catch {
-      const error = createApiError('PATH_TRAVERSAL', 'Invalid path encoding')
-      return c.json(error, 400)
-    }
+    // Hono has already percent-decoded the query value; decoding again would turn a file named
+    // `100%.md` into an error and `a%20b.md` into `a b.md`.
+    const decodedPath = rawPath
 
     // When raw=true, serve the file as binary with appropriate Content-Type
     if (rawParam === 'true') {
@@ -343,7 +342,8 @@ export class VaultController implements IVaultController {
     const vaultId = c.req.param('vaultId') as string
 
     try {
-      const body = await c.req.json()
+      const body = await c.req.json().catch(() => INVALID_JSON)
+      if (body === INVALID_JSON) return c.json(INVALID_JSON_ERROR(), 400)
       const parsed = putFileBodySchema.safeParse(body)
 
       if (!parsed.success) {
@@ -421,7 +421,8 @@ export class VaultController implements IVaultController {
    */
   async createVault(c: Context): Promise<Response> {
     try {
-      const body: { name?: unknown } | null = await c.req.json()
+      const body = (await c.req.json().catch(() => INVALID_JSON)) as { name?: unknown } | null | typeof INVALID_JSON
+      if (body === INVALID_JSON) return c.json(INVALID_JSON_ERROR(), 400)
       const name = body?.name
 
       if (!name || typeof name !== 'string') {
@@ -462,11 +463,16 @@ export class VaultController implements IVaultController {
 
       // Tell every user with access (the renaming tab included; the update is idempotent)
       if (this.eventBus) {
-        this.eventBus.publish({
-          type: 'vault:renamed',
-          payload: { vaultId, name: vaultInfo.name },
-          target: { kind: 'users' as const, userIds: await this.accessControl.getUsersWithAccess(vaultId) },
-        })
+        try {
+          this.eventBus.publish({
+            type: 'vault:renamed',
+            payload: { vaultId, name: vaultInfo.name },
+            target: { kind: 'users' as const, userIds: await this.accessControl.getUsersWithAccess(vaultId) },
+          })
+        } catch (error) {
+          // The rename is saved; a 500 here would make the client retry it.
+          this.logger.warn('Could not publish the vault rename', { vaultId, error: error instanceof Error ? error.message : String(error) })
+        }
       }
       const { path: _path, ...publicVault } = vaultInfo
       return c.json(publicVault, 200)
@@ -660,7 +666,8 @@ export class VaultController implements IVaultController {
       return c.json(apiError, 400)
     }
 
-    const decodedPath = decodeURIComponent(rawPath)
+    // Already decoded by Hono (see getFileContent).
+    const decodedPath = rawPath
 
     try {
       await this.vaultService.deleteContent(vaultId, decodedPath)
@@ -701,7 +708,8 @@ export class VaultController implements IVaultController {
     const vaultId = c.req.param('vaultId') as string
 
     try {
-      const body = await c.req.json()
+      const body = await c.req.json().catch(() => INVALID_JSON)
+      if (body === INVALID_JSON) return c.json(INVALID_JSON_ERROR(), 400)
       const parsed = moveRequestSchema.safeParse(body)
 
       if (!parsed.success) {
@@ -765,7 +773,8 @@ export class VaultController implements IVaultController {
     const vaultId = c.req.param('vaultId') as string
 
     try {
-      const body = await c.req.json()
+      const body = await c.req.json().catch(() => INVALID_JSON)
+      if (body === INVALID_JSON) return c.json(INVALID_JSON_ERROR(), 400)
       const parsed = renameRequestSchema.safeParse(body)
 
       if (!parsed.success) {
@@ -861,13 +870,18 @@ export class VaultController implements IVaultController {
   ): Promise<void> {
     if (!this.eventBus) return
 
-    const target = { kind: 'users' as const, userIds: await this.accessControl.getUsersWithAccess(vaultId) }
-
-    this.eventBus.publish({
-      type: 'vault:change',
-      payload: { vaultId, action, path: filePath, userId, username, originId },
-      target,
-    })
+    // The change is already on disk: a failure here must not turn the request into a 500 (the client
+    // would retry a write that happened). Other tabs miss one update; that is worth a log line.
+    try {
+      const target = { kind: 'users' as const, userIds: await this.accessControl.getUsersWithAccess(vaultId) }
+      this.eventBus.publish({
+        type: 'vault:change',
+        payload: { vaultId, action, path: filePath, userId, username, originId },
+        target,
+      })
+    } catch (error) {
+      this.logger.warn('Could not publish the vault change', { vaultId, action, error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   /**
