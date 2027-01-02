@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.129.1](https://github.com/andreas13xxx/Slatebase/compare/v0.129.0...v0.129.1) (2027-01-02)
+
+
+### Bugfixes
+
+* **whatsapp:** HD duplicates, presence, pins, delete messages ([#812](https://github.com/andreas13xxx/Slatebase/issues/812)) ([f92ad3a](https://github.com/andreas13xxx/Slatebase/commit/f92ad3af175f67a1342ad668f3f2ff69bb98916d))
+* **whatsapp:** load the newest history videos to show a first frame ([#815](https://github.com/andreas13xxx/Slatebase/issues/815)) ([4a4980f](https://github.com/andreas13xxx/Slatebase/commit/4a4980f9fcebaedbe92dc0568e587748cc276728))
+* **whatsapp:** read the association type as a number, skip live-photo videos ([#814](https://github.com/andreas13xxx/Slatebase/issues/814)) ([a7a07eb](https://github.com/andreas13xxx/Slatebase/commit/a7a07eb5991226bfa2dc60c6fd558bad87e01f4a))
+
 ## [0.129.0](https://github.com/andreas13xxx/Slatebase/compare/v0.128.0...v0.129.0) (2027-01-01)
 
 
