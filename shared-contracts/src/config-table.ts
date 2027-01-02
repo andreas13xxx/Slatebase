@@ -143,9 +143,13 @@ export function configDefaults<T extends ConfigTable>(table: T): Readonly<Config
 export function mergeConfig(table: ConfigTable, defaults: Readonly<Record<string, unknown>>, fields: Record<string, unknown>): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...fields }
   for (const key of Object.keys(table)) {
-    merged[key] = Object.prototype.hasOwnProperty.call(fields, key) && configValueProblem(table[key] as ConfigKeySpec, fields[key]) === null
-      ? fields[key]
-      : defaults[key]
+    if (Object.prototype.hasOwnProperty.call(fields, key) && configValueProblem(table[key] as ConfigKeySpec, fields[key]) === null) {
+      merged[key] = fields[key]
+    } else {
+      // A default object is a copy: the caller may change the result without changing the default of every vault.
+      const fallback = defaults[key]
+      merged[key] = typeof fallback === 'object' && fallback !== null ? JSON.parse(JSON.stringify(fallback)) : fallback
+    }
   }
   return merged
 }

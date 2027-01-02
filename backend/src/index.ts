@@ -25,7 +25,6 @@ import { AdminRouteModule } from './api/adminRoutes.js'
 import { VaultShareRouteModule } from './api/vaultShareRoutes.js'
 import { SessionStore, AuthService } from './auth/index.js'
 import { CsrfSecretManager } from './auth/csrf-secret.js'
-import { SESSION_COOKIE_NAME } from './auth/cookies.js'
 import { createAuthMiddleware, createCsrfMiddleware, createRateLimitMiddleware, createMustChangePasswordMiddleware } from './auth/middleware.js'
 import { createSessionWriteRateLimit, resolveWriteRateLimitMode } from './auth/session-write-rate-limit.js'
 import { createClientIpMiddleware } from './api/client-ip.js'
@@ -37,7 +36,10 @@ import { AuditLogger, AuditService } from './audit/index.js'
 import { ConversationStore, MessageStore, ChatRateLimiter, ChatService, UnreadStore } from './chat/index.js'
 import { ChatController, ChatRouteModule } from './api/chatRoutes.js'
 
-import { FeatureRegistry, FeatureToggleService, FeatureToggleStore, createFeatureGuard } from './feature-toggle/index.js'
+import { FeatureRegistry, FeatureToggleService, FeatureToggleStore } from './feature-toggle/index.js'
+import { createRawRequestHandler } from './api/raw-request-handler.js'
+import { createGracefulShutdown, settleAll } from './lifecycle.js'
+import { registerFeatureGuards } from './api/feature-guards.js'
 import { createAdminFeatureRoutes, createPublicFeatureRoutes } from './api/featureRoutes.js'
 import { loadMcpConfig } from './mcp/config.js'
 import { TokenStore } from './mcp/token-store.js'
@@ -78,8 +80,7 @@ import { createPluginStoreRoutes, createVaultPluginStoreRoutes } from './api/plu
 import { versionRoutes } from './api/versionRoutes.js'
 import { createHealthRoutes } from './api/healthRoutes.js'
 import { SearchService, ReplaceService } from './search/index.js'
-import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, ConnectionLimitError, createUserActivityCheck, publishPresenceChange } from './realtime/index.js'
-import type { SseEvent } from './realtime/index.js'
+import { EventReplayBuffer, RateLimiter as SseRateLimiter, ConnectionManager, PresenceService, EventBus, createUserActivityCheck, publishPresenceChange } from './realtime/index.js'
 import { createSseRoutes } from './api/sseRoutes.js'
 import { createSearchRoutes } from './api/searchRoutes.js'
 import { createTagRoutes } from './api/tagRoutes.js'
@@ -529,8 +530,8 @@ if (featureToggleService.isEnabled('mcp')) {
 
   // Wire the MCP token invalidation hook
   mcpTokenInvalidator = async (userId: string) => {
-    await mcpTokenService!.invalidateAllForUser(userId)
-    await oauthService!.revokeAllForUser(userId)
+    // Both run even if the first fails: a deleted user must not keep OAuth grants.
+    await settleAll([() => mcpTokenService!.invalidateAllForUser(userId), () => oauthService!.revokeAllForUser(userId)])
   }
 
   logger.info('MCP server initialized', { rateLimit: mcpConfig.rateLimit, maxTokensPerUser: mcpConfig.maxTokensPerUser })
@@ -540,13 +541,19 @@ if (featureToggleService.isEnabled('mcp')) {
 
 // 4d. Link Index Module — lazy-loaded per vault, LRU-bounded so memory tracks
 // the number of vaults actually in use rather than the total vault count.
-const linkIndexMaxLoaded = process.env['SLATEBASE_LINK_INDEX_MAX_LOADED'] !== undefined
-  ? Number(process.env['SLATEBASE_LINK_INDEX_MAX_LOADED'])
+const linkIndexMaxLoadedRaw = process.env['SLATEBASE_LINK_INDEX_MAX_LOADED']
+const linkIndexMaxLoadedParsed = linkIndexMaxLoadedRaw === undefined ? undefined : Number(linkIndexMaxLoadedRaw)
+// 0, a negative or a non-integer value would evict every index right after it loads: use the default and say so.
+const linkIndexMaxLoaded = linkIndexMaxLoadedParsed !== undefined && Number.isInteger(linkIndexMaxLoadedParsed) && linkIndexMaxLoadedParsed >= 1
+  ? linkIndexMaxLoadedParsed
   : undefined
+if (linkIndexMaxLoadedRaw !== undefined && linkIndexMaxLoaded === undefined) {
+  logger.warn('SLATEBASE_LINK_INDEX_MAX_LOADED must be a whole number of at least 1; using the default', { value: linkIndexMaxLoadedRaw })
+}
 const linkIndexCache = new LinkIndexCache({
   vaultRegistry,
   logger,
-  ...(linkIndexMaxLoaded !== undefined && Number.isFinite(linkIndexMaxLoaded) ? { maxLoaded: linkIndexMaxLoaded } : {}),
+  ...(linkIndexMaxLoaded !== undefined ? { maxLoaded: linkIndexMaxLoaded } : {}),
 })
 
 // 4e. Plugin Module
@@ -865,48 +872,13 @@ app.onError((err, c) => {
 // mount below (Hono only runs middleware registered ahead of the routes it guards).
 app.use('/api/v1/vaults/:vaultId/*', createVaultAuthorizationMiddleware({ vaultRegistry, accessControl: vaultAccessControl }))
 
-// Feature guards for route protection
-app.use('/api/v1/chat/*', createFeatureGuard('chat', featureToggleService))
-app.use('/api/v1/chat/conversations/:conversationId/call/*', createFeatureGuard('chat-video', featureToggleService))
-app.use('/api/v1/theme-store/*', createFeatureGuard('obsidian-theme-store', featureToggleService))
-app.use('/api/v1/theme-store', createFeatureGuard('obsidian-theme-store', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/theme-store/*', createFeatureGuard('obsidian-theme-store', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/theme-store', createFeatureGuard('obsidian-theme-store', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/plugins/*', createFeatureGuard('obsidian-plugin-compat', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/plugins', createFeatureGuard('obsidian-plugin-compat', featureToggleService))
-app.use('/api/v1/plugin-store/*', createFeatureGuard('obsidian-plugin-compat', featureToggleService))
-app.use('/api/v1/plugin-store', createFeatureGuard('obsidian-plugin-compat', featureToggleService))
-app.use('/api/v1/mcp/tokens', createFeatureGuard('mcp', featureToggleService))
-app.use('/api/v1/mcp/tokens/*', createFeatureGuard('mcp', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/git-sync', createFeatureGuard('git-sync', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/git-sync/*', createFeatureGuard('git-sync', featureToggleService))
-app.use('/api/v1/timeline/*', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/timeline', createFeatureGuard('timeline', featureToggleService))
-app.use('/api/v1/owntracks/*', createFeatureGuard('owntracks', featureToggleService))
-app.use('/api/v1/whatsapp/*', createFeatureGuard('whatsapp', featureToggleService))
-app.use('/api/v1/mail-import', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/mail-import/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/mail-oauth/*', createFeatureGuard('mail-import', featureToggleService))
-app.use('/api/v1/calendar/*', createFeatureGuard('calendar', featureToggleService))
-app.use('/api/v1/calendar-oauth/*', createFeatureGuard('calendar', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/transcribe', createFeatureGuard('voice-transcription', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/bases/*', createFeatureGuard('bases', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/public-shares', createFeatureGuard('public-shares', featureToggleService))
-app.use('/api/v1/vaults/:vaultId/public-shares/*', createFeatureGuard('public-shares', featureToggleService))
-app.use('/api/v1/public-shares', createFeatureGuard('public-shares', featureToggleService))
-app.use('/api/v1/public-shares/*', createFeatureGuard('public-shares', featureToggleService))
+// Feature guards for route protection (table in api/feature-guards.ts)
+registerFeatureGuards(app, featureToggleService)
 // The anonymous reader gets a plain 404 while the feature is off: it must not reveal that links exist.
 app.use('/api/v1/public/s/*', async (c, next) => {
   if (featureToggleService.isEnabled('public-shares')) return next()
   return c.json({ code: 'NOT_FOUND', message: 'Not found', timestamp: new Date().toISOString() }, 404)
 })
-app.use('/api/v1/vaults/:vaultId/activity', createFeatureGuard('activity-timeline', featureToggleService))
-app.use('/api/v1/auth/passkey/*', createFeatureGuard('passkeys', featureToggleService))
-app.use('/api/v1/users/me/passkeys/*', createFeatureGuard('passkeys', featureToggleService))
-app.use('/api/v1/admin/users/:userId/passkeys', createFeatureGuard('passkeys', featureToggleService))
-app.use('/api/v1/auth/password-reset/*', createFeatureGuard('mail-recovery', featureToggleService))
-app.use('/api/v1/auth/email/*', createFeatureGuard('mail-recovery', featureToggleService))
-app.use('/api/v1/users/me/email', createFeatureGuard('mail-recovery', featureToggleService))
 
 // Route registration
 app.route('/api/v1', router)
@@ -1596,7 +1568,6 @@ app.route(
 
 // Error reporting intake (feature-gated on `error-reporting`, default off)
 const errorReportRoutes = createErrorReportRoutes({ service: errorReportStore, logger })
-app.use('/api/v1/error-reports', createFeatureGuard('error-reporting', featureToggleService))
 app.route('/api/v1', errorReportRoutes)
 
 // Activity timeline read route (feature-gated on `activity-timeline`; vault auth via shared middleware)
@@ -1865,145 +1836,20 @@ vaultController.setVaultDeletionHook(createVaultDeletionHook({
   logger,
 }))
 
-/**
- * Parses a raw `Cookie` header into a name → value map. Used only by the
- * SSE interceptor below, which runs on raw node:http before Hono (and its
- * `hono/cookie` helpers) ever see the request.
- */
-function parseCookieHeader(header: string | undefined): Record<string, string> {
-  const cookies: Record<string, string> = {}
-  if (header === undefined) {
-    return cookies
-  }
-  for (const pair of header.split(';')) {
-    const separatorIndex = pair.indexOf('=')
-    if (separatorIndex === -1) continue
-    const name = pair.slice(0, separatorIndex).trim()
-    const value = pair.slice(separatorIndex + 1).trim()
-    if (name.length > 0) {
-      cookies[name] = decodeURIComponent(value)
-    }
-  }
-  return cookies
-}
-
 // Create the Hono request listener for non-MCP requests
 const honoListener = getRequestListener(app.fetch)
 
-// Create HTTP server with MCP and SSE interception
-const server = createHttpServer(async (req, res) => {
-  // Intercept MCP transport requests — handle directly to avoid Hono double-response
-  if (req.url === '/api/v1/mcp' && mcpHttpHandler !== null) {
-    await mcpHttpHandler(req, res)
-    return
-  }
-
-  // Intercept SSE events endpoint — handle directly to avoid Hono ERR_HTTP_HEADERS_SENT
-  // (Hono's response handler tries to write headers after nodeRes.writeHead() in the SSE route)
-  const parsedUrl = new URL(req.url ?? '', `http://${req.headers.host ?? 'localhost'}`)
-  if (parsedUrl.pathname === '/api/v1/events' && req.method === 'GET') {
-    // Authenticate: ticket-based (preferred) or Authorization header / session cookie
-    let userId: string | undefined
-
-    const ticket = parsedUrl.searchParams.get('ticket')
-    if (ticket) {
-      const result = sseTicketStore.redeem(ticket)
-      if (!result.valid || !result.userId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ code: 'INVALID_TICKET', message: 'SSE ticket is invalid or expired', timestamp: new Date().toISOString() }))
-        return
-      }
-      userId = result.userId
-    } else {
-      // Fallback: Authorization header or the HttpOnly session cookie. This is
-      // raw node:http, not Hono, so there's no getCookie() helper — parse the
-      // Cookie header by hand.
-      const authHeader = req.headers['authorization']
-      const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined
-      const cookieToken = parseCookieHeader(req.headers['cookie'])[SESSION_COOKIE_NAME]
-      const sessionToken = bearerToken ?? cookieToken
-
-      if (!sessionToken) {
-        res.writeHead(401, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Missing authentication', timestamp: new Date().toISOString() }))
-        return
-      }
-
-      const session = await authService.validateSession(sessionToken)
-      if (!session) {
-        res.writeHead(401, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid or expired token', timestamp: new Date().toISOString() }))
-        return
-      }
-      userId = session.userId
-    }
-
-    const lastEventId = req.headers['last-event-id'] as string | undefined
-
-    // Register connection
-    let connectionId: string
-    try {
-      connectionId = realtimeConnectionManager.register(userId, res, lastEventId)
-    } catch (error) {
-      if (error instanceof ConnectionLimitError) {
-        res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '30' })
-        res.end(JSON.stringify({ code: error.code, message: error.message, timestamp: new Date().toISOString() }))
-        return
-      }
-      throw error
-    }
-
-    logger.info('SSE connection established', { connectionId, userId })
-
-    // Set SSE headers
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    })
-
-    // Send presence:init
-    try {
-      const visibleUsers = await presenceService.getVisibleOnlineUsers(userId)
-      const initEvent: SseEvent = {
-        type: 'presence:init',
-        id: eventBus.nextEventId(),
-        data: { type: 'presence:init', payload: { onlineUsers: visibleUsers }, timestamp: new Date().toISOString() },
-        timestamp: new Date().toISOString(),
-      }
-      const json = JSON.stringify(initEvent.data)
-      res.write(`event: ${initEvent.type}\nid: ${initEvent.id}\ndata: ${json}\n\n`)
-    } catch (err) {
-      logger.error('Failed to send presence:init', { connectionId, userId, error: String(err) })
-    }
-
-    // Replay missed events
-    if (lastEventId) {
-      try {
-        const missedEvents = eventBus.getEventsSince(userId, lastEventId)
-        for (const event of missedEvents) {
-          const json = JSON.stringify(event.data)
-          res.write(`event: ${event.type}\nid: ${event.id}\ndata: ${json}\n\n`)
-        }
-      } catch (err) {
-        logger.error('Failed to replay events', { connectionId, userId, error: String(err) })
-      }
-    }
-
-    // Cleanup on disconnect
-    res.on('close', () => {
-      logger.debug('SSE connection closed', { connectionId, userId })
-      realtimeConnectionManager.remove(connectionId)
-    })
-
-    // Do NOT call res.end() — connection stays open
-    return
-  }
-
-  // All other requests go through Hono
-  await honoListener(req, res)
-})
+// HTTP server: MCP transport and SSE are answered before Hono (see api/raw-request-handler.ts)
+const server = createHttpServer(createRawRequestHandler({
+  getMcpHandler: () => mcpHttpHandler,
+  sseTicketStore,
+  authService,
+  connectionManager: realtimeConnectionManager,
+  presenceService,
+  eventBus,
+  fallback: honoListener,
+  logger,
+}))
 
 server.listen(serverConfig.port, serverConfig.host, () => {
   logger.info('Server started', { host: serverConfig.host, port: serverConfig.port })
@@ -2032,54 +1878,34 @@ server.listen(serverConfig.port, serverConfig.host, () => {
 
 // --- Graceful Shutdown ---
 
-const gracefulShutdown = async (signal: string, exitCode = 0): Promise<void> => {
-  logger.info('Received shutdown signal', { signal })
-
-  // Stop periodic cleanup job
-  cleanupJob.stop()
-
-  // Write the OwnTracks days that are still waiting for their timer
-  await ownTracksService.flush().catch((error: unknown) => {
-    logger.warn('Could not write the pending OwnTracks days at shutdown', { error: error instanceof Error ? error.message : String(error) })
-  })
-
-  // Close the WhatsApp links (the login keys stay) and save their chat lists
-  await whatsAppService.stopAll().catch((error: unknown) => {
-    logger.warn('Could not stop the WhatsApp links at shutdown', { error: error instanceof Error ? error.message : String(error) })
-  })
-
-  // Write pending error-report summaries
-  await errorReportStore.flush().catch((error: unknown) => {
-    logger.warn('Could not write the pending error-report summaries at shutdown', { error: error instanceof Error ? error.message : String(error) })
-  })
-
-  // Stop git-sync and mail-import schedulers
-  gitSyncScheduler.stop()
-  mailImportScheduler.stop()
-
-  // Stop the session store's expired-file sweep
-  sessionStore.stopCleanup()
-
-  // Stop plugin store update checker
-  updateChecker.stop()
-
-  // Stop rate limiters' and the replay buffer's periodic cleanup sweeps
-  sseRateLimiter.destroy()
-  replayBuffer.destroy()
-  chatRateLimiter.destroy()
-  mcpRateLimiter?.destroy()
-  mcpHttpHandler?.destroy()
-  proxyRateLimiter.destroy()
-  writeRateLimit.destroy()
-
-  // Shutdown realtime connections (sends server:shutdown event, closes all streams)
-  await realtimeConnectionManager.shutdown()
-
-  server.close(() => {
-    logger.info('Server closed')
-    process.exit(exitCode)
-  })
-}
+const gracefulShutdown = createGracefulShutdown({
+  logger,
+  exit: (code) => process.exit(code),
+  closeServer: (done) => { server.close(done) },
+  steps: [
+    { name: 'cleanup job', run: () => cleanupJob.stop() },
+    // Write the OwnTracks days that are still waiting for their timer
+    { name: 'OwnTracks flush', run: () => ownTracksService.flush() },
+    // Close the WhatsApp links (the login keys stay) and save their chat lists
+    { name: 'WhatsApp links', run: () => whatsAppService.stopAll() },
+    // Write pending error-report summaries
+    { name: 'error-report flush', run: () => errorReportStore.flush() },
+    { name: 'git-sync scheduler', run: () => gitSyncScheduler.stop() },
+    { name: 'mail-import scheduler', run: () => mailImportScheduler.stop() },
+    { name: 'session cleanup', run: () => sessionStore.stopCleanup() },
+    { name: 'plugin update checker', run: () => updateChecker.stop() },
+    // Rate limiters' and the replay buffer's periodic cleanup sweeps
+    { name: 'SSE rate limiter', run: () => sseRateLimiter.destroy() },
+    { name: 'replay buffer', run: () => replayBuffer.destroy() },
+    { name: 'chat rate limiter', run: () => chatRateLimiter.destroy() },
+    { name: 'MCP rate limiter', run: () => mcpRateLimiter?.destroy() },
+    { name: 'MCP transport', run: () => mcpHttpHandler?.destroy() },
+    { name: 'proxy rate limiter', run: () => proxyRateLimiter.destroy() },
+    { name: 'write rate limit', run: () => writeRateLimit.destroy() },
+    // Sends server:shutdown and closes all streams (server.close would wait for them otherwise)
+    { name: 'realtime connections', run: () => realtimeConnectionManager.shutdown() },
+  ],
+})
 
 process.on('SIGTERM', () => { gracefulShutdown('SIGTERM').catch(() => process.exit(1)) })
 process.on('SIGINT', () => { gracefulShutdown('SIGINT').catch(() => process.exit(1)) })
