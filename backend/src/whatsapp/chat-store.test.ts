@@ -39,6 +39,20 @@ describe('ChatStore', () => {
     expect(await store.getChat(CHAT)).toMatchObject({ lastText: '', lastKind: 'image', lastFromMe: false })
   })
 
+  it('removes a message locally: it vanishes from pages and the import, and a second delivery is not stored again', async () => {
+    const store = new ChatStore(dir, logger)
+    await store.addMessages(CHAT, [msg('a', 10), msg('b', 20)])
+    expect((await store.removeMessage(CHAT, 'a'))?.id).toBe('a')
+    expect(await store.removeMessage(CHAT, 'a')).toBeNull()
+    expect((await store.getMessages(CHAT, 10)).messages.map((m) => m.id)).toEqual(['b'])
+    expect((await store.getAllMessages(CHAT)).map((m) => m.id)).toEqual(['b'])
+    expect(await store.addMessages(CHAT, [msg('a', 10)])).toBe(0)
+    // The tombstone survives a restart.
+    const again = new ChatStore(dir, logger)
+    expect((await again.getMessages(CHAT, 10)).messages.map((m) => m.id)).toEqual(['b'])
+    expect(await again.addMessages(CHAT, [msg('a', 10)])).toBe(0)
+  })
+
   it('lists pinned chats first, then by newest activity', async () => {
     const store = new ChatStore(dir, logger)
     const other = '4915199999999@s.whatsapp.net'

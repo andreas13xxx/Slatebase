@@ -19,6 +19,7 @@ function setup(overrides: Partial<Record<keyof WhatsAppService, unknown>> = {}) 
     disconnect: vi.fn(async () => STATUS),
     logout: vi.fn(async () => STATUS),
     reset: vi.fn(async () => STATUS),
+    deleteMessage: vi.fn(async () => {}),
     getAvatar: vi.fn(async () => null),
     getPresence: vi.fn(async () => ({ online: false, lastSeen: 1_700_000_000 })),
     getContact: vi.fn(async () => ({ id: CHAT, name: 'Anna', nameKind: 'book', isGroup: false, phone: '4915112345678', about: 'Hi' })),
@@ -211,6 +212,17 @@ describe('whatsapp routes', () => {
     const ok = await some.app.request(`/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/avatar`)
     expect(ok.status).toBe(200)
     expect(ok.headers.get('content-type')).toBe('image/jpeg')
+  })
+
+  it('deletes a message with a scope and refuses a missing or unknown one', async () => {
+    const { app, service } = setup()
+    const url = `/api/v1/whatsapp/chats/${encodeURIComponent(CHAT)}/messages/M1`
+    expect((await app.request(`${url}?scope=me`, { method: 'DELETE' })).status).toBe(204)
+    expect(service.deleteMessage).toHaveBeenCalledWith(U, CHAT, 'M1', 'me')
+    expect((await app.request(`${url}?scope=everyone`, { method: 'DELETE' })).status).toBe(204)
+    expect((await app.request(url, { method: 'DELETE' })).status).toBe(400)
+    expect((await app.request(`${url}?scope=all`, { method: 'DELETE' })).status).toBe(400)
+    expect((await app.request(`${url}?scope=me`, { method: 'DELETE', headers: { 'x-user': 'none' } })).status).toBe(401)
   })
 
   it('resets the link and its data', async () => {

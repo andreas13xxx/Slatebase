@@ -6,7 +6,7 @@ import type { ILogger } from '../logger/index.js'
 import type { IModuleSecretKeyManager } from '../shared-secrets/index.js'
 import { ChatStore } from './chat-store.js'
 import { WhatsAppConfigStore } from './config-store.js'
-import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
+import { WhatsAppChatNotFoundError, WhatsAppConfigError, WhatsAppMessageNotFoundError, WhatsAppNotConnectedError, WhatsAppVaultNotFoundError } from './errors.js'
 import { MediaStore } from './media-store.js'
 import { WhatsAppService, cleanFileName } from './service.js'
 import type { WhatsAppMessage } from './types.js'
@@ -288,12 +288,21 @@ describe('WhatsAppService', () => {
     expect((await service.importNow(U)).messages).toBe(0)
   })
 
-  it('resets: removes the chats and puts the settings back to their defaults', async () => {
+  it('resets: removes the chats and the login, keeps the settings and starts a new link', async () => {
     const { service, seed } = setup()
     await seed()
     await service.setConfig(U, { vaultId: V, folder: 'Chats', autoImport: true })
-    expect(await service.reset(U)).toMatchObject({ state: 'off', linked: false, chats: 0 })
-    expect(await service.getConfig(U)).toMatchObject({ vaultId: null, folder: 'WhatsApp', autoImport: false })
+    expect(await service.reset(U)).toMatchObject({ linked: false, chats: 0 })
+    expect(await service.getConfig(U)).toMatchObject({ vaultId: V, folder: 'Chats', autoImport: true })
+  })
+
+  it('deletes a message for me only, refuses "for everyone" on a message of someone else, and a missing one', async () => {
+    const { service, seed } = setup()
+    await seed()
+    await service.deleteMessage(U, CHAT, 'a', 'me')
+    expect((await service.getMessages(U, CHAT, 10)).messages.map((m) => m.id)).toEqual(['b'])
+    await expect(service.deleteMessage(U, CHAT, 'a', 'me')).rejects.toBeInstanceOf(WhatsAppMessageNotFoundError)
+    await expect(service.deleteMessage(U, CHAT, 'b', 'everyone')).rejects.toBeInstanceOf(WhatsAppConfigError)
   })
 
   it('reads the contact of a stored chat and refuses an unknown one; the about text needs a connection', async () => {

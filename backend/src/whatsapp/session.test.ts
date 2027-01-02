@@ -14,6 +14,8 @@ class FakeSocket {
   end = vi.fn()
   logout = vi.fn(async () => {})
   presenceSubscribe = vi.fn(async () => {})
+  sendPresenceUpdate = vi.fn(async () => {})
+  signalRepository = { lidMapping: { getLIDForPN: vi.fn(async (): Promise<string | null> => null), getPNsForLIDs: vi.fn(async () => null) } }
 }
 
 const sockets: FakeSocket[] = []
@@ -214,6 +216,9 @@ describe('WhatsAppSession', () => {
       expect(await session.presenceOf(CHAT)).toBeNull()
       expect(await session.presenceOf(CHAT)).toBeNull()
       expect(last().presenceSubscribe).toHaveBeenCalledTimes(1)
+      // WhatsApp sends presence only to a client that is online itself.
+      expect(last().sendPresenceUpdate).toHaveBeenCalledTimes(1)
+      expect(last().sendPresenceUpdate).toHaveBeenCalledWith('available')
       last().ev.emit('presence.update', { id: CHAT, presences: { [CHAT]: { lastKnownPresence: 'unavailable', lastSeen: 1_700_000_000 } } })
       await settle()
       expect(await session.presenceOf(CHAT)).toEqual({ online: false, lastSeen: 1_700_000_000 })
@@ -426,6 +431,36 @@ describe('WhatsAppSession', () => {
     await settle()
     expect((await chats.findMessage(CHAT, 'V2'))?.thumb).toBeUndefined()
     await small.stop()
+  })
+
+  it('treats the HD copy of a photo as no message of its own: its preview goes onto the normal message, whichever came first', async () => {
+    const jpegThumbnail = Buffer.from([0xff, 0xd8, 0xff, 1, 2])
+    const photo = (id: string, thumb: boolean) => ({ key: { remoteJid: CHAT, id, fromMe: false }, messageTimestamp: 1_700_000_000, message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 8, ...(thumb ? { jpegThumbnail } : {}) } } })
+    const hdCopy = (id: string, parent: string) => ({
+      key: { remoteJid: CHAT, id, fromMe: false },
+      messageTimestamp: 1_700_000_001,
+      message: {
+        messageContextInfo: { messageAssociation: { associationType: 'HD_IMAGE_DUAL_UPLOAD', parentMessageKey: { remoteJid: CHAT, id: parent } } },
+        associatedChildMessage: { message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 9, jpegThumbnail } } },
+      },
+    })
+    await session.start()
+    // The normal message first, then its copy.
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [photo('P1', false), hdCopy('H1', 'P1')] })
+    await settle()
+    expect(await chats.findMessage(CHAT, 'H1')).toBeNull()
+    expect(await chats.findMessage(CHAT, 'P1')).toMatchObject({ thumb: true })
+    expect(await media.read(CHAT, 'P1.thb')).toEqual(jpegThumbnail)
+    // The copy first, then the normal message.
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [hdCopy('H2', 'P2'), photo('P2', false)] })
+    await settle()
+    expect(await chats.findMessage(CHAT, 'H2')).toBeNull()
+    expect(await chats.findMessage(CHAT, 'P2')).toMatchObject({ thumb: true })
+    // A copy that an older version stored as a message is taken out.
+    await chats.addMessages(CHAT, [{ id: 'H3', ts: 1_700_000_001, fromMe: false, sender: CHAT, kind: 'image', text: '' }])
+    last().ev.emit('messaging-history.set', { chats: [], contacts: [], messages: [hdCopy('H3', 'P1')] })
+    await settle()
+    expect(await chats.findMessage(CHAT, 'H3')).toBeNull()
   })
 
   it('adds the preview to a message that is stored already, once, and gives none to a view-once one', async () => {

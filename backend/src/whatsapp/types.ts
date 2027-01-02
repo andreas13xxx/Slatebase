@@ -98,6 +98,8 @@ export interface WhatsAppMessage {
   edited?: boolean | undefined
   /** True when the sender deleted the message for everyone. The text stays on disk, but clients and later imports leave it out. */
   deleted?: boolean | undefined
+  /** True when the user removed the message from Slatebase only. It stays as a tombstone so a later delivery is not stored again; clients and imports never see it. */
+  gone?: boolean | undefined
 }
 
 /** An edit or a delete-for-everyone as a protocol message brings it. */

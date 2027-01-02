@@ -17,7 +17,7 @@ import type { ChatStore, LidPair } from './chat-store.js'
 import { WhatsAppMediaUnavailableError, WhatsAppNotConnectedError } from './errors.js'
 import { isMediaKind, mediaTypeFor, safeIdPart, thumbFileName } from './media.js'
 import type { MediaStore } from './media-store.js'
-import { contentChangeOfMessage, isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
+import { contentChangeOfMessage, hdParentOf, isConversationJid, lidPairsOf, nameFromJid, normalizeMessage } from './normalize.js'
 import { statusOfMessage } from './message-status.js'
 import type { StatusChange } from './message-status.js'
 import { StatusTracker } from './status-tracker.js'
@@ -73,8 +73,10 @@ function createBaileysLogger(logger: ILogger): BaileysLogger {
 }
 
 export class WhatsAppSession {
-  /** The pin snapshot was asked for in this run. */
+  /** The pin snapshot was asked for at the start of this run. */
   private pinsSynced = false
+  /** The pin snapshot was asked for again once the history was stored (on a fresh link the chats did not exist at the start). */
+  private pinsSyncedAfterHistory = false
   private socket: WASocket | null = null
   private state: WhatsAppConnectionState = 'off'
   private qr: string | null = null
@@ -95,6 +97,14 @@ export class WhatsAppSession {
   private readonly presences = new Map<string, { online: boolean; lastSeen: number | null }>()
   /** When the presence of a chat was last asked for (ms), so opening a chat again soon does not subscribe again. */
   private readonly presenceAsked = new Map<string, number>()
+  /**
+   * WhatsApp sends presence only to a client that is online itself. The link stays "unavailable" (so the phone keeps
+   * its notifications); while a chat is being looked at it goes "available" and drops back after a quiet time.
+   */
+  private presenceOnline = false
+  /** Preview pictures of HD copies that came before their normal message (chat id | message id -> picture). */
+  private readonly hdThumbs = new Map<string, Buffer>()
+  private presenceOffTimer: ReturnType<typeof setTimeout> | null = null
   /** Set once the media quota was found full, so the log says it once per session. */
   private quotaWarned = false
   private readonly baileysLogger: BaileysLogger
@@ -262,6 +272,11 @@ export class WhatsAppSession {
         // The answer to an on-demand request has no sync progress and no "latest" flag; a normal history sync has.
         const { oldest, filled } = await this.storeMessages(set.messages)
         await this.previews.onHistory(oldest, filled, set.isLatest === undefined && set.progress == null)
+        // On a fresh link the pins arrive at connect, before any chat is stored: ask once more now that the chats exist.
+        if ((set.isLatest === true || set.progress === 100) && !this.pinsSyncedAfterHistory) {
+          this.pinsSyncedAfterHistory = true
+          await this.resyncPins(socket)
+        }
       })
     })
     socket.ev.on('chats.upsert', (chats) => { void this.safe('chats', () => this.storeChats(chats)) })
@@ -537,6 +552,13 @@ export class WhatsAppSession {
     const reactions: IncomingReaction[] = []
     const states = new Map<string, Array<{ id: string; change: StatusChange }>>()
     const contentChanges: ContentChange[] = []
+    // HD copies first: a copy and its normal message may arrive in one batch, in either order.
+    for (const raw of messages ?? []) {
+      const copy = hdParentOf(raw) ? normalizeMessage(raw, resolve) : null
+      if (!copy?.hdParentId || !copy.thumb) continue
+      if (this.hdThumbs.size >= 200) this.hdThumbs.delete(this.hdThumbs.keys().next().value as string)
+      this.hdThumbs.set(`${copy.chatId}|${copy.hdParentId}`, copy.thumb)
+    }
     for (const raw of messages ?? []) {
       // An edit or a delete-for-everyone is no message of its own: it changes the stored one.
       const contentChange = contentChangeOfMessage(raw, resolve)
@@ -546,6 +568,27 @@ export class WhatsAppSession {
       if (reaction) { reactions.push(reaction); continue }
       const normalized = normalizeMessage(raw, resolve)
       if (!normalized) continue
+      if (normalized.hdParentId) {
+        // The HD copy of a photo or video is no message of its own. Its preview picture (the normal message often has none)
+        // goes onto the normal one: now when that is stored already, else when it comes (`hdThumbs`, filled above).
+        const key = `${normalized.chatId}|${normalized.hdParentId}`
+        if (normalized.thumb && (await this.deps.chats.hasMessage(normalized.chatId, normalized.hdParentId))) {
+          this.hdThumbs.delete(key)
+          if (await this.fillThumb(normalized.chatId, normalized.hdParentId, normalized.thumb, withThumb)) {
+            refreshed.add(normalized.chatId)
+            filled.set(normalized.chatId, (filled.get(normalized.chatId) ?? 0) + 1)
+          }
+        }
+        // Stored as a message by an older version: take it out, it is the same photo twice.
+        if (await this.deps.chats.removeMessage(normalized.chatId, normalized.message.id)) refreshed.add(normalized.chatId)
+        continue
+      }
+      // The HD copy may have arrived before the normal message.
+      const early = this.hdThumbs.get(`${normalized.chatId}|${normalized.message.id}`)
+      if (early) {
+        this.hdThumbs.delete(`${normalized.chatId}|${normalized.message.id}`)
+        if (!normalized.thumb) normalized.thumb = early
+      }
       if (normalized.claim && isMediaKind(normalized.message.kind)) {
         const stored = mediaSocket ? await this.downloadMedia(mediaSocket, raw, normalized.chatId, normalized.message, normalized.claim) : false
         // What was not fetched now can be fetched later, on request: keep what that takes.
@@ -740,6 +783,21 @@ export class WhatsAppSession {
     this.presences.set(key, { online, lastSeen })
   }
 
+  /** Goes "available" (once) and arms the timer that returns to "unavailable" after 2 quiet minutes. */
+  private async holdOnline(socket: WASocket): Promise<void> {
+    if (this.presenceOffTimer) clearTimeout(this.presenceOffTimer)
+    this.presenceOffTimer = setTimeout(() => {
+      this.presenceOffTimer = null
+      this.presenceOnline = false
+      this.presenceAsked.clear()
+      socket.sendPresenceUpdate('unavailable').catch((error: unknown) => this.deps.logger.warn('Could not set the WhatsApp link back to unavailable', { userId: this.deps.userId, error: error instanceof Error ? error.message : String(error) }))
+    }, 120_000)
+    this.presenceOffTimer.unref()
+    if (this.presenceOnline) return
+    this.presenceOnline = true
+    await socket.sendPresenceUpdate('available')
+  }
+
   /**
    * Whether a person is online and when they were last seen. Subscribes to the person's presence (at most
    * once a minute per chat); the answer of the first call is usually empty, the next one has the value.
@@ -751,9 +809,13 @@ export class WhatsAppSession {
     const socket = this.socket
     if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
     const now = Date.now()
+    await this.holdOnline(socket)
     if (now - (this.presenceAsked.get(chatId) ?? 0) > 60_000) {
       this.presenceAsked.set(chatId, now)
       await socket.presenceSubscribe(chatId)
+      // People are addressed by a LID now; WhatsApp answers a subscription to the number, or to the LID, or both.
+      const lid = await socket.signalRepository.lidMapping.getLIDForPN(chatId).catch(() => null)
+      if (lid) await socket.presenceSubscribe(lid)
     }
     return this.presences.get(chatId) ?? null
   }
@@ -794,6 +856,11 @@ export class WhatsAppSession {
   private async syncPins(socket: WASocket): Promise<void> {
     if (this.pinsSynced) return
     this.pinsSynced = true
+    await this.resyncPins(socket)
+  }
+
+  /** Drops the stored sync version of the settings snapshot and fetches it again, which re-delivers every pin. */
+  private async resyncPins(socket: WASocket): Promise<void> {
     await socket.authState.keys.set({ 'app-state-sync-version': { regular_low: null } })
     await socket.resyncAppState(['regular_low'], false)
     this.deps.onUpdate?.({ kind: 'status' })
@@ -833,6 +900,18 @@ export class WhatsAppSession {
     const remoteJid = target.origin?.chat ?? chatId
     const participant = target.fromMe || !chatId.endsWith('@g.us') ? undefined : (target.origin?.sender ?? target.sender)
     await socket.sendMessage(remoteJid, { react: { text: emoji, key: { remoteJid, id: target.id, fromMe: target.fromMe, ...(participant ? { participant } : {}) } } })
+  }
+
+  /**
+   * Deletes an own message for everyone. The key names the message the way WhatsApp addressed it (the original chat
+   * address, a LID where the app stores the number). WhatsApp allows it only for a limited time after sending and
+   * gives no answer when it refuses. Needs an open connection.
+   */
+  async sendRevoke(chatId: string, target: { id: string; origin?: { chat?: string | undefined } | undefined }): Promise<void> {
+    const socket = this.socket
+    if (!socket || this.state !== 'open') throw new WhatsAppNotConnectedError()
+    const remoteJid = target.origin?.chat ?? chatId
+    await socket.sendMessage(remoteJid, { delete: { remoteJid, id: target.id, fromMe: true } })
   }
 
   /** Sends a text to a chat. Needs an open connection. */

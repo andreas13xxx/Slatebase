@@ -1630,6 +1630,8 @@ export interface IApiClient {
   sendWhatsAppMessage(chatId: string, text: string, replyTo?: string): Promise<void>
   /** Reacts to a message with one emoji; the empty text takes the reaction back. */
   reactToWhatsAppMessage(chatId: string, messageId: string, emoji: string): Promise<void>
+  /** Deletes a message: `me` in Slatebase only, `everyone` on WhatsApp too (own messages, limited time). */
+  deleteWhatsAppMessage(chatId: string, messageId: string, scope: 'me' | 'everyone'): Promise<void>
   /** Sends a file (with an optional caption) into a stored chat; needs an open connection. */
   sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void>
   /** Fetches the medium of an older message now; needs an open connection. */
@@ -2244,6 +2246,10 @@ export class ApiClient implements IApiClient {
 
   async reactToWhatsAppMessage(chatId: string, messageId: string, emoji: string): Promise<void> {
     await this.request<void>('PUT', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/reaction`, { emoji })
+  }
+
+  async deleteWhatsAppMessage(chatId: string, messageId: string, scope: 'me' | 'everyone'): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/whatsapp/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}?scope=${scope}`)
   }
 
   async sendWhatsAppFile(chatId: string, file: File, caption: string, replyTo?: string): Promise<void> {
